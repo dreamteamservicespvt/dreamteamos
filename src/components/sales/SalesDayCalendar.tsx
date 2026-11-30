@@ -130,9 +130,11 @@ export default function SalesDayCalendar({ memberId }: { memberId: string }) {
 
       {/* Half Day appears only from a half-day leave past the allowance (sales days are not hand-marked H); Half-day
           leave has its own chip (2026-10-12); "Leaves left" is in days, so it can read 1½. */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-4">
+      {/* Work from home (2026-11-30) gets a chip once there is any (a 4th row of one chip on phones otherwise). */}
+      <div className={cn("grid gap-2 mb-4", summary.workFromHome > 0 ? "grid-cols-4 sm:grid-cols-7" : "grid-cols-3 sm:grid-cols-6")}>
         {([
           ["Present", summary.full, "text-emerald-500 bg-emerald-500/10"],
+          ...(summary.workFromHome > 0 ? [["Work from home", summary.workFromHome, "text-pink-500 bg-pink-500/10"] as const] : []),
           ["Half Day", summary.half, "text-amber-500 bg-amber-500/10"],
           ["Absent", summary.absent, "text-rose-500 bg-rose-500/10"],
           ["Leave", summary.leave, "text-sky-500 bg-sky-500/10"],

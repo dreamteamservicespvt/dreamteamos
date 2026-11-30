@@ -308,6 +308,8 @@ export function dayCreditFactor(status: AttendanceStatus, config: PayrollConfig)
     case "holiday_work": return config.holidaysPaid ? 1 : 0;
     // A comp-off day is paid in full — when a credit covers it (see tallyAttendance).
     case "comp_off": return 1;
+    // Work from home (2026-11-30) is a day worked in full.
+    case "work_from_home": return 1;
     default: return 0;
   }
 }
@@ -380,6 +382,12 @@ export interface AttendanceTally {
   compOffUnpaid: number;
   /** Credits not used yet in this period. */
   compOffLeft: number;
+  /**
+   * Work-from-home days (W, owner 2026-11-30) — worked days, paid exactly like a Full Day and never part of the
+   * leave allowance. Counted apart from `full` so the grid can show them; the salary adds them to the full days.
+   */
+  workFromHome: number;
+  workFromHomeDates: string[];
 }
 
 export function tallyAttendance(days: ResolvedDay[], config?: Partial<PayrollConfig>): AttendanceTally {
@@ -424,6 +432,7 @@ export function tallyAttendance(days: ResolvedDay[], config?: Partial<PayrollCon
     halfLeave: 0, halfLeavePaid: 0, halfLeaveUnpaid: 0, allowanceUsed: 0, holiday: 0, pending: 0,
     presentDays: 0, leavesLeft: 0, paidLeaveDates,
     holidayWork: holidayWorkDates.length, holidayWorkDates, compOff: 0, compOffUnpaid: 0, compOffLeft: 0,
+    workFromHome: 0, workFromHomeDates: [],
   };
   for (const [date, status] of byDate) {
     switch (status) {
@@ -448,10 +457,15 @@ export function tallyAttendance(days: ResolvedDay[], config?: Partial<PayrollCon
       case "comp_off":
         if (coveredCompOff.has(date)) t.compOff += 1; else t.compOffUnpaid += 1;
         break;
+      case "work_from_home":
+        t.workFromHome += 1;
+        t.workFromHomeDates.push(date);
+        break;
       default: t.pending += 1;
     }
   }
-  t.presentDays = t.full + (t.half + t.halfLeave) * cfg.halfDayFactor;
+  t.workFromHomeDates.sort();
+  t.presentDays = t.full + t.workFromHome + (t.half + t.halfLeave) * cfg.halfDayFactor;
   t.allowanceUsed = t.paidLeave + t.halfLeavePaid * 0.5;
   t.leavesLeft = Math.max(0, cfg.paidLeaveQuota - t.allowanceUsed);
   t.compOffLeft = Math.max(0, t.holidayWork - t.compOff);
@@ -529,7 +543,8 @@ export function computeSalary(input: ComputeSalaryInput): SalaryComputation {
     dates.map(date => ({ date, status: byDate.get(date) ?? null })),
     config,
   );
-  const fullDays = tally.full, halfDays = tally.half;
+  // A work-from-home day (2026-11-30) is a full day worked: paid, and counted, as a Full Day.
+  const fullDays = tally.full + tally.workFromHome, halfDays = tally.half;
   const paidLeaveDays = tally.paidLeave, unpaidLeaveDays = tally.unpaidLeave;
   const absentDays = tally.absent, holidayDays = tally.holiday, pendingDays = tally.pending;
   const compOffDays = tally.compOff, compOffUnpaidDays = tally.compOffUnpaid;
@@ -619,6 +634,8 @@ export function computeSalary(input: ComputeSalaryInput): SalaryComputation {
     compOffDays,
     compOffUnpaidDays,
     compOffLeft: tally.compOffLeft,
+    workFromHomeDays: tally.workFromHome,
+    workFromHomeDates: tally.workFromHomeDates,
     lines,
     adjustments,
   };

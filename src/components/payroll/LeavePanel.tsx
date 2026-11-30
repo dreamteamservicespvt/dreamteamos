@@ -4,9 +4,10 @@ import { AlertTriangle, CalendarPlus, Check, Clock3, Loader2, X } from "lucide-r
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import {
-  approvedLeaveOnRequests, cancelLeaveRequest, isHalfDayLeave, leaveWorkingDates, requestWorkingDates,
-  submitLeaveRequest, watchMemberLeaveRequests,
+  approvedLeaveOnRequests, cancelLeaveRequest, isHalfDayLeave, isWorkFromHome, leaveWorkingDates, periodMonthFor,
+  requestWorkingDates, submitLeaveRequest, watchMemberLeaveRequests, workFromHomeQuotaOf, workFromHomeTaken,
 } from "@/services/leave";
+import { isSunday } from "@/services/techAttendance";
 import { isWholeDaySplit, splitLeaveDays, type LeaveSplit } from "@/utils/leaveAllowance";
 import { formatDayCount, formatDays, paidLeaveUsed } from "@/utils/payrollEngine";
 import type { LeaveDuration, LeaveRequest, LeaveStatus, PayrollConfig, SalaryComputation } from "@/types/payroll";
@@ -23,14 +24,23 @@ import type { LeaveDuration, LeaveRequest, LeaveStatus, PayrollConfig, SalaryCom
  * (ONE working day, of which the member works the other half). A half day takes half a day of the same allowance —
  * inside it the day is paid in full; past it the day is recorded and paid as a half day — and the preview says
  * which before anything is sent. Tech members (/tech/salary) and sales members (/sales/salary) share this panel.
+ *
+ * ── Work from home (owner, 2026-11-30) ────────────────────────────────────────────────────────
+ * A third choice beside Full day / Half day: ONE working day worked from home, with a reason (required). Not leave —
+ * the day is W on the calendar and paid like a normal day — and at most two per pay period, counting requests still
+ * waiting (`workFromHomeTaken`). The header says "Work from home: 1 of 2 used"; a third is refused before sending.
  */
 
-const DURATIONS: { value: LeaveDuration; label: string }[] = [
+/** What the form asks for: a length of leave, or a work-from-home day. */
+type Choice = LeaveDuration | "work_from_home";
+
+const DURATIONS: { value: Choice; label: string }[] = [
   { value: "full_day", label: "Full day" },
   { value: "half_day", label: "Half day" },
+  { value: "work_from_home", label: "Work from home" },
 ];
 
-const EMPTY_FORM = { duration: "full_day" as LeaveDuration, fromDate: "", toDate: "", reason: "" };
+const EMPTY_FORM = { duration: "full_day" as Choice, fromDate: "", toDate: "", reason: "" };
 
 const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -102,6 +112,9 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
   const inFlight = useRef(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const halfDay = form.duration === "half_day";
+  const wfh = form.duration === "work_from_home";
+  /** Half day and work from home are one date each — no To field. */
+  const oneDate = halfDay || wfh;
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -117,6 +130,12 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
   const quota = config.paidLeaveQuota;
   const remaining = Math.max(0, quota - usedPaid);
 
+  /** Work-from-home days asked for or given in the period being viewed (pending included) — the header's count. */
+  const wfhQuota = workFromHomeQuotaOf(config);
+  const wfhUsed = requests.filter(r =>
+    isWorkFromHome(r) && (r.status === "pending" || r.status === "approved")
+    && periodMonthFor(r.fromDate, config.payDayOfMonth) === month).length;
+
   /**
    * Working days the drafted request would consume, split into paid and unpaid.
    *
@@ -125,6 +144,19 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
    */
   const preview = useMemo(() => {
     if (!form.fromDate) return null;
+    // Work from home: one working day, within the period's two (pending requests count).
+    if (wfh) {
+      const date = form.fromDate;
+      const taken = workFromHomeTaken(requests, date, config.payDayOfMonth);
+      const invalid = isSunday(date)
+        ? "That day is a Sunday — already a day off. Pick a working day."
+        : taken.includes(date)
+          ? "You have already asked to work from home on that day."
+          : taken.length >= wfhQuota
+            ? `You have used all ${wfhQuota} work-from-home days for this pay period (requests still waiting count too).`
+            : null;
+      return { days: invalid ? [] : [date], split: null, invalid, wfhNumber: taken.length + 1 };
+    }
     // A half day is the one date; the To field is not even shown.
     const to = halfDay ? form.fromDate : (form.toDate || form.fromDate);
     if (to < form.fromDate) return { days: [] as string[], split: null, invalid: "End date is before the start date." };
@@ -150,7 +182,8 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
     const onRequests = approvedLeaveOnRequests(requests);
     const split = splitLeaveDays({
       requestedDates: days,
-      duration: form.duration,
+      // Work from home returned above; what is left is a length of leave.
+      duration: form.duration as LeaveDuration,
       alreadyApprovedLeaveDates: onRequests.full,
       alreadyApprovedHalfLeaveDates: onRequests.half,
       alreadyUsedByPeriod: { [month]: usedPaid },
@@ -159,24 +192,29 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
     });
 
     return { days, split, invalid: null };
-  }, [form.fromDate, form.toDate, form.duration, halfDay, requests, month, usedPaid, quota, config.payDayOfMonth]);
+  }, [form.fromDate, form.toDate, form.duration, halfDay, wfh, wfhQuota, requests, month, usedPaid, quota, config.payDayOfMonth]);
+
+  /** A work-from-home request needs its reason (the owner: "they will mention reason also"). */
+  const reasonMissing = wfh && !form.reason.trim();
 
   const handleSubmit = async () => {
-    if (!user || !preview || preview.invalid || preview.days.length === 0 || inFlight.current) return;
+    if (!user || !preview || preview.invalid || preview.days.length === 0 || reasonMissing || inFlight.current) return;
     inFlight.current = true;
     setSubmitting(true);
     try {
       await submitLeaveRequest(
         { uid: user.uid, name: user.name },
-        {
-          fromDate: form.fromDate,
-          toDate: halfDay ? form.fromDate : (form.toDate || form.fromDate),
-          reason: form.reason,
-          duration: form.duration,
-        },
+        wfh
+          ? { fromDate: form.fromDate, toDate: form.fromDate, reason: form.reason, type: "work_from_home" }
+          : {
+            fromDate: form.fromDate,
+            toDate: halfDay ? form.fromDate : (form.toDate || form.fromDate),
+            reason: form.reason,
+            duration: form.duration as LeaveDuration,
+          },
       );
       toast({
-        title: halfDay ? "Half-day leave requested" : "Leave requested",
+        title: wfh ? "Work from home requested" : halfDay ? "Half-day leave requested" : "Leave requested",
         description: "Your admin or team lead will review it.",
       });
       setForm(EMPTY_FORM);
@@ -222,6 +260,10 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
               {formatDayCount(usedUnpaid)} unpaid
             </span>
           )}
+          {/* Pending requests included, so a member never has three in flight. */}
+          <span data-test="wfh-used" className="rounded-full bg-pink-500/10 px-2 py-0.5 text-[11px] font-semibold text-pink-600 dark:text-pink-300">
+            Work from home: {wfhUsed} of {wfhQuota} used
+          </span>
         </div>
         <button
           onClick={() => setOpen(v => !v)}
@@ -238,14 +280,15 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
           <div>
             <p id="leave-duration-label" className="mb-1.5 text-[11px] font-medium text-muted-foreground">How long</p>
             <div role="radiogroup" aria-labelledby="leave-duration-label"
-              className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border bg-background p-1 sm:inline-grid sm:w-auto">
+              className="grid w-full grid-cols-3 gap-1 rounded-xl border border-border bg-background p-1 sm:inline-grid sm:w-auto">
               {DURATIONS.map(d => {
                 const on = form.duration === d.value;
                 return (
                   <button key={d.value} type="button" role="radio" aria-checked={on} data-test={`leave-duration-${d.value}`}
                     // Leaving Half day drops nothing; entering it drops a To date it would never use.
-                    onClick={() => setForm(f => ({ ...f, duration: d.value, toDate: d.value === "half_day" ? "" : f.toDate }))}
-                    className={`h-9 min-w-[7rem] rounded-lg px-4 text-xs font-semibold transition-colors ${
+                    onClick={() => setForm(f => ({ ...f, duration: d.value, toDate: d.value === "full_day" ? f.toDate : "" }))}
+                    // Three choices share a 390px phone: no minimum width there, a roomy one from sm up.
+                    className={`h-9 rounded-lg px-2 text-xs font-semibold transition-colors sm:min-w-[7rem] sm:px-4 ${
                       on ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-accent hover:text-foreground"
                     }`}>
                     {d.label}
@@ -258,12 +301,17 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
                 One working day: you work one half and take the other half off. It uses half a day of your paid leave.
               </p>
             )}
+            {wfh && (
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                One working day from home. It counts as a normal working day (no leave used). {wfhQuota} per pay period.
+              </p>
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="leave-from" className="mb-1.5 block text-[11px] font-medium text-muted-foreground">
-                {halfDay ? "Date" : "From"}
+                {oneDate ? "Date" : "From"}
               </label>
               <input
                 id="leave-from" type="date" value={form.fromDate}
@@ -271,8 +319,8 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            {/* A half day is one date — no To. */}
-            {!halfDay && (
+            {/* A half day and a work-from-home day are one date — no To. */}
+            {!oneDate && (
               <div>
                 <label htmlFor="leave-to" className="mb-1.5 block text-[11px] font-medium text-muted-foreground">
                   To <span className="text-muted-foreground/60">(same day if blank)</span>
@@ -287,9 +335,12 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
           </div>
 
           <div>
-            <label htmlFor="leave-reason" className="mb-1.5 block text-[11px] font-medium text-muted-foreground">Reason</label>
+            <label htmlFor="leave-reason" className="mb-1.5 block text-[11px] font-medium text-muted-foreground">
+              Reason{wfh && <span className="text-destructive"> *</span>}
+            </label>
             <textarea
-              id="leave-reason" rows={2} value={form.reason} placeholder="Briefly, so your lead can decide quickly"
+              id="leave-reason" rows={2} value={form.reason}
+              placeholder={wfh ? "Why you need to work from home that day" : "Briefly, so your lead can decide quickly"}
               onChange={e => setForm(f => ({ ...f, reason: e.target.value }))}
               className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/20"
             />
@@ -300,6 +351,14 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
             <p className="flex items-center gap-1.5 text-xs text-destructive">
               <AlertTriangle className="h-3.5 w-3.5" /> {preview.invalid}
             </p>
+          )}
+          {wfh && preview && !preview.invalid && preview.days.length > 0 && (
+            <div data-test="wfh-preview" className="rounded-xl border border-pink-500/30 bg-pink-500/10 px-3.5 py-3 text-xs">
+              <p className="font-semibold text-foreground">Work from home · {day(preview.days[0])}</p>
+              <p className="mt-1 text-muted-foreground">
+                Shown as W on your calendar and paid like a normal working day. This is {"wfhNumber" in preview ? preview.wfhNumber : 1} of {wfhQuota} work-from-home days this pay period.
+              </p>
+            </div>
           )}
           {preview && !preview.invalid && preview.split && preview.days.length > 0 && (
             <div data-test="leave-preview" className={`rounded-xl border px-3.5 py-3 text-xs ${
@@ -319,7 +378,7 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
           <button
             onClick={handleSubmit}
             data-test="leave-submit"
-            disabled={submitting || !preview || !!preview.invalid || preview.days.length === 0}
+            disabled={submitting || !preview || !!preview.invalid || preview.days.length === 0 || reasonMissing}
             className="flex h-10 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
@@ -340,7 +399,9 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
             return (
               <div key={r.id} data-test="leave-history-row" className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
                 <div className="min-w-0 flex-1">
-                  {isHalfDayLeave(r) ? (
+                  {isWorkFromHome(r) ? (
+                    <p className="text-sm font-medium text-foreground">Work from home · {day(r.fromDate)}</p>
+                  ) : isHalfDayLeave(r) ? (
                     <p className="text-sm font-medium text-foreground">Half day · {day(r.fromDate)}</p>
                   ) : (
                     <p className="text-sm font-medium text-foreground">

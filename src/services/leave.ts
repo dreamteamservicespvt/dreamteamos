@@ -5,14 +5,14 @@ import { db } from "./firebase";
 import { recordAudit } from "./auditLog";
 import { sendNotification } from "./notifications";
 import { fetchPayrollConfig } from "./payroll";
-import { attendanceKey, clearAttendanceOverride, isSunday, setAttendanceOverride } from "./techAttendance";
+import { attendanceKey, clearAttendanceOverride, isSunday, setAttendanceOverride, type AttendanceStatus } from "./techAttendance";
 import { formatDayCount, payPeriodForDate, payPeriodForMonth, periodDates } from "@/utils/payrollEngine";
 import {
   splitLeaveDays, describeLeaveSplit, isWholeDaySplit, type LeaveMark, type LeaveSplit,
 } from "@/utils/leaveAllowance";
 import { getSalaryRoute } from "@/utils/roleHelpers";
 import {
-  DEFAULT_PAYROLL_CONFIG, type LeaveDuration, type LeaveRequest, type LeaveStatus,
+  DEFAULT_PAYROLL_CONFIG, type LeaveDuration, type LeaveRequest, type LeaveRequestType, type LeaveStatus,
 } from "@/types/payroll";
 import type { AppUser, UserRole } from "@/types";
 
@@ -40,27 +40,61 @@ import type { AppUser, UserRole } from "@/types";
  * half a day of the same allowance. Inside it the day is written `half_leave` and paid in full (worked half + paid
  * leave half); past it the day is written `half` — paid as a half day, the half-day version of "leave past the
  * allowance counts as absence". `duration` on the request says which, and undo reads it back (`approvalMarks`).
+ *
+ * ── Work from home (owner, 2026-11-30) ────────────────────────────────────────────────────────
+ * The same form (and the same `leave_requests` collection, `type: "work_from_home"`) asks for ONE working day worked
+ * from home, with a reason. It is not leave: approval writes `work_from_home` (W), paid like a Full Day, and it never
+ * touches the paid-leave allowance — every leave count here skips it. A member may hold at most
+ * `PayrollConfig.workFromHomeQuota` (2) per pay period: pending + approved requests are counted at submit
+ * (`workFromHomeTaken`), and W marks already on the attendance record at approval.
  */
+
+/** A work-from-home request (2026-11-30)? Absent `type` is leave. */
+export const isWorkFromHome = (request: Pick<LeaveRequest, "type">): boolean => request.type === "work_from_home";
+
+/** The live policy's work-from-home days per pay period (2 when the stored policy predates it). */
+export const workFromHomeQuotaOf = (config?: { workFromHomeQuota?: number }): number =>
+  Math.max(0, Math.floor(config?.workFromHomeQuota ?? DEFAULT_PAYROLL_CONFIG.workFromHomeQuota ?? 2));
+
+/**
+ * The work-from-home days a member has ASKED FOR or been GIVEN in the pay period holding `date` — pending and
+ * approved requests (a rejected or withdrawn one gives its day back). Pure; the panel and `submitLeaveRequest` share it.
+ */
+export function workFromHomeTaken(
+  requests: LeaveRequest[],
+  date: string,
+  cycleStartDay = DEFAULT_PAYROLL_CONFIG.payDayOfMonth,
+  excludeRequestId?: string,
+): string[] {
+  const period = periodMonthFor(date, cycleStartDay);
+  return requests
+    .filter(r => isWorkFromHome(r) && r.id !== excludeRequestId && (r.status === "pending" || r.status === "approved"))
+    .map(r => r.fromDate)
+    .filter(d => periodMonthFor(d, cycleStartDay) === period)
+    .sort();
+}
 
 /** A half-day request? Absent `duration` is a full day — every request made before half days existed. */
 export const isHalfDayLeave = (request: Pick<LeaveRequest, "duration">): boolean => request.duration === "half_day";
 
 /** "Half day" / "Full day" — how a request's length is shown on every list. */
-export const leaveDurationLabel = (request: Pick<LeaveRequest, "duration">): string =>
-  isHalfDayLeave(request) ? "Half day" : "Full day";
+export const leaveDurationLabel = (request: Pick<LeaveRequest, "duration" | "type">): string =>
+  isWorkFromHome(request) ? "Work from home" : isHalfDayLeave(request) ? "Half day" : "Full day";
 
 /**
  * The working days a request covers. A half-day request is its ONE date, whatever `toDate` holds (it is written
  * equal to `fromDate`; reading only `fromDate` keeps a hand-edited document from becoming a range of half days).
  */
-export function requestWorkingDates(request: Pick<LeaveRequest, "fromDate" | "toDate" | "duration">): string[] {
-  return isHalfDayLeave(request)
+export function requestWorkingDates(request: Pick<LeaveRequest, "fromDate" | "toDate" | "duration" | "type">): string[] {
+  // A work-from-home request is one date too (2026-11-30).
+  return isHalfDayLeave(request) || isWorkFromHome(request)
     ? leaveWorkingDates(request.fromDate, request.fromDate)
     : leaveWorkingDates(request.fromDate, request.toDate);
 }
 
 /** "half-day leave on 2026-07-22" / "leave 2026-07-20 → 2026-07-22" — a request in an audit line. */
-function requestInWords(request: Pick<LeaveRequest, "fromDate" | "toDate" | "duration">): string {
+function requestInWords(request: Pick<LeaveRequest, "fromDate" | "toDate" | "duration" | "type">): string {
+  if (isWorkFromHome(request)) return `work from home on ${request.fromDate}`;
   if (isHalfDayLeave(request)) return `half-day leave on ${request.fromDate}`;
   return `leave ${request.fromDate}${request.toDate !== request.fromDate ? ` → ${request.toDate}` : ""}`;
 }
@@ -188,6 +222,56 @@ export interface SubmitLeaveInput {
   reason: string;
   /** Full day (the default) or half day — a half day is `fromDate` alone; `toDate` is ignored and written equal. */
   duration?: LeaveDuration;
+  /** Leave (the default) or work from home (2026-11-30): one date, a reason required, within the period's quota. */
+  type?: LeaveRequestType;
+}
+
+/** The member's own requests, read once — for the work-from-home quota at submit. */
+async function memberRequests(memberId: string): Promise<LeaveRequest[]> {
+  const snap = await getDocs(query(collection(db, "leave_requests"), where("memberId", "==", memberId)));
+  return snap.docs.map(d => ({ ...(d.data() as LeaveRequest), id: d.id }));
+}
+
+/**
+ * A member asks to work from home on one day (2026-11-30). Refused on a Sunday, without a reason, on a day they
+ * already asked for, and once pending + approved work-from-home days in that pay period reach the quota (2).
+ */
+async function submitWorkFromHome(member: Pick<AppUser, "uid" | "name">, input: SubmitLeaveInput): Promise<string> {
+  const date = input.fromDate;
+  if (!date) throw new Error("Pick the day you will work from home.");
+  if (isSunday(date)) throw new Error("That day is a Sunday — already a day off. Pick a working day.");
+  const reason = input.reason.trim();
+  if (!reason) throw new Error("Write a reason for working from home.");
+
+  const policy = await fetchPayrollConfig();
+  const quota = workFromHomeQuotaOf(policy);
+  const taken = workFromHomeTaken(await memberRequests(member.uid), date, policy.payDayOfMonth);
+  if (taken.includes(date)) throw new Error("You have already asked to work from home on that day.");
+  if (taken.length >= quota) {
+    throw new Error(`You have already used ${quota} of ${quota} work-from-home days in this pay period (pending ones included).`);
+  }
+
+  const ref = await addDoc(collection(db, "leave_requests"), {
+    memberId: member.uid,
+    memberName: member.name,
+    fromDate: date,
+    toDate: date,
+    month: periodMonthFor(date, policy.payDayOfMonth),
+    type: "work_from_home" satisfies LeaveRequestType,
+    reason,
+    status: "pending" satisfies LeaveStatus,
+    createdAt: serverTimestamp(),
+  });
+
+  await recordAudit({
+    action: "leave_submitted",
+    actor: { uid: member.uid, name: member.name },
+    target: { id: member.uid, name: member.name },
+    summary: `${member.name} asked to work from home on ${date}`,
+    after: { fromDate: date, toDate: date, reason, type: "work_from_home" },
+  });
+
+  return ref.id;
 }
 
 /** Employee submits a leave request. Nothing hits attendance until someone approves it. */
@@ -195,6 +279,7 @@ export async function submitLeaveRequest(
   member: Pick<AppUser, "uid" | "name">,
   input: SubmitLeaveInput,
 ): Promise<string> {
+  if (input.type === "work_from_home") return submitWorkFromHome(member, input);
   const halfDay = input.duration === "half_day";
   // A half day is one date: the day the member works half of.
   const toDate = halfDay ? input.fromDate : input.toDate;
@@ -257,7 +342,8 @@ export interface LeaveOnRecord {
 export function approvedLeaveOnRequests(requests: LeaveRequest[], excludeRequestId?: string): LeaveOnRecord {
   const out: LeaveOnRecord = { full: [], half: [] };
   for (const r of requests) {
-    if (r.status !== "approved" || r.id === excludeRequestId) continue;
+    // A work-from-home day (2026-11-30) is not leave.
+    if (r.status !== "approved" || r.id === excludeRequestId || isWorkFromHome(r)) continue;
     // Days this request itself booked as absence are not leave and never were.
     const absent = new Set(r.absentDates || []);
     const days = requestWorkingDates(r).filter(date => !absent.has(date));
@@ -352,6 +438,8 @@ export async function approveLeaveRequest(
   request: LeaveRequest,
   actor: { uid: string; name?: string },
 ): Promise<LeaveSplit> {
+  // Never settle a work-from-home day against the leave allowance — it has its own approval.
+  if (isWorkFromHome(request)) throw new Error("A work-from-home request is approved with approveWorkFromHome.");
   const halfDay = isHalfDayLeave(request);
   const days = requestWorkingDates(request);
   const [policy, used, link] = await Promise.all([
@@ -423,6 +511,66 @@ export async function approveLeaveRequest(
   return split;
 }
 
+/**
+ * Approve a work-from-home request (2026-11-30): writes `work_from_home` (W) on its day — paid like a Full Day, no
+ * allowance used. Refused when the member already holds the quota (2) of W marks in that pay period on the
+ * attendance record (an admin may have marked some by hand), so the limit holds whoever asked or marked first.
+ */
+export async function approveWorkFromHome(
+  request: LeaveRequest,
+  actor: { uid: string; name?: string },
+): Promise<void> {
+  const date = request.fromDate;
+  const [policy, link, marks] = await Promise.all([
+    fetchPayrollConfig(),
+    salaryLinkFor(request.memberId),
+    getDocs(query(collection(db, "attendance"), where("memberId", "==", request.memberId)))
+      .then(snap => snap.docs.map(d => d.data() as { date?: string; status?: string }))
+      .catch(err => {
+        // A failed read must not block the approval; the submit already counted the requests.
+        console.error("[leave] could not read the member's attendance for the work-from-home limit:", err);
+        return [] as { date?: string; status?: string }[];
+      }),
+  ]);
+  const quota = workFromHomeQuotaOf(policy);
+  const period = periodMonthFor(date, policy.payDayOfMonth);
+  const held = marks.filter(m =>
+    m.status === "work_from_home" && !!m.date && m.date !== date && periodMonthFor(m.date, policy.payDayOfMonth) === period);
+  if (held.length >= quota) {
+    throw new Error(`${request.memberName} already has ${quota} work-from-home days in this pay period.`);
+  }
+
+  await setAttendanceOverride({ uid: request.memberId, name: request.memberName }, date, "work_from_home", actor);
+  await updateDoc(doc(db, "leave_requests", request.id), {
+    status: "approved" satisfies LeaveStatus,
+    reviewedBy: actor.uid,
+    reviewedByName: actor.name || "",
+    reviewedAt: serverTimestamp(),
+  });
+
+  await recordAudit({
+    action: "leave_approved",
+    actor,
+    target: { id: request.memberId, name: request.memberName },
+    month: request.month,
+    summary: `Approved ${request.memberName}'s work from home on ${date}`,
+    before: { status: request.status },
+    after: { status: "approved", type: "work_from_home", date },
+  });
+
+  await sendNotification({
+    userId: request.memberId,
+    type: "leave_approved",
+    title: "Work From Home Approved",
+    message: `You can work from home on ${date}. The day counts as a full working day.`,
+    link,
+  }).catch(() => undefined);
+}
+
+/** "work-from-home" / "half-day leave" / "leave" — a request in a sentence. */
+const requestNoun = (request: Pick<LeaveRequest, "duration" | "type">): string =>
+  isWorkFromHome(request) ? "work-from-home" : isHalfDayLeave(request) ? "half-day leave" : "leave";
+
 export async function rejectLeaveRequest(
   request: LeaveRequest,
   note: string,
@@ -436,7 +584,7 @@ export async function rejectLeaveRequest(
     reviewNote: note.trim(),
   });
 
-  const what = isHalfDayLeave(request) ? "half-day leave" : "leave";
+  const what = requestNoun(request);
   await recordAudit({
     action: "leave_rejected",
     actor,
@@ -450,7 +598,7 @@ export async function rejectLeaveRequest(
   await sendNotification({
     userId: request.memberId,
     type: "leave_rejected",
-    title: "Leave Not Approved",
+    title: isWorkFromHome(request) ? "Work From Home Not Approved" : "Leave Not Approved",
     message: note.trim()
       ? `Your ${what} request for ${request.fromDate} was not approved: ${note.trim()}`
       : `Your ${what} request for ${request.fromDate} was not approved.`,
@@ -464,8 +612,10 @@ export async function rejectLeaveRequest(
  * A half-day request's one day holds `half_leave` within the allowance, `half` beyond it (2026-10-12).
  */
 export function approvalMarks(
-  request: Pick<LeaveRequest, "fromDate" | "toDate" | "leaveDates" | "absentDates" | "duration">,
-): Map<string, LeaveMark> {
+  request: Pick<LeaveRequest, "fromDate" | "toDate" | "leaveDates" | "absentDates" | "duration" | "type">,
+): Map<string, LeaveMark | Extract<AttendanceStatus, "work_from_home">> {
+  // A work-from-home approval wrote W on its one day (2026-11-30).
+  if (isWorkFromHome(request)) return new Map([[request.fromDate, "work_from_home" as const]]);
   const absent = new Set(request.absentDates || []);
   const half = isHalfDayLeave(request);
   return new Map(requestWorkingDates(request).map((date): [string, LeaveMark] => [
@@ -512,7 +662,7 @@ export async function undoLeaveDecision(
     actor,
     target: { id: request.memberId, name: request.memberName },
     month: request.month,
-    summary: `Undid the ${request.status} decision on ${request.memberName}'s ${isHalfDayLeave(request) ? "half-day leave" : "leave"} ${request.fromDate}`,
+    summary: `Undid the ${request.status} decision on ${request.memberName}'s ${requestNoun(request)} ${request.fromDate}`,
     before: { status: request.status },
     after: { status: "pending" },
   });
@@ -532,7 +682,7 @@ export async function cancelLeaveRequest(
     actor,
     target: { id: request.memberId, name: request.memberName },
     month: request.month,
-    summary: `${request.memberName} withdrew their ${isHalfDayLeave(request) ? "half-day leave" : "leave"} request for ${request.fromDate}`,
+    summary: `${request.memberName} withdrew their ${requestNoun(request)} request for ${request.fromDate}`,
     before: { status: request.status },
     after: { status: "cancelled" },
   });
@@ -542,7 +692,8 @@ export async function cancelLeaveRequest(
 export function approvedLeaveDatesIn(requests: LeaveRequest[], month: string, cycleStartDay?: number): string[] {
   const inPeriod = new Set(periodDates(payPeriodForMonth(month, cycleStartDay)));
   return requests
-    .filter(r => r.status === "approved")
+    // Work-from-home days (2026-11-30) are not leave.
+    .filter(r => r.status === "approved" && !isWorkFromHome(r))
     .flatMap(r => leaveWorkingDates(r.fromDate, r.toDate))
     .filter(date => inPeriod.has(date));
 }

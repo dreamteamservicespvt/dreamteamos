@@ -5,8 +5,8 @@ import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
-  approveLeaveRequest, isHalfDayLeave, leaveDurationLabel, rejectLeaveRequest, requestWorkingDates,
-  undoLeaveDecision, watchPendingLeaveRequests,
+  approveLeaveRequest, approveWorkFromHome, isHalfDayLeave, isWorkFromHome, leaveDurationLabel, rejectLeaveRequest,
+  requestWorkingDates, undoLeaveDecision, watchPendingLeaveRequests,
 } from "@/services/leave";
 import { splitLeaveDays, describeLeaveSplit, isWholeDaySplit } from "@/utils/leaveAllowance";
 import { formatDays } from "@/utils/payrollEngine";
@@ -25,6 +25,9 @@ import type { LeaveRequest } from "@/types/payroll";
  *
  * Each row says Full day or Half day (2026-10-12): a half day is one date, takes half a day of the allowance, and is
  * written as Half-day leave (paid in full) or — past the allowance — as a half day.
+ *
+ * A work-from-home request (2026-11-30) is a row too, chip "Work from home": approving writes W on its day (paid like a
+ * normal day, no allowance) and is refused when the member already has two W days in that pay period.
  */
 
 interface LeaveApprovalsPanelProps {
@@ -68,6 +71,15 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
     if (!user) return;
     setBusyId(request.id);
     try {
+      if (isWorkFromHome(request)) {
+        await approveWorkFromHome(request, { uid: user.uid, name: user.name });
+        setLastDecision({ ...request, status: "approved" });
+        toast({
+          title: "Work from home approved",
+          description: `${request.memberName} · ${day(request.fromDate)} counts as a full working day`,
+        });
+        return;
+      }
       // The split the approval actually wrote — not this panel's floor estimate, which said "all
       // paid" for a request that had just become absences because of leave taken earlier.
       const split = await approveLeaveRequest(request, { uid: user.uid, name: user.name });
@@ -78,7 +90,12 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
       });
     } catch (error) {
       console.error("Failed to approve leave:", error);
-      toast({ title: "Could not approve", variant: "destructive" });
+      // Says why — e.g. the member already has two work-from-home days this period.
+      toast({
+        title: "Could not approve",
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
     } finally {
       setBusyId(null);
     }
@@ -87,7 +104,7 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
   const handleReject = async (request: LeaveRequest) => {
     if (!user) return;
     const { confirmed, inputValue } = await confirm({
-      title: `Reject ${request.memberName}'s ${isHalfDayLeave(request) ? "half-day leave" : "leave"}?`,
+      title: `Reject ${request.memberName}'s ${isWorkFromHome(request) ? "work from home" : isHalfDayLeave(request) ? "half-day leave" : "leave"}?`,
       description: "They'll be notified. A short reason helps them plan.",
       confirmText: "Reject",
       variant: "destructive",
@@ -100,7 +117,7 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
     try {
       await rejectLeaveRequest(request, inputValue || "", { uid: user.uid, name: user.name });
       setLastDecision({ ...request, status: "rejected" });
-      toast({ title: "Leave rejected", description: request.memberName });
+      toast({ title: isWorkFromHome(request) ? "Work from home rejected" : "Leave rejected", description: request.memberName });
     } catch (error) {
       console.error("Failed to reject leave:", error);
       toast({ title: "Could not reject", variant: "destructive" });
@@ -164,8 +181,10 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
         <div className="divide-y divide-warning/10">
           {visible.map(request => {
             const half = isHalfDayLeave(request);
+            const wfh = isWorkFromHome(request);
             const days = requestWorkingDates(request);
-            const split = splitFor(request);
+            // Work from home uses no allowance, so it has no paid / unpaid split to warn about.
+            const split = wfh ? null : splitFor(request);
             const busy = busyId === request.id;
             return (
               <div key={request.id} data-test="leave-approval-row" className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
@@ -176,7 +195,8 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
                     {/* Full day or half day — the first thing an approver needs to know about the request. */}
                     <span data-test="leave-duration"
                       className={`ml-2 inline-block rounded-full border px-2 py-px align-middle text-[10px] font-semibold ${
-                        half ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300" : "border-border bg-background text-muted-foreground"
+                        wfh ? "border-pink-500/30 bg-pink-500/10 text-pink-600 dark:text-pink-300"
+                          : half ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300" : "border-border bg-background text-muted-foreground"
                       }`}>
                       {leaveDurationLabel(request)}
                     </span>
@@ -184,10 +204,10 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
                       {/* One unit: at 390px the duration chip pushed "13 Oct" onto two lines (browser check, 2026-10-13). */}
                       <span className="whitespace-nowrap">
                         {day(request.fromDate)}
-                        {!half && request.toDate !== request.fromDate && ` – ${day(request.toDate)}`}
+                        {!half && !wfh && request.toDate !== request.fromDate && ` – ${day(request.toDate)}`}
                       </span>
-                      {half ? " · one half of the day off" : <>{" · "}{days.length} working day{days.length === 1 ? "" : "s"}</>}
-                      {split.unpaidDays > 0 && (
+                      {wfh ? " · works from home that day" : half ? " · one half of the day off" : <>{" · "}{days.length} working day{days.length === 1 ? "" : "s"}</>}
+                      {split && split.unpaidDays > 0 && (
                         <>
                           {" · "}
                           <span data-test="leave-absence-warning"

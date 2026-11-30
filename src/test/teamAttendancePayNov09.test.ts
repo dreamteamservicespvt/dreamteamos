@@ -128,7 +128,7 @@ describe("dayMark / dayLabel — Sunday vs holiday", () => {
 
   it("other marks are unchanged", () => {
     expect(dayMark("full", weekday, true)).toBe("P");
-    expect(dayMark("holiday_work", sunday, false)).toBe("W");
+    expect(dayMark("holiday_work", sunday, false)).toBe("HW");
     expect(dayLabel("absent", weekday, false)).toBe("Absent");
   });
 });

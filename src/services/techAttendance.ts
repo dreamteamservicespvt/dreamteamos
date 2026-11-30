@@ -22,7 +22,7 @@ import type { UserRole } from "@/types";
 
 /**
  * A day's status. Two came with comp-off (owner, 2026-10-10):
- *  • `holiday_work` (W) — the admin marks a Sunday or an announced holiday on which the person worked. It adds no pay
+ *  • `holiday_work` (HW — was W until 2026-11-30, when W went to work from home) — the admin marks a Sunday or an announced holiday on which the person worked. It adds no pay
  *    by itself (a Sunday never changes pay); it earns ONE comp-off credit for that pay cycle, a half day included.
  *  • `comp_off` (C) — a working day the person is paid for in return. Paid like a full day, never one of the two paid
  *    leaves. Credits are good for the cycle they were earned in only; a C beyond them is unpaid.
@@ -33,8 +33,14 @@ import type { UserRole } from "@/types";
  *    day of the paid-leave allowance; inside it the day is paid in full (the worked half + the paid leave half),
  *    past it the day pays like a half day. Written by an approved half-day request (`services/leave`) or by hand.
  *    Not the same as `half` (H), which is half a day WORKED with no leave behind it — half a day's pay, no allowance.
+ *
+ * And one with work from home (owner, 2026-11-30):
+ *  • `work_from_home` (W) — "Work from home": a working day worked from home. Paid exactly like a Full Day and never
+ *    touches the paid-leave allowance. Written by an approved work-from-home request (`services/leave`, at most
+ *    `PayrollConfig.workFromHomeQuota` — 2 — per pay period) or by hand on the grid.
  */
-export type AttendanceStatus = "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off";
+export type AttendanceStatus =
+  | "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off" | "work_from_home";
 
 export const ATTENDANCE_META: Record<AttendanceStatus, { label: string; short: string; tone: string }> = {
   full: { label: "Full Day", short: "P", tone: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30" },
@@ -45,8 +51,11 @@ export const ATTENDANCE_META: Record<AttendanceStatus, { label: string; short: s
   // every cell that shows a mark — the 18px desktop column, the phone cards and the calendars' 8px chip.
   half_leave: { label: "Half-day leave", short: "HL", tone: "bg-indigo-500/15 text-indigo-600 border-indigo-500/30" },
   holiday: { label: "Holiday", short: "—", tone: "bg-slate-400/15 text-slate-500 border-slate-400/30" },
-  holiday_work: { label: "Worked on holiday", short: "W", tone: "bg-violet-500/15 text-violet-600 border-violet-500/30" },
+  // HW since 2026-11-30: the owner gave W to work from home.
+  holiday_work: { label: "Worked on holiday", short: "HW", tone: "bg-violet-500/15 text-violet-600 border-violet-500/30" },
   comp_off: { label: "Comp Off", short: "C", tone: "bg-teal-500/15 text-teal-600 border-teal-500/30" },
+  // Pink: a worked day (paid like P) that is plainly not the office's green P.
+  work_from_home: { label: "Work from home", short: "W", tone: "bg-pink-500/15 text-pink-600 border-pink-500/30" },
 };
 
 /**
@@ -241,8 +250,10 @@ export interface AttendanceSummary {
   presentDays: number;
   /** Paid leave still available — in days, so it can be 1½ once a half-day leave is taken. */
   leavesLeft: number;
-  /** Holidays worked (W) — each one comp-off credit for the period. */
+  /** Holidays worked (HW) — each one comp-off credit for the period. */
   holidayWork: number;
+  /** Work-from-home days (W, 2026-11-30) — worked days, paid like Present; not in `full`. */
+  workFromHome: number;
   /** Comp Off days (C) paid out of those credits. */
   compOff: number;
   /** Comp Off days beyond the credits — unpaid. */
@@ -271,6 +282,7 @@ export function summarize(days: ResolvedDay[], config?: Partial<PayrollConfig>):
     presentDays: t.presentDays,
     leavesLeft: t.leavesLeft,
     holidayWork: t.holidayWork,
+    workFromHome: t.workFromHome,
     compOff: t.compOff,
     compOffUnpaid: t.compOffUnpaid,
     compOffLeft: t.compOffLeft,

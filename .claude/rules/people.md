@@ -96,6 +96,25 @@ deductions, Payroll's deduction rows and CSV (two columns), Sales Payroll's brea
 Media TODAY board (`half_leave` / a pending half-day request → the away group, "Half-day leave" / "Asked for a half-day
 leave — not approved yet", `smmAttendance.halfDayLeaveAskedOn`).
 
+**Work from home (owner, 2026-11-30: "an option work from home … represented as W … two work from home per month";
+"sales vallaki kuda same").** Apply for leave (`LeavePanel`, tech and sales) offers **Full day / Half day / Work from
+home**. Work from home = ONE working date (no Sunday) + a **required** reason, saved in `leave_requests` as
+`type: "work_from_home"` (no `duration`; absent `type` = leave). At most `PayrollConfig.workFromHomeQuota` (default 2)
+per member per PAY PERIOD: the form and `submitLeaveRequest` count pending + approved WFH requests
+(`leave.workFromHomeTaken`; a rejected / withdrawn one frees its day; the same day twice is refused); the header says
+"Work from home: N of 2 used" (`wfh-used`). Approval is `leave.approveWorkFromHome` (`LeaveApprovalsPanel` pink chip
+"Work from home", "works from home that day"): writes **W `work_from_home`** (pink) on the day, refused when the
+attendance record already holds 2 W in that pay period (hand marks count), notification "Work From Home Approved";
+`approveLeaveRequest` refuses a WFH request; reject / undo (`approvalMarks` → `work_from_home`) / withdraw as for leave.
+**Pay:** a W day is a full day worked — `tallyAttendance.workFromHome` (+ dates, apart from `full` so the grid shows it),
+`presentDays` counts it, `computeSalary` adds it to `fullDays` (`SalaryComputation.workFromHomeDays/Dates`, optional);
+it never touches the leave allowance (every leave count skips WFH requests). Shown on the grid ("1W", legend, editor
+"Work from home — paid like Present" on working days, tech and sales), MyDayCalendar / SalesDayCalendar chips, My Salary,
+the sales AttendanceCard, UpdatePopup, the payslip (Work From Home row) and analytics' Days Present. The SMM TODAY board
+and the server checker read W as present and never treat a WFH request as leave asked. **"Worked on holiday" prints HW**
+since this change (its stored status `holiday_work` is unchanged). Tests: `workFromHomeRequestNov30`,
+`workFromHomeDisplayNov30`.
+
 **Team Attendance salary line + 🎉 holidays (owner, 2026-11-09: "show salary count to the tech lead, based on the
 attendance of the tech team members"; "represent the holiday with some other emoji (🎉)"; then "don't ask, take the
 best decision").** Under each member's totals on the TECH side of Team Attendance (the tech team leader, and the tech /
@@ -287,6 +306,10 @@ assignment day (`workDates.workCountsOn`; a bulk slot on `slot.assignedAt`, else
   is recorded as a half day and costs half a day's pay (exactly what a Half Day costs, at the policy's factor). A full day
   of leave that finds only half a day of allowance left is half paid. Approve, reject, undo, the grid, the calendars,
   the salary, the payslip and the Social Media board all show and count it as half a day.
+- **Work from home (owner, 2026-11-30):** tech and sales members may ask for a work-from-home day (one date + a reason)
+  from Apply for leave; at most two per pay period, requests still waiting included. Approved, the day is W on every
+  calendar and paid like a normal working day; it is never leave and never uses the two paid leaves. "Worked on
+  holiday" is shown as HW.
 - **Check-out** requires the Drive-upload declaration first; the daily check-in prompt cannot be
   dismissed on a working day, and does not appear on a Sunday or an announced holiday. A member SMM Delivery Control
   covers (Live) gives a reason for each social-media piece of theirs that is due, late or behind before checking out

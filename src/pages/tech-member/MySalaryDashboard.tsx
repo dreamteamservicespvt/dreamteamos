@@ -38,6 +38,8 @@ const DAY_TONE: Record<AttendanceStatus, string> = {
   holiday: "bg-muted text-muted-foreground border-border",
   holiday_work: "bg-violet-500/15 text-violet-600 border-violet-500/30",
   comp_off: "bg-teal-500/15 text-teal-600 border-teal-500/30",
+  // Work from home (2026-11-30) — the pink of its W mark everywhere else.
+  work_from_home: "bg-pink-500/15 text-pink-600 border-pink-500/30",
 };
 
 export default function MySalaryDashboard() {
@@ -309,7 +311,9 @@ export default function MySalaryDashboard() {
               show the paid month's old counts (26 Full Days next to a red Absent day). */}
           <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Stat icon={CalendarDays} label="Working Days" value={lc.workingDays} />
-            <Stat icon={CheckCircle2} label="Full Days" value={lc.fullDays} tone="success" />
+            {/* Full Days include work-from-home days (paid the same); the hint says how many (2026-11-30). */}
+            <Stat icon={CheckCircle2} label="Full Days" value={lc.fullDays} tone="success"
+              hint={lc.workFromHomeDays ? `incl. ${lc.workFromHomeDays} work from home` : undefined} />
             <Stat icon={Clock} label="Half Days" value={lc.halfDays} tone={lc.halfDays ? "warning" : undefined} />
             <Stat icon={AlertCircle} label="Absent" value={lc.absentDays} tone={lc.absentDays ? "destructive" : undefined} />
             {/* In days: a half-day leave uses ½ of the allowance, so this can read "1½/2" (2026-10-12). */}

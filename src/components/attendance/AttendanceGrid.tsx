@@ -68,12 +68,19 @@ function Totals({ days, statuses, size, config }: {
           <span className="text-indigo-600 font-semibold">{sum.halfLeave}HL</span>
         </div>
       )}
+      {/* Work from home (2026-11-30), once there is any — worked days, paid like P, never leave. */}
+      {sum.workFromHome > 0 && (
+        <div className="text-[9px] mt-0.5 whitespace-nowrap" data-test="grid-work-from-home">
+          <span className="text-pink-600 font-semibold">{sum.workFromHome}W</span>
+          <span className="text-muted-foreground"> · work from home</span>
+        </div>
+      )}
       {/* In days — "1½" once half a day of the allowance is spent. */}
       <div className="text-[9px] text-muted-foreground mt-0.5">Leaves left: {formatDayCount(sum.leavesLeft)}</div>
-      {/* Comp-off (2026-10-10): holidays worked (W), comp-off days taken (C), credits left — once there are any. */}
+      {/* Comp-off (2026-10-10): holidays worked (HW — W until 2026-11-30), comp-off days taken (C), credits left. */}
       {(sum.holidayWork > 0 || sum.compOff + sum.compOffUnpaid > 0) && (
         <div className="text-[9px] mt-0.5 whitespace-nowrap" data-test="grid-comp-off">
-          <span className="text-violet-600 font-semibold">{sum.holidayWork}W</span>{" "}
+          <span className="text-violet-600 font-semibold">{sum.holidayWork}HW</span>{" "}
           <span className="text-teal-600 font-semibold">{sum.compOff + sum.compOffUnpaid}C</span>
           <span className="text-muted-foreground"> · {sum.compOffLeft} left</span>
         </div>

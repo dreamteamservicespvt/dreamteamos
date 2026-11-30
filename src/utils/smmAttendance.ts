@@ -179,7 +179,8 @@ export function handlesHeading(person: Pick<SmmTeamPerson, "handles" | "source">
 // ─── Today ─────────────────────────────────────────────────────────────────────────────────────────
 
 /** An admin's mark for a day (techAttendance's statuses — kept here as a plain union so this file stays pure). */
-export type DayMark = "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off";
+export type DayMark =
+  | "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off" | "work_from_home";
 
 /**
  * What a person's day says today:
@@ -220,6 +221,8 @@ export interface TodayStatus {
 const KIND_OF_MARK: Record<DayMark, TodayKind> = {
   full: "present", half: "half", absent: "absent", leave: "leave", half_leave: "half_leave", holiday: "holiday",
   holiday_work: "present", comp_off: "leave",
+  // Work from home (2026-11-30): working today, from home — present, nobody needs to call them about being away.
+  work_from_home: "present",
 };
 
 /**
@@ -279,10 +282,14 @@ export function todayCounts(kinds: TodayKind[]): TodayCounts {
 }
 
 /** A leave request as the board reads it. `duration` absent = a full day (every request before 2026-10-12). */
-type AskedRequest = { memberId: string; fromDate: string; toDate: string; status?: string; duration?: string };
+type AskedRequest = { memberId: string; fromDate: string; toDate: string; status?: string; duration?: string; type?: string };
 
-/** Does an undecided request cover `day`? A half-day request covers its one date only. */
+/**
+ * Does an undecided LEAVE request cover `day`? A half-day request covers its one date only. A work-from-home request
+ * (`type: "work_from_home"`, 2026-11-30) lives in the same collection but is no leave: the person is working.
+ */
 const asksFor = (r: AskedRequest, day: string): boolean => {
+  if (r.type === "work_from_home") return false;
   if (r.status && r.status !== "pending") return false;
   const to = r.duration === "half_day" ? r.fromDate : (r.toDate || r.fromDate);
   return r.fromDate <= day && day <= to;

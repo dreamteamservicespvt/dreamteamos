@@ -160,6 +160,8 @@ export async function generatePayslipPdf(input: PayslipInput): Promise<jsPDF> {
   y = pairGrid(pdf, y, [
     ["Working Days", String(c.workingDays)],
     ["Days Present", String(c.fullDays)],
+    // Work from home (2026-11-30): already inside Days Present — shown only on a slip that has some.
+    ...((c.workFromHomeDays ?? 0) > 0 ? [["Work From Home", String(c.workFromHomeDays)]] as [string, string][] : []),
     ["Half Days", String(c.halfDays)],
     // Decimals ("1.5"), never "½": the slip's standard font may not carry the glyph (2026-10-12).
     ["Paid Leave", String(c.paidLeaveDays)],

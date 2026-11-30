@@ -208,7 +208,9 @@ export default function MemberAnalyticsDashboard({ member, showRevenue = true }:
         todayStr,
       }),
     }));
-    return summarize(days).full;
+    // A work-from-home day (2026-11-30) is a day present too.
+    const s = summarize(days);
+    return s.full + s.workFromHome;
   }, [checkins, marks, holidays, todayStr, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stats = useMemo(() => {

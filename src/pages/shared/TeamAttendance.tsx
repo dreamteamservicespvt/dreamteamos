@@ -335,7 +335,7 @@ export default function TeamAttendance() {
       {/* Legend + announced holidays. Every mark the grid can show — on the sales side too, where H is not offered
           for hand-marking but an approved half-day leave past the allowance writes one (see `statusOptions`). */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        {[...STATUS_ORDER, "holiday_work" as const, "comp_off" as const].map((s) => (
+        {[...STATUS_ORDER, "work_from_home" as const, "holiday_work" as const, "comp_off" as const].map((s) => (
           <span key={s} className={cn("text-[11px] px-2 py-0.5 rounded-full border", ATTENDANCE_META[s].tone)}>
             {/* A Sunday keeps "—"; an announced holiday shows 🎉 (2026-11-09, `techAttendance.dayMark`). */}
             {s === "holiday" ? "— · Sunday" : `${ATTENDANCE_META[s].short} · ${ATTENDANCE_META[s].label}`}
@@ -447,13 +447,22 @@ export default function TeamAttendance() {
                 {ATTENDANCE_META.holiday_work.label} <span className="font-normal opacity-80">— earns 1 comp off this cycle</span>
               </button>
             ) : (
-              <button onClick={() => applyStatus(editing.member, editing.date, "comp_off")} data-test="mark-comp-off"
-                disabled={editingCompOff.left <= 0 && editing.current !== "comp_off"}
-                title={editingCompOff.left <= 0 && editing.current !== "comp_off" ? "No comp off left — mark a holiday they worked first" : undefined}
-                className={cn("mb-2 w-full px-3 py-2 rounded-lg text-xs font-medium border text-left disabled:opacity-40", ATTENDANCE_META.comp_off.tone,
-                  editing.current === "comp_off" && "ring-2 ring-primary")}>
-                {ATTENDANCE_META.comp_off.label} <span className="font-normal opacity-80">— paid · {editingCompOff.left} left this cycle</span>
-              </button>
+              <>
+                <button onClick={() => applyStatus(editing.member, editing.date, "comp_off")} data-test="mark-comp-off"
+                  disabled={editingCompOff.left <= 0 && editing.current !== "comp_off"}
+                  title={editingCompOff.left <= 0 && editing.current !== "comp_off" ? "No comp off left — mark a holiday they worked first" : undefined}
+                  className={cn("mb-2 w-full px-3 py-2 rounded-lg text-xs font-medium border text-left disabled:opacity-40", ATTENDANCE_META.comp_off.tone,
+                    editing.current === "comp_off" && "ring-2 ring-primary")}>
+                  {ATTENDANCE_META.comp_off.label} <span className="font-normal opacity-80">— paid · {editingCompOff.left} left this cycle</span>
+                </button>
+                {/* Work from home (owner, 2026-11-30): a working day worked from home — paid like Present, never leave.
+                    Offered on working days only, on the tech and the sales side alike. */}
+                <button onClick={() => applyStatus(editing.member, editing.date, "work_from_home")} data-test="mark-work-from-home"
+                  className={cn("mb-2 w-full px-3 py-2 rounded-lg text-xs font-medium border text-left", ATTENDANCE_META.work_from_home.tone,
+                    editing.current === "work_from_home" && "ring-2 ring-primary")}>
+                  {ATTENDANCE_META.work_from_home.label} <span className="font-normal opacity-80">— paid like Present</span>
+                </button>
+              </>
             )}
             <div className="grid grid-cols-2 gap-2">
               {statusOptions.map((s) => (

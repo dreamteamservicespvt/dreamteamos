@@ -223,7 +223,12 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-11-09)
+## 32. CURRENT PROJECT STATE (as of 2026-11-30)
+
+- 2026-11-30, **on `main`** — **Work from home**: a third choice in Apply for leave (tech and sales) — one date + a
+  required reason, approved like leave, **W** on every calendar, paid like a normal day, never leave, **2 per pay period**
+  (pending included); "Worked on holiday" now prints **HW** (`people.md` §9.13; history 2026-11-30). Owner to try: ask for
+  two WFH days as a member, see a third refused, approve one as the lead and find W on Team Attendance.
 
 - 2026-11-09, **on `main`** (`5372173`) — **Team Attendance**: each tech member's salary for the period (₹,
   days paid, Est. / Due / Paid — Payroll's own figure) under their totals for the tech team leader (and tech / main

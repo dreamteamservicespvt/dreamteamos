@@ -73,6 +73,11 @@ export interface PayrollConfig {
    * six-day/seven-day cycle can be introduced without rewriting the engine.
    */
   excludeSundays: boolean;
+  /**
+   * Work-from-home days a member may take per pay period (owner, 2026-11-30: "two work from home per month").
+   * Optional: absent = `DEFAULT_PAYROLL_CONFIG.workFromHomeQuota` (2).
+   */
+  workFromHomeQuota?: number;
   updatedBy?: string;
   updatedAt?: FirestoreTime;
 }
@@ -83,6 +88,7 @@ export const DEFAULT_PAYROLL_CONFIG: PayrollConfig = {
   halfDayFactor: 0.5,
   holidaysPaid: true,
   excludeSundays: true,
+  workFromHomeQuota: 2,
 };
 
 // ─── Bank / payout details ──────────────────────────────────────────────────
@@ -173,6 +179,14 @@ export type LeaveKind = "paid" | "unpaid" | "half_day";
  */
 export type LeaveDuration = "full_day" | "half_day";
 
+/**
+ * What a `leave_requests` document asks for (owner, 2026-11-30). `leave` — time off (Full day / Half day, as always);
+ * `work_from_home` — ONE working day worked from home: approval writes `work_from_home` (W), paid like a Full Day,
+ * never part of the paid-leave allowance, at most `PayrollConfig.workFromHomeQuota` (2) per pay period counting
+ * pending and approved requests. Absent = `leave` (every request before 2026-11-30).
+ */
+export type LeaveRequestType = "leave" | "work_from_home";
+
 export interface LeaveRequest {
   id: string;
   memberId: string;
@@ -190,6 +204,8 @@ export interface LeaveRequest {
    * full-day request still writes `leave` within the allowance and `absent` beyond it (`approveLeaveRequest`).
    */
   duration?: LeaveDuration;
+  /** Leave (absent = leave) or a work-from-home day (2026-11-30) — see `LeaveRequestType`. A WFH request has no `duration`. */
+  type?: LeaveRequestType;
   /**
    * @deprecated Never read. Every request was written `kind: "paid"` whatever it turned out to be, because whether a
    * day is paid is decided at approval against the allowance (`leaveDates` / `absentDates`), not when it is asked.
@@ -443,6 +459,9 @@ export interface SalaryComputation {
   /** Holidays the person worked in the period (W) — one comp-off credit each. */
   holidayWorkDays?: number;
   holidayWorkDates?: string[];
+  /** Work-from-home days (W, 2026-11-30) — already inside `fullDays`; absent on older frozen payments. */
+  workFromHomeDays?: number;
+  workFromHomeDates?: string[];
   /** Comp Off days (C) covered by those credits — paid in full. */
   compOffDays?: number;
   /** Comp Off days beyond the credits — unpaid. */

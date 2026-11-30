@@ -31,19 +31,24 @@ import { presenceFromToday, type SmmMonitorPerson, type SmmPresence } from "./sm
 import { weekdayOf } from "./smmCadence.js";
 
 /** An admin's mark for a day (the attendance statuses — `techAttendance.AttendanceStatus`). */
-export type ServerDayMark = "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off";
+export type ServerDayMark =
+  | "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off" | "work_from_home";
 
 /** The board's kinds (`smmAttendance.TodayKind`). */
 export type ServerTodayKind =
   | "present" | "half" | "not_in" | "leave" | "leave_asked" | "half_leave" | "half_leave_asked" | "absent" | "holiday"
   | "no_checkin";
 
-const MARKS: readonly ServerDayMark[] = ["full", "half", "absent", "leave", "half_leave", "holiday", "holiday_work", "comp_off"];
+const MARKS: readonly ServerDayMark[] = [
+  "full", "half", "absent", "leave", "half_leave", "holiday", "holiday_work", "comp_off", "work_from_home",
+];
 
 /** The board's reading of a mark (comp-off: worked on a holiday = here; a Comp Off day = a paid day away). */
 const KIND_OF_MARK: Record<ServerDayMark, ServerTodayKind> = {
   full: "present", half: "half", absent: "absent", leave: "leave", half_leave: "half_leave", holiday: "holiday",
   holiday_work: "present", comp_off: "leave",
+  // Work from home (2026-11-30): working today, from home.
+  work_from_home: "present",
 };
 
 export interface ServerTodayInput {
@@ -94,8 +99,12 @@ export interface ServerAttendanceDocs {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** Does this request cover `day`? A half day covers its one date; a missing `toDate` reads as one day. */
+/**
+ * Does this LEAVE request cover `day`? A half day covers its one date; a missing `toDate` reads as one day. A
+ * work-from-home request (`type: "work_from_home"`, 2026-11-30) shares the collection but is no leave — never covers.
+ */
 function covers(r: Record<string, unknown>, day: string): boolean {
+  if (r.type === "work_from_home") return false;
   const from = str(r.fromDate);
   if (!from) return false;
   const to = r.duration === "half_day" ? from : str(r.toDate) || from;
