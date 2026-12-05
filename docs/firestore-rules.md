@@ -427,11 +427,54 @@ service cloud.firestore {
     // requester creates it, the holder or the sales admin decides it, and the approval's transaction writes the
     // two members' `leads` and the `numberLocks` doc from that person's browser. Who may decide is checked in the
     // app (utils/numberRequest.mayDecideNumberRequest) — a UI rule, like most here.
+    // ── Daily Operations + AI Influencers & Products (2026-12-05) ─────────────────────────────────
+    // The tech team only, inside its own team (teamAdminUid = the tech admin's uid = a member's createdBy).
+    function techRole()  { return isStaff() && role() in ['tech_admin', 'tech_member', 'tech_team_leader']; }
+    function myTeam()    { return role() == 'tech_admin' ? request.auth.uid
+                                 : get(/databases/$(database)/documents/users/$(request.auth.uid)).data.createdBy; }
+    function techLead()  { return role() in ['tech_admin', 'tech_team_leader']; }
+    match /daily_ops/{id} {
+      // Your own day, written only under your own id; read by you and your team's leader / admin.
+      allow read:  if techRole() && (resource.data.uid == request.auth.uid || (techLead() && resource.data.teamAdminUid == myTeam()));
+      allow create, update: if techRole() && request.resource.data.uid == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.date
+        && request.resource.data.teamAdminUid == myTeam();
+    }
+    match /ai_influencers/{id} {
+      allow read:   if techRole() && resource.data.teamAdminUid == myTeam();
+      allow create: if techRole() && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.teamAdminUid == myTeam();
+      // The creator or a leader edits; anyone in the team may add a stats reading (only `accounts` / `updatedAt` change).
+      allow update: if techRole() && resource.data.teamAdminUid == myTeam()
+        && request.resource.data.teamAdminUid == resource.data.teamAdminUid
+        && request.resource.data.createdByUid == resource.data.createdByUid
+        && (techLead() || resource.data.createdByUid == request.auth.uid
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accounts', 'updatedAt']));
+      allow delete: if techRole() && resource.data.teamAdminUid == myTeam()
+        && (techLead() || resource.data.createdByUid == request.auth.uid);
+    }
+    match /ai_influencer_secrets/{id} {
+      // Passwords: only the influencer's creator, or a leader / the admin of its team.
+      function parent() { return get(/databases/$(database)/documents/ai_influencers/$(id)).data; }
+      allow read, write: if techRole() && (
+        (exists(/databases/$(database)/documents/ai_influencers/$(id))
+          && parent().teamAdminUid == myTeam() && (techLead() || parent().createdByUid == request.auth.uid)));
+    }
+    match /ai_products/{id} {
+      allow read:   if techRole() && resource.data.teamAdminUid == myTeam();
+      allow create: if techRole() && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.teamAdminUid == myTeam();
+      allow update, delete: if techRole() && resource.data.teamAdminUid == myTeam()
+        && (techLead() || resource.data.createdByUid == request.auth.uid)
+        && (request.method == 'delete' || request.resource.data.createdByUid == resource.data.createdByUid);
+    }
+
     match /{collection}/{document=**} {
       allow read, write: if isStaff() && !(collection in [
         'flow_accounts', 'flow_account_secrets', 'flow_usage', 'paid_accounts', 'paid_account_secrets', 'gemini_api_keys',
         'invoices', 'invoice_counters', 'invoice_numbers', 'invoice_settings',
-        'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state'
+        'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
+        'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products'
       ]) && !collection.matches('devos_.*');
     }
   }

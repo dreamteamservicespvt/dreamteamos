@@ -17,7 +17,7 @@ import {
 } from "@/services/aiInfluencers";
 import {
   INFLUENCER_SECTORS, PLATFORM_LABELS, STAT_LABELS, compactCount, growthSince, latestStats, normalizeUrl, parseCount,
-  platformOfUrl, usernameFromUrl, type SocialAccount, type SocialPlatform,
+  platformOfUrl, safeHref, usernameFromUrl, type SocialAccount, type SocialPlatform,
 } from "@/utils/aiInfluencers";
 import { teamAdminUidOf } from "@/utils/dailyOps";
 import type { AppUser } from "@/types";
@@ -157,8 +157,8 @@ function AccountRow({ user, inf, acc, manage }: { user: AppUser; inf: AiInfluenc
         <div className="ml-auto flex gap-1.5">
           <button type="button" onClick={() => setStatsOpen((o) => !o)} data-test="see-stats"
             className="flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted"><BarChart3 size={13} /> See stats</button>
-          {acc.url && (
-            <a href={acc.url} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"><ExternalLink size={13} /> Open</a>
+          {safeHref(acc.url) && (
+            <a href={safeHref(acc.url)} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"><ExternalLink size={13} /> Open</a>
           )}
         </div>
       </div>
@@ -294,7 +294,7 @@ function ProductCard({ user, product, influencers, onEdit }: { user: AppUser; pr
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-card" data-test="product-card">
       {ConfirmDialog}
-      {product.imageUrl ? <img src={product.imageUrl} alt={product.name} className="aspect-video w-full object-cover" /> : (
+      {safeHref(product.imageUrl) ? <img src={safeHref(product.imageUrl)} alt={product.name} className="aspect-video w-full object-cover" /> : (
         <div className="flex aspect-video items-center justify-center bg-muted"><Package className="text-muted-foreground" /></div>
       )}
       <div className="space-y-2 p-3">
@@ -313,9 +313,9 @@ function ProductCard({ user, product, influencers, onEdit }: { user: AppUser; pr
         {product.notes && <p className="text-xs text-muted-foreground">{product.notes}</p>}
         {promotedOn.length > 0 && <div className="flex flex-wrap gap-1">{promotedOn.map((i) => <span key={i.id} className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{i.name}</span>)}</div>}
         <div className="flex flex-wrap gap-1.5">
-          {product.link && <a href={product.link} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground"><ExternalLink size={12} /> Product</a>}
-          {product.postLinks.map((l) => (
-            <a key={l.id} href={l.url} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs text-foreground hover:bg-muted"><ExternalLink size={12} /> {PLATFORM_LABELS[l.platform]}</a>
+          {safeHref(product.link) && <a href={safeHref(product.link)} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground"><ExternalLink size={12} /> Product</a>}
+          {product.postLinks.filter((l) => safeHref(l.url)).map((l) => (
+            <a key={l.id} href={safeHref(l.url)} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs text-foreground hover:bg-muted"><ExternalLink size={12} /> {PLATFORM_LABELS[l.platform]}</a>
           ))}
         </div>
       </div>

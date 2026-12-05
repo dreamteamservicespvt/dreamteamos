@@ -69,6 +69,11 @@ export function normalizeUrl(raw: string): string {
   return "";
 }
 
+/** A link safe to put in an href: http(s) only (a stored `javascript:` link would run on click). */
+export function safeHref(url: string | null | undefined): string | undefined {
+  return url && /^https?:///i.test(url.trim()) ? url.trim() : undefined;
+}
+
 /** The platform a link belongs to, when its host says so. */
 export function platformOfUrl(url: string): SocialPlatform | null {
   const host = hostOf(url);

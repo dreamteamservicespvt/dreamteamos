@@ -123,8 +123,9 @@ export async function updateInfluencer(row: AiInfluencer, input: InfluencerInput
 }
 
 export async function deleteInfluencer(row: AiInfluencer): Promise<void> {
-  await deleteDoc(doc(db, AI_INFLUENCERS, row.id));
+  // Secrets first: their rule reads the influencer to know who may touch them.
   await deleteDoc(doc(db, AI_INFLUENCER_SECRETS, row.id)).catch(() => undefined);
+  await deleteDoc(doc(db, AI_INFLUENCERS, row.id));
 }
 
 export async function getInfluencerPassword(influencerId: string, accountId: string): Promise<string> {
