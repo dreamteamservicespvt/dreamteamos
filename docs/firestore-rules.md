@@ -538,6 +538,9 @@ service cloud.firestore {
 
 ## Status
 
+**Republished 2026-12-05** with the Daily Operations / AI Influencers rules, by Firebase CLI (`firebase deploy --only firestore:rules --project dts-manager --account manaclgs@gmail.com` from a file holding exactly the block above; compiled and released). Checked from outside: anonymous reads of `daily_ops`, `ai_influencers`, `ai_influencer_secrets`, `ai_products`, `users` → 403, `public_badges` → 200.
+
+
 **Published on 2026-10-18** (≈10:58 UTC, from the block above, character-for-character; the console had
 `allow read, write: if true` until then — anyone could read, write and delete everything). Checked from outside
 right after: every collection probed (`employee_profiles`, `member_credentials`, `users`, `leads`, `payroll_lines`,
