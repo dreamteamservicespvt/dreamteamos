@@ -160,7 +160,12 @@ followers / following / posts (YouTube: subscribers / videos / views), when and 
 stats** adds a reading (`recordStats`, ≤ 60 kept). The counts are TYPED from the opened profile, never fetched:
 Instagram has no official API for another account and scraping is forbidden (Liveteck, 2026-11-21) — a Graph API link
 for our own Business accounts is the later step. **Products:** name, link, photo (Cloudinary), notes, the influencers it
-is promoted on, post links. Scoped by `teamAdminUid`. Code: `utils/aiInfluencers` (pure: links, usernames, counts,
+is promoted on, post links. **Products, second pass (2026-12-05):** a status (Draft / Promoting / Done; absent =
+Promoting), quick-switched on the card; search (name, notes, creator), status chips with counts, influencer filter, sort
+(Newest / Most views / Name); totals strip (products, views, likes); each post link carries typed **views / likes /
+comments** readings (`postLinks[].stats`, ≤ 30, **Update** → `recordPostStats`, same no-scraping reason) with the 7-day
+view gain; the card adds up each post's latest reading. Pure rules `utils/aiProducts` (test `aiProductsDec05`); the
+form never writes stats. Scoped by `teamAdminUid`. Code: `utils/aiInfluencers` (pure: links, usernames, counts,
 growth), `services/aiInfluencers`.
 
 ## 24. BUSINESS RULES (IMPLEMENTED; verified in code)

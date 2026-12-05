@@ -225,6 +225,9 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-05)
 
+- 2026-12-05 (evening), **on `main`** — **AI Products**: status (Draft / Promoting / Done), search / filters / sort, typed
+  views / likes / comments per post with 7-day growth and product totals (`ai-accounts.md` §9.25).
+
 - 2026-12-05, **committed locally, not pushed** — **Daily Operations** (`/daily-ops`: the morning plan popup after
   check-in, priority order, WhatsApp message to copy; the check-out report Completed / Not completed + remarks; a calendar
   of past days; the team leader writes too and sees the team) and **AI Influencers & Products** (`/ai-influencers`:

@@ -11,7 +11,8 @@ import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { uploadToCloudinary } from "@/services/cloudinary";
 import {
-  canManage, createInfluencer, createProduct, deleteInfluencer, deleteProduct, getInfluencerPassword, recordStats,
+  canManage, createInfluencer, createProduct, deleteInfluencer, deleteProduct, getInfluencerPassword, recordPostStats, recordStats,
+  setProductStatus,
   updateInfluencer, updateProduct, watchInfluencers, watchProducts, type AiInfluencer, type AiProduct, type InfluencerInput,
   type ProductInput, type ProductLink,
 } from "@/services/aiInfluencers";
@@ -20,6 +21,10 @@ import {
   platformOfUrl, safeHref, usernameFromUrl, type SocialAccount, type SocialPlatform,
 } from "@/utils/aiInfluencers";
 import { teamAdminUidOf } from "@/utils/dailyOps";
+import {
+  DEFAULT_PRODUCT_FILTER, PRODUCT_STATUSES, PRODUCT_STATUS_LABELS, filterProducts, latestPostStats, productTotals,
+  statusCounts, statusOf, viewsGrowth, type ProductFilter, type ProductStatus,
+} from "@/utils/aiProducts";
 import type { AppUser } from "@/types";
 
 /**
@@ -39,6 +44,7 @@ export default function AiInfluencers() {
   const [products, setProducts] = useState<AiProduct[] | null>(null);
   const [editInf, setEditInf] = useState<AiInfluencer | "new" | null>(null);
   const [editProd, setEditProd] = useState<AiProduct | "new" | null>(null);
+  const [pf, setPf] = useState<ProductFilter>(DEFAULT_PRODUCT_FILTER);
   const team = user ? teamAdminUidOf(user) : "";
 
   useEffect(() => {
@@ -79,9 +85,13 @@ export default function AiInfluencers() {
         )
       ) : (
         !products ? <Spinner /> : !products.length ? <Empty text="No products yet. Add a product you created." /> : (
+          <ProductsView products={products} influencers={sortedInf} filter={pf} setFilter={setPf}>
+            {(shown) => !shown.length ? <Empty text="No product matches these filters." /> : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {products.map((p) => <ProductCard key={p.id} user={user} product={p} influencers={sortedInf} onEdit={() => setEditProd(p)} />)}
+            {shown.map((p) => <ProductCard key={p.id} user={user} product={p} influencers={sortedInf} onEdit={() => setEditProd(p)} />)}
           </div>
+            )}
+          </ProductsView>
         )
       )}
 
@@ -284,20 +294,80 @@ function InfluencerForm({ user, row, onClose }: { user: AppUser; row: AiInfluenc
   );
 }
 
+const STATUS_CLS: Record<ProductStatus, string> = {
+  draft: "bg-muted text-muted-foreground",
+  promoting: "bg-primary/10 text-primary",
+  done: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+};
+
+/** Search, status chips, influencer and sort above the product grid (2026-12-05). */
+function ProductsView({ products, influencers, filter, setFilter, children }: {
+  products: AiProduct[]; influencers: AiInfluencer[]; filter: ProductFilter; setFilter: (f: ProductFilter) => void;
+  children: (shown: AiProduct[]) => React.ReactNode;
+}) {
+  const counts = statusCounts(products);
+  const shown = filterProducts(products, filter);
+  const all = products.reduce((t, p) => { const x = productTotals(p); return { views: t.views + x.views, likes: t.likes + x.likes }; }, { views: 0, likes: 0 });
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Products" value={String(products.length)} />
+        <Stat label="Views (latest)" value={compactCount(all.views)} />
+        <Stat label="Likes (latest)" value={compactCount(all.likes)} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} placeholder="Search name, notes, creator" aria-label="Search products" className={inputCls + " sm:max-w-xs"} />
+        <select aria-label="Influencer" value={filter.influencer} onChange={(e) => setFilter({ ...filter, influencer: e.target.value })} className={inputCls + " w-auto"}>
+          <option value="all">All influencers</option>
+          {influencers.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+        </select>
+        <select aria-label="Sort" value={filter.sort} onChange={(e) => setFilter({ ...filter, sort: e.target.value as ProductFilter["sort"] })} className={inputCls + " w-auto"}>
+          <option value="newest">Newest</option><option value="views">Most views</option><option value="name">Name</option>
+        </select>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {(["all", ...PRODUCT_STATUSES] as const).map((st) => (
+          <button key={st} type="button" onClick={() => setFilter({ ...filter, status: st })}
+            className={"h-8 rounded-full border px-3 text-xs font-medium " + (filter.status === st ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted")}>
+            {st === "all" ? "All" : PRODUCT_STATUS_LABELS[st]} ({counts[st]})
+          </button>
+        ))}
+      </div>
+      {children(shown)}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return <div className="min-w-0 rounded-xl border border-border bg-card p-3"><p className="truncate text-[11px] text-muted-foreground">{label}</p><p className="text-lg font-bold text-foreground">{value}</p></div>;
+}
+
 function ProductCard({ user, product, influencers, onEdit }: { user: AppUser; product: AiProduct; influencers: AiInfluencer[]; onEdit: () => void }) {
   const { confirm, ConfirmDialog } = useConfirm();
+  const { toast } = useToast();
   const manage = canManage(user, product);
+  const [statsFor, setStatsFor] = useState<ProductLink | null>(null);
   const promotedOn = influencers.filter((i) => product.influencerIds.includes(i.id));
+  const status = statusOf(product);
+  const totals = productTotals(product);
+  const now = Date.now();
   const remove = async () => {
     if ((await confirm({ title: `Delete ${product.name}?`, description: "The product and its links are removed.", confirmText: "Delete", variant: "destructive" })).confirmed) await deleteProduct(product);
   };
+  const changeStatus = async (st: ProductStatus) => {
+    try { await setProductStatus(product, st); } catch { toast({ title: "Status not saved", variant: "destructive" }); }
+  };
+  const posts = product.postLinks.filter((l) => safeHref(l.url));
   return (
-    <section className="overflow-hidden rounded-xl border border-border bg-card" data-test="product-card">
+    <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card" data-test="product-card">
       {ConfirmDialog}
-      {safeHref(product.imageUrl) ? <img src={safeHref(product.imageUrl)} alt={product.name} className="aspect-video w-full object-cover" /> : (
-        <div className="flex aspect-video items-center justify-center bg-muted"><Package className="text-muted-foreground" /></div>
-      )}
-      <div className="space-y-2 p-3">
+      <div className="relative">
+        {safeHref(product.imageUrl) ? <img src={safeHref(product.imageUrl)} alt={product.name} className="aspect-video w-full object-cover" /> : (
+          <div className="flex aspect-video items-center justify-center bg-muted"><Package className="text-muted-foreground" /></div>
+        )}
+        <span className={"absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold backdrop-blur " + STATUS_CLS[status]} data-test="product-status">{PRODUCT_STATUS_LABELS[status]}</span>
+      </div>
+      <div className="flex flex-1 flex-col space-y-2 p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="truncate font-semibold text-foreground">{product.name}</h3>
@@ -312,14 +382,87 @@ function ProductCard({ user, product, influencers, onEdit }: { user: AppUser; pr
         </div>
         {product.notes && <p className="text-xs text-muted-foreground">{product.notes}</p>}
         {promotedOn.length > 0 && <div className="flex flex-wrap gap-1">{promotedOn.map((i) => <span key={i.id} className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{i.name}</span>)}</div>}
-        <div className="flex flex-wrap gap-1.5">
+        {posts.length > 0 && (
+          <div className="rounded-lg bg-muted/50 p-2 text-xs" data-test="product-totals">
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-foreground">
+              <span><Eye size={12} className="mr-1 inline" />{compactCount(totals.views)} views</span>
+              <span>{compactCount(totals.likes)} likes</span>
+              <span>{compactCount(totals.comments)} comments</span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {totals.updatedAt ? `${totals.measured} of ${totals.posts} posts counted · ${format(totals.updatedAt, "d MMM, h:mm a")}` : "No counts yet — open a post and update its stats."}
+            </p>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          {posts.map((l) => {
+            const ls = latestPostStats(l);
+            const g = viewsGrowth(l, 7, now);
+            return (
+              <div key={l.id} className="flex items-center gap-1.5">
+                <a href={safeHref(l.url)} target="_blank" rel="noreferrer" className="flex h-8 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs text-foreground hover:bg-muted"><ExternalLink size={12} /> {PLATFORM_LABELS[l.platform]}</a>
+                <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+                  {ls ? `${compactCount(ls.views)} views · ${compactCount(ls.likes)} likes` : "no stats"}
+                  {g !== null && <span className={g >= 0 ? " text-emerald-600 dark:text-emerald-400" : " text-destructive"}> {g >= 0 ? "+" : ""}{compactCount(g)} / 7d</span>}
+                </span>
+                {manage && <button type="button" onClick={() => setStatsFor(l)} aria-label="Update post stats" className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-primary/10"><TrendingUp size={12} /> Update</button>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
           {safeHref(product.link) && <a href={safeHref(product.link)} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md bg-primary px-2 text-xs font-semibold text-primary-foreground"><ExternalLink size={12} /> Product</a>}
-          {product.postLinks.filter((l) => safeHref(l.url)).map((l) => (
-            <a key={l.id} href={safeHref(l.url)} target="_blank" rel="noreferrer" className="flex h-8 items-center gap-1 rounded-md border border-border px-2 text-xs text-foreground hover:bg-muted"><ExternalLink size={12} /> {PLATFORM_LABELS[l.platform]}</a>
-          ))}
+          {manage && (
+            <select aria-label="Status" value={status} onChange={(e) => changeStatus(e.target.value as ProductStatus)} className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground">
+              {PRODUCT_STATUSES.map((st) => <option key={st} value={st}>{PRODUCT_STATUS_LABELS[st]}</option>)}
+            </select>
+          )}
         </div>
       </div>
+      {statsFor && <PostStatsDialog user={user} product={product} post={statsFor} onClose={() => setStatsFor(null)} />}
     </section>
+  );
+}
+
+/** Type the counts read from the opened post; each save is a new reading (history kept, 30 max). */
+function PostStatsDialog({ user, product, post, onClose }: { user: AppUser; product: AiProduct; post: ProductLink; onClose: () => void }) {
+  const { toast } = useToast();
+  const last = latestPostStats(post);
+  const [views, setViews] = useState(last ? String(last.views) : "");
+  const [likes, setLikes] = useState(last ? String(last.likes) : "");
+  const [comments, setComments] = useState(last ? String(last.comments) : "");
+  const [saving, setSaving] = useState(false);
+  const history = [...(post.stats || [])].sort((a, b) => b.at - a.at).slice(0, 5);
+  const save = async () => {
+    const v = parseCount(views), l = parseCount(likes || "0"), c = parseCount(comments || "0");
+    if (v === null || l === null || c === null) { toast({ title: "Type numbers like 1200 or 1.2K", variant: "destructive" }); return; }
+    setSaving(true);
+    try { await recordPostStats(product, post.id, { views: v, likes: l, comments: c, at: Date.now(), byName: user.name }); onClose(); }
+    catch { toast({ title: "Not saved", variant: "destructive" }); } finally { setSaving(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader><DialogTitle>{PLATFORM_LABELS[post.platform]} post stats</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          {safeHref(post.url) && <a href={safeHref(post.url)} target="_blank" rel="noreferrer" className="flex h-9 items-center gap-1.5 text-sm font-medium text-primary"><ExternalLink size={14} /> Open the post, then type its counts</a>}
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="Views"><input inputMode="decimal" value={views} onChange={(e) => setViews(e.target.value)} className={inputCls} /></Field>
+            <Field label="Likes"><input inputMode="decimal" value={likes} onChange={(e) => setLikes(e.target.value)} className={inputCls} /></Field>
+            <Field label="Comments"><input inputMode="decimal" value={comments} onChange={(e) => setComments(e.target.value)} className={inputCls} /></Field>
+          </div>
+          {history.length > 0 && (
+            <div className="space-y-1 text-[11px] text-muted-foreground">
+              <p className="font-medium">Earlier readings</p>
+              {history.map((h) => <p key={h.at}>{format(h.at, "d MMM, h:mm a")} — {compactCount(h.views)} views, {compactCount(h.likes)} likes, {compactCount(h.comments)} comments{h.byName ? ` · ${h.byName}` : ""}</p>)}
+            </div>
+          )}
+          <button type="button" onClick={save} disabled={saving || !views.trim()} className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-50">
+            {saving && <Loader2 size={14} className="animate-spin" />} Save reading
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -332,6 +475,7 @@ function ProductForm({ user, row, influencers, onClose }: { user: AppUser; row: 
   const [uploading, setUploading] = useState(false);
   const [ids, setIds] = useState<string[]>(row?.influencerIds || []);
   const [posts, setPosts] = useState<ProductLink[]>(row?.postLinks.length ? row.postLinks : [{ id: newId(), platform: "instagram", url: "" }]);
+  const [status, setStatus] = useState<ProductStatus>(row ? statusOf(row) : "promoting");
   const [saving, setSaving] = useState(false);
   const valid = useMemo(() => !!name.trim(), [name]);
 
@@ -345,7 +489,7 @@ function ProductForm({ user, row, influencers, onClose }: { user: AppUser; row: 
     if (link.trim() && !normalizeUrl(link)) { toast({ title: "Check the product link", variant: "destructive" }); return; }
     const input: ProductInput = {
       name, link: normalizeUrl(link), notes: notes.trim() || null, imageUrl: imageUrl || null, influencerIds: ids,
-      postLinks: posts.map((p) => ({ ...p, url: normalizeUrl(p.url) })).filter((p) => p.url),
+      postLinks: posts.map((p) => ({ ...p, url: normalizeUrl(p.url) })).filter((p) => p.url), status,
     };
     setSaving(true);
     try {
@@ -367,6 +511,11 @@ function ProductForm({ user, row, influencers, onClose }: { user: AppUser; row: 
               <input type="file" accept="image/*" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
             </label>
             {imageUrl && <img src={imageUrl} alt="" className="mt-2 h-24 rounded-lg object-cover" />}
+          </Field>
+          <Field label="Status">
+            <select value={status} onChange={(e) => setStatus(e.target.value as ProductStatus)} className={inputCls}>
+              {PRODUCT_STATUSES.map((st) => <option key={st} value={st}>{PRODUCT_STATUS_LABELS[st]}</option>)}
+            </select>
           </Field>
           <Field label="Notes"><input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} placeholder="Optional" /></Field>
           {influencers.length > 0 && (

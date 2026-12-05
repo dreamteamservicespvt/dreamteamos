@@ -15,6 +15,8 @@ import type { AppUser } from "@/types";
 import { teamAdminUidOf } from "@/utils/dailyOps";
 import type { SocialAccount, SocialPlatform, SocialStats } from "@/utils/aiInfluencers";
 import { withStats } from "@/utils/aiInfluencers";
+import type { PostStats, ProductStatus } from "@/utils/aiProducts";
+import { withPostStats } from "@/utils/aiProducts";
 
 export const AI_INFLUENCERS = "ai_influencers";
 export const AI_INFLUENCER_SECRETS = "ai_influencer_secrets";
@@ -32,7 +34,8 @@ export interface AiInfluencer {
   createdByName: string;
 }
 
-export interface ProductLink { id: string; platform: SocialPlatform; url: string }
+/** `stats` (2026-12-05): typed views / likes / comments readings, ≤ 30 — only `recordPostStats` adds to it. */
+export interface ProductLink { id: string; platform: SocialPlatform; url: string; stats?: PostStats[] }
 
 export interface AiProduct {
   id: string;
@@ -42,9 +45,13 @@ export interface AiProduct {
   notes?: string | null;
   influencerIds: string[];
   postLinks: ProductLink[];
+  /** 2026-12-05; absent = "promoting" (`utils/aiProducts.statusOf`). */
+  status?: ProductStatus | null;
   teamAdminUid: string;
   createdByUid: string;
   createdByName: string;
+  /** ms, set on create (2026-12-05) for the "Newest" sort; absent on older products. */
+  createdMs?: number;
 }
 
 /** The creator, the team leader and the tech admin may edit and see passwords; others in the team only look. */
@@ -139,19 +146,35 @@ export async function recordStats(row: AiInfluencer, accountId: string, stats: S
   await updateDoc(doc(db, AI_INFLUENCERS, row.id), { accounts, updatedAt: serverTimestamp() });
 }
 
-export type ProductInput = Pick<AiProduct, "name" | "link" | "imageUrl" | "notes" | "influencerIds" | "postLinks">;
+export type ProductInput = Pick<AiProduct, "name" | "link" | "imageUrl" | "notes" | "influencerIds" | "postLinks" | "status">;
+
+/** The form never writes stats: a kept post keeps its saved readings, a new one starts empty. */
+const postsForSave = (posts: ProductLink[], previous: ProductLink[] = []) =>
+  posts.map((p) => ({ id: p.id, platform: p.platform, url: p.url, stats: previous.find((x) => x.id === p.id)?.stats ?? [] }));
 
 export async function createProduct(user: AppUser, input: ProductInput): Promise<void> {
   await addDoc(collection(db, AI_PRODUCTS), {
-    ...input, name: input.name.trim(), link: input.link.trim(),
+    ...input, name: input.name.trim(), link: input.link.trim(), postLinks: postsForSave(input.postLinks),
+    status: input.status ?? "promoting", createdMs: Date.now(),
     teamAdminUid: teamAdminUidOf(user), createdByUid: user.uid, createdByName: user.name, createdAt: serverTimestamp(),
   });
 }
 
 export async function updateProduct(row: AiProduct, input: ProductInput): Promise<void> {
-  await updateDoc(doc(db, AI_PRODUCTS, row.id), { ...input, name: input.name.trim(), link: input.link.trim(), updatedAt: serverTimestamp() });
+  await updateDoc(doc(db, AI_PRODUCTS, row.id), { ...input, name: input.name.trim(), link: input.link.trim(), postLinks: postsForSave(input.postLinks, row.postLinks), status: input.status ?? "promoting", updatedAt: serverTimestamp() });
 }
 
 export async function deleteProduct(row: AiProduct): Promise<void> {
   await deleteDoc(doc(db, AI_PRODUCTS, row.id));
+}
+
+/** Changes only the status (the card's quick switch). */
+export async function setProductStatus(row: AiProduct, status: ProductStatus): Promise<void> {
+  await updateDoc(doc(db, AI_PRODUCTS, row.id), { status, updatedAt: serverTimestamp() });
+}
+
+/** Adds one views / likes / comments reading to one post link. */
+export async function recordPostStats(row: AiProduct, postId: string, stats: PostStats): Promise<void> {
+  const postLinks = row.postLinks.map((p) => (p.id === postId ? withPostStats(p, stats) : p));
+  await updateDoc(doc(db, AI_PRODUCTS, row.id), { postLinks, updatedAt: serverTimestamp() });
 }
