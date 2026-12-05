@@ -150,6 +150,19 @@ the key too), `useGeminiApiKeys` (only while the tab is open), `lib/clipboard.ts
 leaked, API off or the project "denied access" (2026-10-30) = failed, unreachable = unchecked — measured live on 2026-10-10 against AdGen's 30
 keys: keys 1, 12, 18 invalid, 13, 16, 23–28 leaked (11 dead).
 
+### 9.25 AI Influencers & Products (2026-12-05) ✅
+Route `/ai-influencers` (`pages/shared/AiInfluencers.tsx`), same access as Daily Operations (`orders-work.md` §9.24).
+**AI Influencers:** account name, sector (list + free text), date of creation, creator; social accounts (Instagram and
+YouTube rows by default, **+ Add social media**: Facebook, X, Threads, Moj, Other) each with profile link (**Open**),
+username (filled from the link), password (`ai_influencer_secrets/{id}`, read on Show — only the creator, a team leader
+or the tech admin see Show / edit / delete; `services/aiInfluencers.canManage`). **See stats** shows the latest
+followers / following / posts (YouTube: subscribers / videos / views), when and by whom, and the 7-day gain; **Update
+stats** adds a reading (`recordStats`, ≤ 60 kept). The counts are TYPED from the opened profile, never fetched:
+Instagram has no official API for another account and scraping is forbidden (Liveteck, 2026-11-21) — a Graph API link
+for our own Business accounts is the later step. **Products:** name, link, photo (Cloudinary), notes, the influencers it
+is promoted on, post links. Scoped by `teamAdminUid`. Code: `utils/aiInfluencers` (pure: links, usernames, counts,
+growth), `services/aiInfluencers`.
+
 ## 24. BUSINESS RULES (IMPLEMENTED; verified in code)
 
 - **AI Accounts (2026-10-01):** a video job is marked complete only after its Flow credits are entered

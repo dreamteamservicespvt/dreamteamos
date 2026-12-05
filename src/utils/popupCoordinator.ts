@@ -31,6 +31,8 @@ export type PopupKind =
   /** The tech member's mandatory daily check-in — pending until it knows whether it is needed. */
   | "checkin"
   | "agreement"
+  /** Daily Operations: the morning plan (2026-12-05), after the check-in. */
+  | "daily_ops"
   | "profile"
   | "update"
   | "birthday"

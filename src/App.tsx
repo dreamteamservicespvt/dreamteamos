@@ -90,6 +90,8 @@ const Orders = lazy(() => import("@/pages/tech-admin/Orders"));
 const Clients = lazy(() => import("@/pages/shared/Clients"));
 const FeedbackUpsell = lazy(() => import("@/pages/shared/FeedbackUpsell"));
 const MemberAssignments = lazy(() => import("@/pages/tech-admin/MemberAssignments"));
+const DailyOpsPage = lazy(() => import("@/pages/shared/DailyOps"));
+const AiInfluencersPage = lazy(() => import("@/pages/shared/AiInfluencers"));
 const TeamLeaderWorkAssign = lazy(() => import("@/pages/tech-team-leader/WorkAssign"));
 const TeamLeaderMemberAssignments = lazy(() => import("@/pages/tech-team-leader/MemberAssignments"));
 const TeamAttendance = lazy(() => import("@/pages/shared/TeamAttendance"));
@@ -241,6 +243,16 @@ const App = () => (
             "main_admin", "tech_admin", "sales_admin", "accounts_admin", "tech_member", "sales_member", "tech_team_leader",
           ]} />}>
             <Route path="/dev-os/*" element={<DevOsPage />} />
+          </Route>
+
+          {/*
+            Daily Operations and AI Influencers & Products (2026-12-05): full-time, on-site tech members and team leaders,
+            and the tech admin. The role guard is here; each page also checks the full-time / on-site rule
+            (hooks/useDailyOpsAccess) and sends anyone else home.
+          */}
+          <Route element={<AppLayout allowedRoles={["tech_admin", "tech_member", "tech_team_leader"]} />}>
+            <Route path="/daily-ops" element={<DailyOpsPage />} />
+            <Route path="/ai-influencers" element={<AiInfluencersPage />} />
           </Route>
 
           {/*

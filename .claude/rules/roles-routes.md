@@ -237,6 +237,11 @@ One `AppLayout allowedRoles` group with the seven roles (`App.tsx`), lazy nested
 `/dev-os`. External creators stay confined to `EXTERNAL_CREATOR_ROUTES` and are refused by the server too. Every Dev OS
 notification links to `/dev-os…`, which every role can open. Nav: `DEV_OS_NAV` per role (`devos.md`).
 
+**Daily Operations / AI Influencers & Products (2026-12-05):** `/daily-ops` and `/ai-influencers` in one `AppLayout`
+group for `tech_admin`, `tech_member`, `tech_team_leader`; nav `DAILY_OPS_NAV` / `AI_INFLUENCERS_NAV`
+(`requiresDailyOps`, shown only when `useDailyOpsAccess` is true — full-time, not remote); each page re-checks and
+redirects to `/` (`orders-work.md` §9.24, `ai-accounts.md` §9.25).
+
 ### main_admin — `/main-admin/*`
 `dashboard` (Dashboard) · `team` (TeamManagement: all users, create admins) · `revenue`
 (RevenueOverview) · `tech` (TechDepartment) · `sales` (SalesDepartment) · `sessions`

@@ -1,0 +1,127 @@
+import { useEffect, useMemo, useState } from "react";
+import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
+import { format } from "date-fns";
+import { ListChecks, Loader2 } from "lucide-react";
+import { db } from "@/services/firebase";
+import { useAuthStore } from "@/store/authStore";
+import { useToast } from "@/hooks/use-toast";
+import { usePopupClaim } from "@/hooks/usePopupClaim";
+import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
+import { saveDailyPlan, watchDailyOpsDay, type DailyOpsDay } from "@/services/dailyOps";
+import { buildPlanMessage, longDate, usableItems, type DailyOpsItem } from "@/utils/dailyOps";
+import { MessageCopy, PlanEditor, blankItems } from "./DailyOpsParts";
+import type { WorkAssignment } from "@/types";
+
+/**
+ * The morning Daily Operations popup (2026-12-05, owner): "check-in avvagane popup raavali".
+ *
+ * Who: full-time, on-site tech members and team leaders (`useDailyOpsAccess`). When: a working day (not a
+ * Sunday or an announced holiday), no plan written yet — for a member only AFTER the check-in (the check-in
+ * gate comes first), for a team leader (who has no check-in) on the first open of the day. "Later" hides it
+ * for this browser session; the plan can always be written from Daily Operations.
+ *
+ * After Submit it shows the WhatsApp message with Copy.
+ */
+const LATER_KEY = (uid: string, date: string) => `dailyOpsLater_${uid}_${date}`;
+
+export function assignmentSuggestions(assignments: WorkAssignment[]): string[] {
+  return assignments
+    .filter((a) => a.status === "assigned" || a.status === "in_progress" || a.status === "editing")
+    .map((a) => [a.businessName || a.uniqueId, a.uniqueId && a.businessName ? `(${a.uniqueId})` : ""].filter(Boolean).join(" "))
+    .slice(0, 8);
+}
+
+export default function DailyOpsPrompt() {
+  const user = useAuthStore((s) => s.user);
+  const access = useDailyOpsAccess();
+  const { toast } = useToast();
+  const today = format(new Date(), "yyyy-MM-dd");
+  const isSunday = new Date(`${today}T00:00:00`).getDay() === 0;
+  const isMember = user?.role === "tech_member";
+  const writer = access === true && (user?.role === "tech_member" || user?.role === "tech_team_leader");
+
+  const [day, setDay] = useState<DailyOpsDay | null | undefined>(undefined);
+  const [isHoliday, setIsHoliday] = useState<boolean | null>(null);
+  const [checkedIn, setCheckedIn] = useState<boolean | null>(isMember ? null : true);
+  const [assignments, setAssignments] = useState<WorkAssignment[]>([]);
+  const [later, setLater] = useState(() => !!user && sessionStorage.getItem(LATER_KEY(user.uid, today)) === "1");
+  const [items, setItems] = useState<DailyOpsItem[]>(() => blankItems());
+  const [saving, setSaving] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!writer || !user || isSunday) return;
+    const unsubs = [
+      watchDailyOpsDay(user.uid, today, setDay),
+      onSnapshot(doc(db, "holidays", today), (s) => setIsHoliday(s.exists()), () => setIsHoliday(false)),
+    ];
+    if (isMember) {
+      unsubs.push(onSnapshot(
+        query(collection(db, "daily_checkins"), where("memberId", "==", user.uid), where("date", "==", today)),
+        (s) => setCheckedIn(!s.empty), () => setCheckedIn(false),
+      ));
+      unsubs.push(onSnapshot(
+        query(collection(db, "work_assignments"), where("assignedTo", "==", user.uid)),
+        (s) => setAssignments(s.docs.map((d) => ({ id: d.id, ...d.data() } as WorkAssignment))), () => undefined,
+      ));
+    }
+    return () => unsubs.forEach((u) => u());
+  }, [writer, user?.uid, today, isSunday, isMember]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const suggestions = useMemo(() => assignmentSuggestions(assignments), [assignments]);
+  const needed = writer && !isSunday && isHoliday === false && checkedIn === true && day === null && !later;
+  const show = needed || !!sent;
+  usePopupClaim("daily_ops", show);
+
+  if (!show || !user) return null;
+
+  const submit = async () => {
+    if (!usableItems(items).length || saving) return;
+    setSaving(true);
+    try {
+      await saveDailyPlan(user, today, items);
+      setSent(buildPlanMessage(user.name, today, items));
+    } catch {
+      toast({ title: "Not saved", description: "Check the connection and try again.", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const close = () => {
+    sessionStorage.setItem(LATER_KEY(user.uid, today), "1");
+    setLater(true);
+    setSent(null);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" data-test="daily-ops-prompt">
+      <div role="dialog" aria-label="Daily Operations" className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-xl border border-border bg-card p-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><ListChecks size={20} /></div>
+          <div className="min-w-0">
+            <h3 className="font-display font-bold text-foreground">{sent ? "Plan saved — send it on WhatsApp" : "Today's Daily Operations"}</h3>
+            <p className="text-xs text-muted-foreground">{longDate(today)} · {sent ? "Copy and paste it in the group" : "List your works, most important first"}</p>
+          </div>
+        </div>
+
+        {sent ? (
+          <>
+            <MessageCopy text={sent} />
+            <button type="button" onClick={close} className="h-10 w-full rounded-lg border border-border text-sm font-semibold text-foreground hover:bg-muted">Done</button>
+          </>
+        ) : (
+          <>
+            <PlanEditor items={items} onChange={setItems} suggestions={suggestions} />
+            <div className="flex gap-2">
+              <button type="button" onClick={close} className="h-10 flex-1 rounded-lg border border-border text-sm text-muted-foreground hover:bg-muted">Later</button>
+              <button type="button" onClick={submit} disabled={saving || !usableItems(items).length}
+                className="flex h-10 flex-[2] items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                {saving && <Loader2 size={14} className="animate-spin" />} Submit
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

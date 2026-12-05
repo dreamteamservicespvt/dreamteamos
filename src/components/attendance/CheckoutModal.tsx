@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { format } from "date-fns";
 import { db } from "@/services/firebase";
@@ -13,6 +13,10 @@ import { UnlessCoveredByDelivery, useCoveredByDelivery } from "@/components/smm/
 import CheckoutSmmReasons, { type CheckoutReasonEntry } from "@/components/smm/alerts/CheckoutSmmReasons";
 import { saveCheckoutReasons } from "@/services/smmDelivery";
 import type { AppUser, DailyCheckin, WorkAssignment } from "@/types";
+import DailyOpsReportStep from "@/components/daily-ops/DailyOpsReportStep";
+import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
+import { watchDailyOpsDay, type DailyOpsDay } from "@/services/dailyOps";
+import { usableItems } from "@/utils/dailyOps";
 import {
   AlertTriangle, ArrowRight, CheckCircle2, Clock, LogOut, Loader2, User, Video, UploadCloud, ExternalLink,
 } from "lucide-react";
@@ -49,6 +53,19 @@ export default function CheckoutModal({ user, todayCheckin, assignments, onClose
   const [step, setStep] = useState<"upload" | "form" | "done">("upload");
   const [confirmed, setConfirmed] = useState(false);
   const [waUrl, setWaUrl] = useState<string>("");
+
+  /**
+   * Daily Operations (2026-12-05): when the member wrote a plan this morning and has not reported it, the
+   * check-out opens on it first. Until the plan is read (or for anyone without the section) the upload step
+   * shows as before.
+   */
+  const opsAccess = useDailyOpsAccess();
+  const [opsDay, setOpsDay] = useState<DailyOpsDay | null>(null);
+  const [opsDone, setOpsDone] = useState(false);
+  useEffect(() => {
+    if (opsAccess !== true) return;
+    return watchDailyOpsDay(user.uid, todayStr, (d) => setOpsDay((prev) => prev ?? (d && !d.reportSubmittedAt && usableItems(d.items).length ? d : null)));
+  }, [opsAccess, user.uid, todayStr]);
 
   const inMs = todayCheckin.checkedInAt?.toDate?.()?.getTime?.() || 0;
   const checkInTime = inMs ? format(todayCheckin.checkedInAt.toDate(), "hh:mm a") : "—";
@@ -137,6 +154,11 @@ export default function CheckoutModal({ user, todayCheckin, assignments, onClose
     if (waUrl) window.open(waUrl, "_blank");
     onClose();
   };
+
+  // ── Step 0 · Daily Operations (2026-12-05): today's plan marked done / not done, before the upload ──
+  if (opsDay && !opsDone && step === "upload") {
+    return <DailyOpsReportStep user={user} day={opsDay} onDone={() => setOpsDone(true)} onClose={onClose} />;
+  }
 
   // ── Step 1 · Upload the day's work ──────────────────────────────────────────
   if (step === "upload") {

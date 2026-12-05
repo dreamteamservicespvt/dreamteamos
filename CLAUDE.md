@@ -223,7 +223,14 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-11-30)
+## 32. CURRENT PROJECT STATE (as of 2026-12-05)
+
+- 2026-12-05, **committed locally, not pushed** — **Daily Operations** (`/daily-ops`: the morning plan popup after
+  check-in, priority order, WhatsApp message to copy; the check-out report Completed / Not completed + remarks; a calendar
+  of past days; the team leader writes too and sees the team) and **AI Influencers & Products** (`/ai-influencers`:
+  accounts with link / Open, username, password, typed follower stats with 7-day growth; products and their links) —
+  only full-time, on-site tech people + the tech admin (`orders-work.md` §9.24, `ai-accounts.md` §9.25; history
+  2026-12-05). Owner to try: as a full-time member check in, write 3 works, copy the message; check out and mark them.
 
 - 2026-11-30, **on `main`** — **Work from home**: a third choice in Apply for leave (tech and sales) — one date + a
   required reason, approved like leave, **W** on every calendar, paid like a normal day, never leave, **2 per pay period**

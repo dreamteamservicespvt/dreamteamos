@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
 import { signOut } from "firebase/auth";
 import { collection, query, where, getDocs, updateDoc, doc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "@/services/firebase";
@@ -36,7 +37,9 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   // The Invoices link for a team leader follows the Tech Admin's switch, live. Listened to only for
   // team leaders — no other role's menu depends on it.
   const { teamLeadersEnabled } = useInvoiceAccess(user?.role === "tech_team_leader");
-  const navAccess = { invoiceBuilder: teamLeadersEnabled };
+  // Daily Operations / AI Influencers (2026-12-05): full-time, on-site tech people only.
+  const dailyOps = useDailyOpsAccess() === true;
+  const navAccess = { invoiceBuilder: teamLeadersEnabled, dailyOps };
 
   // Dropdown groups (e.g. "Communication" bundling Team Chat / Meetings / Chat Monitor) —
   // undefined means "not yet toggled by the user", so it defaults to open exactly when it

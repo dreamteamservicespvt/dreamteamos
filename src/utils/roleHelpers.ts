@@ -4,7 +4,7 @@ import {
   Settings, BookOpen, FolderOpen, Target, User, BarChart3,
   ClipboardList, Briefcase, Wrench, FileCheck, MessageSquare, Video, Eye, Film, ScrollText, CalendarClock, Trophy, History,
   ShoppingBag, Contact, Star, GraduationCap, LayoutGrid, PiggyBank, Banknote, Wand2, Search,
-  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit,
+  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles,
 } from "lucide-react";
 
 export interface NavItem {
@@ -20,6 +20,11 @@ export interface NavItem {
    * see `getNavItems`. The one menu item that depends on a setting rather than a role.
    */
   requiresInvoiceSwitch?: boolean;
+  /**
+   * Shown only to full-time, on-site tech people (and the tech admin) — Daily Operations and AI Influencers &
+   * Products (2026-12-05). The Sidebar passes `access.dailyOps` from hooks/useDailyOpsAccess.
+   */
+  requiresDailyOps?: boolean;
 }
 
 /**
@@ -33,6 +38,10 @@ const INVOICES_NAV: NavItem = { title: "Invoices", path: "/invoices", icon: Rece
  * minutes a day and is only done when it is in plain sight. The admins' Control Center is a tab inside it.
  */
 const DEV_OS_NAV: NavItem = { title: "Development OS", path: "/dev-os", icon: BrainCircuit };
+
+/** Daily Operations + AI Influencers & Products (2026-12-05): full-time, on-site tech people only (`requiresDailyOps`). */
+const DAILY_OPS_NAV: NavItem = { title: "Daily Operations", path: "/daily-ops", icon: ListChecks, requiresDailyOps: true };
+const AI_INFLUENCERS_NAV: NavItem = { title: "AI Influencers & Products", path: "/ai-influencers", icon: Sparkles, requiresDailyOps: true };
 
 const NAV: Record<UserRole, NavItem[]> = {
   main_admin: [
@@ -56,6 +65,8 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Dashboard", path: "/tech-admin/dashboard", icon: LayoutDashboard },
     DEV_OS_NAV,
     { title: "Work Assign", path: "/tech-admin/work-assign", icon: ClipboardList },
+    DAILY_OPS_NAV,
+    AI_INFLUENCERS_NAV,
     { title: "Orders", path: "/tech-admin/orders", icon: ShoppingBag },
     // Monthly retainers. A top-level link for every role that touches one: a month that is
     // behind is only ever fixed by somebody noticing, and nobody notices a submenu.
@@ -160,7 +171,9 @@ const NAV: Record<UserRole, NavItem[]> = {
   tech_member: [
     { title: "Dashboard", path: "/tech/dashboard", icon: LayoutDashboard },
     DEV_OS_NAV,
+    DAILY_OPS_NAV,
     { title: "My Work", path: "/tech/my-work", icon: Briefcase },
+    AI_INFLUENCERS_NAV,
     // Monthly retainers. A top-level link for every role that touches one: a month that is
     // behind is only ever fixed by somebody noticing, and nobody notices a submenu.
     { title: "Social Media", path: "/smm", icon: Megaphone },
@@ -237,6 +250,8 @@ const NAV: Record<UserRole, NavItem[]> = {
     // behind is only ever fixed by somebody noticing, and nobody notices a submenu.
     { title: "Social Media", path: "/smm", icon: Megaphone },
     { title: "Work Assign", path: "/team-leader/work-assign", icon: ClipboardList },
+    DAILY_OPS_NAV,
+    AI_INFLUENCERS_NAV,
     DEV_OS_NAV,
     { title: "Work Done & Reports", path: "/team-leader/work-reports", icon: BarChart3 },
     { title: "Feedback & Upsell", path: "/team-leader/feedback-upsell", icon: MessageSquarePlus },
@@ -330,11 +345,11 @@ export function getSalaryRoute(role?: UserRole | null): string {
 export function getNavItems(
   role: UserRole,
   user?: Pick<AppUser, "externalCreator"> | null,
-  access?: { invoiceBuilder?: boolean },
+  access?: { invoiceBuilder?: boolean; dailyOps?: boolean },
 ): NavItem[] {
   if (user?.externalCreator) return EXTERNAL_CREATOR_NAV;
   const items = NAV[role] || [];
-  return access?.invoiceBuilder ? items : items.filter((i) => !i.requiresInvoiceSwitch);
+  return items.filter((i) => (access?.invoiceBuilder || !i.requiresInvoiceSwitch) && (access?.dailyOps || !i.requiresDailyOps));
 }
 
 /** Words a URL slug cannot spell: title-casing "hr" gave "Hr", "dev-os" "Dev Os", "ai-accounts" "Ai Accounts". */

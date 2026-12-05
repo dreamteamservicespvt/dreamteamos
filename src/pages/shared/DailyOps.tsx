@@ -1,0 +1,250 @@
+import { useEffect, useMemo, useState } from "react";
+import { Navigate } from "react-router-dom";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { addDays, format } from "date-fns";
+import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, ListChecks, Loader2, Pencil, Users, XCircle } from "lucide-react";
+import { db } from "@/services/firebase";
+import { useAuthStore } from "@/store/authStore";
+import { useToast } from "@/hooks/use-toast";
+import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { saveDailyPlan, watchDailyOpsDay, watchMyDailyOps, watchTeamDailyOps, type DailyOpsDay } from "@/services/dailyOps";
+import {
+  DAILY_OPS_WRITER_ROLES, buildPlanMessage, buildReportMessage, longDate, priorityBadge, reportCount, teamAdminUidOf,
+  usableItems, type DailyOpsItem,
+} from "@/utils/dailyOps";
+import { MessageCopy, PlanEditor, blankItems } from "@/components/daily-ops/DailyOpsParts";
+import { DailyOpsReportForm } from "@/components/daily-ops/DailyOpsReportStep";
+import type { AppUser } from "@/types";
+
+/**
+ * Daily Operations (2026-12-05, `orders-work.md` §9.24) — `/daily-ops`.
+ *
+ * My day: write today's plan (priority order) → copy the WhatsApp message; in the evening mark each work
+ * and copy the report. Any past date opens from the calendar (read only). Team (team leader, tech admin):
+ * everyone's plan and result for the chosen date, and who has not written one.
+ */
+export default function DailyOps() {
+  const user = useAuthStore((s) => s.user);
+  const access = useDailyOpsAccess();
+  const today = format(new Date(), "yyyy-MM-dd");
+  const [date, setDate] = useState(today);
+  const writer = !!user && DAILY_OPS_WRITER_ROLES.includes(user.role);
+  const overseer = user?.role === "tech_team_leader" || user?.role === "tech_admin";
+  const [tab, setTab] = useState<"mine" | "team">(writer ? "mine" : "team");
+
+  const [myDays, setMyDays] = useState<DailyOpsDay[]>([]);
+  useEffect(() => (user && writer ? watchMyDailyOps(user.uid, setMyDays) : undefined), [user?.uid, writer]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (access === null) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-muted-foreground" /></div>;
+  if (!user || !access) return <Navigate to="/" replace />;
+
+  const daysWithPlan = myDays.map((d) => new Date(`${d.date}T00:00:00`));
+  const shift = (n: number) => setDate((d) => {
+    const next = format(addDays(new Date(`${d}T00:00:00`), n), "yyyy-MM-dd");
+    return next > today ? d : next;
+  });
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-4 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ListChecks className="text-primary" />
+          <h1 className="font-display text-xl font-bold text-foreground">Daily Operations</h1>
+        </div>
+        <div className="flex items-center gap-1">
+          <button type="button" aria-label="Previous day" onClick={() => shift(-1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-border hover:bg-muted"><ChevronLeft size={16} /></button>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" data-test="daily-ops-date" className="flex h-9 items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-muted">
+                <CalendarDays size={15} /> {date === today ? "Today" : format(new Date(`${date}T00:00:00`), "dd MMM yyyy")}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <Calendar
+                mode="single"
+                selected={new Date(`${date}T00:00:00`)}
+                onSelect={(d) => d && setDate(format(d, "yyyy-MM-dd"))}
+                disabled={(d) => format(d, "yyyy-MM-dd") > today}
+                modifiers={{ planned: daysWithPlan }}
+                modifiersClassNames={{ planned: "font-bold underline decoration-primary decoration-2 underline-offset-4" }}
+              />
+            </PopoverContent>
+          </Popover>
+          <button type="button" aria-label="Next day" disabled={date >= today} onClick={() => shift(1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-30"><ChevronRight size={16} /></button>
+        </div>
+      </div>
+
+      {writer && overseer && (
+        <div className="inline-flex rounded-lg border border-border p-0.5">
+          {(["mine", "team"] as const).map((t) => (
+            <button key={t} type="button" onClick={() => setTab(t)}
+              className={`h-8 rounded-md px-3 text-sm font-medium ${tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              {t === "mine" ? "My day" : "Team"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === "mine" && writer ? <MyDay user={user} date={date} today={today} /> : <TeamDay user={user} date={date} />}
+    </div>
+  );
+}
+
+function MyDay({ user, date, today }: { user: AppUser; date: string; today: string }) {
+  const { toast } = useToast();
+  const [day, setDay] = useState<DailyOpsDay | null | undefined>(undefined);
+  const [editing, setEditing] = useState(false);
+  const [items, setItems] = useState<DailyOpsItem[]>(blankItems());
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState<string | null>(null);
+  useEffect(() => { setDay(undefined); setEditing(false); setJustSaved(null); return watchDailyOpsDay(user.uid, date, setDay); }, [user.uid, date]);
+
+  if (day === undefined) return <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>;
+  const isToday = date === today;
+  const list = day ? usableItems(day.items) : [];
+
+  if (justSaved) {
+    return (
+      <Card title="Plan saved — send it on WhatsApp">
+        <MessageCopy text={justSaved} />
+        <button type="button" onClick={() => setJustSaved(null)} className="mt-3 h-10 w-full rounded-lg border border-border text-sm font-semibold hover:bg-muted">Done</button>
+      </Card>
+    );
+  }
+
+  if ((!day || !list.length || editing) && isToday) {
+    const submit = async () => {
+      if (!usableItems(items).length || saving) return;
+      setSaving(true);
+      try {
+        await saveDailyPlan(user, date, items);
+        setJustSaved(buildPlanMessage(user.name, date, items));
+        setEditing(false);
+      } catch {
+        toast({ title: "Not saved", description: "Check the connection and try again.", variant: "destructive" });
+      } finally {
+        setSaving(false);
+      }
+    };
+    return (
+      <Card title={editing ? "Edit today's plan" : "Today's plan"} subtitle={`${longDate(date)} · most important work first`}>
+        <PlanEditor items={items} onChange={setItems} />
+        <div className="mt-3 flex gap-2">
+          {editing && <button type="button" onClick={() => setEditing(false)} className="h-10 flex-1 rounded-lg border border-border text-sm text-muted-foreground hover:bg-muted">Cancel</button>}
+          <button type="button" onClick={submit} disabled={saving || !usableItems(items).length}
+            className="flex h-10 flex-[2] items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+            {saving && <Loader2 size={14} className="animate-spin" />} Submit
+          </button>
+        </div>
+      </Card>
+    );
+  }
+
+  if (!day || !list.length) {
+    return <Card title="Nothing written" subtitle={longDate(date)}><p className="text-sm text-muted-foreground">No Daily Operations were written on this day.</p></Card>;
+  }
+
+  const reported = !!day.reportSubmittedAt;
+  return (
+    <div className="space-y-4">
+      <Card title="Plan" subtitle={longDate(date)}
+        action={isToday && !reported ? (
+          <button type="button" onClick={() => { setItems(list); setEditing(true); }} className="flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-primary/10"><Pencil size={13} /> Edit</button>
+        ) : null}>
+        <ItemList items={list} />
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs font-medium text-primary">Morning message</summary>
+          <div className="mt-2"><MessageCopy text={buildPlanMessage(user.name, date, list)} /></div>
+        </details>
+      </Card>
+      {reported ? (
+        <Card title="End-of-day report" subtitle={`${reportCount(list).done} of ${list.length} completed`}>
+          <MessageCopy text={buildReportMessage(user.name, date, list)} />
+        </Card>
+      ) : (
+        <Card title="End-of-day report" subtitle="Mark each work when your day ends">
+          <DailyOpsReportForm user={user} day={day} onDone={() => undefined} />
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function TeamDay({ user, date }: { user: AppUser; date: string }) {
+  const teamAdminUid = teamAdminUidOf(user);
+  const [days, setDays] = useState<DailyOpsDay[] | null>(null);
+  const [people, setPeople] = useState<AppUser[]>([]);
+  useEffect(() => { setDays(null); return watchTeamDailyOps(teamAdminUid, date, setDays); }, [teamAdminUid, date]);
+  useEffect(() => onSnapshot(
+    query(collection(db, "users"), where("createdBy", "==", teamAdminUid)),
+    (s) => setPeople(s.docs.map((d) => ({ uid: d.id, ...d.data() } as AppUser))),
+    () => setPeople([]),
+  ), [teamAdminUid]);
+
+  const missing = useMemo(() => people.filter((p) =>
+    (p.role === "tech_member" || p.role === "tech_team_leader") && p.isActive !== false && !p.externalCreator
+    && p.employmentType !== "part_time" && !(days || []).some((d) => d.uid === p.uid),
+  ), [people, days]);
+
+  if (!days) return <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>;
+  const sorted = [...days].sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "tech_team_leader" ? -1 : 1));
+
+  return (
+    <div className="space-y-3" data-test="daily-ops-team">
+      <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Users size={15} /> {sorted.length} wrote a plan · {longDate(date)}</p>
+      {sorted.map((d) => {
+        const list = usableItems(d.items);
+        const c = reportCount(list);
+        return (
+          <Card key={d.id} title={`${d.name}${d.role === "tech_team_leader" ? " · Team Leader" : ""}`}
+            subtitle={d.reportSubmittedAt ? `${c.done} of ${c.total} completed` : `${c.total} planned · report not sent yet`}>
+            <ItemList items={list} />
+          </Card>
+        );
+      })}
+      {missing.length > 0 && (
+        <div className="rounded-xl border border-dashed border-warning/50 bg-warning/5 p-3">
+          <p className="text-xs font-semibold text-warning">No plan written ({missing.length})</p>
+          <p className="mt-1 text-sm text-foreground">{missing.map((p) => p.name).join(", ")}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">Includes anyone on leave or off that day, and remote members (who do not use this section).</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ItemList({ items }: { items: DailyOpsItem[] }) {
+  return (
+    <ul className="space-y-1.5">
+      {items.map((it, i) => (
+        <li key={it.id} className="flex items-start gap-2 text-sm">
+          <span className="shrink-0">{priorityBadge(i + 1)}</span>
+          <span className="min-w-0 flex-1 break-words text-foreground">
+            {it.text}
+            {it.remark && <span className="block text-xs text-muted-foreground">💬 {it.remark}</span>}
+          </span>
+          {it.status === "done" ? <CheckCircle2 size={16} className="shrink-0 text-success" aria-label="Completed" />
+            : it.status === "not_done" ? <XCircle size={16} className="shrink-0 text-destructive" aria-label="Not completed" />
+              : <Circle size={16} className="shrink-0 text-muted-foreground/50" aria-label="Not reported" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Card({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-border bg-card p-4">
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="font-display font-semibold text-foreground">{title}</h2>
+          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}

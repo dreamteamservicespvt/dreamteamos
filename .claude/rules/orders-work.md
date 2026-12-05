@@ -51,6 +51,23 @@ lists, their tiles and counts, and the Drive strip. It is still loaded: the mont
 links with `back=/smm/<id>` (`monthJobLink`), and closing the studio, the chat, the code box or the
 Drive step returns there (`safeMonthReturn`: only a month page).
 
+### 9.24 Daily Operations (2026-12-05) ✅
+Route `/daily-ops` (`pages/shared/DailyOps.tsx`) for **full-time, on-site** tech members and team leaders, and the
+tech admin (read). Access = `utils/dailyOps.hasDailyOpsAccess` via `hooks/useDailyOpsAccess`: `users.employmentType`
+not `part_time` (unset = full time) and the person's own `employee_profiles.workArrangement` not `remote` (unset or
+hybrid = on site); nav items carry `requiresDailyOps` (Sidebar passes `access.dailyOps`); the page sends anyone
+else to `/`. **Morning:** `components/daily-ops/DailyOpsPrompt` (popup kind `daily_ops`, a gate that does not wait)
+opens on a working day (not Sunday / `holidays/{date}`) when no plan exists — a member only after the check-in, a team
+leader on the first open; "Later" hides it for the browser session. The works are typed in priority order (↑ ↓, paste
+many lines, a member's open jobs offered as one-tap chips); Submit saves and shows the WhatsApp message
+(`buildPlanMessage`: "Hi, I'm <name> / Today (<weekday, dd MMM yyyy>) / 1️⃣ …") with Copy and WhatsApp. **Evening:**
+a member's check-out (`CheckoutModal`) opens first on `DailyOpsReportStep` when today's plan is not reported (Skip
+allowed; the upload step shows until the plan is read); a team leader (no check-out) reports on the page. Each work is
+Completed / Not completed; a not-completed one needs a remark; Submit saves and shows `buildReportMessage` (completed,
+not completed with 💬 remark, "Completed X of Y"). The page: My day (today editable until reported; past days read only
+from the calendar, days with a plan underlined) and Team (leader / admin: everyone's plan for the date — the leader
+first — and who wrote none; part-time people left out). Storage `daily_ops/{uid}_{date}` (`services/dailyOps`).
+
 ## 16. TASK MANAGEMENT (work assignments + orders)
 
 "Tasks" in this app are **work assignments** (`work_assignments`), normally created from
