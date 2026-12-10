@@ -2,6 +2,7 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc, collection, addDoc } f
 import { db } from "@/services/firebase";
 import { isNative } from "@/utils/platform";
 import { todayIso } from "@/utils/hrPolicy";
+import { LEADER_DEFAULT_MENU } from "@/utils/leaderMenu";
 import type { InvitePublicView, IssuedCredentials, OnboardingInvite } from "@/types/onboarding";
 
 /**
@@ -255,6 +256,7 @@ async function devProvision(
   if (invite.employeeId) userDoc.employeeId = invite.employeeId.trim().toUpperCase();
   if (invite.googleDriveBaseUrl) userDoc.googleDriveBaseUrl = invite.googleDriveBaseUrl;
   if (typeof invite.dailyTarget === "number") userDoc.dailyTarget = invite.dailyTarget;
+  if (invite.role === "tech_team_leader") userDoc.menuAccess = [...LEADER_DEFAULT_MENU];
   if (invite.engagementType === "full_time" || invite.engagementType === "part_time") {
     userDoc.employmentType = invite.engagementType;
   }

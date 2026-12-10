@@ -35,7 +35,8 @@ import { UnlessCoveredByDelivery } from "@/components/smm/alerts/DeliveryCoverag
 const SMM_ALERT_ROLES: string[] = ["main_admin", "tech_admin", "sales_admin", "tech_member", "sales_member", "tech_team_leader"];
 import { registerBackButton } from "@/services/capacitor-plugins";
 import { isNative } from "@/utils/platform";
-import { EXTERNAL_CREATOR_ROUTES, defaultRouteForUser } from "@/utils/roleHelpers";
+import { EXTERNAL_CREATOR_ROUTES, defaultRouteForUser, navPathsOf } from "@/utils/roleHelpers";
+import { leaderPathBlocked } from "@/utils/leaderMenu";
 import { useMyLeadsSync } from "@/hooks/useMyLeads";
 import { useMyOrdersSync } from "@/hooks/useMyOrders";
 import type { UserRole } from "@/types";
@@ -120,6 +121,10 @@ export default function AppLayout({ allowedRoles }: AppLayoutProps) {
   // (typed in, deep-linked, or bookmarked) sends them back to Create Ad.
   if (user.externalCreator && !EXTERNAL_CREATOR_ROUTES.includes(location.pathname)) {
     return <Navigate to="/tech/create" replace />;
+  }
+  // A page the Tech Admin switched off for this team leader (My Team → Menu, 2026-12-10) is closed by URL too.
+  if (leaderPathBlocked(user, location.pathname, navPathsOf(user.role))) {
+    return <Navigate to={defaultRouteForUser(user)} replace />;
   }
 
   return (

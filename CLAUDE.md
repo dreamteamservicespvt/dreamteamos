@@ -225,6 +225,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-10)
 
+- 2026-12-10, **on `main`** — **Tech Team Leader menu switches**: a new leader starts with Orders, Work Assign, Daily
+  Operations; the tech admin switches the rest on / off in My Team → Menu; old leaders keep the whole menu
+  (`roles-routes.md` §7; history 2026-12-10). Owner to try: create a test team leader, log in, then switch Social Media on.
+
 - 2026-12-10, **on `main`** — **Pay Salary** (`/tech-admin|sales-admin/pay-salary`: Tech Full / Part-time or Sales, copy
   bank / PhonePe / amount, UPI Pay or QR, Mark paid = Payroll's record, "Salary credited" on member dashboards, Import
   bank sheet), **Work Done** Full / Part-time filter + videos / attendance / salary table with CSV, **Team Attendance**

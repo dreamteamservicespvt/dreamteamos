@@ -19,6 +19,7 @@
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import admin from "firebase-admin";
+import { LEADER_DEFAULT_MENU } from "../src/utils/leaderMenu.js";
 
 if (!admin.apps.length) {
   const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY || "{}");
@@ -404,6 +405,8 @@ async function provision(invite: InviteDoc, joiningSignatureUrl: string, passwor
   if (invite.googleDriveBaseUrl) userDoc.googleDriveBaseUrl = invite.googleDriveBaseUrl;
   if (typeof invite.dailyTarget === "number") userDoc.dailyTarget = invite.dailyTarget;
   if (typeof invite.monthlyTarget === "number") userDoc.monthlyTarget = invite.monthlyTarget;
+  // A new Tech Team Leader starts with three menu items; the Tech Admin switches on the rest (2026-12-10).
+  if (invite.role === "tech_team_leader") userDoc.menuAccess = [...LEADER_DEFAULT_MENU];
   // Interns and contractors have no equivalent on the user document, and flattening them into
   // "full_time" there would be a lie payroll would later believe.
   if (invite.engagementType === "full_time" || invite.engagementType === "part_time") {

@@ -116,6 +116,12 @@ export interface AppUser {
    */
   smmLeader?: boolean;
   /**
+   * Tech Team Leader only (owner, 2026-12-10): the menu paths the Tech Admin has switched ON for this leader
+   * (My Team → Menu). Absent = the whole menu (every leader created before the switch). A new leader starts with
+   * Orders, Work Assign and Daily Operations (`utils/leaderMenu`). A switched-off page also refuses its URL.
+   */
+  menuAccess?: string[];
+  /**
    * Company employee ID (e.g. DTS-014), assigned by the Tech Admin from the Payroll page.
    * Purely a human-facing identifier for payslips and records — the uid remains the real key.
    */

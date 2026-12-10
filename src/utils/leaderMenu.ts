@@ -1,0 +1,54 @@
+/**
+ * ── Tech Team Leader menu switches (owner, 2026-12-10) ──────────────────────────────────────────
+ * A NEW Tech Team Leader starts with only three menu items — Orders, Work Assign and Daily Operations —
+ * and the Tech Admin switches the others on (and off again) per leader from My Team → "Menu".
+ *
+ * Stored as `users.menuAccess`: the menu paths that are ON. **Absent = every item** (each leader created before
+ * the switch keeps the whole menu they had — nobody's work stops). My Profile is never switchable: a leader is an
+ * employee and needs their own record and documents to sign.
+ *
+ * A switched-off page is also closed by URL (AppLayout → `leaderPathBlocked`), so a typed link, a bookmark or a
+ * notification does not open it; the leader lands on their first allowed page.
+ *
+ * Alias-free and import-free on purpose: `api/onboarding.ts` imports it (`../src/utils/leaderMenu.js`).
+ */
+
+/** The three items a new Tech Team Leader starts with. */
+export const LEADER_DEFAULT_MENU: readonly string[] = ["/team-leader/orders", "/team-leader/work-assign", "/daily-ops"];
+
+/** Always shown, never switchable. */
+export const LEADER_ALWAYS_ON: readonly string[] = ["/team-leader/profile"];
+
+/** Pages reached under another path that belong to a menu item (the agreements route is the HR screen). */
+const PATH_ALIASES: Record<string, string> = { "/team-leader/agreements": "/team-leader/hr" };
+
+interface MenuUser {
+  role?: string;
+  menuAccess?: string[] | null;
+}
+
+/** Does this person have menu switches at all? Only a Tech Team Leader whose record carries the list. */
+export function hasLeaderMenuSwitches(user: MenuUser | null | undefined): boolean {
+  return !!user && user.role === "tech_team_leader" && Array.isArray(user.menuAccess);
+}
+
+/** Is this menu path shown to this person? Everyone but a switched leader: yes. */
+export function leaderMenuAllows(user: MenuUser | null | undefined, path: string): boolean {
+  if (!hasLeaderMenuSwitches(user)) return true;
+  if (LEADER_ALWAYS_ON.includes(path)) return true;
+  return (user!.menuAccess as string[]).includes(path);
+}
+
+/**
+ * Is this URL a switched-off page for this person? `menuPaths` = every path of the role's menu. A page is the
+ * menu item whose path equals it or is its parent (`/team-leader/work-assign/abc` → Work Assign, `/smm/control` →
+ * Social Media, `/dev-os/profile` → Development OS). A URL that is no menu item at all is never blocked here.
+ */
+export function leaderPathBlocked(user: MenuUser | null | undefined, pathname: string, menuPaths: readonly string[]): boolean {
+  if (!hasLeaderMenuSwitches(user)) return false;
+  const path = PATH_ALIASES[pathname] ?? pathname;
+  const owner = menuPaths
+    .filter((p) => path === p || path.startsWith(p + "/"))
+    .sort((a, b) => b.length - a.length)[0];
+  return !!owner && !leaderMenuAllows(user, owner);
+}

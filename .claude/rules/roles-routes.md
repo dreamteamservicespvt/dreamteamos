@@ -65,6 +65,14 @@ tech admin). Filters like `u.createdBy === teamAdminUid` recur across pages.
   `canEditSmmTeam`; kept by the owner on 2026-10-12; no new route). Keeps their normal role. Appointed by the tech admin
   or main admin in the Team Lead panel at the top of `/smm` (`SmmTeamLeadPanel`, `canAppointSmmLead`)
   or the megaphone toggle in My Team; both go through `services/smm.setSmmTeamLead` (notifies them).
+- **Team leader menu switches** (2026-12-10, owner) — `users.menuAccess` on a `tech_team_leader`: the menu paths
+  that are ON. A new leader (Quick add in My Team, or a hiring invite — `api/onboarding` + its dev twin) starts with
+  **Orders, Work Assign, Daily Operations** (+ My Profile, never switchable); absent = the whole menu (leaders made
+  before). The tech admin switches items on / off in My Team → **Menu** (grid icon, `components/team/LeaderMenuModal`).
+  `roleHelpers.getNavItems` hides switched-off items; `AppLayout` sends a switched-off URL (sub-pages too, e.g.
+  `/smm/control`, `/dev-os/*`) to `defaultRouteForUser`, which falls back to the first allowed page when Work Assign is
+  off. Rules in `utils/leaderMenu`. UI-only (the `users` doc is staff-writable, §8.1). Daily Ops still needs full-time
+  on site; Invoices still needs the company switch.
 - **Invoice Builder switch** (2026-10-08) — not a per-user flag: ONE company-wide setting,
   `invoice_settings/access.teamLeadersEnabled`, decides whether Tech Team Leaders may use `/invoices`. Set by
   the tech admin or main admin in Settings → Invoice Builder (`InvoiceAccessCard`). See `invoices.md` §9.22.

@@ -1,4 +1,5 @@
 import type { AppUser, UserRole } from "@/types";
+import { leaderMenuAllows, LEADER_ALWAYS_ON } from "@/utils/leaderMenu";
 import {
   LayoutDashboard, Users, TrendingUp, Code, Phone, Clock, Wallet,
   Settings, BookOpen, FolderOpen, Target, User, BarChart3,
@@ -347,12 +348,28 @@ export function getSalaryRoute(role?: UserRole | null): string {
 
 export function getNavItems(
   role: UserRole,
-  user?: Pick<AppUser, "externalCreator"> | null,
+  user?: Pick<AppUser, "externalCreator" | "menuAccess"> | null,
   access?: { invoiceBuilder?: boolean; dailyOps?: boolean },
 ): NavItem[] {
   if (user?.externalCreator) return EXTERNAL_CREATOR_NAV;
   const items = NAV[role] || [];
-  return items.filter((i) => (access?.invoiceBuilder || !i.requiresInvoiceSwitch) && (access?.dailyOps || !i.requiresDailyOps));
+  return items.filter((i) => (access?.invoiceBuilder || !i.requiresInvoiceSwitch) && (access?.dailyOps || !i.requiresDailyOps)
+    // The Tech Admin's per-leader menu switches (utils/leaderMenu, 2026-12-10). A group stays while any child does.
+    && (!i.path || leaderMenuAllows({ role, menuAccess: user?.menuAccess }, i.path)));
+}
+
+/** Every link path of a role's menu, groups flattened — the pages AppLayout's leader switch can close. */
+export function navPathsOf(role: UserRole): string[] {
+  const flat = (items: NavItem[]): NavItem[] => items.flatMap((i) => (i.children ? flat(i.children) : [i]));
+  return flat(NAV[role] || []).map((i) => i.path).filter((p): p is string => !!p);
+}
+
+/**
+ * The Tech Admin's switch list for a team leader (My Team → Menu): every menu item except the always-on ones,
+ * in menu order. Daily Operations / AI Influencers still need the person to be full-time on site to show.
+ */
+export function leaderSwitchableItems(): NavItem[] {
+  return NAV.tech_team_leader.filter((i) => i.path && !LEADER_ALWAYS_ON.includes(i.path));
 }
 
 /** Words a URL slug cannot spell: title-casing "hr" gave "Hr", "dev-os" "Dev Os", "ai-accounts" "Ai Accounts". */
@@ -431,7 +448,13 @@ export function getDefaultRoute(role: UserRole): string {
 }
 
 /** Where a user lands by default — external creators go straight to the ad-creation tool. */
-export function defaultRouteForUser(user: Pick<AppUser, "role" | "externalCreator">): string {
+export function defaultRouteForUser(user: Pick<AppUser, "role" | "externalCreator" | "menuAccess">): string {
   if (user.externalCreator) return "/tech/create";
-  return getDefaultRoute(user.role);
+  const home = getDefaultRoute(user.role);
+  // A team leader whose Work Assign is switched off lands on their first page that is on.
+  if (user.role === "tech_team_leader" && !leaderMenuAllows(user, home)) {
+    const first = NAV.tech_team_leader.find((i) => i.path && leaderMenuAllows(user, i.path) && !i.requiresInvoiceSwitch && !i.requiresDailyOps);
+    return first?.path || "/team-leader/profile";
+  }
+  return home;
 }

@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-10 — Tech Team Leader menu switches
+Owner (Telugu voice): a new Tech Team Leader login gets only Orders, Work Assign and Operations (Daily Operations);
+the tech admin switches any other menu item on, and off again, per leader. New `users.menuAccess` (absent = whole
+menu, so existing leaders keep everything), `utils/leaderMenu.ts` (defaults, allow / URL-block rules), `roleHelpers`
+(`getNavItems` filter, `navPathsOf`, `leaderSwitchableItems`, fallback home), `AppLayout` URL guard,
+`components/team/LeaderMenuModal.tsx` + a Menu button in tech-admin My Team (table + grid), defaults written by My
+Team Quick add, `api/onboarding.ts` and `services/onboardingGuest.ts`. Tested: `leaderMenuDec10` (8) +
+`leaderMenuModalDec10` (2); the dialog in a harness on Chromium + WebKit 390 / 1440 — caught a `<label>` around the
+switch that toggled it twice, fixed. Build, full vitest, typecheck.
+
 ## 2026-12-10 — Pay Salary, Work Done pay table, Full/Part-time filters, Leave history
 Owner (Telugu voice brief): a Pay Salary section for the tech admin and sales admin — pick Tech (Full / Part time) or
 Sales, see each person's bank account, IFSC, PhonePe and the salary to pay with Copy buttons, Pay opens PhonePe with the
