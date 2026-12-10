@@ -1,3 +1,4 @@
+import SalaryCreditedBanner from "@/components/payroll/SalaryCreditedBanner";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/store/authStore";
@@ -182,6 +183,7 @@ export default function SalesMemberDashboard() {
 
   return (
     <div className="space-y-6">
+      <SalaryCreditedBanner />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-foreground">Dashboard</h1>

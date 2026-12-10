@@ -11,6 +11,9 @@ import { salaryFor, termsPeriodOn } from '@/utils/payTerms';
 import { categoryLabel } from '@/utils/serviceCatalog';
 import type { AppUser, WorkAssignment } from '@/types';
 import { isPosterCategory, assignmentSizeLabel } from '@/utils/posterSpec';
+import { payPeriodForDate } from '@/utils/payrollEngine';
+import { EMPLOYMENT_LABELS, employmentOf } from '@/services/employment';
+import WorkPayTable from '@/components/work/WorkPayTable';
 
 /**
  * Work-done reporting for the tech team.
@@ -60,6 +63,12 @@ export default function WorkDoneReport({
   const [customRange, setCustomRange] = useState<DateRange | undefined>(undefined);
   /** `yyyy-MM-dd` for single-day mode — defaults to today. */
   const [day, setDay] = useState<string>(() => format(new Date(), 'yyyy-MM-dd'));
+  /** Full-time / Part-time filter (owner, 2026-12-10) — applies to the ranking and the salary table. */
+  const [emp, setEmp] = useState<'all' | 'full_time' | 'part_time'>('all');
+  const shownMembers = useMemo(
+    () => (emp === 'all' ? members : members.filter(m => employmentOf(m.employmentType) === emp)),
+    [members, emp],
+  );
 
   const cycle = useMemo(
     () => cycleForDate(addMonths(new Date(), cycleOffset)),
@@ -114,7 +123,7 @@ export default function WorkDoneReport({
   const rows = useMemo(() => {
     if (!activeRange) return [];
 
-    return members
+    return shownMembers
       .map(m => {
         // One completed assignment = one video. Clips are an internal production detail (a 40s ad
         // is five clips), so counting them would inflate output and make members incomparable.
@@ -147,7 +156,7 @@ export default function WorkDoneReport({
       .filter(r => r.videos > 0)
       // Ranked by whatever the viewer can actually see: revenue for an admin, volume for a lead.
       .sort((a, b) => (showRevenue ? b.revenue - a.revenue : b.videos - a.videos));
-  }, [members, activeRange, doneByMember, showRevenue, salaryPeriod]);
+  }, [shownMembers, activeRange, doneByMember, showRevenue, salaryPeriod]);
 
   /** The member whose day-by-day record is open, if any. */
   const [detailUid, setDetailUid] = useState<string | null>(null);
@@ -206,6 +215,14 @@ export default function WorkDoneReport({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-border overflow-hidden" data-test="work-emp-filter">
+            {(['all', 'full_time', 'part_time'] as const).map(e => (
+              <button key={e} onClick={() => setEmp(e)} data-test={`work-emp-${e}`}
+                className={`px-3 py-1.5 text-xs font-medium transition-colors ${emp === e ? 'bg-secondary text-secondary-foreground' : 'bg-background text-muted-foreground hover:bg-accent'}`}>
+                {e === 'all' ? 'All' : EMPLOYMENT_LABELS[e]} ({e === 'all' ? members.length : members.filter(m => employmentOf(m.employmentType) === e).length})
+              </button>
+            ))}
+          </div>
           <div className="flex rounded-lg border border-border overflow-hidden">
             {([
               { key: 'career' as const, label: 'Career' },
@@ -443,6 +460,16 @@ export default function WorkDoneReport({
           </div>
         </div>,
         document.body,
+      )}
+
+      {/* Videos + attendance + salary for the pay period (owner, 2026-12-10) — Monthly view only, where a
+          range IS one pay period. Shown to the team leader too: the owner asked for it there. */}
+      {mode === 'cycle' && (
+        <WorkPayTable
+          members={shownMembers}
+          month={payPeriodForDate(cycle.from, CYCLE_START_DAY).month}
+          videosByUid={new Map([...doneByMember].map(([uid, list]) => [uid, list.length]))}
+        />
       )}
     </div>
   );

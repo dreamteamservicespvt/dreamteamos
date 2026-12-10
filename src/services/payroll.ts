@@ -336,6 +336,29 @@ async function writeAccounts(
 }
 
 /**
+ * Pay Salary's bank-sheet import (2026-12-10): put the sheet's accounts (`utils/salaryPayout.sheetAccounts`,
+ * ids `sheet_phonepe` / `sheet_bank`) on the member, replacing an earlier import of the same id and keeping
+ * every account the member added themselves. Unverified like any saved account; when the sheet gives a
+ * PhonePe number it becomes the primary (salary goes there first).
+ */
+export async function importSheetAccounts(
+  uid: string,
+  bank: EmployeeBank | null,
+  incoming: Omit<PayoutAccount, "verified" | "verifiedBy" | "verifiedAt">[],
+  actor: { uid: string; name?: string },
+): Promise<void> {
+  if (incoming.length === 0) return;
+  const ids = new Set(incoming.map(a => a.id));
+  const kept = (bank?.accounts ?? []).filter(a => !ids.has(a.id));
+  const added: PayoutAccount[] = incoming.map(a => ({ ...a, verified: false }));
+  const primaryId = added.find(a => a.isPrimary)?.id;
+  const accounts = [...added, ...kept];
+  if (primaryId) accounts.forEach(a => { a.isPrimary = a.id === primaryId; });
+  else if (!accounts.some(a => a.isPrimary)) accounts[0].isPrimary = true;
+  await writeAccounts(uid, accounts, actor, "Imported payout accounts from the bank sheet");
+}
+
+/**
  * Add or replace one payout account.
  *
  * Saving always drops `verified` back to false for that account: any change to where money goes

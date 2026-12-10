@@ -216,6 +216,14 @@ a period stepper (`salary-period-stepper`, due by default, forward to the runnin
 THAT period "✓ Receipt sent · ₹X", "Paid in Payroll" (`paid-in-payroll`) or "Not sent", plus "n sent in all"; Send
 Receipt opens on the period looked at; the history modal shows the period each receipt pays.
 
+**Pay Salary (owner, 2026-12-10).** `pages/shared/PaySalary.tsx` for the tech and sales admin: Tech (All / Full / Part
+time) or Sales, the period due by default (‹ › like Payroll); per person the amount (Payroll's figure; sales = salary +
+incentive), PhonePe, UPI id, account name / number, IFSC, bank — each one tap to copy; Pay (`upi://pay` on a phone, its QR on
+a laptop — `utils/salaryPayout.buildUpiLink`, `upiIdOf`: a PhonePe number → `<n>@ybl`); Mark paid → `markSalaryPaid` (same
+`payroll_lines` record as Payroll; "Salary Paid" notification), Undo. Import bank sheet → `payroll.importSheetAccounts`.
+Members see `SalaryCreditedBanner` on their dashboard once the period due is paid. Team Attendance also has a Full / Part-time
+filter (tech side) and `LeaveHistoryPanel` (every request of the team, read only, CSV).
+
 **9.15 HR & documents** ✅. `pages/shared/HrCenter.tsx` (tabs: All documents / Missing paperwork /
 Agreements), `pages/shared/SendAgreement.tsx`, `components/hr/*`, `components/agreement/*`
 (incl. `MandatoryAgreementGate`, non-closable), `services/hr.ts`, `hrDocuments.ts`,

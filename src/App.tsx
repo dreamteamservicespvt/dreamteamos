@@ -105,6 +105,7 @@ const WorkReports = lazy(() => import("@/pages/shared/WorkReports"));
 const Payroll = lazy(() => import("@/pages/shared/Payroll"));
 const Profit = lazy(() => import("@/pages/shared/Profit"));
 const SalesPayroll = lazy(() => import("@/pages/sales-admin/Payroll"));
+const PaySalary = lazy(() => import("@/pages/shared/PaySalary"));
 const SalesMySalary = lazy(() => import("@/pages/sales-member/MySalary"));
 const CinematicAds = lazy(() => import("@/pages/tech-admin/CinematicAds"));
 const AccountsDashboard = lazy(() => import("@/pages/accounts-admin/Dashboard"));
@@ -309,6 +310,7 @@ const App = () => (
             <Route path="/tech-admin/work-assign/:memberId" element={<MemberAssignments />} />
             <Route path="/tech-admin/work-reports" element={<WorkReports />} />
             <Route path="/tech-admin/payroll" element={<Payroll />} />
+            <Route path="/tech-admin/pay-salary" element={<PaySalary />} />
             <Route path="/tech-admin/profit" element={<Profit />} />
             <Route path="/tech-admin/orders" element={<Orders />} />
             <Route path="/tech-admin/clients" element={<Clients />} />
@@ -337,6 +339,7 @@ const App = () => (
             <Route path="/sales-admin/client-lookup" element={<ClientLookup />} />
             <Route path="/sales-admin/settlements" element={<Settlements />} />
             <Route path="/sales-admin/payroll" element={<SalesPayroll />} />
+            <Route path="/sales-admin/pay-salary" element={<PaySalary />} />
             <Route path="/sales-admin/attendance" element={<TeamAttendance />} />
             <Route path="/sales-admin/profit" element={<Profit />} />
             <Route path="/sales-admin/analytics" element={<SalesAnalytics />} />

@@ -1,3 +1,4 @@
+import SalaryCreditedBanner from "@/components/payroll/SalaryCreditedBanner";
 import { useState, useEffect, useMemo } from "react";
 import { collection, query, where, onSnapshot, updateDoc, deleteDoc, doc } from "firebase/firestore";
 import { db } from "@/services/firebase";
@@ -171,6 +172,7 @@ export default function TechMemberDashboard() {
   return (
     <div className="space-y-6 max-w-3xl mx-auto">
       {ConfirmDialog}
+      <SalaryCreditedBanner />
 
       {/* Greeting header */}
       <div className="flex items-end justify-between gap-3 flex-wrap">

@@ -4,6 +4,27 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-10 — Pay Salary, Work Done pay table, Full/Part-time filters, Leave history
+Owner (Telugu voice brief): a Pay Salary section for the tech admin and sales admin — pick Tech (Full / Part time) or
+Sales, see each person's bank account, IFSC, PhonePe and the salary to pay with Copy buttons, Pay opens PhonePe with the
+amount, Paid updates the member's dashboard ("salary credited"); Work Done & Reports with a Full / Part-time filter and
+videos + attendance + salary per member with a Download; a Full / Part-time filter on attendance; a leave history for
+the tech lead and tech admin. Bank details from the team's Google Sheet.
+- `pages/shared/PaySalary.tsx` (routes `/tech-admin/pay-salary`, `/sales-admin/pay-salary`, nav "Pay Salary"): figures are
+  Payroll's own (`useMonthPayroll` / `useSalesMemberPay`, only the team on screen is listened to), Mark paid =
+  `payrollRun.markSalaryPaid` (same record, early-pay confirmation, UTR optional), Undo. Pay = `upi://pay` link (phone) or
+  its QR (laptop); a PhonePe number with no UPI id is paid at `<number>@ybl` (the app shows the payee name before the PIN).
+  "Import bank sheet": CSV / pasted rows → matched by name → `payroll.importSheetAccounts` (ids `sheet_phonepe` primary +
+  `sheet_bank`, unverified, other accounts kept). Pure helpers `utils/salaryPayout`.
+- `components/payroll/SalaryCreditedBanner` on the tech and sales member dashboards (the period due, once paid).
+- `components/work/WorkPayTable` under Work Done (Monthly view): videos, present / half / leave / absent, days paid, salary,
+  status, CSV download — shown to the team leader too (owner's ask). Work Done has a Full / Part-time filter.
+- Team Attendance: Full / Part-time filter on the grid (tech side), `components/payroll/LeaveHistoryPanel` (this period /
+  3 / 12 months, member + status filters, days counted as approval counts them, CSV).
+- Tests: `paySalaryDec10` (sheet parse incl. the real layout, name match, accounts, UPI link, CSV). The real sheet parses to
+  14 people, each with an account and a PhonePe number. Not imported into live Firestore by Claude (direct write refused);
+  the admin imports it once from the page.
+
 ## 2026-12-05 (evening) — AI Products: status, filters, post stats
 Owner: "develop the Products section; don't ask, finish and deploy". Added a product status (Draft / Promoting / Done), search + status chips + influencer filter + sort, a totals strip, and typed views / likes / comments readings per post link with 7-day growth (typed, never scraped). Files: `utils/aiProducts.ts` (new), `services/aiInfluencers.ts` (`setProductStatus`, `recordPostStats`, form keeps saved stats, `createdMs`), `pages/shared/AiInfluencers.tsx`. No rule change (the existing `ai_products` rule covers it). Tested: `aiProductsDec05` (7) + `dailyOpsDec05`, typecheck, build.
 

@@ -39,6 +39,7 @@ import { EMPLOYMENT_LABELS, employmentOf, setEmploymentType } from "@/services/e
 import { sendNotification } from "@/services/notifications";
 import { getWhatsAppUrl, normalizePhone } from "@/utils/phone";
 import LeaveApprovalsPanel from "@/components/payroll/LeaveApprovalsPanel";
+import LeaveHistoryPanel from "@/components/payroll/LeaveHistoryPanel";
 import AttendanceGrid from "@/components/attendance/AttendanceGrid";
 import { MessageCircle } from "lucide-react";
 
@@ -80,6 +81,8 @@ export default function TeamAttendance() {
   const [holidayLabel, setHolidayLabel] = useState<string>("");
   const [savingHoliday, setSavingHoliday] = useState(false);
   const [search, setSearch] = useState("");
+  /** Full-time / Part-time filter on the grid (owner, 2026-12-10), tech side only. */
+  const [empFilter, setEmpFilter] = useState<"all" | "full_time" | "part_time">("all");
 
   // Turns over at midnight, so a grid left open overnight marks yesterday the moment it ends.
   const todayStr = useToday();
@@ -157,9 +160,10 @@ export default function TeamAttendance() {
   // scoped to the full team, since a search is about finding a row, not changing who's managed.
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return members;
+    const byType = isSalesSide || empFilter === "all" ? members : members.filter((m) => employmentOf(m.employmentType) === empFilter);
+    if (!q) return byType;
     const qDigits = q.replace(/\D/g, "");
-    return members.filter((m) => {
+    return byType.filter((m) => {
       if (m.name?.toLowerCase().includes(q)) return true;
       if (qDigits && m.phone) {
         const pd = normalizePhone(m.phone).replace(/\D/g, "");
@@ -167,7 +171,7 @@ export default function TeamAttendance() {
       }
       return false;
     });
-  }, [members, search]);
+  }, [members, search, empFilter, isSalesSide]);
 
   // The COMPLETE cycle, 10th → 9th, always.
   const days = useMemo(() => daysBetween(period.start, period.end), [period.start, period.end]);
@@ -332,6 +336,13 @@ export default function TeamAttendance() {
         <LeaveApprovalsPanel visibleMemberIds={visibleMemberIds} />
       </div>
 
+      {/* Every request of this team — who, which days, how many, why, decided how (owner, 2026-12-10). */}
+      {members.length > 0 && (
+        <div className="mb-4">
+          <LeaveHistoryPanel members={members} period={period} />
+        </div>
+      )}
+
       {/* Legend + announced holidays. Every mark the grid can show — on the sales side too, where H is not offered
           for hand-marking but an approved half-day leave past the allowance writes one (see `statusOptions`). */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -352,6 +363,16 @@ export default function TeamAttendance() {
       </div>
 
       {/* Member search — narrows the grid to a single person on a big team. */}
+      {members.length > 0 && !isSalesSide && (
+        <div className="mb-3 inline-flex rounded-lg border border-border bg-card p-1" data-test="attendance-emp-filter">
+          {(["all", "full_time", "part_time"] as const).map((e) => (
+            <button key={e} onClick={() => setEmpFilter(e)} data-test={`attendance-emp-${e}`}
+              className={cn("px-3 py-1.5 rounded-md text-xs font-medium min-h-[32px]", empFilter === e ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+              {e === "all" ? "All" : EMPLOYMENT_LABELS[e]} ({e === "all" ? members.length : members.filter((m) => employmentOf(m.employmentType) === e).length})
+            </button>
+          ))}
+        </div>
+      )}
       {members.length > 0 && (
         <div className="relative mb-4 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

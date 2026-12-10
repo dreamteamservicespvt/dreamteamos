@@ -223,7 +223,13 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-05)
+## 32. CURRENT PROJECT STATE (as of 2026-12-10)
+
+- 2026-12-10, **on `main`** — **Pay Salary** (`/tech-admin|sales-admin/pay-salary`: Tech Full / Part-time or Sales, copy
+  bank / PhonePe / amount, UPI Pay or QR, Mark paid = Payroll's record, "Salary credited" on member dashboards, Import
+  bank sheet), **Work Done** Full / Part-time filter + videos / attendance / salary table with CSV, **Team Attendance**
+  Full / Part-time filter + **Leave history** (`people.md` 9.14; history 2026-12-10). Owner to do once: Pay Salary →
+  Import bank sheet (the CSV), check the matches, Save.
 
 - 2026-12-05 (evening), **on `main`** — **AI Products**: status (Draft / Promoting / Done), search / filters / sort, typed
   views / likes / comments per post with 7-day growth and product totals (`ai-accounts.md` §9.25).

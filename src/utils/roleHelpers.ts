@@ -4,7 +4,7 @@ import {
   Settings, BookOpen, FolderOpen, Target, User, BarChart3,
   ClipboardList, Briefcase, Wrench, FileCheck, MessageSquare, Video, Eye, Film, ScrollText, CalendarClock, Trophy, History,
   ShoppingBag, Contact, Star, GraduationCap, LayoutGrid, PiggyBank, Banknote, Wand2, Search,
-  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles,
+  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles, IndianRupee,
 } from "lucide-react";
 
 export interface NavItem {
@@ -73,6 +73,8 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Social Media", path: "/smm", icon: Megaphone },
     { title: "Attendance", path: "/tech-admin/attendance", icon: CalendarClock },
     { title: "Payroll", path: "/tech-admin/payroll", icon: Wallet },
+    // One screen to send salaries (2026-12-10): copy bank / PhonePe, UPI Pay, Mark paid.
+    { title: "Pay Salary", path: "/tech-admin/pay-salary", icon: IndianRupee },
     { title: "My Team", path: "/tech-admin/team", icon: Users },
     { title: "Clients", path: "/tech-admin/clients", icon: Contact },
     INVOICES_NAV,
@@ -125,6 +127,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Settlements", path: "/sales-admin/settlements", icon: Wallet },
     { title: "Attendance", path: "/sales-admin/attendance", icon: CalendarClock },
     { title: "Payroll", path: "/sales-admin/payroll", icon: Banknote },
+    { title: "Pay Salary", path: "/sales-admin/pay-salary", icon: IndianRupee },
     {
       // Two halves of the same job — finding numbers and working them — so they live together.
       title: "Leads", icon: Phone,
