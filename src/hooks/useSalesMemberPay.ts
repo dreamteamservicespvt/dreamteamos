@@ -59,6 +59,9 @@ export interface SalesPayRow {
   commission: number;
   /** The 75% target gate withheld an incentive the sales would otherwise have earned. */
   incentiveWithheld: boolean;
+  /** The period's target (0 = none set) and the verified money still needed to reach 75% of it — shown on Pay Salary. */
+  periodTarget: number;
+  shortfall: number;
   /** Verified money in the period whose incentive Settlements already paid — left out of `commission`. */
   settledBase: number;
   /** Their collection keys — frozen on the payment so the record says what it left out. */
@@ -245,6 +248,8 @@ export function useSalesMemberPay(members: AppUser[], month?: string): SalesMemb
           commissionBeforeTarget: incentive.commissionBeforeTarget,
           commission,
           incentiveWithheld: paid && line?.incentive ? !!line.incentive.withheld : incentive.withheld,
+          periodTarget: incentive.periodTarget,
+          shortfall: incentive.shortfall,
           settledBase: paid ? (line?.incentive?.settledBase ?? 0) : incentive.settledBase,
           settledKeys: paid ? (line?.incentive?.settledKeys ?? []) : incentive.settledKeys,
           pendingSaleValue: incentive.pendingSaleValue,

@@ -45,6 +45,8 @@ interface PayItem {
   salary?: number;
   incentive?: number;
   incentiveWithheld?: boolean;
+  /** Sales only: why the figures are what they are (owner, 2026-12-10: "salary plus incentives correct ga ledhu"). */
+  why?: { salesBase: number; rate: number; periodTarget: number; shortfall: number; monthlySalary: number; absentDays: number };
   computation: SalaryComputation;
   line: PayrollLine | null;
   bank: EmployeeBank | null;
@@ -139,7 +141,11 @@ export default function PaySalary() {
     }
     return sales.rows.map(r => ({
       member: r.member, amount: r.totalEarnings, salary: r.salaryPayable, incentive: r.commission,
-      incentiveWithheld: r.incentiveWithheld, computation: r.computation, line: r.line, bank: r.bank,
+      incentiveWithheld: r.incentiveWithheld, computation: r.computation,
+      why: {
+        salesBase: r.salesBase, rate: r.rate, periodTarget: r.periodTarget, shortfall: r.shortfall,
+        monthlySalary: r.computation.monthlySalary, absentDays: r.computation.absentDays,
+      }, line: r.line, bank: r.bank,
       // The same record Sales Payroll writes (its `payInput`), so the payslip itemises the incentive.
       input: (early: boolean) => ({
         month, member: r.member, netSalary: r.totalEarnings, computation: r.computation, earlyPayConfirmed: early,
@@ -340,6 +346,20 @@ export default function PaySalary() {
                     <div className="text-xs text-muted-foreground tabular-nums mb-1" data-test="sales-split">
                       Salary {formatCurrency(i.salary ?? 0)} + Incentive {formatCurrency(i.incentive ?? 0)}
                       {i.incentiveWithheld && <span className="text-amber-600"> (held: target under 75%)</span>}
+                    </div>
+                  )}
+                  {team === "sales" && i.why && (
+                    <div className="text-[11px] text-muted-foreground tabular-nums mb-1 space-y-0.5" data-test="sales-why">
+                      <div>
+                        Verified sales {formatCurrency(i.why.salesBase)} × {i.why.rate}%
+                        {i.why.periodTarget > 0 ? ` · target ${formatCurrency(i.why.periodTarget)} (75% = ${formatCurrency(Math.ceil(i.why.periodTarget * 0.75))})` : " · no target set"}
+                        {i.incentiveWithheld && i.why.shortfall > 0 && <span className="text-amber-600"> · {formatCurrency(i.why.shortfall)} short</span>}
+                      </div>
+                      <div>
+                        {i.why.monthlySalary > 0
+                          ? `Monthly salary ${formatCurrency(i.why.monthlySalary)}${i.why.absentDays > 0 ? ` · ${i.why.absentDays} absent day(s) cut` : ""}`
+                          : <span className="text-amber-600">No monthly salary set in their profile</span>}
+                      </div>
                     </div>
                   )}
                   <div className="text-[11px] text-muted-foreground">{paid ? "Paid" : "To pay"} · {monthLabel}</div>

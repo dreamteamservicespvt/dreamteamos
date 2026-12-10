@@ -14,6 +14,9 @@ Team Quick add, `api/onboarding.ts` and `services/onboardingGuest.ts`. Tested: `
 `leaderMenuModalDec10` (2); the dialog in a harness on Chromium + WebKit 390 / 1440 — caught a `<label>` around the
 switch that toggled it twice, fixed. Build, full vitest, typecheck.
 
+## 2026-12-10 (later) — Pay Salary: why each sales figure is what it is
+Owner: "sales vallaki salary plus incentives correct ga work avvatam ledhu". Live check: figures equal Sales Payroll (same hook), 3 of 5 incentives held by the 75% gate, 2 salaries ₹0. Decision (owner said "dont ask"): the 75% rule stays (Payroll, letters); each sales card now shows verified sales × rate, the target and its 75%, the shortfall, the monthly salary + absent days or "No monthly salary set". Files: `hooks/useSalesMemberPay.ts` (`periodTarget`, `shortfall` on the row), `pages/shared/PaySalary.tsx`. Tested: typecheck 0, build, 4 pay test files 55/55.
+
 ## 2026-12-10 — Pay Salary, Work Done pay table, Full/Part-time filters, Leave history
 Owner (Telugu voice brief): a Pay Salary section for the tech admin and sales admin — pick Tech (Full / Part time) or
 Sales, see each person's bank account, IFSC, PhonePe and the salary to pay with Copy buttons, Pay opens PhonePe with the
