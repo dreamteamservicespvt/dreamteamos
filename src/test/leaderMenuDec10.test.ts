@@ -33,6 +33,8 @@ describe("Tech Team Leader menu switches (2026-12-10)", () => {
     const menu = navPathsOf("tech_team_leader");
     expect(leaderPathBlocked(u, "/smm", menu)).toBe(true);
     expect(leaderPathBlocked(u, "/smm/control", menu)).toBe(true);
+    expect(leaderPathBlocked(u, "/SMM/", menu)).toBe(true);
+    expect(leaderPathBlocked(u, "/%73mm", menu)).toBe(true);
     expect(leaderPathBlocked(u, "/dev-os/profile", menu)).toBe(true);
     expect(leaderPathBlocked(u, "/team-leader/agreements", menu)).toBe(true);
     expect(leaderPathBlocked(u, "/team-leader/work-assign/abc", menu)).toBe(false);

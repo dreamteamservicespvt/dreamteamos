@@ -46,7 +46,11 @@ export function leaderMenuAllows(user: MenuUser | null | undefined, path: string
  */
 export function leaderPathBlocked(user: MenuUser | null | undefined, pathname: string, menuPaths: readonly string[]): boolean {
   if (!hasLeaderMenuSwitches(user)) return false;
-  const path = PATH_ALIASES[pathname] ?? pathname;
+  // React Router matches case-insensitively and ignores a trailing slash ("/SMM/" opens Social Media), so compare the same way.
+  let clean = pathname;
+  try { clean = decodeURIComponent(pathname); } catch { /* a malformed URL keeps its raw form */ }
+  clean = clean.toLowerCase().replace(/\/+$/, "") || "/";
+  const path = PATH_ALIASES[clean] ?? clean;
   const owner = menuPaths
     .filter((p) => path === p || path.startsWith(p + "/"))
     .sort((a, b) => b.length - a.length)[0];
