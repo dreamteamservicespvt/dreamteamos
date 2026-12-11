@@ -4,6 +4,20 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-11 — AI ads: no bindi on a professional-suit model
+Owner (Telugu): "the model in the professional suit gets a bindi — we decided long ago there is no bindi there; find
+why". Root cause, three gaps: (1) "NO bindi on the forehead in this professional-suit look" (prompts.ts, June 2026)
+was only in the frame WRITER's system prompt — the image tool reads only the copied frame prompt; (2) the code-stamped
+OUTFIT (AS ORDERED) line (2026-10-23) said nothing about the forehead, so ChatGPT / Gemini gave the Indian woman their
+default bindi; (3) the wardrobe stylist (2026-10-05) had no forehead rule, its only example ended "and a small bindi",
+and its checker let "bindi" through on a suit. Fix: `PROFESSIONAL_CLEAN_FOREHEAD` in `utils/castWardrobe.ts`, appended
+in code to the Professional / In-shirt & Pant outfit of `wardrobeDirective` (prompts/characterAd), of every passed
+stylist outfit (`checkOne`, rule flag `cleanForehead`; the professional `never` lists refuse bindi / tilak / kumkum /
+sindoor) and of the cast sheet's own outfits (`castSheet.outfitFor`); the stylist prompt gets the NEVER line and a
+bindi-free example; the owner directives strip the clause (`clothesOnly`, the face lock keeps the photograph's
+forehead). Saree / traditional keep their bindi. Tests: `src/test/professionalForeheadDec11.test.ts` (6); full suite
+308 files / 4932 tests, typecheck 0, build ok. Not driven live (no image generated in ChatGPT / Gemini).
+
 ## 2026-12-10 — Tech Team Leader menu switches
 Owner (Telugu voice): a new Tech Team Leader login gets only Orders, Work Assign and Operations (Daily Operations);
 the tech admin switches any other menu item on, and off again, per leader. New `users.menuAccess` (absent = whole

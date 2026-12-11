@@ -59,6 +59,7 @@ NEVER
 • Any writing on clothes — no logo, letters, words, name, badge or emblem on any garment (the logo belongs on the wall of the premises, not on a sleeve). Do not even mention a logo in the outfit.
 • A profession's uniform — no doctor's coat, lab coat, scrubs, stethoscope, apron, chef's whites, police or army look (for adults, no uniform at all).
 • Bridal or costume looks, heavy bridal jewellery, a "couple" look.
+• A bindi, tilak, kumkum or any forehead mark with a formal suit or a shirt and trousers — a professional look keeps a clean forehead; a small bindi belongs only to a saree or traditional look. For a professional look do not write about the forehead at all (no "no bindi" either) — the app adds that line itself.
 • Sleeveless, strapless, deep-cut, off-shoulder, sheer, short or tight clothes. Adults never wear shorts.
 • For children: child-sized, age-appropriate clothes only — never a saree, a blazer or a suit, never heels or make-up.
 
@@ -69,7 +70,7 @@ ANSWER — JSON only, nothing before or after it:
     { "position": "<LEFT | RIGHT | CENTRE, exactly as given>", "colour": "<the main colour in 1–3 plain words, e.g. deep teal, mustard yellow, ivory>", "garment": "<the main garment as a short noun, 1–3 words, no colour: saree, kurta, blazer, suit, pattu langa, school uniform>", "outfit": "<ONE phrase of 15–40 words that starts with a or an and contains the exact colour words and the exact garment word: the garment, fabric and weave, the second colour as a border or accent, the blouse / shirt / inner layer, footwear if it shows, the jewellery and accessories>" }
   ]
 }
-Example of one person (for the shape only — never copy it): { "position": "LEFT", "colour": "deep teal", "garment": "saree", "outfit": "a deep teal Kanchipuram silk saree with a thin antique-gold zari border and buttis, an elbow-length gold silk blouse, small gold jhumkas, a few thin gold bangles and a small bindi" }`;
+Example of one person (for the shape only — never copy it): { "position": "LEFT", "colour": "deep teal", "garment": "saree", "outfit": "a deep teal Kanchipuram silk saree with a thin antique-gold zari border and buttis, an elbow-length gold silk blouse, small gold jhumkas and a few thin gold bangles" }`;
 
 const NOUN: Record<CastPerson["kind"], string> = { woman: "a woman", man: "a man", girl: "a girl", boy: "a boy" };
 

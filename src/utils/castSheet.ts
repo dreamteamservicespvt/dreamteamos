@@ -27,7 +27,7 @@
  * Pure — no React, no Firestore, no model call — so it is unit-tested.
  */
 import type { CharacterPack } from "@/services/characterPacks";
-import type { CastPerson, StyledOutfit } from "./castWardrobe";
+import { PROFESSIONAL_CLEAN_FOREHEAD, type CastPerson, type StyledOutfit } from "./castWardrobe";
 
 export type CastPosition = "LEFT" | "RIGHT" | "CENTRE";
 
@@ -126,12 +126,13 @@ function outfitFor(kind: Kind, attireType: string | undefined, customAttire: str
   switch (kind) {
     case "woman":
       if (attireType === "traditional") return { outfit: `a designer silk saree in ${colour} with a modest elbow-length blouse and tasteful gold jewellery`, garment: "saree" };
-      if (attireType === "shirt_pant") return { outfit: `a crisp ${colour} formal shirt tucked into dark tailored trousers`, garment: "shirt" };
-      return { outfit: `a tailored ${colour} formal suit — structured blazer, crisp white inner shirt and slim trousers`, garment: "suit" };
+      // A professional look: a clean forehead, said on the outfit (utils/castWardrobe, owner 2026-12-11).
+      if (attireType === "shirt_pant") return { outfit: `a crisp ${colour} formal shirt tucked into dark tailored trousers${PROFESSIONAL_CLEAN_FOREHEAD}`, garment: "shirt" };
+      return { outfit: `a tailored ${colour} formal suit — structured blazer, crisp white inner shirt and slim trousers${PROFESSIONAL_CLEAN_FOREHEAD}`, garment: "suit" };
     case "man":
       if (attireType === "traditional") return { outfit: `${an(colour)} silk kurta with a cream Nehru jacket and churidar`, garment: "kurta" };
-      if (attireType === "shirt_pant") return { outfit: `a crisp ${colour} formal shirt tucked into dark trousers with a leather belt`, garment: "shirt" };
-      return { outfit: `a tailored ${colour} formal suit with a crisp white shirt`, garment: "suit" };
+      if (attireType === "shirt_pant") return { outfit: `a crisp ${colour} formal shirt tucked into dark trousers with a leather belt${PROFESSIONAL_CLEAN_FOREHEAD}`, garment: "shirt" };
+      return { outfit: `a tailored ${colour} formal suit with a crisp white shirt${PROFESSIONAL_CLEAN_FOREHEAD}`, garment: "suit" };
     case "girl":
       if (attireType === "traditional") return { outfit: `${an(colour)} silk pattu langa — a long skirt with a matching blouse — and small gold earrings`, garment: "pattu langa" };
       return { outfit: `a neat knee-length ${colour} dress with a white collar and clean sandals`, garment: "dress" };

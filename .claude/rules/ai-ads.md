@@ -1151,6 +1151,15 @@ attribution (`Clip.voScript` is one string).
   6–8s"), the hands relaxed before it; a pair together, on the line of whoever says the wish; a deity raises the
   blessing palm; the Real Owner Face and Duo templates say it too. Any clip whose line wishes gets it, the greeting
   clip always.
+- **AI ads — a professional look has no bindi (owner, 2026-12-11):** a Professional (Formal Suit) or In-shirt &
+  Pant model — woman or man, single presenter or cast — has a clean forehead: no bindi, tilak, kumkum or any
+  forehead mark; the small bindi belongs to the saree / traditional look only. Said IN CODE on the outfit
+  (`utils/castWardrobe.PROFESSIONAL_CLEAN_FOREHEAD`): the single presenter's `wardrobeDirective` (stamped on every
+  frame as OUTFIT (AS ORDERED)), every stylist outfit that passes `checkStyledCast` (the stylist is told not to write
+  about the forehead; a "bindi / tilak / kumkum / sindoor" in a professional outfit is refused and retried) and the
+  cast sheet's own suit / shirt outfits. Why: the "NO bindi" line lived only in the frame writer's system prompt
+  (since June 2026), which the image tool never reads, and the stylist's one example outfit ended "and a small
+  bindi". A real owner's forehead stays the photograph's (the owner directives strip the clause, `clothesOnly`).
 - **AI ads — a real person's face (owner, 2026-10-08):** a Real Owner Face ad shows the client exactly as their
   photograph does — face, skin, hair, beard and forehead — for a man and a woman: nothing is added to the face
   (no bindi, tilak, kumkum, sindoor, nose ring or make-up the photograph does not show; a mark the photograph

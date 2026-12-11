@@ -42,6 +42,15 @@ export interface StyledOutfit {
   colour: string;
 }
 
+/**
+ * A professional look (formal suit, shirt and trousers) has a clean forehead — said in code on the outfit itself,
+ * because an image model gives any Indian woman a bindi unless the copied prompt says otherwise (owner 2026-12-11:
+ * "the model in the professional suit gets a bindi"). The bindi belongs to the saree / traditional look only. The
+ * single presenter's outfit (prompts/characterAd `wardrobeDirective`), the stylist's answer (`checkOne`) and the
+ * cast sheet's own outfits (castSheet `outfitFor`) all end with it; a real owner's forehead stays as photographed.
+ */
+export const PROFESSIONAL_CLEAN_FOREHEAD = " — a clean forehead: no bindi, tilak, kumkum or any forehead mark (that is only for the traditional look)";
+
 /** What one person may wear under the ordered attire: the stylist's brief and the checks on its answer. */
 export interface StyleRule {
   /** The ordered style, in the words the stylist is given. */
@@ -50,6 +59,8 @@ export interface StyleRule {
   must: RegExp[];
   /** …and nothing outside it. */
   never: RegExp | null;
+  /** A professional look: the outfit gets PROFESSIONAL_CLEAN_FOREHEAD in code (the stylist never writes about the forehead). */
+  cleanForehead?: boolean;
 }
 
 const isChild = (kind: CastKind) => kind === "girl" || kind === "boy";
@@ -100,19 +111,22 @@ export function styleRuleFor(kind: CastKind, attireType?: string | null): StyleR
       return {
         brief: "a crisp formal shirt tucked into formal trousers (the ordered \"Professional (In-shirt & Pant)\") — no blazer, no suit, no jacket",
         must: [/\bshirt\b/i, /\b(trousers|pants|chinos)\b/i],
-        never: /\b(blazer|suits?|jacket|saree|sari|kurta|jeans|t-?shirt)\b/i,
+        never: /\b(blazer|suits?|jacket|saree|sari|kurta|jeans|t-?shirt|bindis?|tilak|tilaka|kumkum|sindoor|forehead mark)\b/i,
+        cleanForehead: true,
       };
     default:
       return female
         ? {
             brief: "formal business wear (the ordered \"Professional (Formal Suit)\"): a tailored blazer or pant-suit over a blouse or shell top, with formal trousers or a formal skirt to below the knee",
             must: [/\b(blazer|suit|pant-?suit|jacket)\b/i],
-            never: /\b(saree|sari|lehenga|kurta|kurti|jeans|t-?shirt|hoodie)\b/i,
+            never: /\b(saree|sari|lehenga|kurta|kurti|jeans|t-?shirt|hoodie|bindis?|tilak|tilaka|kumkum|sindoor|forehead mark)\b/i,
+            cleanForehead: true,
           }
         : {
             brief: "a formal suit (the ordered \"Professional (Formal Suit)\"): a tailored two- or three-piece suit, or a blazer with formal trousers, over a formal shirt; a tie or pocket square is optional",
             must: [/\b(suit|blazer)\b/i],
-            never: /\b(saree|sari|kurta|dhoti|jeans|t-?shirt|hoodie)\b/i,
+            never: /\b(saree|sari|kurta|dhoti|jeans|t-?shirt|hoodie|bindis?|tilak|tilaka|kumkum|sindoor|vibhuti|forehead mark)\b/i,
+            cleanForehead: true,
           };
   }
 }
@@ -211,7 +225,7 @@ function checkOne(person: CastPerson, rule: StyleRule, raw: any): { styled?: Sty
     const hit = outfit.match(re);
     if (hit) return { problem: `${where}: "${hit[0]}" is never worn in these ads` };
   }
-  return { styled: { outfit, garment, colour } };
+  return { styled: { outfit: rule.cleanForehead ? `${outfit}${PROFESSIONAL_CLEAN_FOREHEAD}` : outfit, garment, colour } };
 }
 
 /**

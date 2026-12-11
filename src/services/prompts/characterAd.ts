@@ -11,6 +11,7 @@ import {
   countSpokenWords,
 } from "@/utils/dialogueFormat";
 import { CLIP_SECONDS } from "@/utils/voiceOverFormat";
+import { PROFESSIONAL_CLEAN_FOREHEAD } from "@/utils/castWardrobe";
 import { wordContractBlock, type WordContractRegister } from "./wordContract";
 import { packLocationSubject, packStagingRole, realLocationFormula } from "./realLocation";
 import { coreMessageBlock, type CoreMessageBrief } from "./coreMessage";
@@ -178,6 +179,20 @@ ${identity}
 STAGING: ${pack.styleDirective}${wardrobeBlock}${sheetBlock}`;
 };
 
+/*
+  ── A professional look has a clean forehead (2026-12-11) ──
+  The owner: "the model in the professional suit gets a bindi — we decided long ago there is no bindi there". The
+  "NO bindi in this professional-suit look" line lived only in the frame WRITER's system prompt (prompts.ts), which
+  never reaches the image tool, and this outfit line — stamped on every frame (frameBrand withOrderedOutfit) — said
+  nothing about the forehead, so ChatGPT / Gemini added the bindi they give any Indian woman by default. The bindi
+  belongs to the saree / traditional look only. A real owner's forehead stays as photographed, so the owner
+  directives strip this clause (`clothesOnly`). The invented cast gets the same clause from utils/castWardrobe.
+*/
+
+/** The ordered outfit as CLOTHES only, for a real owner: no added jewellery, no forehead rule (the photograph decides). */
+const clothesOnly = (outfit: string): string =>
+  outfit.replace(/,\s*with tasteful traditional jewellery\s*$/i, "").replace(PROFESSIONAL_CLEAN_FOREHEAD, "");
+
 /**
  * The ordered attire, written as a wardrobe line for a human-model entry.
  *
@@ -225,15 +240,15 @@ export const wardrobeDirective = (
         ? "an elegant traditional kurta with a Nehru jacket, in a colour drawn from the client's brand palette"
         : "an elegant designer silk saree with a modest elbow-length blouse, in a colour drawn from the client's brand palette, with tasteful traditional jewellery";
     case "shirt_pant":
-      return "a crisp formal shirt neatly tucked into tailored formal trousers with a leather belt, in colours drawn from the client's brand palette";
+      return "a crisp formal shirt neatly tucked into tailored formal trousers with a leather belt, in colours drawn from the client's brand palette" + PROFESSIONAL_CLEAN_FOREHEAD;
     case "custom":
       return customAttire?.trim()
         ? `exactly this outfit: ${customAttire.trim()}`
         : "the outfit described in the client's brief";
     case "professional":
       return male
-        ? "a premium tailored men's formal suit — structured blazer, crisp shirt, formal trousers — in a colour drawn from the client's brand palette"
-        : "a premium tailored formal suit — structured blazer, crisp inner shirt, slim formal trousers — in a colour drawn from the client's brand palette";
+        ? "a premium tailored men's formal suit — structured blazer, crisp shirt, formal trousers — in a colour drawn from the client's brand palette" + PROFESSIONAL_CLEAN_FOREHEAD
+        : "a premium tailored formal suit — structured blazer, crisp inner shirt, slim formal trousers — in a colour drawn from the client's brand palette" + PROFESSIONAL_CLEAN_FOREHEAD;
     default:
       return "";
   }
@@ -251,7 +266,7 @@ export const ownerWardrobeDirective = (
   customAttire?: string | null,
   gender?: string | null,
 ): string => {
-  const outfit = wardrobeDirective(attireType, customAttire, gender).replace(/,\s*with tasteful traditional jewellery\s*$/i, "");
+  const outfit = clothesOnly(wardrobeDirective(attireType, customAttire, gender));
   if (!outfit) return "";
   const own = gender === "male" ? "his" : "her";
   return `${outfit} — the clothes only: ${own} face, forehead, hair and any jewellery stay exactly as in the owner's photograph, with nothing added`;
@@ -280,7 +295,7 @@ export const ownerDuoWardrobeDirective = (
       : `the outfits described in the client's brief — ${keep}`;
   }
   const outfits = owners.map((o) =>
-    wardrobeDirective(attireType, customAttire, o.gender).replace(/,\s*with tasteful traditional jewellery\s*$/i, ""));
+    clothesOnly(wardrobeDirective(attireType, customAttire, o.gender)));
   if (outfits.some((o) => !o)) return "";
   return `${owners.map((o, i) => `the ${o.kind} on the ${o.side} wears ${outfits[i]}`).join("; ")} — the two in clearly `
     + `different main colours, never the same colour — ${keep}`;

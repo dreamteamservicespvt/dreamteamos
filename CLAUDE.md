@@ -223,7 +223,11 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-10)
+## 32. CURRENT PROJECT STATE (as of 2026-12-11)
+
+- 2026-12-11, **on `main`** — **AI ads: no bindi on a Professional / In-shirt & Pant model** — a clean forehead said in
+  code on the outfit of every frame (single presenter, stylist cast, cast sheet); saree keeps its bindi; real owners
+  as photographed (`ai-ads.md` §24; history 2026-12-11). Owner to try: one Professional female ad → frame in ChatGPT.
 
 - 2026-12-10, **on `main`** — **Tech Team Leader menu switches**: a new leader starts with Orders, Work Assign, Daily
   Operations; the tech admin switches the rest on / off in My Team → Menu; old leaders keep the whole menu
