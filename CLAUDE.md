@@ -8,7 +8,7 @@
 > system-navigation section in `.claude/rules/architecture.md`, then read the relevant module guide(s)
 > and verify details against current code. The **source code wins** over the context; when they disagree,
 > fix the context in the same task. 
->
+> 
 > **Quick start:** at start-up the hook `.claude/hooks/session-start.cjs` prints the repo state and
 > **`HANDOFF.md`** (an unfinished task; continue it first). **Every development request follows §30
 > Change Protocol and §29 Rules:** fix the root cause, break nothing else, done = 100% with no errors
