@@ -4,6 +4,15 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-16 — Firestore rules: payment records and team-leader switches
+
+Why: "Only attendance" was a screen rule only; a junior leader could read every payment record and give themself the pay
+view. Now `users` and `payroll_lines` have their own rules, outside the catch-all (`docs/firestore-rules.md` Status).
+Files: `docs/firestore-rules.md`, `.claude/rules/roles-routes.md`, `CLAUDE.md`. No app code. Tested: 52 cases on the
+Firestore emulator (portable Java in a scratch folder); deployed with the Firebase CLI. Open: salary fields and stored
+passwords are still readable by staff. Later the same day: stored passwords (`member_credentials`,
+`onboarding_invites`) locked to admins and the other pay records closed to such leaders; salary fields remain open.
+
 ## 2026-12-16 — Work from home From – To; My Team filters
 Owner: members could ask work from home for only one day at a time; rules stay 2 paid leaves (half day = ½) and 2 WFH
 per pay period. WFH now takes From – To (`leave.workFromHomeDaysFor`, `workFromHomeTaken` counts every day,

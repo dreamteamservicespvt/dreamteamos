@@ -225,6 +225,9 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-16)
 
+- 2026-12-16, **rules LIVE** — payment records private and team-leader switches locked in Firestore. Still open: salary
+  fields on `users` / HR records are readable by any staff (stored passwords are now admins only) (`docs/firestore-rules.md` Status).
+
 - 2026-12-16, **on `main`** — **Work from home From – To** (2 per pay period, each day counted) and **My Team filters**
   (Active by default; Status / Type / Works from) (`people.md` §9.13, `roles-routes.md` §15; history 2026-12-16).
 

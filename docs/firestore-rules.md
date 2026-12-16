@@ -49,7 +49,12 @@ service cloud.firestore {
     }
 
     // ── Readable passwords, HR letters, company marks ──────────────────────────────────────────
-    match /member_credentials/{uid} { allow read, write: if isAdmin(); }
+    // Admins read; a person also saves their own when they change it (services/memberCredentials). Kept out of the
+    // catch-all since 2026-12-16, so this rule is real.
+    match /member_credentials/{uid} {
+      allow read:  if isAdmin();
+      allow write: if isAdmin() || (isStaff() && request.auth.uid == uid);
+    }
 
     match /hr_documents/{docId} {
       allow read:   if isStaff() && (resource.data.memberId == request.auth.uid || isManager());
@@ -469,12 +474,58 @@ service cloud.firestore {
         && (request.method == 'delete' || request.resource.data.createdByUid == resource.data.createdByUid);
     }
 
+    // ── Salary records and team-leader menu switches (2026-12-16) ──────────────────────────────────
+    // A Tech Team Leader switched to "Only attendance" (a `menuAccess` list without the token) reads no payment
+    // record but their own. No list = a leader from before the switches: full view, as utils/leaderMenu says.
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function payHidden() {
+      return me().role == 'tech_team_leader' && ('menuAccess' in me())
+        && !('pay:attendance-salary' in me().menuAccess);
+    }
+    function payrollAdmin() { return role() in ['main_admin', 'tech_admin', 'sales_admin', 'accounts_admin']; }
+    match /payroll_lines/{lineId} {
+      // `resource == null`: an unpaid period, listened to by the member whose line it would be.
+      allow read:  if isStaff() && (
+                        (resource == null && lineId.matches('.*_' + request.auth.uid))
+                        || (resource != null && resource.data.memberId == request.auth.uid)
+                        || payrollAdmin()
+                        || (role() == 'tech_team_leader' && !payHidden()));
+      allow write: if isStaff() && !payHidden();
+    }
+    // `menuAccess` decides what a leader sees, so only the tech admin sets or changes it. A role is changed by an
+    // admin and never your own, and nobody deletes their own record (delete + re-create would drop the list).
+    match /users/{uid} {
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      allow read:   if isStaff();
+      allow create: if isStaff() && (!('menuAccess' in request.resource.data) || role() == 'tech_admin');
+      allow update: if isStaff()
+        && (!changed().hasAny(['menuAccess']) || role() == 'tech_admin')
+        && (!changed().hasAny(['role']) || (uid != request.auth.uid && role() in ['main_admin', 'tech_admin', 'sales_admin']));
+      allow delete: if isStaff() && uid != request.auth.uid;
+    }
+
+    // The other records of what a person was paid: a leader without the pay view reaches only their own.
+    match /salary_receipts/{id} {
+      allow read:  if isStaff() && (!payHidden() || resource.data.userId == request.auth.uid);
+      allow write: if isStaff() && !payHidden();
+    }
+    match /commission_settlements/{id} {
+      allow read:  if isStaff() && (!payHidden() || resource.data.memberId == request.auth.uid);
+      allow write: if isStaff() && !payHidden();
+    }
+    match /settlement_requests/{id} {
+      allow read:  if isStaff() && (!payHidden() || resource.data.memberId == request.auth.uid);
+      allow write: if isStaff() && !payHidden();
+    }
+
     match /{collection}/{document=**} {
       allow read, write: if isStaff() && !(collection in [
         'flow_accounts', 'flow_account_secrets', 'flow_usage', 'paid_accounts', 'paid_account_secrets', 'gemini_api_keys',
         'invoices', 'invoice_counters', 'invoice_numbers', 'invoice_settings',
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
-        'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products'
+        'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
+        'users', 'payroll_lines',
+        'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
       ]) && !collection.matches('devos_.*');
     }
   }
@@ -537,6 +588,17 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**Republished 2026-12-16** (Firebase CLI, the block above): payment records and team-leader menu switches. A leader on
+"Only attendance" reads no `payroll_lines` but their own; a payment record is otherwise read by its member and the four
+admins only; `menuAccess` is set by the tech admin only; a role is changed by an admin, never one's own; nobody deletes
+their own `users` record. 52 emulator cases passed (the previous rules failed 18 of them). Checked from outside:
+anonymous `users`, `payroll_lines` → 403, `public_badges` → 200. Not tried with real logins.
+**Still open:** salary inside `users` (`salary`, `payHistory`), `employee_profiles` (CTC), `salary_receipts`,
+HR letters, agreements and `cinematic_projects` are readable by any staff account.
+**Later the same day:** `member_credentials` and `onboarding_invites` (stored passwords) are admins only (a person still
+saves their own password), and `salary_receipts`, `commission_settlements`, `settlement_requests` are closed to a leader
+without the pay view. Emulator: 80 cases passed.
 
 **Republished 2026-12-05** with the Daily Operations / AI Influencers rules, by Firebase CLI (`firebase deploy --only firestore:rules --project dts-manager --account manaclgs@gmail.com` from a file holding exactly the block above; compiled and released). Checked from outside: anonymous reads of `daily_ops`, `ai_influencers`, `ai_influencer_secrets`, `ai_products`, `users` → 403, `public_badges` → 200.
 
