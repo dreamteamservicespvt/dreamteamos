@@ -223,7 +223,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-11)
+## 32. CURRENT PROJECT STATE (as of 2026-12-16)
+
+- 2026-12-16, **on `main`** — **Team leader Attendance: Only attendance / Full, with salary** in My Team → Menu; a
+  junior lead on Only attendance sees no salary (`roles-routes.md` §7; history 2026-12-16).
 
 - 2026-12-11, **on `main`** — **AI ads: no bindi on a Professional / In-shirt & Pant model** — a clean forehead said in
   code on the outfit of every frame (single presenter, stylist cast, cast sheet); saree keeps its bindi; real owners

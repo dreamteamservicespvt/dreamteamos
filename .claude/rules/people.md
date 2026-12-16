@@ -125,7 +125,8 @@ a note (`grid-pay-note`: "Est. · N days to go" while the period runs — those 
 = `computeSalary` on the grid's resolved days with `payTerms.salaryFor(member, month)`, `netPayable` for the amount,
 the new `payrollEngine.payableDays` (working days − Σ deduction days × their new `DeductionRow.weight`, salary-free)
 for the days; a paid `payroll_lines` (one `watchPayrollLines(month)` listener on the page) shows the amount paid and its
-frozen computation's days. View only: no salary, rate or pay button reaches the team leader (they could already read
+frozen computation's days. **Since 2026-12-16 a switched leader sees it only on "Full, with salary"** (My Team → Menu; `leaderMenu.leaderSeesPay`;
+else no line, no `payroll_lines` read, and "Salary is not shown for your login"). View only: no salary, rate or pay button reaches the team leader (they could already read
 `payroll_lines` under the coarse rules). **Holiday mark:** `techAttendance.dayMark` / `dayLabel` / `dayTone` — a
 `holiday` day that is announced (`holidays/{date}`) or a weekday hand-marked holiday prints **🎉** (`HOLIDAY_MARK`) in
 the announced-holiday amber (`HOLIDAY_TONE`) and says "Holiday"; a plain Sunday keeps the grey "—" and says "Sunday".

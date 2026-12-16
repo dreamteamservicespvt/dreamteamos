@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-16 — Team leader Attendance: Only attendance / Full, with salary
+Owner: junior team leaders must not see salary. My Team → Menu: with Attendance on, a two-way choice; Full stores
+`LEADER_PAY_TOKEN` in `users.menuAccess`; `utils/leaderMenu.leaderSeesPay` gates the salary line on Team Attendance and
+its payroll listener; old leaders (no list) keep Full. Work Done already hid salary from leaders. Files: utils/leaderMenu,
+components/team/LeaderMenuModal, pages/shared/TeamAttendance, test leaderAttendancePayDec16. Tested: unit tests, typecheck 0,
+build, full vitest (only the known smmDeliveryControlUiOct15 failure). Not driven in a real browser. HR & Documents (salary
+letters) is its own switch.
+
 ## 2026-12-11 — AI ads: no bindi on a professional-suit model
 Owner (Telugu): "the model in the professional suit gets a bindi — we decided long ago there is no bindi there; find
 why". Root cause, three gaps: (1) "NO bindi on the forehead in this professional-suit look" (prompts.ts, June 2026)

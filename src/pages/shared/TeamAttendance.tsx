@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { leaderSeesPay } from "@/utils/leaderMenu";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
@@ -131,7 +132,8 @@ export default function TeamAttendance() {
    * the tech side (the team leader, and the tech / main admin who open the same page); the sales side's pay adds a
    * sales incentive this grid does not know, so a figure there would mislead. View only: no salary, no rate, no pay.
    */
-  const showPay = !isSalesSide;
+  // A junior team leader switched to "Only attendance" sees no salary, and its records are not even read (2026-12-16).
+  const showPay = !isSalesSide && leaderSeesPay(user);
   const [payLines, setPayLines] = useState<Map<string, PayrollLine>>(new Map());
   useEffect(() => {
     if (!showPay) return;
@@ -301,6 +303,7 @@ export default function TeamAttendance() {
             Auto-marked from daily check-ins — Full Day on check-in, Absent otherwise. Click any cell to override.
             {isSalesSide && " Sales days are marked whole — a half day comes only from a half-day leave."}
             {showPay && " Under each name: this period's salary from this attendance, the same figure Payroll pays."}
+            {!showPay && !isSalesSide && " Salary is not shown for your login."}
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -12,8 +12,10 @@ import { db } from "@/services/firebase";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { leaderSwitchableItems } from "@/utils/roleHelpers";
-import { LEADER_DEFAULT_MENU } from "@/utils/leaderMenu";
+import { LEADER_DEFAULT_MENU, LEADER_PAY_TOKEN } from "@/utils/leaderMenu";
 import type { AppUser } from "@/types";
+
+const ATTENDANCE = "/team-leader/attendance";
 
 const NEEDS_FULL_TIME = new Set(["/daily-ops", "/ai-influencers"]);
 
@@ -27,6 +29,11 @@ export default function LeaderMenuModal({ member, onClose, onSaved }: {
   const [on, setOn] = useState<Set<string>>(
     () => new Set(Array.isArray(member.menuAccess) ? member.menuAccess : items.map((i) => i.path as string)),
   );
+  // Attendance's second choice (owner, 2026-12-16): Full (with salary) or Only attendance. A leader with no list saw
+  // the salary before, so they start on Full; a switched leader is on Full only if the pay token is in their list.
+  const [withPay, setWithPay] = useState<boolean>(
+    () => !Array.isArray(member.menuAccess) || member.menuAccess.includes(LEADER_PAY_TOKEN),
+  );
   const [saving, setSaving] = useState(false);
 
   const toggle = (path: string, value: boolean) =>
@@ -36,10 +43,11 @@ export default function LeaderMenuModal({ member, onClose, onSaved }: {
     setSaving(true);
     // Menu order, so the stored list reads the way the menu does.
     const menuAccess = items.map((i) => i.path as string).filter((p) => on.has(p));
+    if (on.has(ATTENDANCE) && withPay) menuAccess.push(LEADER_PAY_TOKEN);
     try {
       await updateDoc(doc(db, "users", member.uid), { menuAccess, updatedAt: serverTimestamp() });
       onSaved(menuAccess);
-      toast({ title: "Menu saved", description: `${member.name} now sees ${menuAccess.length} of ${items.length} items (+ My Profile).` });
+      toast({ title: "Menu saved", description: `${member.name} now sees ${menuAccess.filter((p) => p !== LEADER_PAY_TOKEN).length} of ${items.length} items (+ My Profile).` });
       onClose();
     } catch {
       toast({ title: "Error", description: "Failed to save the menu.", variant: "destructive" });
@@ -64,8 +72,9 @@ export default function LeaderMenuModal({ member, onClose, onSaved }: {
             const path = i.path as string;
             const Icon = i.icon;
             return (
-              // A div, not a <label> around the switch: the label re-clicked the switch, so a tap toggled it twice.
-              <div key={path} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-accent/50">
+              <div key={path}>
+              {/* A div, not a <label> around the switch: the label re-clicked the switch, so a tap toggled it twice. */}
+              <div className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-accent/50">
                 <Icon size={16} className="text-muted-foreground shrink-0" />
                 <label htmlFor={`menu-${path}`} className="flex-1 min-w-0 cursor-pointer">
                   <span className="block text-sm">{i.title}</span>
@@ -74,11 +83,23 @@ export default function LeaderMenuModal({ member, onClose, onSaved }: {
                 </label>
                 <Switch id={`menu-${path}`} checked={on.has(path)} onCheckedChange={(v) => toggle(path, v)} data-test={`menu-switch-${path}`} />
               </div>
+              {path === ATTENDANCE && on.has(ATTENDANCE) && (
+                <div className="ml-9 mr-2 mb-1 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Attendance view">
+                  {([[false, "Only attendance"], [true, "Full, with salary"]] as const).map(([v, label]) => (
+                    <button key={label} type="button" role="radio" aria-checked={withPay === v} onClick={() => setWithPay(v)}
+                      data-test={`attendance-view-${v ? "full" : "only"}`}
+                      className={`min-h-8 rounded-md px-2 text-xs font-medium ${withPay === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              </div>
             );
           })}
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-border px-5 py-3">
-          <button onClick={() => setOn(new Set(LEADER_DEFAULT_MENU))} className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">
+          <button onClick={() => { setOn(new Set(LEADER_DEFAULT_MENU)); setWithPay(false); }} className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline">
             Reset to starting 3
           </button>
           <div className="flex gap-2">

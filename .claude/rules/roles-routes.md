@@ -72,7 +72,10 @@ tech admin). Filters like `u.createdBy === teamAdminUid` recur across pages.
   `roleHelpers.getNavItems` hides switched-off items; `AppLayout` sends a switched-off URL (sub-pages too, e.g.
   `/smm/control`, `/dev-os/*`) to `defaultRouteForUser`, which falls back to the first allowed page when Work Assign is
   off. Rules in `utils/leaderMenu`. UI-only (the `users` doc is staff-writable, §8.1). Daily Ops still needs full-time
-  on site; Invoices still needs the company switch.
+  on site; Invoices still needs the company switch. **Attendance view (owner, 2026-12-16):** with Attendance on, the
+  Menu window asks **Only attendance** / **Full, with salary**; Full stores the token `LEADER_PAY_TOKEN`
+  ("pay:attendance-salary", never a page) in `menuAccess`; `leaderMenu.leaderSeesPay` gates Team Attendance's salary
+  line (and its `payroll_lines` listener). No list (old leaders) = Full; new / reset = Only attendance.
 - **Invoice Builder switch** (2026-10-08) — not a per-user flag: ONE company-wide setting,
   `invoice_settings/access.teamLeadersEnabled`, decides whether Tech Team Leaders may use `/invoices`. Set by
   the tech admin or main admin in Settings → Invoice Builder (`InvoiceAccessCard`). See `invoices.md` §9.22.

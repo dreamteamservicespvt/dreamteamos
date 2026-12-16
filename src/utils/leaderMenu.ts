@@ -19,6 +19,20 @@ export const LEADER_DEFAULT_MENU: readonly string[] = ["/team-leader/orders", "/
 /** Always shown, never switchable. */
 export const LEADER_ALWAYS_ON: readonly string[] = ["/team-leader/profile"];
 
+/**
+ * ── Attendance: "Only attendance" or "Full, with salary" (owner, 2026-12-16) ──
+ * Junior team leaders must never see a salary. This token in `menuAccess` (not a menu path, so it never shows as
+ * an item) lets a switched leader see the salary line under each member on Team Attendance. Absent = attendance
+ * only. A leader with no list (created before the switches, e.g. the first lead) keeps the full view.
+ */
+export const LEADER_PAY_TOKEN = "pay:attendance-salary";
+
+/** May this person see salary figures on Team Attendance? Everyone but a switched leader without the token: yes. */
+export function leaderSeesPay(user: MenuUser | null | undefined): boolean {
+  if (!hasLeaderMenuSwitches(user)) return true;
+  return (user!.menuAccess as string[]).includes(LEADER_PAY_TOKEN);
+}
+
 /** Pages reached under another path that belong to a menu item (the agreements route is the HR screen). */
 const PATH_ALIASES: Record<string, string> = { "/team-leader/agreements": "/team-leader/hr" };
 
