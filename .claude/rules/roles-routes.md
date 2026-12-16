@@ -319,6 +319,9 @@ There is no "team" entity: **team = users sharing `createdBy`** (§7).
   `createdBy` = admin → `saveMemberPassword`). The tech admin chooses `tech_member` or
   `tech_team_leader`. Sales admin: the same, always `sales_member`, plus `dailyTarget`. Main admin:
   creates admins only.
+- **Filters (owner, 2026-12-16, tech admin My Team):** Status Active (default) / Inactive / All, Type All / Full-time /
+  Part-time, Works from Anywhere / Office / Hybrid / Remote (HR `workArrangement`, absent = Office); they combine, each
+  chip counts what it leaves, kept in the URL (`?status=&type=&place=`), Clear filters. Rules in `utils/teamFilters`.
 - **Edit:** `EditMemberModal` (name, phone, salary/package, earnings option, Drive URL,
   `businessWhatsapp`, …), photo (`ProfilePhotoUpload`, Cloudinary, mirrored to the HR profile),
   employment type toggle (TeamAttendance), `externalCreator` / `smmLeader` toggles (tech admin).

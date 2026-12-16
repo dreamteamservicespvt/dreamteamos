@@ -112,7 +112,9 @@ it never touches the leave allowance (every leave count skips WFH requests). Sho
 "Work from home — paid like Present" on working days, tech and sales), MyDayCalendar / SalesDayCalendar chips, My Salary,
 the sales AttendanceCard, UpdatePopup, the payslip (Work From Home row) and analytics' Days Present. The SMM TODAY board
 and the server checker read W as present and never treat a WFH request as leave asked. **"Worked on holiday" prints HW**
-since this change (its stored status `holiday_work` is unchanged). Tests: `workFromHomeRequestNov30`,
+since this change. **From – To (owner, 2026-12-16):** one request may cover several working days (`toDate`); every
+day counts against the quota of ITS pay period (`leave.workFromHomeDaysFor`, shared by the form and the submit; "Only N
+left — you picked M"); approval writes W on each day; older one-day requests (`toDate = fromDate`) read the same (its stored status `holiday_work` is unchanged). Tests: `workFromHomeRequestNov30`,
 `workFromHomeDisplayNov30`.
 
 **Team Attendance salary line + 🎉 holidays (owner, 2026-11-09: "show salary count to the tech lead, based on the

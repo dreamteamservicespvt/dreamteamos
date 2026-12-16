@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-16 — Work from home From – To; My Team filters
+Owner: members could ask work from home for only one day at a time; rules stay 2 paid leaves (half day = ½) and 2 WFH
+per pay period. WFH now takes From – To (`leave.workFromHomeDaysFor`, `workFromHomeTaken` counts every day,
+`approveWorkFromHome` / `approvalMarks` every day). My Team (tech admin): Active by default + Status / Type / Works-from
+filters with counts (`utils/teamFilters`). Files: services/leave, components/payroll/LeavePanel, pages/tech-admin/MyTeam,
+utils/teamFilters, tests wfhRangeDec16, myTeamFiltersDec16, workFromHomeRequestNov30 (updated for the To field).
+Tested: typecheck 0, build, full vitest 4948/4948. Not driven in a real browser.
+
 ## 2026-12-16 — Team leader Attendance: Only attendance / Full, with salary
 Owner: junior team leaders must not see salary. My Team → Menu: with Attendance on, a two-way choice; Full stores
 `LEADER_PAY_TOKEN` in `users.menuAccess`; `utils/leaderMenu.leaderSeesPay` gates the salary line on Team Attendance and

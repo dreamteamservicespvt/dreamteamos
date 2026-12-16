@@ -82,7 +82,7 @@ describe("submit", () => {
   it("saves one date with type work_from_home and the reason; refuses a Sunday and a missing reason", async () => {
     await expect(submitLeaveRequest(ASHA, { fromDate: "2026-07-19", toDate: "2026-07-19", reason: "x", type: "work_from_home" })).rejects.toThrow(/Sunday/);
     await expect(submitLeaveRequest(ASHA, { fromDate: "2026-07-20", toDate: "2026-07-20", reason: "  ", type: "work_from_home" })).rejects.toThrow(/reason/);
-    const id = await submitLeaveRequest(ASHA, { fromDate: "2026-07-20", toDate: "2026-07-24", reason: " internet at office down ", type: "work_from_home" });
+    const id = await submitLeaveRequest(ASHA, { fromDate: "2026-07-20", toDate: "2026-07-20", reason: " internet at office down ", type: "work_from_home" });
     const saved = mem.__read(`leave_requests/${id}`);
     expect(saved).toMatchObject({ fromDate: "2026-07-20", toDate: "2026-07-20", type: "work_from_home", reason: "internet at office down", status: "pending", month: "2026-07" });
     expect(saved).not.toHaveProperty("duration");
@@ -149,8 +149,9 @@ describe("the screens", () => {
 
     fireEvent.click(screen.getByText("Apply for leave"));
     fireEvent.click(screen.getByTestId("leave-duration-work_from_home"));
-    expect(screen.queryByLabelText(/^To/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-07-21" } });
+    // Since 2026-12-16 work from home has a To date (two days at once).
+    expect(screen.queryByLabelText(/^To/)).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-07-21" } });
     expect(screen.getByTestId("wfh-preview").textContent).toContain("This is 2 of 2 work-from-home days");
     expect((screen.getByTestId("leave-submit") as HTMLButtonElement).disabled).toBe(true); // no reason yet
     fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "AC repair" } });
@@ -162,8 +163,8 @@ describe("the screens", () => {
 
     fireEvent.click(screen.getByText("Apply for leave"));
     fireEvent.click(screen.getByTestId("leave-duration-work_from_home"));
-    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-07-22" } });
-    expect(screen.getByText(/used all 2 work-from-home days/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-07-22" } });
+    expect(screen.getByText(/used 2 of 2 work-from-home days/)).toBeTruthy();
     expect((screen.getByTestId("leave-submit") as HTMLButtonElement).disabled).toBe(true);
   });
 

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { filterTeam, teamFilterCounts, teamFiltersFromParams, isDefaultTeamFilters, type TeamFilters } from "@/utils/teamFilters";
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { syncPublicBadge } from "@/services/publicBadge";
@@ -47,6 +48,23 @@ export default function TechAdminMyTeam() {
   /** The member whose stored login the admin is looking up. */
   const [passwordMember, setPasswordMember] = useState<AppUser | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  /**
+   * Status / type / place filters (owner, 2026-12-16): Active by default, kept in the URL so a refresh or Back keeps
+   * them (`?status=inactive&type=part_time&place=remote`). `utils/teamFilters` holds the rules.
+   */
+  const [searchParams, setSearchParams] = useSearchParams();
+  const teamFilters = useMemo(() => teamFiltersFromParams(searchParams), [searchParams]);
+  const setTeamFilter = <K extends keyof TeamFilters>(key: K, value: TeamFilters[K]) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      const isDefault = key === "status" ? value === "active" : value === "all";
+      if (isDefault) next.delete(key); else next.set(key, String(value));
+      return next;
+    }, { replace: true });
+  const clearTeamFilters = () => {
+    setSearchQuery('');
+    setSearchParams((prev) => { const n = new URLSearchParams(prev); ["status", "type", "place"].forEach((k) => n.delete(k)); return n; }, { replace: true });
+  };
   const isMobile = useIsMobile();
   // Grid by default: a member is a person, and a card shows who they are — name, photo, stage —
   // where a table row shows only what they cost. The table stays one click away.
@@ -296,8 +314,14 @@ export default function TechAdminMyTeam() {
   const openMember = (m: AppUser) =>
     m.externalCreator ? setAdsHistoryMember(m) : navigate(`/tech-admin/team/${m.uid}/profile`);
 
+  const arrangementOf = (uid: string) => hrProfiles.get(uid)?.workArrangement ?? null;
+  const filterCounts = useMemo(() => teamFilterCounts(members, teamFilters, arrangementOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [members, teamFilters, hrProfiles]);
+  const filtersOn = !isDefaultTeamFilters(teamFilters) || !!searchQuery.trim();
+
   const filteredMembers = useMemo(() => {
-    const base = members.filter((m) => {
+    const base = filterTeam(members, teamFilters, arrangementOf).filter((m) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return m.name?.toLowerCase().includes(q) || phoneMatchesQuery(m.phone, q);
@@ -311,7 +335,8 @@ export default function TechAdminMyTeam() {
       if (revA === revB) return (a.name || "").localeCompare(b.name || "");
       return revenueSortOrder === "high_to_low" ? revB - revA : revA - revB;
     });
-  }, [members, searchQuery, memberRevenue, revenueSortOrder]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [members, searchQuery, memberRevenue, revenueSortOrder, teamFilters, hrProfiles]);
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -338,6 +363,39 @@ export default function TechAdminMyTeam() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <input type="text" placeholder="Search by name or phone..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
           className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm bg-background text-foreground border-border focus:ring-2 focus:ring-primary/20 outline-none" />
+      </div>
+
+      {/* Filters (2026-12-16): three groups that combine; each count = what tapping that chip leaves. */}
+      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-3" data-test="team-filters">
+        {([
+          ["status", "Status", [["active", "Active"], ["inactive", "Inactive"], ["all", "All"]]],
+          ["type", "Type", [["all", "All types"], ["full_time", "Full-time"], ["part_time", "Part-time"]]],
+          ["place", "Works from", [["all", "Anywhere"], ["onsite", "Office"], ["hybrid", "Hybrid"], ["remote", "Remote"]]],
+        ] as const).map(([key, label, options]) => (
+          <div key={key} role="radiogroup" aria-label={label} className="flex min-w-0 items-center gap-1.5">
+            <span className="w-20 shrink-0 text-[11px] font-medium text-muted-foreground md:w-auto">{label}</span>
+            <div className="flex min-w-0 gap-1 overflow-x-auto rounded-lg border border-border bg-background p-0.5">
+              {options.map(([value, text]) => {
+                const on = teamFilters[key] === value;
+                const n = (filterCounts[key] as Record<string, number>)[value];
+                return (
+                  <button key={value} type="button" role="radio" aria-checked={on} data-test={`team-filter-${key}-${value}`}
+                    onClick={() => setTeamFilter(key, value as never)}
+                    className={`min-h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors ${
+                      on ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}>
+                    {text} <span className={on ? "opacity-80" : "opacity-60"}>{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        {filtersOn && (
+          <button type="button" onClick={clearTeamFilters} data-test="team-filters-clear"
+            className="self-start min-h-8 rounded-md px-2.5 text-xs font-medium text-primary hover:underline md:self-auto">
+            Clear filters
+          </button>
+        )}
       </div>
 
       {/* Revenue Filters + Grand Total */}
@@ -403,7 +461,7 @@ export default function TechAdminMyTeam() {
           <div className="rounded-xl border border-border bg-card p-10 text-center">
             <Users size={32} className="mx-auto mb-2 text-muted-foreground/30" />
             <p className="text-sm text-muted-foreground">
-              {searchQuery ? "No members match your search." : 'No members yet. Click "Add Member" to get started.'}
+              {members.length > 0 ? "No members match these filters." : 'No members yet. Click "Add Member" to get started.'}
             </p>
           </div>
         ) : (
@@ -505,7 +563,7 @@ export default function TechAdminMyTeam() {
               ) : filteredMembers.length === 0 ? (
                 <tr><td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
                   <Users size={32} className="mx-auto mb-2 opacity-30" />
-                  <p>{searchQuery ? 'No members match your search.' : 'No members yet. Click "Add Member" to get started.'}</p>
+                  <p>{members.length > 0 ? 'No members match these filters.' : 'No members yet. Click "Add Member" to get started.'}</p>
                 </td></tr>
               ) : (
                 filteredMembers.map((m, i) => (

@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarPlus, Check, Clock3, Loader2, X } from "lucide-r
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import {
-  approvedLeaveOnRequests, cancelLeaveRequest, isHalfDayLeave, isWorkFromHome, leaveWorkingDates, periodMonthFor,
+  approvedLeaveOnRequests, cancelLeaveRequest, workFromHomeDaysFor, isHalfDayLeave, isWorkFromHome, leaveWorkingDates, periodMonthFor,
   requestWorkingDates, submitLeaveRequest, watchMemberLeaveRequests, workFromHomeQuotaOf, workFromHomeTaken,
 } from "@/services/leave";
 import { isSunday } from "@/services/techAttendance";
@@ -113,8 +113,8 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
   const [form, setForm] = useState(EMPTY_FORM);
   const halfDay = form.duration === "half_day";
   const wfh = form.duration === "work_from_home";
-  /** Half day and work from home are one date each — no To field. */
-  const oneDate = halfDay || wfh;
+  /** A half day is one date — no To field. Work from home has From / To since 2026-12-16. */
+  const oneDate = halfDay;
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -132,9 +132,9 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
 
   /** Work-from-home days asked for or given in the period being viewed (pending included) — the header's count. */
   const wfhQuota = workFromHomeQuotaOf(config);
-  const wfhUsed = requests.filter(r =>
-    isWorkFromHome(r) && (r.status === "pending" || r.status === "approved")
-    && periodMonthFor(r.fromDate, config.payDayOfMonth) === month).length;
+  const wfhUsed = requests.filter(r => isWorkFromHome(r) && (r.status === "pending" || r.status === "approved"))
+    .flatMap(r => requestWorkingDates(r))
+    .filter(d => periodMonthFor(d, config.payDayOfMonth) === month).length;
 
   /**
    * Working days the drafted request would consume, split into paid and unpaid.
@@ -146,16 +146,9 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
     if (!form.fromDate) return null;
     // Work from home: one working day, within the period's two (pending requests count).
     if (wfh) {
-      const date = form.fromDate;
-      const taken = workFromHomeTaken(requests, date, config.payDayOfMonth);
-      const invalid = isSunday(date)
-        ? "That day is a Sunday — already a day off. Pick a working day."
-        : taken.includes(date)
-          ? "You have already asked to work from home on that day."
-          : taken.length >= wfhQuota
-            ? `You have used all ${wfhQuota} work-from-home days for this pay period (requests still waiting count too).`
-            : null;
-      return { days: invalid ? [] : [date], split: null, invalid, wfhNumber: taken.length + 1 };
+      // From → To (2026-12-16): the same rule the submit uses, each day in its own pay period.
+      const { days, invalid } = workFromHomeDaysFor(requests, form.fromDate, form.toDate || form.fromDate, config.payDayOfMonth, wfhQuota);
+      return { days, split: null, invalid, wfhNumber: workFromHomeTaken(requests, form.fromDate, config.payDayOfMonth).length + days.length };
     }
     // A half day is the one date; the To field is not even shown.
     const to = halfDay ? form.fromDate : (form.toDate || form.fromDate);
@@ -205,7 +198,7 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
       await submitLeaveRequest(
         { uid: user.uid, name: user.name },
         wfh
-          ? { fromDate: form.fromDate, toDate: form.fromDate, reason: form.reason, type: "work_from_home" }
+          ? { fromDate: form.fromDate, toDate: form.toDate || form.fromDate, reason: form.reason, type: "work_from_home" }
           : {
             fromDate: form.fromDate,
             toDate: halfDay ? form.fromDate : (form.toDate || form.fromDate),
@@ -303,7 +296,7 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
             )}
             {wfh && (
               <p className="mt-1.5 text-[11px] text-muted-foreground">
-                One working day from home. It counts as a normal working day (no leave used). {wfhQuota} per pay period.
+                Pick one day, or From – To for two. Each counts as a normal working day (no leave used). {wfhQuota} per pay period.
               </p>
             )}
           </div>
@@ -400,7 +393,8 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
               <div key={r.id} data-test="leave-history-row" className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
                 <div className="min-w-0 flex-1">
                   {isWorkFromHome(r) ? (
-                    <p className="text-sm font-medium text-foreground">Work from home · {day(r.fromDate)}</p>
+                    <p className="text-sm font-medium text-foreground">Work from home · {day(r.fromDate)}{r.toDate && r.toDate !== r.fromDate ? ` – ${day(r.toDate)}` : null}
+                      {days.length > 1 && <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">{days.length} days</span>}</p>
                   ) : isHalfDayLeave(r) ? (
                     <p className="text-sm font-medium text-foreground">Half day · {day(r.fromDate)}</p>
                   ) : (

@@ -69,9 +69,56 @@ export function workFromHomeTaken(
   const period = periodMonthFor(date, cycleStartDay);
   return requests
     .filter(r => isWorkFromHome(r) && r.id !== excludeRequestId && (r.status === "pending" || r.status === "approved"))
-    .map(r => r.fromDate)
+    // A request may cover two days since 2026-12-16 — each day counts in its own pay period.
+    .flatMap(r => requestWorkingDates(r))
     .filter(d => periodMonthFor(d, cycleStartDay) === period)
     .sort();
+}
+
+/**
+ * ── Work from home for a range (owner, 2026-12-16: "at a time 2 days apply cheyyalekapothunnaru") ──
+ * The days a work-from-home request from `fromDate` to `toDate` would ask for (working days only — Sundays and
+ * announced holidays are days off anyway), or why it cannot be asked. Each day counts against the quota of ITS pay
+ * period (10th → 9th), pending requests included. Pure: the form and `submitLeaveRequest` use the same answer.
+ */
+export function workFromHomeDaysFor(
+  requests: LeaveRequest[],
+  fromDate: string,
+  toDate: string,
+  cycleStartDay: number,
+  quota: number,
+  holidays: ReadonlySet<string> = new Set(),
+): { days: string[]; invalid: string | null } {
+  if (!fromDate) return { days: [], invalid: "Pick the day you will work from home." };
+  const to = toDate || fromDate;
+  if (to < fromDate) return { days: [], invalid: "End date is before the start date." };
+  const days = leaveWorkingDates(fromDate, to).filter(d => !holidays.has(d));
+  if (days.length === 0) {
+    return { days, invalid: to === fromDate
+      ? "That day is a Sunday — already a day off. Pick a working day."
+      : "Those days are Sundays — already days off. Pick working days." };
+  }
+  for (const d of days) {
+    const taken = workFromHomeTaken(requests, d, cycleStartDay);
+    if (taken.includes(d)) return { days: [], invalid: `You have already asked to work from home on ${d}.` };
+  }
+  const byPeriod = new Map<string, string[]>();
+  for (const d of days) {
+    const p = periodMonthFor(d, cycleStartDay);
+    byPeriod.set(p, [...(byPeriod.get(p) ?? []), d]);
+  }
+  for (const [, inPeriod] of byPeriod) {
+    const left = Math.max(0, quota - workFromHomeTaken(requests, inPeriod[0], cycleStartDay).length);
+    if (inPeriod.length > left) {
+      return {
+        days: [],
+        invalid: left === 0
+          ? `You have used ${quota} of ${quota} work-from-home days for this pay period (requests still waiting count too).`
+          : `Only ${left} work-from-home day${left === 1 ? "" : "s"} left in this pay period — you picked ${inPeriod.length}.`,
+      };
+    }
+  }
+  return { days, invalid: null };
 }
 
 /** A half-day request? Absent `duration` is a full day — every request made before half days existed. */
@@ -86,8 +133,8 @@ export const leaveDurationLabel = (request: Pick<LeaveRequest, "duration" | "typ
  * equal to `fromDate`; reading only `fromDate` keeps a hand-edited document from becoming a range of half days).
  */
 export function requestWorkingDates(request: Pick<LeaveRequest, "fromDate" | "toDate" | "duration" | "type">): string[] {
-  // A work-from-home request is one date too (2026-11-30).
-  return isHalfDayLeave(request) || isWorkFromHome(request)
+  // A work-from-home request covers fromDate → toDate since 2026-12-16 (older ones have toDate = fromDate).
+  return isHalfDayLeave(request)
     ? leaveWorkingDates(request.fromDate, request.fromDate)
     : leaveWorkingDates(request.fromDate, request.toDate);
 }
@@ -237,25 +284,23 @@ async function memberRequests(memberId: string): Promise<LeaveRequest[]> {
  * already asked for, and once pending + approved work-from-home days in that pay period reach the quota (2).
  */
 async function submitWorkFromHome(member: Pick<AppUser, "uid" | "name">, input: SubmitLeaveInput): Promise<string> {
-  const date = input.fromDate;
-  if (!date) throw new Error("Pick the day you will work from home.");
-  if (isSunday(date)) throw new Error("That day is a Sunday — already a day off. Pick a working day.");
   const reason = input.reason.trim();
   if (!reason) throw new Error("Write a reason for working from home.");
 
   const policy = await fetchPayrollConfig();
   const quota = workFromHomeQuotaOf(policy);
-  const taken = workFromHomeTaken(await memberRequests(member.uid), date, policy.payDayOfMonth);
-  if (taken.includes(date)) throw new Error("You have already asked to work from home on that day.");
-  if (taken.length >= quota) {
-    throw new Error(`You have already used ${quota} of ${quota} work-from-home days in this pay period (pending ones included).`);
-  }
+  // One rule with the form: every day in range, each within its own pay period's quota (2026-12-16).
+  const { days, invalid } = workFromHomeDaysFor(
+    await memberRequests(member.uid), input.fromDate, input.toDate || input.fromDate, policy.payDayOfMonth, quota);
+  if (invalid) throw new Error(invalid);
+  const date = days[0];
+  const lastDate = days[days.length - 1];
 
   const ref = await addDoc(collection(db, "leave_requests"), {
     memberId: member.uid,
     memberName: member.name,
     fromDate: date,
-    toDate: date,
+    toDate: lastDate,
     month: periodMonthFor(date, policy.payDayOfMonth),
     type: "work_from_home" satisfies LeaveRequestType,
     reason,
@@ -267,8 +312,8 @@ async function submitWorkFromHome(member: Pick<AppUser, "uid" | "name">, input: 
     action: "leave_submitted",
     actor: { uid: member.uid, name: member.name },
     target: { id: member.uid, name: member.name },
-    summary: `${member.name} asked to work from home on ${date}`,
-    after: { fromDate: date, toDate: date, reason, type: "work_from_home" },
+    summary: `${member.name} asked to work from home on ${days.join(", ")}`,
+    after: { fromDate: date, toDate: lastDate, reason, type: "work_from_home" },
   });
 
   return ref.id;
@@ -520,7 +565,8 @@ export async function approveWorkFromHome(
   request: LeaveRequest,
   actor: { uid: string; name?: string },
 ): Promise<void> {
-  const date = request.fromDate;
+  const dates = requestWorkingDates(request);
+  const date = dates.join(", ");
   const [policy, link, marks] = await Promise.all([
     fetchPayrollConfig(),
     salaryLinkFor(request.memberId),
@@ -533,14 +579,21 @@ export async function approveWorkFromHome(
       }),
   ]);
   const quota = workFromHomeQuotaOf(policy);
-  const period = periodMonthFor(date, policy.payDayOfMonth);
-  const held = marks.filter(m =>
-    m.status === "work_from_home" && !!m.date && m.date !== date && periodMonthFor(m.date, policy.payDayOfMonth) === period);
-  if (held.length >= quota) {
-    throw new Error(`${request.memberName} already has ${quota} work-from-home days in this pay period.`);
+  // Each day against its own pay period: W marks already there (other days) + this request's days there ≤ quota.
+  const mine = new Set(dates);
+  for (const d of dates) {
+    const period = periodMonthFor(d, policy.payDayOfMonth);
+    const held = marks.filter(m =>
+      m.status === "work_from_home" && !!m.date && !mine.has(m.date) && periodMonthFor(m.date, policy.payDayOfMonth) === period);
+    const asked = dates.filter(x => periodMonthFor(x, policy.payDayOfMonth) === period).length;
+    if (held.length + asked > quota) {
+      throw new Error(`${request.memberName} already has ${held.length} of ${quota} work-from-home days in this pay period.`);
+    }
   }
 
-  await setAttendanceOverride({ uid: request.memberId, name: request.memberName }, date, "work_from_home", actor);
+  for (const d of dates) {
+    await setAttendanceOverride({ uid: request.memberId, name: request.memberName }, d, "work_from_home", actor);
+  }
   await updateDoc(doc(db, "leave_requests", request.id), {
     status: "approved" satisfies LeaveStatus,
     reviewedBy: actor.uid,
@@ -614,8 +667,10 @@ export async function rejectLeaveRequest(
 export function approvalMarks(
   request: Pick<LeaveRequest, "fromDate" | "toDate" | "leaveDates" | "absentDates" | "duration" | "type">,
 ): Map<string, LeaveMark | Extract<AttendanceStatus, "work_from_home">> {
-  // A work-from-home approval wrote W on its one day (2026-11-30).
-  if (isWorkFromHome(request)) return new Map([[request.fromDate, "work_from_home" as const]]);
+  // A work-from-home approval wrote W on each of its days (one day before 2026-12-16).
+  if (isWorkFromHome(request)) {
+    return new Map(requestWorkingDates(request).map((d): [string, "work_from_home"] => [d, "work_from_home"]));
+  }
   const absent = new Set(request.absentDates || []);
   const half = isHalfDayLeave(request);
   return new Map(requestWorkingDates(request).map((date): [string, LeaveMark] => [
