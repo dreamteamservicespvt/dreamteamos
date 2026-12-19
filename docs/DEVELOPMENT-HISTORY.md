@@ -4,6 +4,19 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-19 — "Ask for personal details" switch on every new login
+
+Why (owner): a new member who put off the profile-details popup three times was blocked from the site. The admin who
+makes the login now decides, per member, whether that popup exists for them at all. ON (default, and absent field) =
+exactly as before; OFF = never asked, never blocked, no deferral count. Optional field `users.profilePromptEnabled`
+(written only as `false`, or `true` by Edit member); read by `utils/profileCompletion.needsProfilePrompt`, which gates the
+whole `ProfileCompletionPrompt`. Switch component `components/team/ProfilePromptToggle`, in the sales admin and tech
+admin Quick add forms and in Edit member (so it can be changed later). The hiring-link path is unchanged (details are
+collected in the offer) and the main admin's admin-creating form has no switch (admins are never asked). No rule change.
+Files: `types/index.ts`, `utils/profileCompletion.ts`, `components/team/ProfilePromptToggle.tsx`,
+`components/EditMemberModal.tsx`, `pages/sales-admin/MyTeam.tsx`, `pages/tech-admin/MyTeam.tsx`. Tested:
+`profilePromptToggleDec19` + existing `profilePrompt` suites, tsc 0 errors, build.
+
 ## 2026-12-16 — Firestore rules: payment records and team-leader switches
 
 Why: "Only attendance" was a screen rule only; a junior leader could read every payment record and give themself the pay

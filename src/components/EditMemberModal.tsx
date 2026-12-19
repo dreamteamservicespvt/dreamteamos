@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ProfilePromptToggle from "@/components/team/ProfilePromptToggle";
 import { syncPublicBadge } from "@/services/publicBadge";
 import { savePayTerms } from "@/services/payroll";
 import { useAuthStore } from "@/store/authStore";
@@ -33,6 +34,7 @@ export default function EditMemberModal({ member, onClose, onUpdated, variant }:
   const [driveUrl, setDriveUrl] = useState(member.googleDriveBaseUrl || "");
   /** The number this seller works on — where a delivered client's next enquiry is sent. */
   const [businessWhatsapp, setBusinessWhatsapp] = useState(member.businessWhatsapp || "");
+  const [askDetails, setAskDetails] = useState(member.profilePromptEnabled !== false);
   const [saving, setSaving] = useState(false);
   const actor = useAuthStore((s) => s.user);
 
@@ -62,6 +64,8 @@ export default function EditMemberModal({ member, onClose, onUpdated, variant }:
         name: name.trim(),
         phone: normalizedPhone,
       };
+      // Only written when it changed, so saving an unrelated edit never touches it.
+      if (askDetails !== (member.profilePromptEnabled !== false)) other.profilePromptEnabled = askDetails;
 
       if (variant === "sales") {
         other.businessWhatsapp = businessWhatsapp.trim() ? normalizePhone(businessWhatsapp.trim()) : null;
@@ -203,6 +207,8 @@ export default function EditMemberModal({ member, onClose, onUpdated, variant }:
                 className="w-full h-10 px-4 rounded-lg bg-background border border-border text-foreground text-sm outline-none focus:border-primary placeholder:text-muted-foreground/40" />
             </div>
           )}
+
+          <ProfilePromptToggle value={askDetails} onChange={setAskDetails} />
 
           <button type="submit" disabled={saving}
             className="w-full h-10 rounded-lg bg-primary text-primary-foreground font-display font-semibold text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 mt-2">

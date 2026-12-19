@@ -115,6 +115,8 @@ export interface AppUser {
    * purpose.
    */
   smmLeader?: boolean;
+  /** false = never ask this member for their personal details (set when the login is made / in Edit member). Absent = ask. */
+  profilePromptEnabled?: boolean;
   /**
    * Tech Team Leader only (owner, 2026-12-10): the menu paths the Tech Admin has switched ON for this leader
    * (My Team → Menu). Absent = the whole menu (every leader created before the switch). A new leader starts with

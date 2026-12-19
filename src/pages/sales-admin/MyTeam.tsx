@@ -4,6 +4,7 @@ import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimest
 import { db } from "@/services/firebase";
 import { syncPublicBadge } from "@/services/publicBadge";
 import { createUserWithoutSignOut } from "@/services/secondaryAuth";
+import ProfilePromptToggle from "@/components/team/ProfilePromptToggle";
 import { saveMemberPassword, deleteMemberPassword, fetchMemberPassword, buildCredentialsMessage } from "@/services/memberCredentials";
 import { useAuthStore } from "@/store/authStore";
 import { normalizePhone, formatPhoneDisplay, getWhatsAppUrl, getCallUrl } from "@/utils/phone";
@@ -57,6 +58,8 @@ export default function MyTeam() {
   const [formDailyTarget, setFormDailyTarget] = useState<number>(10000);
   const [showPw, setShowPw] = useState(false);
   const [creating, setCreating] = useState(false);
+  /** Ask the new member for their personal details after login (ON by default). */
+  const [formAskDetails, setFormAskDetails] = useState(true);
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "users"), (snap) => {
@@ -104,6 +107,8 @@ export default function MyTeam() {
       const uid = cred.user.uid;
       const normalizedPhone = formPhone.trim() ? normalizePhone(formPhone.trim()) : "";
       const newUser: AppUser = {
+        // Written only when OFF; absent = ask (every older member keeps being asked).
+        ...(formAskDetails ? {} : { profilePromptEnabled: false }),
         uid,
         email: formEmail.trim().toLowerCase(),
         name: formName.trim(),
@@ -164,7 +169,7 @@ export default function MyTeam() {
 
   const resetForm = () => {
     setFormName(""); setFormEmail(""); setFormPhone(""); setFormPassword("");
-    setFormSalary(0); setFormDailyTarget(10000); setShowPw(false);
+    setFormSalary(0); setFormDailyTarget(10000); setShowPw(false); setFormAskDetails(true);
   };
 
   /**
@@ -431,6 +436,7 @@ export default function MyTeam() {
                   className="w-full h-10 px-4 rounded-lg bg-background border border-border text-foreground text-sm outline-none focus:border-primary" />
                 <p className="text-[10px] text-muted-foreground mt-0.5">+91 will be added automatically</p>
               </div>
+              <ProfilePromptToggle value={formAskDetails} onChange={setFormAskDetails} />
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-muted-foreground mb-1 block">Salary (₹)</label>

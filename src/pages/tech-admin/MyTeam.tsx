@@ -6,6 +6,7 @@ import { db } from "@/services/firebase";
 import { syncPublicBadge } from "@/services/publicBadge";
 import { setSmmTeamLead } from "@/services/smm";
 import { createUserWithoutSignOut } from "@/services/secondaryAuth";
+import ProfilePromptToggle from "@/components/team/ProfilePromptToggle";
 import { saveMemberPassword, deleteMemberPassword, fetchMemberPassword, buildCredentialsMessage } from "@/services/memberCredentials";
 import { useAuthStore } from "@/store/authStore";
 import { normalizePhone, formatPhoneDisplay, getWhatsAppUrl, getCallUrl, phoneMatchesQuery } from "@/utils/phone";
@@ -86,6 +87,8 @@ export default function TechAdminMyTeam() {
   const [formEmail, setFormEmail] = useState("");
   const [formPhone, setFormPhone] = useState("");
   const [formPassword, setFormPassword] = useState("");
+  /** Ask the new member for their personal details after login (ON by default). */
+  const [formAskDetails, setFormAskDetails] = useState(true);
   const [formSalary, setFormSalary] = useState<number>(0);
   const [formDriveUrl, setFormDriveUrl] = useState("");
   const [formRole, setFormRole] = useState<"tech_member" | "tech_team_leader">("tech_member");
@@ -184,6 +187,8 @@ export default function TechAdminMyTeam() {
         updatedAt: serverTimestamp(),
       };
       if (formDriveUrl.trim()) newUser.googleDriveBaseUrl = formDriveUrl.trim();
+      // Written only when OFF; absent = ask (every older member keeps being asked).
+      if (!formAskDetails) newUser.profilePromptEnabled = false;
       // A new team leader starts with Orders, Work Assign and Daily Operations; the rest is switched on in Menu.
       if (formRole === "tech_team_leader") newUser.menuAccess = [...LEADER_DEFAULT_MENU];
       await setDoc(doc(db, "users", uid), newUser);
@@ -287,7 +292,7 @@ export default function TechAdminMyTeam() {
 
   const resetForm = () => {
     setFormName(""); setFormEmail(""); setFormPhone(""); setFormPassword("");
-    setFormSalary(0); setFormDriveUrl(""); setFormRole("tech_member"); setShowPw(false);
+    setFormSalary(0); setFormDriveUrl(""); setFormRole("tech_member"); setShowPw(false); setFormAskDetails(true);
   };
 
   /**
@@ -756,6 +761,7 @@ export default function TechAdminMyTeam() {
                   className="w-full h-10 px-4 rounded-lg bg-background border border-border text-foreground text-sm outline-none focus:border-primary" />
                 <p className="text-[10px] text-muted-foreground mt-0.5">+91 will be added automatically</p>
               </div>
+              <ProfilePromptToggle value={formAskDetails} onChange={setFormAskDetails} />
               <div>
                 <label className="text-xs font-medium text-muted-foreground mb-1 block">Google Drive Base URL <span className="text-muted-foreground/50">(optional)</span></label>
                 <input type="url" value={formDriveUrl} onChange={(e) => setFormDriveUrl(e.target.value)} placeholder="https://drive.google.com/drive/folders/..."

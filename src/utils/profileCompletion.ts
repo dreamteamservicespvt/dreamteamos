@@ -342,6 +342,8 @@ function completionOver(
  */
 export function needsProfilePrompt(user: AppUser | null | undefined): boolean {
   if (!user || user.externalCreator) return false;
+  // The admin who made the login can switch the questions off for this person (strictly false).
+  if (user.profilePromptEnabled === false) return false;
   return user.role === "sales_member" || user.role === "tech_member" || user.role === "tech_team_leader";
 }
 

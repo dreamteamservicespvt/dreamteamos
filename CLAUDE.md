@@ -223,7 +223,12 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-16)
+## 32. CURRENT PROJECT STATE (as of 2026-12-19)
+
+- 2026-12-19, **on `main`** — **"Ask for personal details" switch**: the sales / tech admin's Quick add form (and Edit
+  member) has an ON / OFF switch; OFF = that member never gets the profile-details popup and is never blocked after 3
+  put-offs (`users.profilePromptEnabled`, `utils/profileCompletion.needsProfilePrompt`; `data-model.md`; history
+  2026-12-19). Owner to try: add a member with it OFF, log in as them — no popup; switch it ON in Edit member — popup returns.
 
 - 2026-12-16, **rules LIVE** — payment records private and team-leader switches locked in Firestore. Still open: salary
   fields on `users` / HR records are readable by any staff (stored passwords are now admins only) (`docs/firestore-rules.md` Status).
