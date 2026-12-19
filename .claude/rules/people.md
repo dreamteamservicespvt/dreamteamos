@@ -261,8 +261,9 @@ Writes in `services/moneyBook` (listen to both, add, update — the kind never c
 Screen: the PeriodFilterBar (pay period by default, as P&L), Money in / Money out / Balance cards, the chart on the same
 basis, "where the money went / came from", All / Income / Expenses + category + payment mode + search, edit / delete
 (confirm), Add dialog (a bottom sheet on phones; `noValidate` so the plain-language message shows, not the browser's).
-Firestore: both collections are under the catch-all rule (any staff) — no new rule; tightening them to the main / accounts
-admin is a suggested follow-up.
+Firestore: own rules WRITTEN in `docs/firestore-rules.md` (2026-12-19, not published yet): read = main / tech / sales /
+accounts admin (the P&L readers), write = main + accounts admin, fields validated, a new Salary expense refused. Until
+published, the catch-all (any staff) still applies.
 Client invoices (GST, numbered `DTS/26-27/0001`, PDF) are their own module since 2026-10-08 — the accounts admin
 uses them at `/invoices`; see `invoices.md` §9.22. They are not yet linked to revenue or P&L.
 **Periods and days (2026-10-15).** **P&L salary cost** (`profitAnalytics.computeProfit`; input `salaryMonths` and

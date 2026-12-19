@@ -518,13 +518,46 @@ service cloud.firestore {
       allow write: if isStaff() && !payHidden();
     }
 
+    // ── The money book (2026-12-19, Income & Expenses) ──
+    // Read by the four screens that show it: Profit & Loss (main / tech / sales admin), the Accounts Dashboard and
+    // Income & Expenses (accounts admin), the main admin's Accounts. Written only by the main and accounts admin,
+    // with the same checks as utils/moneyBook.validateMoneyEntry (the future-date check stays in the app: the rules
+    // have no India day). A "Salary" expense is refused (Payroll's payments are P&L's salary cost) unless the entry
+    // already had that category (an older one being corrected).
+    function moneyReader() { return isAdmin() || (isStaff() && role() == 'accounts_admin'); }
+    function moneyWriter() { return isStaff() && role() in ['main_admin', 'accounts_admin']; }
+    function validMoney(d) {
+      return d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.amount is number && d.amount > 0 && d.amount <= 100000000
+        && d.category is string && d.category.size() > 0 && d.category.size() <= 60
+        && d.description is string && d.description.size() > 0 && d.description.size() <= 200
+        && (d.get('party', null) == null || (d.party is string && d.party.size() <= 100));
+    }
+    function isSalary(d) { return d.category.lower().matches('^salar(y|ies)$'); }
+    match /expenses/{id} {
+      allow read:   if moneyReader();
+      allow create: if moneyWriter() && validMoney(request.resource.data)
+                    && request.resource.data.addedBy == request.auth.uid && !isSalary(request.resource.data);
+      allow update: if moneyWriter() && validMoney(request.resource.data)
+                    && request.resource.data.get('addedBy', null) == resource.data.get('addedBy', null)
+                    && (!isSalary(request.resource.data) || request.resource.data.category == resource.data.get('category', ''));
+      allow delete: if moneyWriter();
+    }
+    match /other_income/{id} {
+      allow read:   if moneyReader();
+      allow create: if moneyWriter() && validMoney(request.resource.data) && request.resource.data.addedBy == request.auth.uid;
+      allow update: if moneyWriter() && validMoney(request.resource.data)
+                    && request.resource.data.get('addedBy', null) == resource.data.get('addedBy', null);
+      allow delete: if moneyWriter();
+    }
+
     match /{collection}/{document=**} {
       allow read, write: if isStaff() && !(collection in [
         'flow_accounts', 'flow_account_secrets', 'flow_usage', 'paid_accounts', 'paid_account_secrets', 'gemini_api_keys',
         'invoices', 'invoice_counters', 'invoice_numbers', 'invoice_settings',
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
         'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
-        'users', 'payroll_lines',
+        'users', 'payroll_lines', 'expenses', 'other_income',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
       ]) && !collection.matches('devos_.*');
     }
@@ -588,6 +621,11 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**Written 2026-12-19, NOT published yet:** `expenses` / `other_income` (the money book) — read by the main, tech, sales
+and accounts admin, written only by the main and accounts admin, fields checked as in `utils/moneyBook`. Until it is
+published, any staff account can still read and write both. Publish with the CLI command in the owner's notes, after
+the emulator run.
 
 **Republished 2026-12-16** (Firebase CLI, the block above): payment records and team-leader menu switches. A leader on
 "Only attendance" reads no `payroll_lines` but their own; a payment record is otherwise read by its member and the four
