@@ -110,7 +110,7 @@ const SalesMySalary = lazy(() => import("@/pages/sales-member/MySalary"));
 const CinematicAds = lazy(() => import("@/pages/tech-admin/CinematicAds"));
 const AccountsDashboard = lazy(() => import("@/pages/accounts-admin/Dashboard"));
 const RevenueSummary = lazy(() => import("@/pages/accounts-admin/RevenueSummary"));
-const DailyExpenses = lazy(() => import("@/pages/accounts-admin/DailyExpenses"));
+const IncomeExpenses = lazy(() => import("@/pages/shared/IncomeExpenses"));
 const SalaryManagement = lazy(() => import("@/pages/accounts-admin/SalaryManagement"));
 const PlaceholderPage = lazy(() => import("@/pages/PlaceholderPage"));
 const MySalaryPage = lazy(() => import("@/pages/shared/MySalary"));
@@ -281,6 +281,7 @@ const App = () => (
             <Route path="/main-admin/sales" element={<SalesDepartment />} />
             <Route path="/main-admin/sessions" element={<SessionHistory />} />
             <Route path="/main-admin/accounts" element={<Accounts />} />
+            <Route path="/main-admin/money" element={<IncomeExpenses />} />
             <Route path="/main-admin/profit" element={<Profit />} />
             <Route path="/main-admin/settings" element={<MainAdminSettings />} />
             <Route path="/main-admin/salary" element={<MySalaryPage />} />
@@ -365,7 +366,9 @@ const App = () => (
           <Route element={<AppLayout allowedRoles={["accounts_admin"]} />}>
             <Route path="/accounts/dashboard" element={<AccountsDashboard />} />
             <Route path="/accounts/revenue" element={<RevenueSummary />} />
-            <Route path="/accounts/expenses" element={<DailyExpenses />} />
+            <Route path="/accounts/money" element={<IncomeExpenses />} />
+            {/* Daily Expenses became Income & Expenses (2026-12-19); old links and bookmarks land there. */}
+            <Route path="/accounts/expenses" element={<Navigate to="/accounts/money" replace />} />
             <Route path="/accounts/salary" element={<SalaryManagement />} />
           </Route>
 

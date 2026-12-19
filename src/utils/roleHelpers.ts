@@ -5,7 +5,7 @@ import {
   Settings, BookOpen, FolderOpen, Target, User, BarChart3,
   ClipboardList, Briefcase, Wrench, FileCheck, MessageSquare, Video, Eye, Film, ScrollText, CalendarClock, Trophy, History,
   ShoppingBag, Contact, Star, GraduationCap, LayoutGrid, PiggyBank, Banknote, Wand2, Search,
-  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles, IndianRupee,
+  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles, IndianRupee, Scale,
 } from "lucide-react";
 
 export interface NavItem {
@@ -58,6 +58,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Social Media", path: "/smm", icon: Megaphone },
     { title: "Session History", path: "/main-admin/sessions", icon: Clock },
     { title: "Accounts", path: "/main-admin/accounts", icon: Wallet },
+    { title: "Income & Expenses", path: "/main-admin/money", icon: Scale },
     INVOICES_NAV,
     { title: "Profit & Loss", path: "/main-admin/profit", icon: PiggyBank },
     { title: "Settings", path: "/main-admin/settings", icon: Settings },
@@ -169,7 +170,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     DEV_OS_NAV,
     { title: "Revenue Summary", path: "/accounts/revenue", icon: TrendingUp },
     INVOICES_NAV,
-    { title: "Daily Expenses", path: "/accounts/expenses", icon: Wallet },
+    { title: "Income & Expenses", path: "/accounts/money", icon: Scale },
     { title: "Salary Management", path: "/accounts/salary", icon: Users },
   ],
   tech_member: [

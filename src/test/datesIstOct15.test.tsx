@@ -20,11 +20,15 @@ vi.mock("firebase/firestore", async () => await import("./memoryFirestore"));
 vi.mock("@/services/firebase", () => ({ db: {}, auth: {} }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+const tid = (name: string) => { const el = document.querySelector(`[data-test="${name}"]`); if (!el) throw new Error(`no [data-test=${name}]`); return el as HTMLElement; };
 const mem = await import("./memoryFirestore");
 const { localDayOfInstant, workCountsOn } = await import("@/utils/workDates");
 const { workDayOf } = await import("@/utils/performanceCycle");
 const { formatLocalDateTime } = await import("@/utils/formatters");
-const { default: DailyExpenses } = await import("@/pages/accounts-admin/DailyExpenses");
+// Daily Expenses became Income & Expenses on 2026-12-19; the same India-day rule is checked on it.
+const { default: IncomeExpenses } = await import("@/pages/shared/IncomeExpenses");
+const { MemoryRouter } = await import("react-router-dom");
 const { useAuthStore } = await import("@/store/authStore");
 import { format } from "date-fns";
 import type { AppUser, WorkAssignment } from "@/types";
@@ -86,7 +90,7 @@ describe("the hiring link (api/onboarding.ts, Vercel = UTC) and its DEV twin", (
   });
 });
 
-describe("Daily Expenses — the date a new expense starts with", () => {
+describe("Income & Expenses (was Daily Expenses) — the date a new expense starts with", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(ONE_AM_IST));
@@ -96,21 +100,22 @@ describe("Daily Expenses — the date a new expense starts with", () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("is the India day, and starts on today again after an entry made with a picked date", async () => {
-    render(<DailyExpenses />);
-    fireEvent.click(screen.getAllByText(/Add Expense|^Add$/)[0]);
-    const dateInput = () => document.querySelector('form input[type="date"]') as HTMLInputElement;
-    expect(dateInput().value).toBe("2026-10-06");
+    render(<MemoryRouter><IncomeExpenses /></MemoryRouter>);
+    const open = () => fireEvent.click(document.querySelector("[data-test=add-expense]")!);
+    const dateInput = () => document.getElementById("money-date") as HTMLInputElement | null;
+    open();
+    expect(dateInput()!.value).toBe("2026-10-06");
 
-    fireEvent.change(dateInput(), { target: { value: "2026-10-01" } });
-    expect(dateInput().value).toBe("2026-10-01");
-    fireEvent.change(screen.getByPlaceholderText("Description"), { target: { value: "Tea" } });
-    fireEvent.change(screen.getByPlaceholderText("₹ Amount"), { target: { value: "120" } });
-    fireEvent.submit(dateInput().closest("form")!);
+    fireEvent.change(dateInput()!, { target: { value: "2026-10-01" } });
+    expect(dateInput()!.value).toBe("2026-10-01");
+    fireEvent.change(document.getElementById("money-description")!, { target: { value: "Tea" } });
+    fireEvent.change(document.getElementById("money-amount")!, { target: { value: "120" } });
+    fireEvent.click(tid("money-save"));
     await vi.waitFor(() => expect(mem.__all("expenses")).toHaveLength(1));
     expect(mem.__all("expenses")[0]).toMatchObject({ date: "2026-10-01", amount: 120 });
     await vi.waitFor(() => expect(dateInput()).toBeNull()); // the form closes after an entry
 
-    fireEvent.click(screen.getAllByText(/Add Expense|^Add$/)[0]);
-    expect(dateInput().value).toBe("2026-10-06");
+    open();
+    expect(dateInput()!.value).toBe("2026-10-06");
   });
 });

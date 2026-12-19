@@ -1,16 +1,14 @@
 import { useState, useEffect, useMemo } from "react";
-import { collection, onSnapshot, addDoc, serverTimestamp } from "firebase/firestore";
+import { collection, onSnapshot } from "firebase/firestore";
+import { Link } from "react-router-dom";
 import { db } from "@/services/firebase";
-import { useAuthStore } from "@/store/authStore";
-import { formatCurrency, formatDate } from "@/utils/formatters";
+import { formatCurrency } from "@/utils/formatters";
 import { computeProfit } from "@/utils/profitAnalytics";
 import { defaultPeriodFilter, periodLabel, withinPeriod } from "@/utils/periodFilter";
 import { awaitingApprovalLabel, revenueTotals } from "@/utils/salesRevenue";
 import type { AppUser, Lead, WorkAssignment } from "@/types";
 import type { PayrollLine } from "@/types/payroll";
-import { Wallet, TrendingUp, TrendingDown, Plus, Loader2 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { useToday } from "@/hooks/useToday";
+import { Wallet, TrendingUp, TrendingDown, Scale } from "lucide-react";
 
 interface Expense {
   id: string;
@@ -22,13 +20,7 @@ interface Expense {
   createdAt: any;
 }
 
-const EXPENSE_CATEGORIES = [
-  "Salary", "Software/Tools", "Marketing", "Infrastructure", "Miscellaneous", "Other",
-];
-
 export default function Accounts() {
-  const user = useAuthStore((s) => s.user);
-  const { toast } = useToast();
   const [allUsers, setAllUsers] = useState<AppUser[]>([]);
   const [payrollLines, setPayrollLines] = useState<PayrollLine[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -36,20 +28,9 @@ export default function Accounts() {
   const [assignments, setAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [showAdd, setShowAdd] = useState(false);
-  // ── Why the date is "today unless picked" ── (same as accounts-admin/DailyExpenses)
-  // It was the UTC day (yesterday in India until 05:30 IST), fixed when the page opened, so a page
-  // left open past midnight kept stamping new expenses with the day before. Now the default is the
-  // LOCAL day from `useToday` (turns over at midnight); only a date the person picks is kept, and it
-  // is cleared after each entry.
-  const today = useToday();
-  const [pickedDate, setPickedDate] = useState<string | null>(null);
-  const expDate = pickedDate ?? today;
-  const setExpDate = (value: string) => setPickedDate(value || null);
-  const [expCategory, setExpCategory] = useState("Miscellaneous");
-  const [expDesc, setExpDesc] = useState("");
-  const [expAmount, setExpAmount] = useState<number>(0);
-  const [adding, setAdding] = useState(false);
+  // ── Adding money moved to Income & Expenses (2026-12-19) ──
+  // This page had its own Add Expense form, a copy of the accounts admin's Daily Expenses. Both became one
+  // page, /main-admin/money (pages/shared/IncomeExpenses), which also records income (other_income).
 
   useEffect(() => {
     let loaded = 0;
@@ -96,38 +77,6 @@ export default function Accounts() {
   const totalSalaries = profit.techSalary + profit.salesSalary + profit.salesCommission;
   const netProfit = profit.netProfit;
 
-  const handleAddExpense = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!expDesc.trim() || expAmount <= 0) {
-      toast({ title: "Error", description: "Fill all fields correctly.", variant: "destructive" });
-      return;
-    }
-    setAdding(true);
-    try {
-      const docRef = await addDoc(collection(db, "expenses"), {
-        addedBy: user?.uid || "",
-        date: expDate,
-        category: expCategory,
-        description: expDesc.trim(),
-        amount: expAmount,
-        createdAt: serverTimestamp(),
-      });
-      setExpenses((prev) => [
-        { id: docRef.id, addedBy: user?.uid || "", date: expDate, category: expCategory, description: expDesc.trim(), amount: expAmount, createdAt: { seconds: Date.now() / 1000 } },
-        ...prev,
-      ]);
-      setExpDesc("");
-      setExpAmount(0);
-      setPickedDate(null);
-      setShowAdd(false);
-      toast({ title: "Expense Added", description: `${formatCurrency(expAmount)} recorded.` });
-    } catch {
-      toast({ title: "Error", description: "Failed to add expense.", variant: "destructive" });
-    } finally {
-      setAdding(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -135,12 +84,12 @@ export default function Accounts() {
           <h1 className="font-display text-2xl font-bold text-foreground">Accounts</h1>
           <p className="text-muted-foreground text-sm mt-1">Financial overview and expense tracking · figures for this pay period, <span data-test="main-accounts-period">{periodLabel(period)}</span></p>
         </div>
-        <button
-          onClick={() => setShowAdd(!showAdd)}
-          className="h-9 px-3 md:px-4 rounded-lg bg-primary text-primary-foreground font-display font-semibold text-sm flex items-center gap-2 hover:bg-primary/90 transition-colors"
+        <Link
+          to="/main-admin/money"
+          className="h-10 px-3 md:px-4 rounded-lg bg-primary text-primary-foreground font-display font-semibold text-sm flex items-center gap-2 hover:bg-primary/90 transition-colors"
         >
-          <Plus size={14} /> <span className="hidden sm:inline">Add Expense</span>
-        </button>
+          <Scale size={14} /> <span className="hidden sm:inline">Income &amp; Expenses</span><span className="sm:hidden">Add</span>
+        </Link>
       </div>
 
       {/* Summary Cards */}
@@ -165,31 +114,6 @@ export default function Accounts() {
           <p className={`font-display text-lg md:text-2xl font-bold ${netProfit >= 0 ? "text-success" : "text-destructive"}`} data-test="main-accounts-net">{formatCurrency(netProfit)}</p>
         </div>
       </div>
-
-      {/* Add Expense Form */}
-      {showAdd && (
-        <form onSubmit={handleAddExpense} className="bg-card border border-border rounded-xl p-4 md:p-5 space-y-3">
-          <h3 className="font-display font-semibold text-foreground">New Expense</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <input type="date" value={expDate} onChange={(e) => setExpDate(e.target.value)}
-              className="h-10 px-3 rounded-lg bg-background border border-border text-foreground text-sm outline-none focus:border-primary font-mono" />
-            <select value={expCategory} onChange={(e) => setExpCategory(e.target.value)}
-              className="h-10 px-3 rounded-lg bg-background border border-border text-foreground text-sm outline-none focus:border-primary">
-              {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <input type="text" value={expDesc} onChange={(e) => setExpDesc(e.target.value)} placeholder="Description" maxLength={200}
-              className="h-10 px-3 rounded-lg bg-background border border-border text-foreground text-sm outline-none focus:border-primary placeholder:text-muted-foreground/40" />
-            <div className="flex gap-2">
-              <input type="number" min={1} value={expAmount || ""} onChange={(e) => setExpAmount(Number(e.target.value) || 0)} placeholder="Amount (₹)"
-                className="flex-1 h-10 px-3 rounded-lg bg-background border border-border text-foreground text-sm outline-none focus:border-primary font-mono placeholder:text-muted-foreground/40" />
-              <button type="submit" disabled={adding}
-                className="h-10 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-50 flex items-center gap-1">
-                {adding ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
 
       {/* Expenses */}
       <div className="bg-card border border-border rounded-xl overflow-hidden">

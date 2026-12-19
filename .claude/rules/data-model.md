@@ -105,8 +105,10 @@ collections in the period Settlements had paid, which this payment left out, abs
 `yyyy-MM` — older ones lack it and are placed by `utils/receiptPeriod.receiptPeriodOf`, 2026-10-15) ·
 `commission_settlements` (2026-10-15, optional: `periods[]` (pay periods settled), `paidKeys[]` (every collection paid,
 `<saleId>#<payment id>` — never payable again here or in Sales Payroll), `breakdown[] {period, salesBase, rate, amount}`;
-absent on older settlements, whose coverage is rebuilt by `utils/salesPay.settlementCoverage`) · `settlement_requests` · `audit_logs` · `review_tasks` · `expenses` ·
-`other_income` · `training_modules` · `chatRooms` (+messages) · `calls` (+candidates) · `meetings`
+absent on older settlements, whose coverage is rebuilt by `utils/salesPay.settlementCoverage`) · `settlement_requests` · `audit_logs` · `review_tasks` · `expenses` and
+`other_income` (one shape: `date` yyyy-MM-dd, `category`, `description`, `amount` ₹, `addedBy`, `createdAt`; 2026-12-19
+optional `paymentMode` upi/cash/bank/card/cheque/other, `party` (null = none), `updatedAt` / `updatedBy`; written by
+`services/moneyBook`, read by P&L and Income & Expenses — `people.md` §9.16) · `training_modules` · `chatRooms` (+messages) · `calls` (+candidates) · `meetings`
 (+participants, signals) · `settings/salesConfig` (`activeFestival`) · `app_settings/ad_languages`,
 `app_settings/clients_backfill`, `app_settings/flow_accounts` (credit rates, monthly credits, validity, target),
 `app_settings/smm_history_hold` (2026-10-05: the one-time record that older history months were put back on hold),

@@ -1,0 +1,299 @@
+import { format } from "date-fns";
+import { periodBounds, periodLabel, withinPeriod, type MonthBasis, type PeriodFilter } from "./periodFilter";
+
+/**
+ * ── The money book: every rupee in and out that is not a sale or a salary (2026-12-19) ──
+ *
+ * The owner asked for an "income expense manager for DTS". Expenses were already written (`expenses`, the
+ * accounts admin's Daily Expenses and the main admin's Accounts), but nothing ever wrote `other_income` —
+ * the collection Profit & Loss already ADDS to revenue (`profitAnalytics.computeProfit`). So the company
+ * could record what it spent but never what came in outside a sale, and P&L always showed ₹0 other income.
+ *
+ * One book, two collections, no migration:
+ *   - an EXPENSE is a doc in `expenses` (the shape P&L reads: date, category, description, amount);
+ *   - an INCOME is a doc in `other_income` (the same shape).
+ * Both may carry the optional `paymentMode` and `party` (who was paid / who paid). Absent = an older entry.
+ *
+ * What does NOT belong here, so nothing is counted twice in P&L:
+ *   - sales — they are revenue from the Sales module (approved sales, `utils/salesRevenue`);
+ *   - salaries and incentives — Payroll's records (`payroll_lines`) are P&L's salary cost. "Salary" is
+ *     therefore not offered as an expense category any more; older entries keep theirs.
+ *   - loans and money the owners put in — they are not income, and P&L would count them as profit.
+ *
+ * Pure: no React, no Firestore. The page (`pages/shared/IncomeExpenses.tsx`) and the service
+ * (`services/moneyBook.ts`) are the only callers.
+ */
+
+export type MoneyKind = "income" | "expense";
+
+export type PaymentMode = "cash" | "upi" | "bank" | "card" | "cheque" | "other";
+
+export const PAYMENT_MODES: { key: PaymentMode; label: string }[] = [
+  { key: "upi", label: "UPI" },
+  { key: "cash", label: "Cash" },
+  { key: "bank", label: "Bank transfer" },
+  { key: "card", label: "Card" },
+  { key: "cheque", label: "Cheque" },
+  { key: "other", label: "Other" },
+];
+
+export const paymentModeLabel = (mode: PaymentMode | undefined): string =>
+  PAYMENT_MODES.find((m) => m.key === mode)?.label ?? "Not given";
+
+/** The collection each kind lives in — the ones Profit & Loss already reads. */
+export const MONEY_COLLECTION: Record<MoneyKind, "expenses" | "other_income"> = {
+  expense: "expenses",
+  income: "other_income",
+};
+
+export const EXPENSE_CATEGORIES = [
+  "Rent",
+  "Electricity",
+  "Internet & phone",
+  "Software/Tools",
+  "Ads spend",
+  "Marketing",
+  "Office supplies",
+  "Equipment",
+  "Travel",
+  "Food & refreshments",
+  "Repairs & maintenance",
+  "Taxes & fees",
+  "Infrastructure",
+  "Miscellaneous",
+] as const;
+
+export const INCOME_CATEGORIES = [
+  "Service income (not a sale in the app)",
+  "Refund received",
+  "Interest",
+  "Commission received",
+  "Rent received",
+  "Other income",
+] as const;
+
+export const categoriesFor = (kind: MoneyKind): readonly string[] =>
+  kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+
+/** One row of the book, whichever collection it came from. */
+export interface MoneyEntry {
+  id: string;
+  kind: MoneyKind;
+  /** `yyyy-MM-dd`, the LOCAL day the money moved. */
+  date: string;
+  category: string;
+  description: string;
+  amount: number;
+  paymentMode?: PaymentMode;
+  /** Who was paid (expense) or who paid (income). */
+  party?: string;
+  addedBy?: string;
+  /** Seconds of `createdAt`, to order entries of one day; 0 when not yet written. */
+  createdAtSec: number;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MODES = new Set<string>(PAYMENT_MODES.map((m) => m.key));
+
+/** Read a stored doc into a `MoneyEntry`, tolerating older and partial shapes. */
+export function toMoneyEntry(kind: MoneyKind, id: string, raw: Record<string, unknown>): MoneyEntry {
+  const amount = Number(raw.amount);
+  const created = raw.createdAt as { seconds?: number } | null | undefined;
+  const mode = typeof raw.paymentMode === "string" && MODES.has(raw.paymentMode) ? (raw.paymentMode as PaymentMode) : undefined;
+  return {
+    id,
+    kind,
+    date: typeof raw.date === "string" ? raw.date : "",
+    category: typeof raw.category === "string" && raw.category.trim() ? raw.category.trim() : "Uncategorised",
+    description: typeof raw.description === "string" ? raw.description : "",
+    amount: Number.isFinite(amount) ? amount : 0,
+    paymentMode: mode,
+    party: typeof raw.party === "string" && raw.party.trim() ? raw.party.trim() : undefined,
+    addedBy: typeof raw.addedBy === "string" ? raw.addedBy : undefined,
+    createdAtSec: typeof created?.seconds === "number" ? created.seconds : 0,
+  };
+}
+
+/** What a person types into the add / edit form. */
+export interface MoneyEntryInput {
+  kind: MoneyKind;
+  date: string;
+  category: string;
+  description: string;
+  amount: number;
+  paymentMode?: PaymentMode;
+  party?: string;
+}
+
+/** Ten crore: no single DTS entry comes near it, so anything above is a typo (an extra zero or two). */
+export const MAX_AMOUNT = 10_00_00_000;
+
+/** Why an entry cannot be saved, in plain words, or null when it can. */
+export function validateMoneyEntry(
+  input: MoneyEntryInput,
+  today: string,
+  /** On an edit: the entry's category as stored — an older "Salary" entry can still be corrected. */
+  storedCategory?: string,
+): string | null {
+  if (!DATE_RE.test(input.date)) return "Pick the date.";
+  if (input.date > today) return "The date cannot be in the future.";
+  if (!Number.isFinite(input.amount) || input.amount <= 0) return "Enter an amount above ₹0.";
+  if (input.amount > MAX_AMOUNT) return "That amount looks too large. Check the zeros.";
+  // Compared with a tolerance: 10.1 × 100 is 1010.0000000000001 in floating point.
+  if (Math.abs(Math.round(input.amount * 100) - input.amount * 100) > 1e-6) return "Use at most 2 decimals (paise).";
+  const category = input.category.trim();
+  if (!category) return "Choose a category.";
+  if (category.length > 60) return "Keep the category under 60 letters.";
+  if (input.kind === "expense" && /^salar(y|ies)$/i.test(category) && category !== storedCategory?.trim()) {
+    return "Salaries come from Payroll automatically. Record them in Pay Salary, not here.";
+  }
+  const description = input.description.trim();
+  if (!description) return "Write what it was for.";
+  if (description.length > 200) return "Keep the description under 200 letters.";
+  if ((input.party ?? "").trim().length > 100) return "Keep the name under 100 letters.";
+  if (input.paymentMode && !MODES.has(input.paymentMode)) return "Choose how it was paid.";
+  return null;
+}
+
+/** The fields stored in Firestore for an input (no timestamps — the service adds those). */
+export function moneyEntryFields(input: MoneyEntryInput): Record<string, unknown> {
+  const fields: Record<string, unknown> = {
+    date: input.date,
+    category: input.category.trim(),
+    description: input.description.trim(),
+    amount: Math.round(input.amount * 100) / 100,
+  };
+  if (input.paymentMode) fields.paymentMode = input.paymentMode;
+  const party = (input.party ?? "").trim();
+  fields.party = party || null;
+  return fields;
+}
+
+export interface MoneyFilter {
+  period: PeriodFilter;
+  kind: "all" | MoneyKind;
+  category: string; // "all" or a category
+  paymentMode: "all" | PaymentMode | "none";
+  search: string;
+}
+
+/** Newest day first; inside a day, the one written last first. */
+export function sortEntries(entries: MoneyEntry[]): MoneyEntry[] {
+  return [...entries].sort((a, b) => (a.date === b.date ? b.createdAtSec - a.createdAtSec : a.date < b.date ? 1 : -1));
+}
+
+export function filterEntries(entries: MoneyEntry[], f: MoneyFilter): MoneyEntry[] {
+  const q = f.search.trim().toLowerCase();
+  return entries.filter((e) => {
+    if (!withinPeriod(e.date, f.period)) return false;
+    if (f.kind !== "all" && e.kind !== f.kind) return false;
+    if (f.category !== "all" && e.category !== f.category) return false;
+    if (f.paymentMode === "none" ? !!e.paymentMode : f.paymentMode !== "all" && e.paymentMode !== f.paymentMode) return false;
+    if (q) {
+      const hay = `${e.description} ${e.category} ${e.party ?? ""} ${e.amount}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+export interface MoneyTotals {
+  income: number;
+  expense: number;
+  /** income − expense. */
+  net: number;
+  incomeCount: number;
+  expenseCount: number;
+}
+
+/** Rupees added in paise, so 0.1 + 0.2 stays 0.30. */
+export function moneyTotals(entries: MoneyEntry[]): MoneyTotals {
+  let inc = 0, exp = 0, incomeCount = 0, expenseCount = 0;
+  for (const e of entries) {
+    const paise = Math.round(e.amount * 100);
+    if (e.kind === "income") { inc += paise; incomeCount++; } else { exp += paise; expenseCount++; }
+  }
+  return { income: inc / 100, expense: exp / 100, net: (inc - exp) / 100, incomeCount, expenseCount };
+}
+
+export interface CategoryShare { category: string; total: number; count: number; pct: number }
+
+/** One kind's money by category, largest first; `pct` of that kind's total. */
+export function categoryBreakdown(entries: MoneyEntry[], kind: MoneyKind): CategoryShare[] {
+  const map = new Map<string, { total: number; count: number }>();
+  let all = 0;
+  for (const e of entries) {
+    if (e.kind !== kind) continue;
+    const row = map.get(e.category) ?? { total: 0, count: 0 };
+    row.total += e.amount;
+    row.count++;
+    map.set(e.category, row);
+    all += e.amount;
+  }
+  return [...map.entries()]
+    .map(([category, r]) => ({ category, total: Math.round(r.total * 100) / 100, count: r.count, pct: all > 0 ? (r.total / all) * 100 : 0 }))
+    .sort((a, b) => b.total - a.total || a.category.localeCompare(b.category));
+}
+
+export interface MonthPoint { month: string; label: string; fullLabel: string; income: number; expense: number; net: number }
+
+/**
+ * The last `count` months ending with `endMonth` (`yyyy-MM`), oldest first — calendar months or the
+ * 10th → 9th pay periods, the same basis as the page's period filter so the chart and the cards agree.
+ */
+export function monthSeries(entries: MoneyEntry[], endMonth: string, count = 6, basis: MonthBasis = "cycle"): MonthPoint[] {
+  const [y, m] = endMonth.split("-").map(Number);
+  const points: MonthPoint[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const month = format(new Date(y, m - 1 - i, 1), "yyyy-MM");
+    const filter: PeriodFilter = { mode: "month", month, day: `${month}-01`, monthBasis: basis };
+    const bounds = periodBounds(filter)!;
+    let inc = 0, exp = 0;
+    for (const e of entries) {
+      if (e.date < bounds.from || e.date > bounds.to) continue;
+      if (e.kind === "income") inc += Math.round(e.amount * 100); else exp += Math.round(e.amount * 100);
+    }
+    points.push({
+      month,
+      label: format(new Date(`${month}-01T00:00:00`), "MMM"),
+      fullLabel: periodLabel(filter),
+      income: inc / 100,
+      expense: exp / 100,
+      net: (inc - exp) / 100,
+    });
+  }
+  return points;
+}
+
+/** Every category the book has used for a kind, the preset ones first (for filters and the edit form). */
+export function knownCategories(entries: MoneyEntry[], kind: "all" | MoneyKind): string[] {
+  const kinds: MoneyKind[] = kind === "all" ? ["income", "expense"] : [kind];
+  const preset = kinds.flatMap((k) => [...categoriesFor(k)]);
+  const used = entries.filter((e) => kinds.includes(e.kind)).map((e) => e.category);
+  const extra = [...new Set(used)].filter((c) => !preset.includes(c)).sort((a, b) => a.localeCompare(b));
+  return [...new Set([...preset, ...extra])];
+}
+
+/**
+ * One CSV cell: quoted when it holds a comma, quote or line break, and a leading = + - @ made plain text,
+ * so a description like "=HYPERLINK(...)" cannot run as a formula when the file is opened in a spreadsheet.
+ */
+export function csvCell(value: string | number): string {
+  let s = String(value);
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function moneyCsv(entries: MoneyEntry[]): string {
+  const header = ["Date", "Type", "Category", "Description", "Paid to / received from", "Payment mode", "Amount (INR)"];
+  const rows = entries.map((e) => [
+    e.date,
+    e.kind === "income" ? "Income" : "Expense",
+    e.category,
+    e.description,
+    e.party ?? "",
+    e.paymentMode ? paymentModeLabel(e.paymentMode) : "",
+    e.kind === "income" ? e.amount : -e.amount,
+  ]);
+  return [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+}

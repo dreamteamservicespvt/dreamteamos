@@ -4,6 +4,18 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-19 — Income & Expenses manager
+
+Why (owner: "income expense manager for dts"): expenses could be recorded (Daily Expenses, and a copy of its form on the main
+admin's Accounts page) but income outside a sale could not — `other_income` was read by Profit & Loss and written by nothing, so
+P&L always showed ₹0 other income. What: `utils/moneyBook` (rules), `services/moneyBook` (writes), `pages/shared/IncomeExpenses`
+(`/main-admin/money`, `/accounts/money`), nav "Income & Expenses" for both roles, `/accounts/expenses` → redirect,
+`accounts-admin/DailyExpenses.tsx` deleted, main admin Accounts' Add Expense form replaced by a link. Decisions taken (owner's
+"decide, don't ask"): same two collections (no migration, P&L picks entries up at once); no "Salary" expense and no loan / capital
+income presets (P&L would count them twice / as profit); pay period by default like P&L; edits never switch income ↔ expense.
+Tested: `test/moneyBook.test.ts` (20), `test/incomeExpensesDec19.test.tsx` (4, memory Firestore), `datesIstOct15` moved to the
+new page; browser harness (fake Firebase) in Chrome and WebKit at 390 / 1440, light and dark.
+
 ## 2026-12-19 — Social Media: five piles, the client's word, Delivery Control removed
 
 Why (owner): the board mixed ongoing, paused, expired, declined and old clients in one unfiltered list; salespeople had nowhere to

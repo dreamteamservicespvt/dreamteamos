@@ -39,7 +39,7 @@ tech admin). Filters like `u.createdBy === teamAdminUid` recur across pages.
 | `main_admin` (Main Admin) | Company owner / overview | Seed account auto-created on first login (hard-coded email in `Login.tsx`) | `/main-admin/dashboard` | Create tech/sales/accounts **admins**; activate, deactivate, delete any user; reset password email; view stored credentials; company-wide dashboards (revenue, tech, sales, accounts, P&L, sessions); clients (manage profiles, import); SMM overseer | No access to `/tech-admin/*`, `/sales-admin/*`, etc. (route guard). Several helpers grant main_admin powers (feedback, bulk slots, promise extension) that are only reachable where main_admin has a route |
 | `tech_admin` (Tech Admin, "CTO" signatory) | Runs the tech department | main_admin | `/tech-admin/dashboard` | Create tech_member / tech_team_leader (quick add or hiring invite); toggle `externalCreator`, `smmLeader`, employment type; Orders queue incl. **purge**; assign, unassign, reassign, verify work, send back for edits; work reports; attendance overrides, holidays, leave approvals; tech payroll; HR centre (issue/delete documents); Drive folder URLs; training; Tools (AI platform, script checker, generation history); **Cinematic Ads**; **AI Accounts** (every Flow and paid account, credits, settings); chat monitor; clients import; SMM overseer | Cannot record client feedback (read-only by design) |
 | `sales_admin` (Sales Admin, "CEO" signatory) | Runs the sales department | main_admin | `/sales-admin/leaderboard` | Create sales_member; distribute numbers (Leads Management, per-member assign, schedule pools); **verify or reject sales and approve over-10% discounts**; resolve duplicate-sale disputes and frozen numbers; client lookup; settlements (commission payouts); sales payroll; attendance; analytics; training and scripts; HR centre; record client feedback; manage client profiles; assign review tasks; chat monitor; SMM overseer | No access to the tech Orders queue or Work Assign |
-| `accounts_admin` (Accounts Admin) | Finance bookkeeping | main_admin | `/accounts/dashboard` | Accounts dashboard; revenue summary; daily expenses CRUD; salary management (edit `users.salary`, `salary_receipts`) | No `/smm`, no chat, no profile page (`getProfileRoute` → "") |
+| `accounts_admin` (Accounts Admin) | Finance bookkeeping | main_admin | `/accounts/dashboard` | Accounts dashboard; revenue summary; Income & Expenses (2026-12-19: expenses + other income CRUD); salary management (edit `users.salary`, `salary_receipts`) | No `/smm`, no chat, no profile page (`getProfileRoute` → "") |
 | `tech_team_leader` (Tech Team Leader) | Supervises a tech team under a tech admin | tech_admin | `/team-leader/work-assign` | Orders queue (remove/restore, **not purge**); Work Assign; unassign/reassign; verify / send back; work reports; attendance and leave; HR centre (send agreements, **cannot delete** documents); activity history; Tools; **AI Accounts** (same as the tech admin); own profile/HR docs; SMM overseer; extend promises | No pricing UI on their Work Assign page; no payroll route; no dashboard |
 | `tech_member` (Tech Member) | Produces ads | tech_admin (or hiring link) | `/tech/dashboard` | Daily check-in/out (mandatory prompt); My Work (open job with access code, AI platform, submit, undo completion); Recent Ads; analytics; salary dashboard; SMM months they are on (worked from Social Media — their month job opens from the month's page, not My Work); bulk video slots assigned to them; extend promise on own job; team chat and meetings; profile, KYC, documents; **My AI Accounts** (own Flow accounts and credits; a video job asks for its Flow credits before it is marked complete) | Cannot assign work, including to themselves |
 | `sales_member` (Sales Executive) | Calls leads and sells | sales_admin (or hiring link) | `/sales/dashboard` | My Leads (claim numbers, call statuses, record/edit/delete sales, freeze sold numbers 1–7 days, dispute proof); client chats for own orders; My Clients (feedback, upsell); review tasks; performance; salary and settlements (request payout); leaderboard (**month view only**); scripts, training; activity history; SMM months they sold, and their renewals and renewal money ("My Social Media" card) | Discounts over 10% need sales admin approval (the sale still reaches the tech side at once, since 2026-10-05); a sale the tech team has started can be edited (not its service; the job follows and the tech side gets a popup) but never deleted (2026-10-08) |
@@ -182,7 +182,7 @@ legacy users without the field active.
 | Attendance overrides, holidays, leave approval | | ✅ | ✅ | | ✅ (sales side) | | |
 | Manage tech payroll | ✅ (no route) | ✅ | | | | | |
 | Sales payroll / settlements | | | | | ✅ | request | |
-| Expenses | ✅ (Accounts page) | | | | | | ✅ |
+| Income & Expenses — add / edit / delete expenses and other income (2026-12-19; UI only) | ✅ (`/main-admin/money`) | | | | | | ✅ (`/accounts/money`) |
 | Cinematic Ads | | ✅ | | | | | |
 | Manage AI Accounts (any Flow/paid account: add, assign, disable, delete; settings) | ✅ (no route) | ✅ | ✅ | | | | |
 | Add own Flow accounts, "using now", record / correct own credits | | ✅ | ✅ | ✅ | | | |
@@ -259,7 +259,8 @@ redirects to `/` (`orders-work.md` §9.24, `ai-accounts.md` §9.25).
 ### main_admin — `/main-admin/*`
 `dashboard` (Dashboard) · `team` (TeamManagement: all users, create admins) · `revenue`
 (RevenueOverview) · `tech` (TechDepartment) · `sales` (SalesDepartment) · `sessions`
-(SessionHistory) · `accounts` (Accounts: finance plus add expense) · `profit` (shared/Profit) ·
+(SessionHistory) · `accounts` (Accounts: finance overview; its button opens Income & Expenses) · `money` (shared/IncomeExpenses,
+2026-12-19) · `profit` (shared/Profit) ·
 `settings` (Settings) · `salary` (shared/MySalary) · `clients` (shared/Clients).
 
 ### tech_admin — `/tech-admin/*`
@@ -286,7 +287,7 @@ ratings) · `tools` (shared/Tools: AI platform, script duration checker, generat
 `feedback-upsell` · `chat` · `meeting` · `chat-monitor` · `salary`.
 
 ### accounts_admin — `/accounts/*`
-`dashboard` · `revenue` (RevenueSummary) · `expenses` (DailyExpenses) · `salary` (SalaryManagement).
+`dashboard` · `revenue` (RevenueSummary) · `money` (shared/IncomeExpenses, 2026-12-19; `expenses` redirects here) · `salary` (SalaryManagement).
 
 ### tech_member — `/tech/*`
 `create` (CreateAd: standalone AIPlatformApp; the external-creator home, not in the normal

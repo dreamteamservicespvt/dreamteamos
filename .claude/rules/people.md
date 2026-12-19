@@ -246,7 +246,23 @@ in UTC, so between 00:00 and 05:30 IST it was yesterday): `offerAcceptedOn`, `jo
 
 **9.16 Finance** ✅ (basic). `pages/accounts-admin/*`, `pages/main-admin/Accounts.tsx`,
 `RevenueOverview.tsx`, `pages/shared/Profit.tsx`, `utils/profitAnalytics.ts`. Collections
-`expenses` (CRUD), `other_income` (read only; **nothing in the code writes it**), `salary_receipts`.
+`expenses`, `other_income` (both written by Income & Expenses since 2026-12-19), `salary_receipts`.
+**Income & Expenses (2026-12-19, owner: "income expense manager for dts")** — `pages/shared/IncomeExpenses.tsx` at
+`/main-admin/money` and `/accounts/money` (nav "Income & Expenses"; `/accounts/expenses` redirects there; the old
+`accounts-admin/DailyExpenses.tsx` is deleted and the main admin's Accounts page lost its Add Expense form — its button
+opens this page). One book: an expense is an `expenses` doc, an income an `other_income` doc (the two P&L already reads,
+so every entry is in Profit & Loss at once). Optional `paymentMode` (upi / cash / bank / card / cheque / other) and `party`
+(paid to / received from; null = cleared), `updatedAt` / `updatedBy` on edits. Rules in `utils/moneyBook` (pure,
+`test/moneyBook.test.ts`): validation (date not in the future, ₹0 < amount ≤ ₹10 crore, ≤ 2 decimals, category ≤ 60,
+description required ≤ 200, party ≤ 100), **no "Salary" expense** (Payroll's payments are P&L's salary cost — counted twice
+otherwise; an older Salary entry can still be edited with its category), income presets leave out loans / owners' money
+(P&L would call it profit), totals in paise, category breakdown, 6-period chart, CSV (expenses negative, formula-safe cells).
+Writes in `services/moneyBook` (listen to both, add, update — the kind never changes —, delete), all validated again.
+Screen: the PeriodFilterBar (pay period by default, as P&L), Money in / Money out / Balance cards, the chart on the same
+basis, "where the money went / came from", All / Income / Expenses + category + payment mode + search, edit / delete
+(confirm), Add dialog (a bottom sheet on phones; `noValidate` so the plain-language message shows, not the browser's).
+Firestore: both collections are under the catch-all rule (any staff) — no new rule; tightening them to the main / accounts
+admin is a suggested follow-up.
 Client invoices (GST, numbered `DTS/26-27/0001`, PDF) are their own module since 2026-10-08 — the accounts admin
 uses them at `/invoices`; see `invoices.md` §9.22. They are not yet linked to revenue or P&L.
 **Periods and days (2026-10-15).** **P&L salary cost** (`profitAnalytics.computeProfit`; input `salaryMonths` and
@@ -333,8 +349,8 @@ assignment day (`workDates.workCountsOn`; a bulk slot on `slot.assignedAt`, else
 ## 25. CURRENT IMPLEMENTATION STATUS
 
 **PARTIALLY IMPLEMENTED 🟡:**
-- Accounts admin module: basic CRUD and read-only summaries; `other_income` read but never
-  written by the app.
+- Accounts admin module: basic CRUD and read-only summaries; income outside sales is recorded in Income & Expenses
+  (`other_income`, 2026-12-19). `expenses` / `other_income` are still writable by any staff in the rules.
 - Pay Salary (2026-10-09): a salary paid and then corrected is settled by hand (undo + pay again) — there is no
   "pay the difference" record. A receipt and a Payroll payment for the same period are two records (both warn
   before the second is made; old receipts without `period` are placed by `receiptPeriodOf` since 2026-10-15); the member's
