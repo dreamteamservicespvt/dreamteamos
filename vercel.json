@@ -42,7 +42,6 @@
     }
   ],
   "crons": [
-    { "path": "/api/smm-monitor", "schedule": "30 4 * * *" },
     { "path": "/api/devos", "schedule": "0 1 * * *" },
     { "path": "/api/devos", "schedule": "0 4 * * *" },
     { "path": "/api/devos", "schedule": "0 6 * * *" },

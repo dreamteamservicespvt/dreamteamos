@@ -8,7 +8,6 @@ import { useToast } from "@/hooks/use-toast";
 import { usePopupClaim } from "@/hooks/usePopupClaim";
 import { getTodayWorkStats, performCheckIn } from "@/utils/attendance";
 import SmmDueCard from "@/components/smm/SmmDueCard";
-import { UnlessCoveredByDelivery } from "@/components/smm/alerts/DeliveryCoverage";
 import type { WorkAssignment } from "@/types";
 import { LogIn, Loader2, Sun } from "lucide-react";
 
@@ -132,15 +131,8 @@ export default function DailyCheckinPrompt() {
 
             {/* What this member's monthly clients need in the next three days. There is no
                 scheduler on this stack, so the reminder is attached to the one screen a tech member
-                cannot get past — see components/smm/SmmDueCard. SMM Delivery Control (Live, 2026-10-15) covers
-                some people instead: their week's tasks and alerts are there, so the card points to it. */}
-            <UnlessCoveredByDelivery covered={
-              <p data-test="checkin-smm-control" className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-[11px] text-foreground">
-                ✨ Your social media tasks for this week are in Social Media → Delivery Control (Today).
-              </p>
-            }>
-              <SmmDueCard />
-            </UnlessCoveredByDelivery>
+                cannot get past — see components/smm/SmmDueCard. */}
+            <SmmDueCard />
 
             <p className="text-[11px] text-muted-foreground">
               Checking in is required to continue. It records your attendance and sends your work status to the admin on WhatsApp.

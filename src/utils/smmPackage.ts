@@ -497,7 +497,7 @@ const renewalDecided = (r: SmmCampaign["renewal"] | null | undefined): boolean =
  */
 /**
  * Paused today (2026-11-05, `utils/smmPause`): a running month the client asked to hold — its renewal day
- * already moved by the paused days. The same answer as `smmCadence.monthExclusion`'s "paused" (parity test).
+ * already moved by the paused days.
  * A paused month is never On hold: it has not ended.
  */
 export function isPaused(c: Pick<SmmCampaign, "status" | "history" | "pause" | "pauses">, today: string): boolean {

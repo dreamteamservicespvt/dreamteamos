@@ -387,6 +387,19 @@ export interface SmmPause {
   byName: string;
 }
 
+/** What a note records: only a note, the client going on, the client not continuing (Off), or the client taking it back. */
+export type SmmClientNoteKind = "note" | "going_on" | "off";
+
+/** One line of "what the client said" (2026-12-19). A pause keeps its own note on `pause`. */
+export interface SmmClientNote {
+  kind: SmmClientNoteKind;
+  text: string;
+  /** ms. */
+  at: number;
+  byUid: string;
+  byName: string;
+}
+
 /** A pause that is over or was ended early — kept on the month for the record (at most 10). */
 export interface SmmPauseRecord extends SmmPause {
   /** Paused days it really took (from … until − 1 after any resume early / extension). */
@@ -471,6 +484,11 @@ export interface SmmCampaign {
   pause?: SmmPause | null;
   /** Earlier pauses of this month, oldest first. Absent = never paused. */
   pauses?: SmmPauseRecord[] | null;
+  /**
+   * What the client said, as the salesperson (or an SMM admin) wrote it down (2026-12-19) — newest last,
+   * at most `SMM_CLIENT_NOTES_LIMIT`. Absent = nothing noted. Written by `services/smmClientWord`.
+   */
+  clientNotes?: SmmClientNote[] | null;
   /** The accounts committed on the call. */
   platforms: SmmPlatform[];
   /** What was promised, per kind. The denominator of every "x of y" on every screen. */

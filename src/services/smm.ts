@@ -37,7 +37,6 @@ import {
 import { dueItemsFor, dueLabel, dueNotificationKey, renewalsDueFor } from "@/utils/smmReminders";
 import { isUntouchedRow, monthDatesCheck, moveTargetFor, type MonthDatesVerdict } from "@/utils/smmMonthDates";
 import { isGoneMonth, leadIdOfOrderId, renewalLinksToCheck, renewalRelinkPatch, renewalUnlinkPatch } from "@/utils/smmRenewalLink";
-import { revisionStamp, statusStamps } from "@/utils/smmDeliveryActions";
 import { commitmentsForPackage, platformsForPackage } from "@/utils/smmPricing";
 import { POSTABLE_STATUSES } from "@/types/smm";
 import type {
@@ -827,6 +826,27 @@ function assertMayCreateRenewalMonth(): void {
 }
 
 /* ── The one way in ─────────────────────────────────────────────────────────────────────────── */
+
+/*
+  Two small stamps the board's own buttons leave on a piece (kept from the removed Delivery Control, 2026-12-19:
+  `startedAt` / `madeAt` / `revisions` are read by the month's report and older data already carries them).
+*/
+const STAGE_RANK: Record<string, number> = { planned: 0, in_progress: 1, awaiting_approval: 2, changes_requested: 2, approved: 3, scheduled: 4, posted: 5 };
+
+/** `startedAt` the first time a piece leaves "Planned", `madeAt` the first time it is sent to the client (ms, never overwritten). */
+function statusStamps(item: object, status: string, now: number): { startedAt?: number; madeAt?: number } {
+  const it = item as { startedAt?: number | null; madeAt?: number | null };
+  const out: { startedAt?: number; madeAt?: number } = {};
+  const rank = STAGE_RANK[status] ?? 0;
+  if (rank >= 1 && it.startedAt == null) out.startedAt = now;
+  if (rank >= 2 && it.madeAt == null) out.madeAt = now;
+  return out;
+}
+
+/** A client asking for changes is one more revision. */
+function revisionStamp(item: object, approved: boolean): { revisions?: number } {
+  return approved ? {} : { revisions: (Number((item as { revisions?: number }).revisions) || 0) + 1 };
+}
 
 /**
  * Read, change, write — atomically, and then make the order agree.

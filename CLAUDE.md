@@ -225,6 +225,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-19)
 
+- 2026-12-19, **on `main`** — **Social Media: five piles** (Ongoing opens; Paused, Expired, Off, Old clients), **Client's word**
+  (note / Off / Going on / Pass on every card and month), tidier sales card, and **SMM Delivery Control removed** (`smm.md` §9.9;
+  history 2026-12-19). Owner to try: as a salesperson mark one client Off with a note, pause another, and see each in its tab.
+
 - 2026-12-19, **on `main`** — **"Ask for personal details" switch**: the sales / tech admin's Quick add form (and Edit
   member) has an ON / OFF switch; OFF = that member never gets the profile-details popup and is never blocked after 3
   put-offs (`users.profilePromptEnabled`, `utils/profileCompletion.needsProfilePrompt`; `data-model.md`; history

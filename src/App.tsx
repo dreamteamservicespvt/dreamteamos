@@ -122,7 +122,6 @@ const Chat = lazy(() => import("@/pages/shared/Chat"));
 const SocialMedia = lazy(() => import("@/pages/shared/SocialMedia"));
 const SmmCampaignPage = lazy(() => import("@/pages/shared/SmmCampaignPage"));
 // SMM Delivery Control (2026-10-15) — the new Social Media screen behind the classic page's button.
-const SmmDeliveryControl = lazy(() => import("@/pages/shared/SmmDeliveryControl"));
 // DREAM TEAM AI Development OS (2026-10-18) — every role's development space and the admins' Control Center.
 const DevOsPage = lazy(() => import("@/pages/shared/DevOs"));
 const Meeting = lazy(() => import("@/pages/shared/Meeting"));
@@ -229,8 +228,9 @@ const App = () => (
           ]} />}>
             <Route path="/smm" element={<SocialMedia />} />
             {/* SMM Delivery Control (2026-10-15): static segments, so they win over /smm/:campaignId. */}
-            <Route path="/smm/control" element={<SmmDeliveryControl />} />
-            <Route path="/smm/control/:monthId" element={<SmmDeliveryControl />} />
+            {/* Delivery Control was removed (2026-12-19); an old link or bell notice lands on the board. */}
+            <Route path="/smm/control" element={<Navigate to="/smm" replace />} />
+            <Route path="/smm/control/:monthId" element={<Navigate to="/smm" replace />} />
             <Route path="/smm/:campaignId" element={<SmmCampaignPage />} />
           </Route>
 

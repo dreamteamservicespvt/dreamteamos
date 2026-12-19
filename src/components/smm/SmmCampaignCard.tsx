@@ -14,7 +14,8 @@
  */
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, RefreshCcw, Settings2 } from "lucide-react";
+import { Loader2, MessageSquareText, RefreshCcw, Settings2 } from "lucide-react";
+import { latestClientNote } from "@/utils/smmLifecycle";
 import { isoDay, teamMembers } from "@/utils/smmPlan";
 import { NO_SALE_NOTE, clipsPerVideoOf, isMonthLocked, isNoSaleMonth, needsSetup, renewalDue, sellerLineOf, videoSeconds } from "@/utils/smmPackage";
 import { monthGlance, type SmmGlance } from "@/utils/smmGlance";
@@ -33,7 +34,7 @@ const RENEWAL_STYLE: Record<string, string> = {
   lost: "bg-muted text-muted-foreground",
 };
 
-export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew, onAdminRenew, renewing, glance: given }: {
+export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew, onAdminRenew, onClientWord, renewing, glance: given }: {
   campaign: SmmCampaign;
   /** Used only to say how much of the late work is the viewer's own — everyone sees the same facts. */
   viewerUid?: string;
@@ -43,6 +44,8 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
   onRenew?: (c: SmmCampaign) => void;
   /** Offered to admins to start Month N+1 directly. */
   onAdminRenew?: (c: SmmCampaign) => void;
+  /** Offered to the month's salesperson and the SMM admins: note what the client said, mark Off / going on, pass. */
+  onClientWord?: (c: SmmCampaign) => void;
   renewing?: boolean;
   /** Already worked out by the board (it sorts by it); computed here when not given. */
   glance?: SmmGlance;
@@ -53,6 +56,7 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
   const mineLate = viewerUid ? overdueItemsFor([campaign], viewerUid, today).length : 0;
   const setupDue = needsSetup(campaign, today);
   const renewDue = renewalDue(campaign, today);
+  const clientSaid = latestClientNote(campaign);
   const monthNo = campaign.monthNumber || 1;
   const hasVideos = (campaign.commitments?.ai_ad || 0) > 0;
   const name = campaign.businessName || campaign.clientName;
@@ -91,11 +95,23 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <StatusPill glance={glance} />
-            <span data-test="smm-card-reason" className="min-w-0 text-[13px] text-foreground/80">
-              {glance.reason}
-              {mineLate > 0 && <span className="font-medium text-foreground"> · {mineLate} of them yours</span>}
-            </span>
+            {/* An ended month the client did not continue is Off, not "Off track — posts not live". */}
+            {campaign.status === "lapsed" ? (
+              <>
+                <span data-test="smm-card-off" className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 text-xs font-semibold text-muted-foreground">Off</span>
+                <span data-test="smm-card-reason" className="min-w-0 text-[13px] text-foreground/80">
+                  Client is not continuing · last month ended {glance.endDate.slice(8, 10)}/{glance.endDate.slice(5, 7)}
+                </span>
+              </>
+            ) : (
+              <>
+                <StatusPill glance={glance} />
+                <span data-test="smm-card-reason" className="min-w-0 text-[13px] text-foreground/80">
+                  {glance.reason}
+                  {mineLate > 0 && <span className="font-medium text-foreground"> · {mineLate} of them yours</span>}
+                </span>
+              </>
+            )}
           </div>
         </header>
 
@@ -129,6 +145,21 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
         </span>
         <span className="shrink-0 whitespace-nowrap">{sellerLineOf(campaign)}</span>
       </div>
+
+      {/* What the client last said, and the one tap to change it (2026-12-19). */}
+      {(onClientWord || clientSaid) && (
+        <div data-test="smm-card-word" className="flex items-center gap-2 border-t border-border px-4 py-2.5 sm:px-5">
+          <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground" title={clientSaid}>
+            {clientSaid ? <>Client said: <span className="text-foreground/80">“{clientSaid}”</span></> : "No client note yet"}
+          </span>
+          {onClientWord && (
+            <button onClick={() => onClientWord(campaign)} data-test="smm-card-word-open"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-foreground hover:bg-accent">
+              <MessageSquareText size={13} /> Client's word
+            </button>
+          )}
+        </div>
+      )}
 
       {(glance.renewal.state !== "none" || (setupDue && onSetUp) || (renewDue && onRenew) || (onAdminRenew && !campaign.renewal?.nextCampaignId && (renewDue || isMonthLocked(campaign, today)))) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2.5 sm:px-5">

@@ -13,7 +13,7 @@ vi.mock("@/services/notifications", () => ({ sendNotification, notifyTechTeamLea
 const mem = await import("./memoryFirestore");
 const { useAuthStore } = await import("@/store/authStore");
 const svc = await import("@/services/smmPause");
-import { month as fixtureMonth, piece } from "./smmDeliveryFixtures";
+import { month as fixtureMonth, piece } from "./smmMonthFixtures";
 import type { AppUser } from "@/types";
 
 const person = (uid: string, role: string, over: Partial<AppUser> = {}) =>

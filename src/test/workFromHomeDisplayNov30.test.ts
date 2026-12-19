@@ -9,7 +9,6 @@ import { computeSalary, deductionsFor, netPayable, payPeriodForMonth, periodDate
 import { ATTENDANCE_META, dayLabel, dayMark, isSunday, summarize } from "@/services/techAttendance";
 import type { AttendanceStatus } from "@/services/techAttendance";
 import { halfDayLeaveAskedOn, leaveAskedOn, todayStatusOf } from "@/utils/smmAttendance";
-import { presenceByUid, serverTodayKind } from "@/utils/smmServerPresence";
 
 const MONTH = "2026-07";
 const period = payPeriodForMonth(MONTH, 10); // 10 Jul → 9 Aug
@@ -62,7 +61,6 @@ describe("the Social Media board", () => {
 
   it("a W mark is present", () => {
     expect(todayStatusOf({ checksIn: true, mark: "work_from_home", dayOff: false, leaveAsked: false }).kind).toBe("present");
-    expect(serverTodayKind({ checksIn: true, mark: "work_from_home", dayOff: false, leaveAsked: false })).toBe("present");
   });
 
   it("a pending work-from-home request is not a leave asked for", () => {
@@ -72,19 +70,5 @@ describe("the Social Media board", () => {
     ];
     expect([...leaveAskedOn(requests, DAY)]).toEqual(["leave"]);
     expect(halfDayLeaveAskedOn(requests, DAY).size).toBe(0);
-  });
-
-  it("the server checker ignores work-from-home requests, pending or approved", () => {
-    const users = [{ uid: "wfh", name: "A", role: "tech_member", isActive: true }, { uid: "none", name: "B", role: "tech_member", isActive: true }];
-    const docs = {
-      day: DAY, marks: [], checkins: [], holidays: new Set<string>(),
-      leaveRequests: [
-        { memberId: "wfh", fromDate: DAY, toDate: DAY, status: "pending", type: "work_from_home" },
-        { memberId: "wfh", fromDate: DAY, toDate: DAY, status: "approved", type: "work_from_home" },
-      ],
-    };
-    const p = presenceByUid(users, docs);
-    // Exactly what someone with no request at all gets — not "on leave", not "asked for leave".
-    expect(p.get("wfh")).toEqual(p.get("none"));
   });
 });

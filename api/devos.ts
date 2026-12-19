@@ -9,7 +9,7 @@
  *
  * ── Two doors ─────────────────────────────────────────────────────────────────────────────────────
  *   GET  (cron)  — `runTick`, woken by Vercel's daily crons (`vercel.json`, seven a day). With CRON_SECRET set it needs
- *                  it (Bearer from Vercel, `x-cron-secret` from cron-job.org — `utils/smmServerDelivery.cronAuthProblem`);
+ *                  it (Bearer from Vercel, `x-cron-secret` from cron-job.org — `utils/cronAuth.cronAuthProblem`);
  *                  without it, it runs open but at most once per 20-minute slot (`claimOpenSlot`, below) — so the
  *                  platform runs with nobody setting anything up.
  *   POST {action, …} — a signed-in staff member: `Authorization: Bearer <Firebase ID token>`; who they are and their role
@@ -34,7 +34,7 @@ import { DevError, PATH, type Actor, type AiPort, type Deps, type Notice } from 
 import { geminiPort } from "../src/devos/engine/geminiPort.js";
 import { dispatch } from "../src/devos/engine/router.js";
 import { bumpQuality, claimTickSlot, deadKeyFingerprints, recordDeadKeys, runTick } from "../src/devos/engine/tick.js";
-import { cronAuthProblem } from "../src/utils/smmServerDelivery.js";
+import { cronAuthProblem } from "../src/utils/cronAuth.js";
 import type { AiCallLog, HealthDoc } from "../src/devos/core/types.js";
 
 export const config = { maxDuration: 60 };

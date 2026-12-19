@@ -4,6 +4,18 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-19 — Social Media: five piles, the client's word, Delivery Control removed
+
+Why (owner): the board mixed ongoing, paused, expired, declined and old clients in one unfiltered list; salespeople had nowhere to
+put what the client said; the sales dashboard card was a long clumsy list; Delivery Control was unwanted. What: `utils/smmLifecycle`
+(five piles, one month per old client), `utils/smmClientWord` + `services/smmClientWord` + `SmmClientWordDialog` (note / Off /
+Going on / Pass), `SocialMedia.tsx` tabs (Ongoing default, health chips inside it), card line "Client said", month-page button,
+`SmmRenewalsCard` 4 rows + Show more, `types/smm.SmmClientNote`. Removed: Delivery Control page/route/components, alert host,
+check-out reasons, `api/smm-monitor` + cron, `smmAi`, supervisor utils and their 11 test files; `utils/cronAuth` kept for
+`api/devos`; `smm.ts` keeps two inline stamps. Files: SocialMedia, SmmCampaignPage, SmmCampaignCard, SmmRenewalsCard, AppLayout,
+CheckoutModal, DailyCheckinPrompt, App, vercel.json, api/order-chat (link), api/devos. Tested: new `smmLifecycleDec19` (17) + 2 board
+UI tests in `smmAddSaleUi`; build, tsc 0 errors, full vitest (one flaky `autoExtrasNov05` passes alone).
+
 ## 2026-12-19 — "Ask for personal details" switch on every new login
 
 Why (owner): a new member who put off the profile-details popup three times was blocked from the site. The admin who

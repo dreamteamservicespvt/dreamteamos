@@ -605,7 +605,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           type: approved ? "smm_approved" : "smm_changes",
           title: approved ? "Client approved in their chat" : "Client asked for changes in their chat",
           message: `${who} — ${title}${note ? `: ${note}` : ""}`,
-          link: `/smm/control/${chatId}`,
+          link: `/smm`,
         }).catch(() => undefined)));
       }
       return res.status(200).json({ success: true });

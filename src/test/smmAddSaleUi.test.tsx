@@ -61,6 +61,8 @@ vi.mock("@/services/smm", () => ({
   notifyRenewalsDueOnOpen: vi.fn(async () => undefined),
   watchSmmTeamLeads: () => () => {},
   setSmmTeamLead: vi.fn(),
+  fetchCampaign: vi.fn(),
+  mutateCampaign: vi.fn(),
 }));
 vi.mock("@/services/smmSetup", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/smmSetup")>()),
@@ -398,10 +400,10 @@ describe("the board", () => {
 
   it("puts a month with nobody on it under Needs setup, with Set up & assign for the tech side", () => {
     render(<MemoryRouter><SocialMedia /></MemoryRouter>);
-    // The cards open first; the status row counts and filters them.
+    // Ongoing opens first; the health chips under the piles count and filter its cards.
     expect(screen.getAllByTestId("smm-campaign-card")).toHaveLength(2);
-    expect(screen.getByTestId("smm-count-setup").textContent).toBe("1");
-    fireEvent.click(screen.getByTestId("smm-tab-setup"));
+    expect(screen.getByTestId("smm-health-setup").textContent).toMatch(/1$/);
+    fireEvent.click(screen.getByTestId("smm-health-setup"));
     const cards = screen.getAllByTestId("smm-campaign-card");
     expect(cards).toHaveLength(1);
     expect(within(cards[0]).getByTestId("smm-card-business").textContent).toBe("Needs Team Co");
@@ -412,7 +414,7 @@ describe("the board", () => {
   it("gives the month's salesperson Renew on a month ending soon — and nobody else", () => {
     AUTH = { user: { uid: "anil", name: "Anil", role: "sales_member" } };
     render(<MemoryRouter><SocialMedia /></MemoryRouter>);
-    fireEvent.click(screen.getByTestId("smm-tab-renewals"));
+    fireEvent.click(screen.getByTestId("smm-health-renewals"));
     const card = screen.getAllByTestId("smm-campaign-card").find((c) => c.textContent?.includes("Ending Soon Co"))!;
     expect(within(card).getByTestId("smm-card-renew")).toBeTruthy();
     expect(screen.queryByTestId("smm-add-sale-open")).toBeNull();
@@ -420,7 +422,7 @@ describe("the board", () => {
 
     AUTH = { user: { uid: "kiran", name: "Kiran", role: "tech_admin" } };
     render(<MemoryRouter><SocialMedia /></MemoryRouter>);
-    fireEvent.click(screen.getByTestId("smm-tab-renewals"));
+    fireEvent.click(screen.getByTestId("smm-health-renewals"));
     expect(screen.queryByTestId("smm-card-renew")).toBeNull();
   });
 
@@ -458,7 +460,7 @@ describe("the board", () => {
       businessName: "Old Client Co", cycle: monthCycle(isoDay(start)), team: withTeam,
     }];
     render(<MemoryRouter><SocialMedia /></MemoryRouter>);
-    fireEvent.click(screen.getByTestId("smm-tab-renewals"));
+    fireEvent.click(screen.getByTestId("smm-health-renewals"));
     const card = screen.getAllByTestId("smm-campaign-card")[0];
     expect(within(card).getByTestId("smm-card-no-sale").textContent).toBe("No sale");
     expect(within(card).getByTestId("smm-card-team").textContent).toMatch(/salesperson Anil/);
@@ -480,10 +482,10 @@ describe("the board", () => {
     expect(within(cards[0]).getByTestId("smm-status").textContent).toContain("Off track");
     expect(within(cards[0]).getByTestId("smm-card-reason").textContent).toContain("1 post is late");
     expect(within(cards[1]).getByTestId("smm-status").textContent).toContain("On track");
-    expect(screen.getByTestId("smm-count-off").textContent).toBe("1");
-    fireEvent.click(screen.getByTestId("smm-tab-off"));
+    expect(screen.getByTestId("smm-health-off").textContent).toMatch(/1$/);
+    fireEvent.click(screen.getByTestId("smm-health-off"));
     expect(screen.getAllByTestId("smm-campaign-card").map((c) => within(c).getByTestId("smm-card-business").textContent)).toEqual(["Late Co"]);
-    fireEvent.click(screen.getByTestId("smm-tab-ok"));
+    fireEvent.click(screen.getByTestId("smm-health-ok"));
     expect(screen.getAllByTestId("smm-campaign-card").map((c) => within(c).getByTestId("smm-card-business").textContent)).toEqual(["Fine Co"]);
   });
 
@@ -498,9 +500,11 @@ describe("the board", () => {
         cycle: monthCycle(isoDay(older)), team: noTeam },
     ];
     render(<MemoryRouter><SocialMedia /></MemoryRouter>);
-    expect(screen.getAllByTestId("smm-campaign-card")).toHaveLength(3);
-    expect(screen.getByTestId("smm-count-hold").textContent).toBe("2");
-    fireEvent.click(screen.getByTestId("smm-tab-hold"));
+    // Ongoing holds only the running month; the two ended ones are in Expired.
+    expect(screen.getAllByTestId("smm-campaign-card")).toHaveLength(1);
+    expect(screen.getByTestId("smm-count-ongoing").textContent).toBe("1");
+    expect(screen.getByTestId("smm-count-expired").textContent).toBe("2");
+    fireEvent.click(screen.getByTestId("smm-tab-expired"));
     const held = screen.getAllByTestId("smm-campaign-card");
     expect(held.map((c) => within(c).getByTestId("smm-card-business").textContent).sort()).toEqual(["AIRAVATH", "Ended Co"]);
     for (const card of held) {
@@ -508,16 +512,58 @@ describe("the board", () => {
       expect(within(card).getByTestId("smm-card-reason").textContent).toMatch(/not renewed yet/);
     }
     // Not counted as off track, nor as needing a team.
-    expect(screen.getByTestId("smm-count-off").textContent).toBe("0");
-    expect(screen.queryByTestId("smm-tab-setup")).toBeNull();
+    expect(screen.queryByTestId("smm-health-off")).toBeNull();
+    expect(screen.queryByTestId("smm-health-setup")).toBeNull();
     cleanup();
 
     // Its salesperson renews it from the card — the past month too.
     AUTH = { user: { uid: "anil", name: "Anil", role: "sales_member" } };
     render(<MemoryRouter><SocialMedia /></MemoryRouter>);
-    fireEvent.click(screen.getByTestId("smm-tab-hold"));
+    fireEvent.click(screen.getByTestId("smm-tab-expired"));
     const air = screen.getAllByTestId("smm-campaign-card").find((c) => c.textContent?.includes("AIRAVATH"))!;
     expect(within(air).getByTestId("smm-card-renew")).toBeTruthy();
+  });
+
+  it("sorts every month into one of five piles — Ongoing opens, and each pile holds only its own (2026-12-19)", () => {
+    const endedStart = new Date(); endedStart.setDate(endedStart.getDate() - 45);
+    const pausedFrom = new Date(); pausedFrom.setDate(pausedFrom.getDate() - 1);
+    const pausedUntil = new Date(); pausedUntil.setDate(pausedUntil.getDate() + 6);
+    const lastStart = new Date(); lastStart.setDate(lastStart.getDate() - 100);
+    BOARD = [
+      { ...base, id: "run", orderId: "run", businessName: "Running Co", cycle: monthCycle(today), team: withTeam },
+      { ...base, id: "ended", orderId: "ended", businessName: "Expired Co", cycle: monthCycle(isoDay(endedStart)), team: withTeam },
+      { ...base, id: "p", orderId: "p", businessName: "Paused Co", cycle: monthCycle(today), team: withTeam,
+        pause: { from: isoDay(pausedFrom), until: isoDay(pausedUntil), reasonKind: "client_asked", endBefore: monthCycle(today).endDate, at: 1, byUid: "anil", byName: "Anil" } },
+      { ...base, id: "gone", orderId: "gone", businessName: "Gone Co", clientPhoneId: "g", status: "lapsed", renewal: { state: "lost", note: "too costly" },
+        cycle: monthCycle(isoDay(lastStart)), team: withTeam },
+      { ...base, id: "old", orderId: "old", businessName: "Old Co", clientPhoneId: "o", status: "completed", cycle: monthCycle(isoDay(lastStart)), team: withTeam },
+    ];
+    AUTH = { user: { uid: "anil", name: "Anil", role: "sales_member" } };
+    render(<MemoryRouter><SocialMedia /></MemoryRouter>);
+    const names = () => screen.queryAllByTestId("smm-campaign-card").map((c) => within(c).getByTestId("smm-card-business").textContent);
+    expect(names()).toEqual(["Running Co"]);
+    expect(["ongoing", "paused", "expired", "off", "old"].map((k) => screen.getByTestId(`smm-count-${k}`).textContent)).toEqual(["1", "1", "1", "1", "1"]);
+    for (const [tab, who] of [["paused", "Paused Co"], ["expired", "Expired Co"], ["off", "Gone Co"], ["old", "Old Co"]]) {
+      fireEvent.click(screen.getByTestId(`smm-tab-${tab}`));
+      expect(names(), tab).toEqual([who]);
+    }
+  });
+
+  it("lets the month's salesperson note the client's word from the card — and no member of the team (2026-12-19)", () => {
+    AUTH = { user: { uid: "anil", name: "Anil", role: "sales_member" } };
+    render(<MemoryRouter><SocialMedia /></MemoryRouter>);
+    const card = screen.getAllByTestId("smm-campaign-card")[0];
+    fireEvent.click(within(card).getByTestId("smm-card-word-open"));
+    expect(screen.getByTestId("smm-word-dialog")).toBeTruthy();
+    // Off needs the client's words first.
+    expect((screen.getByTestId("smm-word-off") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("smm-word-text"), { target: { value: "shop is closing" } });
+    expect((screen.getByTestId("smm-word-off") as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+
+    AUTH = { user: { uid: "arjun", name: "Arjun", role: "tech_member" } };
+    render(<MemoryRouter><SocialMedia /></MemoryRouter>);
+    expect(screen.queryAllByTestId("smm-card-word-open")).toHaveLength(0);
   });
 
   it("keeps the charts one switch away, as Insights", () => {

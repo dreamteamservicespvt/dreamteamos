@@ -20,9 +20,8 @@
  *      and never once its next month exists (that month's dates would overlap).
  *
  * ── Why it is written without the `@/` alias ─────────────────────────────────────────────────────
- * `utils/smmCadence` imports it, and the server checker (`api/smm-monitor.ts`) runs smmCadence as Node
- * ESM, which cannot resolve the alias and needs `.js` on every runtime import. So it imports only
- * types and keeps its own two-line date helpers (smmCadence imports this file, not the other way round).
+ * It was imported by the server checker of the removed Delivery Control (Node ESM: no `@/` alias, `.js` on every runtime
+ * import); it stays alias-free so it keeps working anywhere. It imports only types and keeps its own date helpers.
  */
 import type { SmmCampaign, SmmPause, SmmPauseReason, SmmPauseRecord } from "../types/smm.js";
 
@@ -41,7 +40,7 @@ export const SMM_PAUSE_REASONS: ReadonlyArray<{ key: SmmPauseReason; label: stri
 export const pauseReasonLabel = (k: SmmPauseReason | string | null | undefined): string =>
   SMM_PAUSE_REASONS.find((r) => r.key === k)?.label || "Other";
 
-/* ── Days (yyyy-MM-dd, UTC arithmetic — the same as smmCadence) ─────────────────────────────── */
+/* ── Days (yyyy-MM-dd, UTC arithmetic) ─────────────────────────────── */
 
 const DAY_MS = 86_400_000;
 const isDay = (d: unknown): d is string => {

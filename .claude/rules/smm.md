@@ -23,6 +23,23 @@ paths:
 runs in a transaction (`mutateCampaign`). The order's progress counters are **derived** from the
 plan (`syncOrderProgress`). Budget ledger with `direct`/`via_us` payment routes and two-leg proof.
 Due reminders appear in the check-in/check-out screens. Removing an order retires its month.
+**2026-12-19 — five piles, the client's word, Delivery Control removed (owner).** The board (`/smm` Cards view) now opens on
+**Ongoing** for everybody and sorts every month into exactly one of five tabs (`utils/smmLifecycle.lifecycleOf`, derived from
+status, pause, renewal decision and dates — no stored pile): **Ongoing** (running, not started, needs setup — the health chips
+All ongoing / Off track / At risk / On track / Needs setup / Renewals due sit under the tabs, Ongoing only), **Paused** (a pause
+in force), **Expired** (ended, no renewal decision — the old "On hold"), **Off** (client not continuing: filed `lapsed`, or marked
+Not renewing on a month past its last day; a running month marked so stays Ongoing with its "Not renewing" chip and moves on its
+last day) and **Old clients** (finished months). Off and Old show ONE month per client (their newest) and only when the client has
+no live month (`oldClientMonths`); an overseer reads them on demand like Finished. `?tab=paused` deep-links a pile; the Insights
+tiles open the matching pile. **Client's word** (`SmmClientWordDialog`, button on every card and on the month page; the month's
+salesperson and the SMM admins — `smmPause.canPauseMonth`): a note (`clientNotes[]`, ≤ 20, `utils/smmClientWord`), **Off — not
+continuing** (= the existing Not renewing decision, `services/smmClientWord.recordClientWord`, files an ended month `lapsed` at
+once), **Going on** (takes an Off back; a filed month returns as Expired to be renewed) and **Pass** (opens the Pause dialog);
+the seller is told when somebody else writes. The card shows "Client said: …". The salesperson's **My Social Media** card lists
+4 renewals then "Show N more". **SMM Delivery Control is REMOVED** (page, `/smm/control` → redirect to `/smm`, `components/smm/control`
++ `alerts`, the server checker `api/smm-monitor` and its cron, the 11 AM-covers logic, check-out reasons, `smmAi`, the supervisor
+utils); its data fields on items (`plan`, `blocker`, …) stay inert, and `utils/cronAuth` (moved from it) still guards `api/devos`.
+The classic 11 AM / 5 PM status check and the check-in due card run for everybody again.
 **2026-10-01:** a month can be **deleted** (`deleteCampaign`, Delete button on the month's page): a
 direct month's document is deleted; a sold month becomes a `status: "deleted"` tombstone
 (`deletedAt`, `deletedByName`) that lists and the page treat as gone and that `ensureCampaignForOrder`

@@ -18,7 +18,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, BellRing, CalendarRange, Check, Eye, IndianRupee, Loader2, Megaphone,
-  MessageSquare, MoveRight, Pause, Pencil, Phone, RefreshCcw, Settings2, Trash2, Users, X, XCircle,
+  MessageSquare, MessageSquareText, MoveRight, Pause, Pencil, Phone, RefreshCcw, Settings2, Trash2, Users, X, XCircle,
 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useSmmCampaign } from "@/hooks/useSmmCampaigns";
@@ -54,6 +54,7 @@ import { MonthGlance, StatusPill } from "@/components/smm/SmmGlance";
 import { SmmSetupDialog } from "@/components/smm/SmmSetupForm";
 import { SmmPauseBanner, SmmPauseDialog } from "@/components/smm/SmmPauseDialog";
 import { activePause, canPauseMonth, monthPauseBlock, upcomingPause } from "@/utils/smmPause";
+import { SmmClientWordDialog } from "@/components/smm/SmmClientWordDialog";
 import { useSmmRenewal } from "@/components/smm/useSmmRenewal";
 import { SMM_PLATFORMS, type SmmCampaign, type SmmContentItem, type SmmTemplateKind } from "@/types/smm";
 
@@ -148,6 +149,7 @@ export default function SmmCampaignPage() {
   const [members, setMembers] = useState<{ uid: string; name: string }[]>([]);
   const [settingUp, setSettingUp] = useState(false);
   const [pausing, setPausing] = useState(false);
+  const [wording, setWording] = useState(false);
   const [previous, setPrevious] = useState<SmmCampaign | null>(null);
   const [busy, setBusy] = useState<"" | "delete" | "move" | "remind" | "lost" | "rename" | "adminRenew">("");
   /** The name being typed while the month is renamed in place; null when not renaming. */
@@ -445,6 +447,13 @@ export default function SmmCampaignPage() {
                 <Settings2 size={13} /> {locked ? "Manage historical record" : campaign.history || campaign.setupAt || !setupDue ? "Edit setup" : "Set up & assign"}
               </button>
             )}
+            {/* The client's word (2026-12-19): note it, mark Off / going on, or pass — the salesperson and the SMM admins. */}
+            {user && (campaign.status === "active" || campaign.status === "lapsed") && canPauseMonth(user, campaign) && (
+              <button data-test="smm-page-word" onClick={() => setWording(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent">
+                <MessageSquareText size={13} /> Client's word
+              </button>
+            )}
             {canPause && (
               <button data-test="smm-page-pause" onClick={() => setPausing(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent">
@@ -671,6 +680,9 @@ export default function SmmCampaignPage() {
 
       {pausing && user && (
         <SmmPauseDialog campaign={campaign} user={user} today={today} mode="new" onClose={() => setPausing(false)} />
+      )}
+      {wording && user && (
+        <SmmClientWordDialog campaign={campaign} user={user} canPause={canPause} onPause={() => setPausing(true)} onClose={() => setWording(false)} />
       )}
     </div>
   );

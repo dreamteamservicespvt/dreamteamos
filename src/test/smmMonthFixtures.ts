@@ -1,9 +1,9 @@
 /**
- * Shared fixtures for the SMM Delivery Control rule tests (`smmCadenceOct15`, `smmMonitorOct15`): one client,
+ * Shared fixtures for the SMM pause tests (`smmPauseServiceNov05`): one client,
  * Lakshmi Jewellers, whose month runs Thu 15 Oct → 15 Nov 2026 (its renewal day), on a renewal (not a first month),
  * with Ravi making, Priya posting, Mani on the ads and Sita its salesperson.
  */
-import type { SmmDeliveryMonth } from "@/utils/smmCadence";
+import type { SmmCampaign } from "@/types/smm";
 
 let seq = 0;
 
@@ -12,7 +12,7 @@ export const piece = (over: Record<string, unknown> = {}) => ({
   approval: { state: "not_sent", askedAt: null, respondedAt: null, note: null, byName: null, chases: [] }, extra: false, ...over,
 });
 
-export function month(over: Record<string, unknown> = {}): SmmDeliveryMonth {
+export function month(over: Record<string, unknown> = {}): SmmCampaign {
   return {
     id: "m1", orderId: "o_1", leadId: "l1", saleItemKey: "", clientPhone: "", clientPhoneId: "9", clientName: "Lakshmi",
     businessName: "Lakshmi Jewellers", packageKey: "pro", packageLabel: "Pro", amount: 20000,
@@ -21,5 +21,5 @@ export function month(over: Record<string, unknown> = {}): SmmDeliveryMonth {
     team: { creator: { uid: "ravi", name: "Ravi" }, publisher: { uid: "priya", name: "Priya" }, marketer: { uid: "mani", name: "Mani" }, assistants: [] },
     soldBy: "sita", soldByName: "Sita", watchers: [], status: "active", renewal: { state: "none" }, renewalOf: "m0", monthNumber: 2,
     ...over,
-  } as unknown as SmmDeliveryMonth;
+  } as unknown as SmmCampaign;
 }

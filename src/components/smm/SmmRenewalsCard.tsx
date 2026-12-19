@@ -35,6 +35,9 @@ import { MarkIcon } from "@/components/smm/calendar/marks";
 import MonthStepper from "@/components/smm/money/MonthStepper";
 import { MONEY_TEXT } from "@/components/smm/money/tone";
 
+/** How many clients "Renew these now" lists before "Show more". */
+const RENEW_ROWS = 4;
+
 export default function SmmRenewalsCard({ user, ring = true }: {
   user: SmmViewer & PayTermsBearer;
   /** Ring the "renewal due" bells. Off where the page already rings them (Social Media). */
@@ -44,6 +47,8 @@ export default function SmmRenewalsCard({ user, ring = true }: {
   const today = isoDay(new Date());
   const current = monthKeyOf(today);
   const [ym, setYm] = useState(current);
+  // Only the few that need a call first (owner, 2026-12-19: the long list of every pending client was clumsy).
+  const [showAll, setShowAll] = useState(false);
   const { renew, renewingId } = useSmmRenewal(user);
   /*
     The rate a renewal is worth — an ESTIMATE (2026-10-15). It was today's `earningsOption` for every row, so a
@@ -156,7 +161,7 @@ export default function SmmRenewalsCard({ user, ring = true }: {
               {future ? "Coming up to renew" : "Renew these now"}
             </h3>
             <ul className="mt-2 space-y-2">
-              {view.toRenew.map((r) => {
+              {(showAll ? view.toRenew : view.toRenew.slice(0, RENEW_ROWS)).map((r) => {
                 const c = r.month;
                 const can = canRenewSmm(c, user);
                 const ended = r.daysLeft < 0;
@@ -186,6 +191,12 @@ export default function SmmRenewalsCard({ user, ring = true }: {
                 );
               })}
             </ul>
+            {view.toRenew.length > RENEW_ROWS && (
+              <button type="button" data-test="smm-renewal-show-all" onClick={() => setShowAll((v) => !v)}
+                className="mt-2 inline-flex h-8 items-center rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-accent">
+                {showAll ? "Show fewer" : `Show ${view.toRenew.length - RENEW_ROWS} more`}
+              </button>
+            )}
           </div>
         )}
 
@@ -235,13 +246,18 @@ function NameList({ testId, mark, title, rows }: {
         <MarkIcon mark={mark} size="xs" /> {title}
       </h3>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {rows.map((r) => (
+        {rows.slice(0, 8).map((r) => (
           <Link key={r.id} to={`/smm/${r.id}`}
             className="inline-flex min-h-[28px] max-w-full items-center gap-1.5 rounded-full border border-border px-2.5 text-xs text-foreground hover:bg-accent">
             <span className="truncate">{r.name}</span>
             {r.money && <b className={MONEY_TEXT}>{r.money}</b>}
           </Link>
         ))}
+        {rows.length > 8 && (
+          <Link to="/smm" className="inline-flex min-h-[28px] items-center rounded-full px-2.5 text-xs font-medium text-primary hover:underline">
+            +{rows.length - 8} more in Social Media
+          </Link>
+        )}
       </div>
     </div>
   );
