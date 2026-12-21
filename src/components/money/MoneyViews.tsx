@@ -15,7 +15,9 @@ const BAR_COLOURS = ["bg-primary", "bg-info", "bg-warning", "bg-success", "bg-de
 
 export type AccountFilter = "all" | "none" | string;
 
-export function AccountStrip({ accounts, figures, selected, onSelect, hasUnassigned, total, loading }: {
+export function AccountStrip({ accounts, figures, selected, onSelect, hasUnassigned, total, loading, flagged }: {
+  /** Accounts whose balance leaves some history out (before the opening date): a dot on the card. */
+  flagged?: Set<string>;
   accounts: MoneyAccount[];
   figures: Map<string, AccountFigures>;
   selected: AccountFilter;
@@ -39,7 +41,7 @@ export function AccountStrip({ accounts, figures, selected, onSelect, hasUnassig
         return (
           <button key={a.id} onClick={() => onSelect(a.id)} aria-pressed={selected === a.id} className={card(selected === a.id)} data-test={`account-${a.name}`}>
             <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${accountTint(a.kind)}`}><Icon size={16} /></span>
-            <p className="mt-2 text-xs text-muted-foreground truncate">{a.name}</p>
+            <p className="mt-2 text-xs text-muted-foreground truncate">{a.name}{flagged?.has(a.id) && <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-warning align-middle" title="Some earlier entries are not in this balance" />}</p>
             <p className={`font-mono text-base font-bold tabular-nums ${(f?.balance ?? 0) < 0 ? "text-destructive" : "text-foreground"}`}>{loading ? "…" : formatCurrency(f?.balance ?? 0)}</p>
           </button>
         );
@@ -148,7 +150,7 @@ function Row({ l, uncounted, nameOfAccount, nameOfUser, canEdit, onEdit, onDelet
           <span className="px-2 py-0.5 rounded-full bg-accent text-foreground">{transfer ? `${nameOfAccount(l.accountId)} → ${nameOfAccount(l.toAccountId)}` : l.category}</span>
           {!transfer && <span className="px-2 py-0.5 rounded-full border border-border">{nameOfAccount(l.accountId)}</span>}
           {l.auto && <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary">Auto</span>}
-          {uncounted && <span className="px-2 py-0.5 rounded-full bg-warning/15 text-warning" title="Dated before the account's opening date, so its balance leaves it out" data-test="uncounted-chip">Before opening · not in balance</span>}
+          {uncounted && <span className="px-2 py-0.5 rounded-full bg-warning/20 border border-warning/50 text-foreground" title="Dated before the account's opening date, so its balance leaves it out" data-test="uncounted-chip">Not in balance</span>}
           {l.party && <span className="break-words">· {income ? "from" : "to"} {l.party}</span>}
           {who && <span>· by {who}</span>}
           {receipt && <a href={receipt} target="_blank" rel="noreferrer" aria-label="Open the attached screenshot" className="inline-flex items-center gap-0.5 text-primary hover:underline"><Paperclip size={12} /> proof</a>}

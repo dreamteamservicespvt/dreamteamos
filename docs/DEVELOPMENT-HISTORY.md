@@ -12,7 +12,10 @@ were (correctly) left out, but nothing said so. Fix, no data change: `utils/mone
 an amber notice on the page ("N earlier entries not counted — Set <account>'s balance") that opens the account's edit form,
 where "Count them too: start from <first day> at ₹0" moves the opening date back; those rows carry a "Before opening · not in
 balance" chip and are dimmed; hero in the mono font (the display font drew ₹0 like ₹o), Money in / Money out as two tiles.
-Tested: `moneyBeforeOpeningDec21.test.ts` (4), the money suites (24 tests) and tsc 0 errors. NOT driven in a real browser.
+Same night, UI pass: the phone's lone "+" (it only added an expense and covered the amounts) is now a bottom bar
+Income / Expense / Move; a dot on an account card whose balance skips history; the notice is one compact line with a Fix button.
+Tested: `moneyBeforeOpeningDec21.test.ts` (4), the money suites (33 tests in all), tsc 0 errors, and a throwaway Playwright
+harness (memory Firestore, deleted after) at 390 px and 1280 px, dark and light: the ₹0 case, the fixed case and the notice.
 
 ## 2026-12-21 (late night) — Social Media: move a client to a tab by hand; a pause may start in the past
 

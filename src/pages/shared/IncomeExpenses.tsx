@@ -178,7 +178,7 @@ export default function IncomeExpenses() {
   const accountBalances = useMemo(() => new Map([...accountFigures(accounts, ledger)].map(([id, f]) => [id, f.balance])), [accounts, ledger]);
 
   return (
-    <div className="space-y-4 pb-24 sm:pb-6">
+    <div className="space-y-4 pb-28 sm:pb-6">
       {ConfirmDialog}
 
       <div className="flex items-start justify-between gap-3">
@@ -204,7 +204,7 @@ export default function IncomeExpenses() {
 
       {/* The hero: money now, and what moved this period. */}
       <div className="rounded-3xl border border-border bg-gradient-to-br from-card to-accent/30 p-5 sm:p-6" data-test="hero">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{heroLabel}{selected === "none" ? "" : " · money now"}</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{heroLabel}{selected === "none" ? "" : " · now"}</p>
         {loading ? <div className="h-10 mt-2 w-48 rounded bg-muted animate-pulse" /> : (
           <p className={`mt-1 font-mono text-4xl sm:text-5xl font-bold tabular-nums tracking-tight break-all ${heroValue < 0 ? "text-destructive" : "text-foreground"}`} data-test="hero-total">
             {heroValue < 0 ? "−" : ""}{formatCurrency(Math.abs(heroValue))}
@@ -224,16 +224,16 @@ export default function IncomeExpenses() {
       </div>
 
       {!loading && hint && (
-        <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 flex items-start gap-3" data-test="before-opening-hint" role="status">
-          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warning" />
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="font-medium text-foreground">{hint.account.name}: the balance is not counting {hint.count} earlier {hint.count === 1 ? "entry" : "entries"}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">They are dated before {hint.account.openingDate || "its opening date"} ({formatCurrency(hint.income)} in, {formatCurrency(hint.expense)} out). Type what {hint.account.name} really holds today, or start counting from the first one.</p>
-            {canEdit && (
-              <button onClick={() => setManaging({ editId: hint.account.id })} data-test="fix-balance"
-                className="mt-2 h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Set {hint.account.name}'s balance</button>
-            )}
+        <div className="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 flex items-center gap-3" data-test="before-opening-hint" role="status">
+          <AlertTriangle size={18} className="shrink-0 text-warning" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-foreground">{hint.account.name} balance skips {hint.count} earlier {hint.count === 1 ? "entry" : "entries"}</p>
+            <p className="text-xs text-muted-foreground">Dated before {hint.account.openingDate || "its opening date"} · {formatCurrency(hint.income)} in, {formatCurrency(hint.expense)} out</p>
           </div>
+          {canEdit && (
+            <button onClick={() => setManaging({ editId: hint.account.id })} data-test="fix-balance"
+              className="shrink-0 h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Fix</button>
+          )}
         </div>
       )}
 
@@ -244,7 +244,7 @@ export default function IncomeExpenses() {
           <p className="text-sm text-muted-foreground mt-1">DTS bank, Cash, a personal account … type what each holds today, and every sale, salary and entry moves it from then on.</p>
         </button>
       ) : (
-        <AccountStrip accounts={live} figures={figures} selected={selected} onSelect={setSelected} hasUnassigned={hasUnassigned} total={total} loading={loading} />
+        <AccountStrip accounts={live} figures={figures} selected={selected} onSelect={setSelected} hasUnassigned={hasUnassigned} total={total} loading={loading} flagged={new Set([...before].filter(([, b]) => b.count > 0).map(([id]) => id))} />
       )}
 
       <PeriodFilterBar value={period} onChange={setPeriod} />
@@ -280,10 +280,12 @@ export default function IncomeExpenses() {
               <Plus size={16} /> Expense
             </button>
           </div>
-          <button onClick={() => setSheet({ mode: "expense" })} aria-label="Add money entry" data-test="add-fab"
-            className="sm:hidden fixed bottom-5 right-4 z-40 w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center active:scale-95 transition-transform">
-            <Plus size={26} />
-          </button>
+          {/* Phone: a bar of three named buttons. A lone "+" hid the income button and sat on top of the amounts. */}
+          <div className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex gap-2" data-test="add-bar">
+            <button onClick={() => setSheet({ mode: "income" })} data-test="add-income-bar" className="flex-1 h-12 rounded-xl bg-success text-white text-sm font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"><Plus size={16} /> Income</button>
+            <button onClick={() => setSheet({ mode: "expense" })} data-test="add-expense-bar" className="flex-1 h-12 rounded-xl bg-primary text-primary-foreground text-sm font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"><Plus size={16} /> Expense</button>
+            <button onClick={() => setSheet({ mode: "transfer" })} data-test="add-transfer-bar" aria-label="Move money between accounts" className="h-12 px-4 rounded-xl border border-border bg-card text-foreground text-sm font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-transform"><ArrowLeftRight size={16} /> Move</button>
+          </div>
         </>
       )}
 
