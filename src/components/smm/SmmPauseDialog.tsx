@@ -23,7 +23,7 @@ import { useConfirm } from "@/hooks/useConfirm";
 import { addDays } from "@/utils/smmPlan";
 import {
   SMM_PAUSE_MAX_DAYS, SMM_PAUSE_REASONS, activePause, cancelPauseProblem, canExceedPauseCap, canPauseMonth,
-  endAfterPause, pauseDayLabel, pauseDays, pauseProblem, pauseReasonLine, pauseSentence, pausedTotal,
+  endAfterPause, pauseDayLabel, pauseDays, pauseIsOver, pauseProblem, pauseReasonLine, pauseSentence, pausedTotal,
   restartProblem, safeProofUrl, upcomingPause,
 } from "@/utils/smmPause";
 import type { SmmCampaign, SmmPauseReason } from "@/types/smm";
@@ -61,7 +61,8 @@ export function SmmPauseDialog({ campaign, user, today, mode, onClose }: {
   // The renewal day the dates give, and the days used against the cap (this pause included).
   const endBefore = current ? current.endBefore : campaign.cycle.endDate;
   const days = pauseDays(from, until);
-  const usedBefore = pausedTotal({ pauses: campaign.pauses, pause: null });
+  // A pause that already ran out still sits in `pause` until the next one is saved — it counts too.
+  const usedBefore = pausedTotal({ pauses: campaign.pauses, pause: mode === "new" && pauseIsOver(campaign, today) ? campaign.pause : null });
   const left = SMM_PAUSE_MAX_DAYS - usedBefore - days;
   const newEnd = days > 0 ? endAfterPause(endBefore, from, until) : null;
 
@@ -136,7 +137,7 @@ export function SmmPauseDialog({ campaign, user, today, mode, onClose }: {
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
               <label htmlFor="smm-pause-from" className="text-[11px] font-medium text-muted-foreground">First paused day</label>
-              <input id="smm-pause-from" type="date" data-test="smm-pause-from" value={from} min={today} max={lastDay}
+              <input id="smm-pause-from" type="date" data-test="smm-pause-from" value={from} min={mode === "restart" ? today : campaign.cycle.startDate} max={lastDay}
                 disabled={mode === "restart"} onChange={(e) => pickFrom(e.target.value)} className={`${inputCls} disabled:opacity-60`} />
             </div>
             <div className="min-w-0 flex-1">
@@ -197,6 +198,13 @@ export function SmmPauseDialog({ campaign, user, today, mode, onClose }: {
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
               </label>
             </>
+          )}
+
+          {mode === "new" && from < today && (
+            <p data-test="smm-pause-backdated" className="text-[11px] text-muted-foreground">
+              The client has already been quiet since {pauseDayLabel(from)} — those days are not counted, and any post not yet
+              live that was due from then moves by the same days.
+            </p>
           )}
 
           {/* What the dates do — read back to the client. */}

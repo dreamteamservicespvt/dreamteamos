@@ -14,8 +14,9 @@
  */
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, MessageSquareText, RefreshCcw, Settings2 } from "lucide-react";
+import { ArrowRightLeft, Loader2, MessageSquareText, RefreshCcw, Settings2 } from "lucide-react";
 import { latestClientNote } from "@/utils/smmLifecycle";
+import { isHandPlaced } from "@/utils/smmPile";
 import { isoDay, teamMembers } from "@/utils/smmPlan";
 import { NO_SALE_NOTE, clipsPerVideoOf, isMonthLocked, isNoSaleMonth, needsSetup, renewalDue, sellerLineOf, videoSeconds } from "@/utils/smmPackage";
 import { monthGlance, type SmmGlance } from "@/utils/smmGlance";
@@ -34,7 +35,7 @@ const RENEWAL_STYLE: Record<string, string> = {
   lost: "bg-muted text-muted-foreground",
 };
 
-export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew, onAdminRenew, onClientWord, renewing, glance: given }: {
+export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew, onAdminRenew, onClientWord, onMove, renewing, glance: given }: {
   campaign: SmmCampaign;
   /** Used only to say how much of the late work is the viewer's own — everyone sees the same facts. */
   viewerUid?: string;
@@ -46,6 +47,8 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
   onAdminRenew?: (c: SmmCampaign) => void;
   /** Offered to the month's salesperson and the SMM admins: note what the client said, mark Off / going on, pass. */
   onClientWord?: (c: SmmCampaign) => void;
+  /** Offered to the same people: put this month in another tab by hand (2026-12-21). */
+  onMove?: (c: SmmCampaign) => void;
   renewing?: boolean;
   /** Already worked out by the board (it sorts by it); computed here when not given. */
   glance?: SmmGlance;
@@ -147,11 +150,18 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
       </div>
 
       {/* What the client last said, and the one tap to change it (2026-12-19). */}
-      {(onClientWord || clientSaid) && (
+      {(onClientWord || onMove || clientSaid) && (
         <div data-test="smm-card-word" className="flex items-center gap-2 border-t border-border px-4 py-2.5 sm:px-5">
           <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground" title={clientSaid}>
+            {isHandPlaced(campaign) && <span data-test="smm-card-hand" className="mr-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">Placed by hand</span>}
             {clientSaid ? <>Client said: <span className="text-foreground/80">“{clientSaid}”</span></> : "No client note yet"}
           </span>
+          {onMove && (
+            <button onClick={() => onMove(campaign)} data-test="smm-card-move-open"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-foreground hover:bg-accent">
+              <ArrowRightLeft size={13} /> Move
+            </button>
+          )}
           {onClientWord && (
             <button onClick={() => onClientWord(campaign)} data-test="smm-card-word-open"
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-foreground hover:bg-accent">

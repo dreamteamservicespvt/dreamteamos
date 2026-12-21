@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, BellRing, CalendarRange, Check, Eye, IndianRupee, Loader2, Megaphone,
+  ArrowLeft, ArrowRight, ArrowRightLeft, BellRing, CalendarRange, Check, Eye, IndianRupee, Loader2, Megaphone,
   MessageSquare, MessageSquareText, MoveRight, Pause, Pencil, Phone, RefreshCcw, Settings2, Trash2, Users, X, XCircle,
 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
@@ -55,6 +55,8 @@ import { SmmSetupDialog } from "@/components/smm/SmmSetupForm";
 import { SmmPauseBanner, SmmPauseDialog } from "@/components/smm/SmmPauseDialog";
 import { activePause, canPauseMonth, monthPauseBlock, upcomingPause } from "@/utils/smmPause";
 import { SmmClientWordDialog } from "@/components/smm/SmmClientWordDialog";
+import { SmmMoveDialog } from "@/components/smm/SmmMoveDialog";
+import { canMovePile } from "@/utils/smmPile";
 import { useSmmRenewal } from "@/components/smm/useSmmRenewal";
 import { SMM_PLATFORMS, type SmmCampaign, type SmmContentItem, type SmmTemplateKind } from "@/types/smm";
 
@@ -150,6 +152,7 @@ export default function SmmCampaignPage() {
   const [settingUp, setSettingUp] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [wording, setWording] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [previous, setPrevious] = useState<SmmCampaign | null>(null);
   const [busy, setBusy] = useState<"" | "delete" | "move" | "remind" | "lost" | "rename" | "adminRenew">("");
   /** The name being typed while the month is renamed in place; null when not renaming. */
@@ -454,6 +457,13 @@ export default function SmmCampaignPage() {
                 <MessageSquareText size={13} /> Client's word
               </button>
             )}
+            {/* Put this month in another tab by hand (2026-12-21). */}
+            {user && campaign.status !== "removed" && campaign.status !== "deleted" && canMovePile(user, campaign) && (
+              <button data-test="smm-page-move" onClick={() => setMoving(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent">
+                <ArrowRightLeft size={13} /> Move to tab
+              </button>
+            )}
             {canPause && (
               <button data-test="smm-page-pause" onClick={() => setPausing(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent">
@@ -680,6 +690,10 @@ export default function SmmCampaignPage() {
 
       {pausing && user && (
         <SmmPauseDialog campaign={campaign} user={user} today={today} mode="new" onClose={() => setPausing(false)} />
+      )}
+      {moving && user && (
+        <SmmMoveDialog campaign={campaign} user={user} today={today} onClose={() => setMoving(false)}
+          canPauseWithDates={canPause} onPauseWithDates={() => setPausing(true)} />
       )}
       {wording && user && (
         <SmmClientWordDialog campaign={campaign} user={user} canPause={canPause} onPause={() => setPausing(true)} onClose={() => setWording(false)} />

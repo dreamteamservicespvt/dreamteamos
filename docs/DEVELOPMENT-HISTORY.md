@@ -4,6 +4,23 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-21 (late night) — Social Media: move a client to a tab by hand; a pause may start in the past
+
+Owner (Telugu, with a screenshot of the five tabs): wanted to move each client into Ongoing / Paused / Expired / Off / Old
+clients himself, and, for clients who stop answering mid-month, to put them aside and later continue with the days worked
+out. Decision (the owner's "think and take the best way"): the tabs stay derived, a month may carry a **hand choice**
+(`pileOverride`) that wins until "Back to automatic"; moving to Off also records the existing Not-renewing decision and
+moving out of Off takes it back; the day calculation is the existing Pause (renewal day moves by the paused days), which now
+accepts a **start day in the past** (the days the client was quiet), refuses an already-paused day, and counts a pause that
+has already run out against the 15-day cap (it was skipped). What: see `smm.md` §9.9 "2026-12-21". New `utils/smmPile`,
+`services/smmPile`, `components/smm/SmmMoveDialog`; changed `utils/smmLifecycle` (`handPile`, `derivedLifecycleOf`),
+`utils/smmPause`, `SmmPauseDialog`, `services/smmPause` (notice for an over pause), `SmmCampaignCard` (Move + "Placed by
+hand"), `SocialMedia` (Move dialog, running tabs read every month held), `SmmCampaignPage` (Move to tab), `types/smm`
+(`pileOverride`). No Firestore-rule change (catch-all, like the client's word). Tested: `smmPileDec21` (9), `smmPauseNov05`
+(17, updated), `smmLifecycleDec19`; tsc / build / SMM suite below. Not driven live: real Firebase. Owner to try: on a card
+press Move → Paused → "Pause with dates…", first day a week ago, restart today — the renewal day moves by those days; move
+another client to Off with a reason, see it in Off, then Move → Ongoing to take it back.
+
 ## 2026-12-21 (night) — Income & Expenses v2: accounts, sales / salary in balances, screenshot attach
 
 Owner (Telugu, with a sketch): the page was generic; wanted it personal — accounts (DTS, a second bank, Srinu's personal, Cash)

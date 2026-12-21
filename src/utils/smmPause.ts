@@ -151,13 +151,21 @@ export function pauseProblem(c: PauseMonth, input: PauseInput, ctx: PauseCtx): s
   const { from, until } = input;
   if (!isDay(from)) return "Pick the first paused day.";
   if (!isDay(until)) return "Pick the day work restarts.";
-  if (from < ctx.today) return "A pause cannot start in the past.";
+  // A pause may start in the past (owner, 2026-12-21): the client went quiet on a day and nobody paused it
+  // then — the days they did not answer are not their paid days. It may not reach before the month's start.
   if (from < c.cycle.startDate) return `A pause cannot start before the month does (${fmt(c.cycle.startDate)}).`;
   if (from >= c.cycle.endDate) return `A pause must start before the renewal day (${fmt(c.cycle.endDate)}).`;
   if (until <= from) return "The restart day must be after the first paused day.";
   if (!input.reasonKind) return "Pick why the month is paused.";
   if (input.reasonKind === "other" && String(input.note || "").trim().length < 3) return "Write why the month is paused.";
-  return capProblem(earlierPausedDays(c), pauseDays(from, until), ctx);
+  // No day is paused twice (a backdated pause may touch an earlier one).
+  const already = new Set(pausedDaysOf(c));
+  for (let i = 0, n = pauseDays(from, until); i < n && i < 400; i++) {
+    if (already.has(addDays(from, i))) return `${fmt(addDays(from, i))} is already a paused day — start after it.`;
+  }
+  // A pause that has run out still sitting in `pause` counts against the cap too (it moves to the record on save).
+  const finished = validPause(c.pause) && pauseIsOver(c, ctx.today) ? pauseDays(c.pause.from, c.pause.until) : 0;
+  return capProblem(earlierPausedDays(c) + finished, pauseDays(from, until), ctx);
 }
 
 /**

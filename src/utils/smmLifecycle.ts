@@ -20,9 +20,9 @@
  * Pure: no React, no Firestore.
  */
 import { cyclePhase, closingStatus, isOnHold, isPaused } from "@/utils/smmPackage";
-import type { SmmCampaign } from "@/types/smm";
+import type { SmmCampaign, SmmPile } from "@/types/smm";
 
-export type SmmLifecycle = "ongoing" | "paused" | "expired" | "off" | "old";
+export type SmmLifecycle = SmmPile;
 
 export const SMM_LIFECYCLES: { key: SmmLifecycle; label: string; hint: string }[] = [
   { key: "ongoing", label: "Ongoing", hint: "Running now, or starting soon" },
@@ -40,6 +40,25 @@ const isGone = (c: Pick<SmmCampaign, "status">) => c.status === "removed" || c.s
  * among the old clients is `oldClientMonths`' call (a client whose next month is running is not old).
  */
 export function lifecycleOf(c: SmmCampaign, today: string): SmmLifecycle | null {
+  if (isGone(c) || !c.cycle) return null;
+  return handPile(c) ?? derivedLifecycleOf(c, today);
+}
+
+const PILES: readonly string[] = SMM_LIFECYCLES.map((l) => l.key);
+
+/**
+ * The pile somebody chose by hand (2026-12-21), or null. Ignored once the month was renewed — the next month then
+ * carries the client, and a month left in Ongoing by hand would show the client twice.
+ */
+export function handPile(c: Pick<SmmCampaign, "pileOverride" | "renewal">): SmmLifecycle | null {
+  const p = c.pileOverride?.pile;
+  if (!p || !PILES.includes(p)) return null;
+  if (c.renewal?.nextCampaignId || c.renewal?.state === "won") return null;
+  return p;
+}
+
+/** The pile the month's own facts give — no hand choice (what "back to automatic" returns to). */
+export function derivedLifecycleOf(c: SmmCampaign, today: string): SmmLifecycle | null {
   if (isGone(c) || !c.cycle) return null;
   if (c.status === "lapsed") return "off";
   if (c.status === "completed" || c.status === "renewed") return "old";

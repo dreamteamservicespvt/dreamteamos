@@ -53,6 +53,8 @@ import { SmmSetupDialog } from "@/components/smm/SmmSetupForm";
 import { useSmmRenewal } from "@/components/smm/useSmmRenewal";
 import { SmmClientWordDialog } from "@/components/smm/SmmClientWordDialog";
 import { SmmPauseDialog } from "@/components/smm/SmmPauseDialog";
+import { SmmMoveDialog } from "@/components/smm/SmmMoveDialog";
+import { canMovePile } from "@/utils/smmPile";
 import type { SmmCampaign } from "@/types/smm";
 
 /**
@@ -124,6 +126,7 @@ export default function SocialMedia() {
   const [health, setHealth] = useState<Health>("all");
   const [wording, setWording] = useState<SmmCampaign | null>(null);
   const [pausing, setPausing] = useState<SmmCampaign | null>(null);
+  const [moving, setMoving] = useState<SmmCampaign | null>(null);
   const [search, setSearch] = useState("");
   const [memberFilter, setMemberFilter] = useState("");
   const [sellerFilter, setSellerFilter] = useState("");
@@ -256,12 +259,14 @@ export default function SocialMedia() {
   }, [campaigns, finished]);
   const piles = useMemo(() => {
     const running: Record<"ongoing" | "paused" | "expired", SmmCampaign[]> = { ongoing: [], paused: [], expired: [] };
-    for (const c of campaigns) {
+    // `everything`, not only the live months: a filed month somebody placed in Ongoing / Paused / Expired by hand
+    // belongs to that tab too (a month not placed by hand is never filed AND running, so nothing doubles).
+    for (const c of everything) {
       const life = lifecycleOf(c, today);
       if (life === "ongoing" || life === "paused" || life === "expired") running[life].push(c);
     }
     return { ...running, ...oldClientMonths(everything, today) };
-  }, [campaigns, everything, today]);
+  }, [everything, today]);
   const withGlanceById = useMemo(() => new Map(withGlance.map((x) => [x.c.id, x.glance])), [withGlance]);
 
   const inHealth = (x: { c: SmmCampaign; glance: SmmGlance }, key: Health): boolean => {
@@ -328,6 +333,10 @@ export default function SocialMedia() {
   /** Who may note the client's word on a month: its salesperson and the SMM admins (the pause rule), on a live or Off month. */
   const wordFor = (c: SmmCampaign) =>
     user && (c.status === "active" || c.status === "lapsed") && canPauseMonth(user, c) ? () => setWording(c) : undefined;
+
+  /** Who may put a month in another tab by hand (2026-12-21): the same people as the client's word, on any month still on file. */
+  const moveFor = (c: SmmCampaign) =>
+    user && c.status !== "removed" && c.status !== "deleted" && canMovePile(user, c) ? () => setMoving(c) : undefined;
 
   return (
     <div className="space-y-5">
@@ -517,6 +526,7 @@ export default function SocialMedia() {
               onRenew={user && canRenewSmm(c, user) ? renew : undefined}
               onAdminRenew={user && canAdminRenewSmm(user) && tab !== "off" && tab !== "old" ? handleAdminRenew : undefined}
               onClientWord={tab === "old" ? undefined : wordFor(c)}
+              onMove={moveFor(c)}
               renewing={renewingId === c.id || adminRenewingId === c.id}
             />
           ))}
@@ -537,6 +547,11 @@ export default function SocialMedia() {
       )}
       {pausing && user && (
         <SmmPauseDialog campaign={pausing} user={user} today={today} mode="new" onClose={() => setPausing(null)} />
+      )}
+      {moving && user && (
+        <SmmMoveDialog campaign={moving} user={user} today={today} onClose={() => setMoving(null)}
+          canPauseWithDates={!monthPauseBlock(moving, today) && !activePause(moving, today) && !upcomingPause(moving, today)}
+          onPauseWithDates={() => setPausing(moving)} />
       )}
     </div>
   );

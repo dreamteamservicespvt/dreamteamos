@@ -74,10 +74,23 @@ describe("who may pause what", () => {
   });
 
   it("refuses broken dates", () => {
-    expect(pauseProblem(month(), { ...ok, from: "2026-11-07" }, ctx)).toMatch(/past/);
     expect(pauseProblem(month(), { ...ok, from: "2026-12-06", until: "2026-12-08" }, ctx)).toMatch(/renewal day/);
     expect(pauseProblem(month(), { ...ok, until: "2026-11-10" }, ctx)).toMatch(/after the first/);
     expect(pauseProblem(month(), { ...ok, until: "" }, ctx)).toMatch(/restarts/);
+  });
+
+  it("may start in the past — the days the client was quiet — but not before the month, nor on a paused day (2026-12-21)", () => {
+    expect(pauseProblem(month(), { ...ok, from: "2026-11-07", until: "2026-11-09" }, ctx)).toBeNull();
+    expect(pauseProblem(month(), { ...ok, from: "2026-11-06", until: "2026-11-09" }, ctx)).toBeNull();
+    expect(pauseProblem(month(), { ...ok, from: "2026-11-05", until: "2026-11-09" }, ctx)).toMatch(/before the month/);
+    const earlier = month({ pauses: [{ ...pause("2026-11-07", "2026-11-09"), days: 2, endedOn: "2026-11-09" }] });
+    expect(pauseProblem(earlier, { ...ok, from: "2026-11-08", until: "2026-11-12" }, ctx)).toMatch(/8 Nov is already a paused day/);
+    expect(pauseProblem(earlier, { ...ok, from: "2026-11-09", until: "2026-11-12" }, ctx)).toBeNull();
+  });
+
+  it("a pause that ran out and is still in `pause` counts against the 15 days", () => {
+    const over = month({ pause: pause("2026-11-06", "2026-11-08") }); // 2 days, finished
+    expect(pauseProblem(over, { ...ok, until: "2026-11-24" }, ctx)).toMatch(/13 left/);
   });
 
   it("a month not started yet may be paused from its first day, not before", () => {

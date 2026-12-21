@@ -40,6 +40,24 @@ the seller is told when somebody else writes. The card shows "Client said: …".
 + `alerts`, the server checker `api/smm-monitor` and its cron, the 11 AM-covers logic, check-out reasons, `smmAi`, the supervisor
 utils); its data fields on items (`plan`, `blocker`, …) stay inert, and `utils/cronAuth` (moved from it) still guards `api/devos`.
 The classic 11 AM / 5 PM status check and the check-in due card run for everybody again.
+**2026-12-21 — move one client to a tab by hand; a pause may start in the past (owner).** The owner: "I want to move each
+client myself into these tabs; and when a client stops answering for some days, work the days out and continue".
+(1) **Move** (`SmmMoveDialog`; **Move** on every card — beside Client's word, on all five tabs — and **Move to tab** on the month page;
+the month's salesperson and the SMM admins, `utils/smmPile.canMovePile` = `canPauseMonth`): pick Ongoing / Paused / Expired / Off /
+Old clients, an optional note. A hand choice is stored as **`pileOverride`** `{pile, at, byUid, byName}` and wins over the derived
+pile (`smmLifecycle.lifecycleOf` → `handPile` first, `derivedLifecycleOf` is the old rule) until **Back to automatic**
+(`clearPilePatch`); the card says "Placed by hand". Ignored once the month was renewed (its next month carries the client) and
+never on a removed / deleted month. `services/smmPile.moveMonthToPile` / `putPileBackToAutomatic`: ONE `mutateCampaign`
+transaction, the seller told when somebody else moves it, one line in `clientNotes` ("Moved to Paused — …"). **Off** also takes
+the existing Not-renewing decision (reason required; an ended month is filed `lapsed`, no hand choice needed); moving **out of Off**
+takes it back (Going on); **Paused** from this dialog is the light "park it" — only the tab changes, no dates are recalculated.
+The board builds Ongoing / Paused / Expired from every month it holds (`everything`), so a filed month placed in a running tab shows.
+(2) **A pause may start in the past** (`smmPause.pauseProblem`: no "cannot start in the past"; still not before the month's start,
+not on an already-paused day, still ≤ 15 paused days unless main / tech admin): the days the client did not answer are not paid
+days — the renewal day moves forward by them and unposted pieces dated on / after the first day move too. The Pause dialog's first day
+opens from the month's start with a line saying the days have passed; Paused-by-hand's "Pause with dates…" hands over to it. A pause
+that already ran out and is still stored in `pause` now counts against the 15 days. Use it to put a silent client in Paused from the
+day they went quiet, and **Restart today / Change restart day** (banner) when they answer.
 **2026-10-01:** a month can be **deleted** (`deleteCampaign`, Delete button on the month's page): a
 direct month's document is deleted; a sold month becomes a `status: "deleted"` tombstone
 (`deletedAt`, `deletedByName`) that lists and the page treat as gone and that `ensureCampaignForOrder`

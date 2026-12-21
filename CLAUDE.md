@@ -225,6 +225,11 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-21)
 
+- 2026-12-21 (late night), **committed locally** — **Social Media: Move a client to a tab by hand** (`pileOverride`, Move on
+  every card / Move to tab on the month page, Back to automatic) and **a pause may start in the past** (the days a client was
+  silent are not paid days; renewal day moves) (`smm.md` §9.9; history 2026-12-21 late night). Owner to try: Move → Paused →
+  Pause with dates (first day last week); Move another client to Off, then back to Ongoing.
+
 - 2026-12-21 (night), **on `main`; rules PUBLISHED 2026-12-21** — **Income & Expenses v2: accounts** (`people.md` §9.16): DTS /
   Nova / personal / Cash accounts with opening balances, sales and paid salaries moving the sales account by themselves, transfers,
   one add sheet with a payment screenshot the app reads, Activity + Insights (history 2026-12-21 night). Owner to try: Accounts → add

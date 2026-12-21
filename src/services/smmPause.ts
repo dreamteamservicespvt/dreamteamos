@@ -16,7 +16,7 @@ import { sendNotification } from "@/services/notifications";
 import { fetchCampaign, mutateCampaign } from "@/services/smm";
 import { applyMonthPromise } from "@/services/smmSetup";
 import { useAuthStore } from "@/store/authStore";
-import { isoDay, smmWatchers } from "@/utils/smmPlan";
+import { addDays, isoDay, smmWatchers } from "@/utils/smmPlan";
 import {
   cancelPausePatch, pauseDayLabel, pausePatch, pauseReasonLine, pauseSentence, restartPatch,
   type PauseActor, type PauseInput, type PausePatch,
@@ -60,7 +60,9 @@ export async function pauseMonth(
   const next = await applyPatch(campaignId, (c) => pausePatch(c, input, actor, today, at));
   await tellTeam(
     next, actor, "smm_paused", "Social media month paused",
-    `${nameOf(next)}: ${pauseSentence(next, today)}. Why: ${pauseReasonLine(next.pause!)}. Paused by ${actor.name}.`,
+    `${nameOf(next)}: ${pauseSentence(next, today)
+      // A pause that is already over (the client was quiet in the past) has no "Paused now" sentence.
+      || `Paused ${pauseDayLabel(next.pause!.from)}–${pauseDayLabel(addDays(next.pause!.until, -1))} (already over) · renewal moved to ${pauseDayLabel(next.cycle.endDate)}`}. Why: ${pauseReasonLine(next.pause!)}. Paused by ${actor.name}.`,
     at,
   );
   return next;

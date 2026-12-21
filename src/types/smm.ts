@@ -390,6 +390,18 @@ export interface SmmPause {
 /** What a note records: only a note, the client going on, the client not continuing (Off), or the client taking it back. */
 export type SmmClientNoteKind = "note" | "going_on" | "off";
 
+/** The five Social Media tabs (`utils/smmLifecycle`). */
+export type SmmPile = "ongoing" | "paused" | "expired" | "off" | "old";
+
+/** A month put in a tab by hand (2026-12-21). */
+export interface SmmPileOverride {
+  pile: SmmPile;
+  /** ms. */
+  at: number;
+  byUid: string;
+  byName: string;
+}
+
 /** One line of "what the client said" (2026-12-19). A pause keeps its own note on `pause`. */
 export interface SmmClientNote {
   kind: SmmClientNoteKind;
@@ -489,6 +501,12 @@ export interface SmmCampaign {
    * at most `SMM_CLIENT_NOTES_LIMIT`. Absent = nothing noted. Written by `services/smmClientWord`.
    */
   clientNotes?: SmmClientNote[] | null;
+  /**
+   * A pile chosen by hand (2026-12-21): the month sits in this Social Media tab whatever its dates and decisions say,
+   * until somebody puts it "back to automatic". Absent / null = the pile is worked out (`utils/smmLifecycle`).
+   * Written only by `services/smmPile`.
+   */
+  pileOverride?: SmmPileOverride | null;
   /** The accounts committed on the call. */
   platforms: SmmPlatform[];
   /** What was promised, per kind. The denominator of every "x of y" on every screen. */
