@@ -95,22 +95,24 @@ describe("Income & Expenses (was Daily Expenses) — the date a new expense star
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(ONE_AM_IST));
     mem.__reset();
+    mem.__seed("money_accounts/dts", { name: "DTS", kind: "bank", openingBalance: 0, openingDate: "2026-09-01", salesLand: true, archived: false, order: 1 });
     useAuthStore.setState({ user: { uid: "acc", name: "Accounts", role: "accounts_admin", isActive: true } as unknown as AppUser, loading: false });
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("is the India day, and starts on today again after an entry made with a picked date", async () => {
     render(<MemoryRouter><IncomeExpenses /></MemoryRouter>);
+    await vi.waitFor(() => expect(document.querySelector("[data-test=account-DTS]")).toBeTruthy());
     const open = () => fireEvent.click(document.querySelector("[data-test=add-expense]")!);
-    const dateInput = () => document.getElementById("money-date") as HTMLInputElement | null;
+    const dateInput = () => document.querySelector('input[aria-label="Pick a date"]') as HTMLInputElement | null;
     open();
     expect(dateInput()!.value).toBe("2026-10-06");
 
     fireEvent.change(dateInput()!, { target: { value: "2026-10-01" } });
     expect(dateInput()!.value).toBe("2026-10-01");
-    fireEvent.change(document.getElementById("money-description")!, { target: { value: "Tea" } });
-    fireEvent.change(document.getElementById("money-amount")!, { target: { value: "120" } });
-    fireEvent.click(tid("money-save"));
+    fireEvent.change(document.querySelector('input[aria-label="What was it for"]')!, { target: { value: "Tea" } });
+    fireEvent.change(tid("amount"), { target: { value: "120" } });
+    fireEvent.click(tid("save-money"));
     await vi.waitFor(() => expect(mem.__all("expenses")).toHaveLength(1));
     expect(mem.__all("expenses")[0]).toMatchObject({ date: "2026-10-01", amount: 120 });
     await vi.waitFor(() => expect(dateInput()).toBeNull()); // the form closes after an entry

@@ -88,6 +88,10 @@ export interface MoneyEntry {
   /** Who was paid (expense) or who paid (income). */
   party?: string;
   addedBy?: string;
+  /** The account the money went through (`money_accounts`, 2026-12-21); absent = an older entry, in no balance. */
+  accountId?: string;
+  /** A picture of the payment (a screenshot or receipt), uploaded to Cloudinary. */
+  receiptUrl?: string;
   /** Seconds of `createdAt`, to order entries of one day; 0 when not yet written. */
   createdAtSec: number;
 }
@@ -110,6 +114,8 @@ export function toMoneyEntry(kind: MoneyKind, id: string, raw: Record<string, un
     paymentMode: mode,
     party: typeof raw.party === "string" && raw.party.trim() ? raw.party.trim() : undefined,
     addedBy: typeof raw.addedBy === "string" ? raw.addedBy : undefined,
+    accountId: typeof raw.accountId === "string" && raw.accountId ? raw.accountId : undefined,
+    receiptUrl: typeof raw.receiptUrl === "string" && raw.receiptUrl ? raw.receiptUrl : undefined,
     createdAtSec: typeof created?.seconds === "number" ? created.seconds : 0,
   };
 }
@@ -123,6 +129,8 @@ export interface MoneyEntryInput {
   amount: number;
   paymentMode?: PaymentMode;
   party?: string;
+  accountId?: string;
+  receiptUrl?: string;
 }
 
 /** Ten crore: no single DTS entry comes near it, so anything above is a typo (an extra zero or two). */
@@ -152,6 +160,7 @@ export function validateMoneyEntry(
   if (description.length > 200) return "Keep the description under 200 letters.";
   if ((input.party ?? "").trim().length > 100) return "Keep the name under 100 letters.";
   if (input.paymentMode && !MODES.has(input.paymentMode)) return "Choose how it was paid.";
+  if (input.receiptUrl && !/^https:\/\//.test(input.receiptUrl)) return "The attached picture is not a valid link.";
   return null;
 }
 
@@ -166,6 +175,9 @@ export function moneyEntryFields(input: MoneyEntryInput): Record<string, unknown
   if (input.paymentMode) fields.paymentMode = input.paymentMode;
   const party = (input.party ?? "").trim();
   fields.party = party || null;
+  if (input.accountId) fields.accountId = input.accountId;
+  // Only when the form says something about it, so an edit through an older path never wipes a stored picture.
+  if ("receiptUrl" in input) fields.receiptUrl = input.receiptUrl || null;
   return fields;
 }
 

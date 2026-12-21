@@ -108,7 +108,7 @@ collections in the period Settlements had paid, which this payment left out, abs
 absent on older settlements, whose coverage is rebuilt by `utils/salesPay.settlementCoverage`) · `settlement_requests` · `audit_logs` · `review_tasks` · `expenses` and
 `other_income` (one shape: `date` yyyy-MM-dd, `category`, `description`, `amount` ₹, `addedBy`, `createdAt`; 2026-12-19
 optional `paymentMode` upi/cash/bank/card/cheque/other, `party` (null = none), `updatedAt` / `updatedBy`; written by
-`services/moneyBook`, read by P&L and Income & Expenses — `people.md` §9.16) · `training_modules` · `chatRooms` (+messages) · `calls` (+candidates) · `meetings`
+`services/moneyBook`, read by P&L and Income & Expenses — `people.md` §9.16; 2026-12-21 optional `accountId` (a `money_accounts` id) and `receiptUrl` (a Cloudinary picture of the payment)) · `money_accounts/{auto}` (2026-12-21: `name`, `kind` bank/personal/cash, `openingBalance` (may be negative), `openingDate`, `salesLand`, `archived`, `order`, `createdBy/At`; never deleted) · `money_transfers/{auto}` (2026-12-21: `date`, `amount`, `fromId`, `toId`, `note`, `addedBy`, `createdAt`; own rules, the four admins) · `training_modules` · `chatRooms` (+messages) · `calls` (+candidates) · `meetings`
 (+participants, signals) · `settings/salesConfig` (`activeFestival`) · `app_settings/ad_languages`,
 `app_settings/clients_backfill`, `app_settings/flow_accounts` (credit rates, monthly credits, validity, target),
 `app_settings/smm_history_hold` (2026-10-05: the one-time record that older history months were put back on hold),

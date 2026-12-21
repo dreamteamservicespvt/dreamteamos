@@ -4,6 +4,20 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-21 (night) — Income & Expenses v2: accounts, sales / salary in balances, screenshot attach
+
+Owner (Telugu, with a sketch): the page was generic; wanted it personal — accounts (DTS, a second bank, Srinu's personal, Cash)
+with opening balances the team types in, sales landing in the DTS bank by themselves, each expense saying which account
+paid, overall statistics and who added, an app-like clean UI for phone and desktop, and "like attaching a screenshot".
+What: see `people.md` §9.16 "Income & Expenses v2". New: `utils/moneyAccounts`, `services/moneyAccounts`,
+`services/moneyReceipt`, `components/money/{AddMoneySheet,AccountsSheet,MoneyViews,accountStyle}`, the page rebuilt;
+`utils/moneyBook` + `accountId` / `receiptUrl`; rules for `money_accounts` / `money_transfers` + the two fields.
+Tested: `moneyAccounts.test` (15), `incomeExpensesViewOnly.test` (9, balances 11,299 from opening + sale − cash expense),
+emulator 105 cases, a real-browser pass of the page at 390 and 1440 px with seeded data (numbers cross-checked by hand:
+DTS −58,000 = rent 35,000 + salary 18,000 + transfer 5,000). Not driven live: Cloudinary / Gemini screenshot reading, real
+Firestore. Owner to try: Accounts → add DTS (sales land here), Cash, Personal with today's balances; add an expense from
+Cash with a payment screenshot; approve a sale and see it land in DTS.
+
 ## 2026-12-21 (evening) — Tech admin menu: six links + one "More" dropdown
 
 Owner: only Dashboard, My Team, Orders, Work Assign, Attendance, Income & Expenses (then Pay Salary, added to the bar the same evening) outside; everything else in a dropdown. `NAV.tech_admin` rebuilt (one "More" group, ordered by use, Settings last); `getNavItems` now applies the per-link switches (`requiresDailyOps`, `requiresInvoiceSwitch`, the leader menu) INSIDE groups and drops an empty group (it filtered top-level only). The sidebar already opens the group that holds the current page. Files: `utils/roleHelpers.ts`, `test/techAdminMenuDec21.test.ts`. Tested: 2 new cases, nav / leader / invoice tests, tsc 0, build. Other roles' menus unchanged (the sales admin's can follow the same shape).

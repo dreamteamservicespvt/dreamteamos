@@ -264,6 +264,23 @@ basis, "where the money went / came from", All / Income / Expenses + category + 
 Firestore: own rules WRITTEN in `docs/firestore-rules.md` (2026-12-19, not published yet): read = main / tech / sales /
 accounts admin (the P&L readers), write = main + accounts admin, fields validated, a new Salary expense refused. Until
 published, the catch-all (any staff) still applies.
+**Income & Expenses v2 — accounts (2026-12-21, owner's sketch "Money on Banks": DTS / a second bank / Srinu + Cash).** The page
+is rebuilt around WHERE the money is. `money_accounts` (the team's own list, `kind` bank / personal / cash, `openingBalance` +
+`openingDate`, `salesLand` = the one account approved sales come into and Payroll's salaries leave; archived, never
+deleted) and `money_transfers` (between two accounts). `utils/moneyAccounts` (pure, `test/moneyAccounts.test.ts`) builds ONE
+ledger: hand-made entries (`accountId` on `expenses` / `other_income`; none = an older entry, counted in income / expense but
+in no balance), transfers (neither income nor expense), and two COMPUTED lines never stored — every approved sale's payment
+events (`salePayments.paymentEvents`, "Auto") into the sales account and every paid `payroll_lines` row (completed /
+transferred, `paidAt`, `netSalary`) out of it. An account counts only lines dated on / after its `openingDate` (the typed
+balance already holds the past). Balances in integer paise. Screen: total hero, account cards (tap = filter, "No account" for
+older entries), period bar, Activity (grouped by day, Auto badge, who added, proof link; In / Out / Transfers + search) and
+Insights (per account, 6-period chart, categories, who recorded it). One bottom sheet adds income / expense / transfer: big
+amount, account chips (income defaults to the sales account, expense to the last used), category chips, optional payment
+screenshot — `services/moneyReceipt` uploads it (Cloudinary, `receiptUrl`) and Gemini `fast` reads amount / day / name / direction
+to fill the form (advice, never throws, 25 s). Accounts sheet: Start-with chips (DTS, Cash, Personal), opening balance + date,
+"Sales land here". The four admins write everything; P&L is unchanged (still reads `expenses` / `other_income`; sales and
+salaries stay its own lines). NOT included yet: commission settlements as an outflow, a sale paid in cash going to the Cash
+account (every sale payment lands in the sales account), per-account reconciliation against a bank statement.
 Client invoices (GST, numbered `DTS/26-27/0001`, PDF) are their own module since 2026-10-08 — the accounts admin
 uses them at `/invoices`; see `invoices.md` §9.22. They are not yet linked to revenue or P&L.
 **Periods and days (2026-10-15).** **P&L salary cost** (`profitAnalytics.computeProfit`; input `salaryMonths` and

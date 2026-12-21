@@ -531,7 +531,23 @@ service cloud.firestore {
         && d.amount is number && d.amount > 0 && d.amount <= 100000000
         && d.category is string && d.category.size() > 0 && d.category.size() <= 60
         && d.description is string && d.description.size() > 0 && d.description.size() <= 200
-        && (d.get('party', null) == null || (d.party is string && d.party.size() <= 100));
+        && (d.get('party', null) == null || (d.party is string && d.party.size() <= 100))
+        && (d.get('accountId', null) == null || (d.accountId is string && d.accountId.size() <= 40))
+        && (d.get('receiptUrl', null) == null || (d.receiptUrl is string && d.receiptUrl.size() <= 600 && d.receiptUrl.matches('^https://.*')));
+    }
+    function validAccount(d) {
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.kind in ['bank', 'personal', 'cash']
+        && d.openingBalance is number && d.openingBalance >= -100000000000 && d.openingBalance <= 100000000000
+        && d.openingDate is string && d.openingDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.get('salesLand', false) is bool && d.get('archived', false) is bool;
+    }
+    function validTransfer(d) {
+      return d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.amount is number && d.amount > 0 && d.amount <= 100000000
+        && d.fromId is string && d.fromId.size() > 0 && d.fromId.size() <= 40
+        && d.toId is string && d.toId.size() > 0 && d.toId.size() <= 40 && d.fromId != d.toId
+        && (d.get('note', null) == null || (d.note is string && d.note.size() <= 200));
     }
     function isSalary(d) { return d.category.lower().matches('^salar(y|ies)$'); }
     match /expenses/{id} {
@@ -541,6 +557,20 @@ service cloud.firestore {
       allow update: if moneyWriter() && validMoney(request.resource.data)
                     && request.resource.data.get('addedBy', null) == resource.data.get('addedBy', null)
                     && (!isSalary(request.resource.data) || request.resource.data.category == resource.data.get('category', ''));
+      allow delete: if moneyWriter();
+    }
+    // Where the money is (2026-12-21): the accounts (archived, never deleted) and the transfers between them.
+    match /money_accounts/{id} {
+      allow read:   if moneyReader();
+      allow create: if moneyWriter() && validAccount(request.resource.data);
+      allow update: if moneyWriter() && validAccount(request.resource.data);
+      allow delete: if false;
+    }
+    match /money_transfers/{id} {
+      allow read:   if moneyReader();
+      allow create: if moneyWriter() && validTransfer(request.resource.data) && request.resource.data.addedBy == request.auth.uid;
+      allow update: if moneyWriter() && validTransfer(request.resource.data)
+                    && request.resource.data.get('addedBy', null) == resource.data.get('addedBy', null);
       allow delete: if moneyWriter();
     }
     match /other_income/{id} {
@@ -557,7 +587,7 @@ service cloud.firestore {
         'invoices', 'invoice_counters', 'invoice_numbers', 'invoice_settings',
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
         'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
-        'users', 'payroll_lines', 'expenses', 'other_income',
+        'users', 'payroll_lines', 'expenses', 'other_income', 'money_accounts', 'money_transfers',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
       ]) && !collection.matches('devos_.*');
     }
@@ -621,6 +651,8 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**Written 2026-12-21 (night), NOT published yet:** `money_accounts` (read / write by the four admins, `validAccount`, never deleted), `money_transfers` (`validTransfer`, addedBy kept) and `accountId` / `receiptUrl` on `expenses` / `other_income`. 105 emulator cases passed. Until published, the catch-all (any staff) still covers the two new collections. Publish: extract the block above to a scratch `firestore.rules`, `firebase deploy --only firestore:rules --project dts-manager --account manaclgs@gmail.com`.
 
 **Republished 2026-12-21 (later):** the tech and sales admin can now WRITE `expenses` / `other_income` too (`moneyWriter` = main, tech, sales, accounts admin); 65 emulator cases passed; anonymous -> 403.
 
