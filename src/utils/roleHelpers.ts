@@ -64,33 +64,34 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Settings", path: "/main-admin/settings", icon: Settings },
   ],
   tech_admin: [
+    // Six daily links stay on the bar; everything else sits in ONE "More" dropdown, ordered by how often it is opened
+    // (2026-12-21, owner: "only these outside, the rest in a dropdown"). The dropdown opens by itself when the page
+    // you are on is inside it.
     { title: "Dashboard", path: "/tech-admin/dashboard", icon: LayoutDashboard },
-    DEV_OS_NAV,
-    { title: "Work Assign", path: "/tech-admin/work-assign", icon: ClipboardList },
-    DAILY_OPS_NAV,
-    AI_INFLUENCERS_NAV,
-    { title: "Orders", path: "/tech-admin/orders", icon: ShoppingBag },
-    // Monthly retainers. A top-level link for every role that touches one: a month that is
-    // behind is only ever fixed by somebody noticing, and nobody notices a submenu.
-    { title: "Social Media", path: "/smm", icon: Megaphone },
-    { title: "Attendance", path: "/tech-admin/attendance", icon: CalendarClock },
-    { title: "Payroll", path: "/tech-admin/payroll", icon: Wallet },
-    // One screen to send salaries (2026-12-10): copy bank / PhonePe, UPI Pay, Mark paid.
-    { title: "Pay Salary", path: "/tech-admin/pay-salary", icon: IndianRupee },
     { title: "My Team", path: "/tech-admin/team", icon: Users },
-    { title: "Clients", path: "/tech-admin/clients", icon: Contact },
-    INVOICES_NAV,
-    // The WORK half of every feedback rating is this department's own report card, so it is a
-    // top-level link rather than something to go looking for.
-    { title: "Feedback & Upsell", path: "/tech-admin/feedback-upsell", icon: MessageSquarePlus },
-    // Opened daily, so it sits in the top-level list rather than buried in the Manage dropdown.
-    { title: "Work Done & Reports", path: "/tech-admin/work-reports", icon: BarChart3 },
+    { title: "Orders", path: "/tech-admin/orders", icon: ShoppingBag },
+    { title: "Work Assign", path: "/tech-admin/work-assign", icon: ClipboardList },
+    { title: "Attendance", path: "/tech-admin/attendance", icon: CalendarClock },
+    { title: "Income & Expenses", path: "/tech-admin/money", icon: Scale },
     {
-      title: "Manage", icon: LayoutGrid,
+      title: "More", icon: LayoutGrid,
       children: [
-        { title: "HR & Documents", path: "/tech-admin/hr", icon: FileCheck },
+        DAILY_OPS_NAV,
+        // A month that is behind is only fixed by somebody noticing it: keep Social Media high in the list.
+        { title: "Social Media", path: "/smm", icon: Megaphone },
+        { title: "Work Done & Reports", path: "/tech-admin/work-reports", icon: BarChart3 },
+        { title: "Pay Salary", path: "/tech-admin/pay-salary", icon: IndianRupee },
+        { title: "Payroll", path: "/tech-admin/payroll", icon: Wallet },
+        { title: "Clients", path: "/tech-admin/clients", icon: Contact },
+        INVOICES_NAV,
+        { title: "Feedback & Upsell", path: "/tech-admin/feedback-upsell", icon: MessageSquarePlus },
+        AI_INFLUENCERS_NAV,
+        { title: "AI Accounts", path: "/tech-admin/ai-accounts", icon: KeyRound },
+        { title: "Cinematic Ads", path: "/tech-admin/cinematic-ads", icon: Film },
+        DEV_OS_NAV,
+        { title: "Tools", path: "/tech-admin/tools", icon: Wrench },
         { title: "Profit & Loss", path: "/tech-admin/profit", icon: PiggyBank },
-        { title: "Income & Expenses", path: "/tech-admin/money", icon: Scale },
+        { title: "HR & Documents", path: "/tech-admin/hr", icon: FileCheck },
         { title: "Drive Management", path: "/tech-admin/drive", icon: FolderOpen },
         { title: "Training Modules", path: "/tech-admin/training", icon: BookOpen },
         // Who assigned, moved, verified or removed what — including the team leaders'.
@@ -99,13 +100,9 @@ const NAV: Record<UserRole, NavItem[]> = {
         { title: "Team Chat", path: "/tech-admin/chat", icon: MessageSquare },
         { title: "Meetings", path: "/tech-admin/meeting", icon: Video },
         { title: "Chat Monitor", path: "/tech-admin/chat-monitor", icon: Eye },
+        { title: "Settings", path: "/tech-admin/settings", icon: Settings },
       ],
     },
-    { title: "Tools", path: "/tech-admin/tools", icon: Wrench },
-    // Flow accounts (every ad's Veo credits) and the paid ChatGPT / Grok logins, in one place.
-    { title: "AI Accounts", path: "/tech-admin/ai-accounts", icon: KeyRound },
-    { title: "Cinematic Ads", path: "/tech-admin/cinematic-ads", icon: Film },
-    { title: "Settings", path: "/tech-admin/settings", icon: Settings },
   ],
   sales_admin: [
     // Ordered by how often the sales admin actually opens each screen, not by module.
@@ -356,9 +353,14 @@ export function getNavItems(
 ): NavItem[] {
   if (user?.externalCreator) return EXTERNAL_CREATOR_NAV;
   const items = NAV[role] || [];
-  return items.filter((i) => (access?.invoiceBuilder || !i.requiresInvoiceSwitch) && (access?.dailyOps || !i.requiresDailyOps)
-    // The Tech Admin's per-leader menu switches (utils/leaderMenu, 2026-12-10). A group stays while any child does.
-    && (!i.path || leaderMenuAllows({ role, menuAccess: user?.menuAccess }, i.path)));
+  // The switches apply to a link wherever it sits, also inside a dropdown (the tech admin's "More" holds Daily Operations
+  // and Invoices); a dropdown left with no link is dropped.
+  const allowed = (i: NavItem) => (access?.invoiceBuilder || !i.requiresInvoiceSwitch) && (access?.dailyOps || !i.requiresDailyOps)
+    // The Tech Admin's per-leader menu switches (utils/leaderMenu, 2026-12-10).
+    && (!i.path || leaderMenuAllows({ role, menuAccess: user?.menuAccess }, i.path));
+  return items
+    .map((i) => (i.children ? { ...i, children: i.children.filter(allowed) } : i))
+    .filter((i) => allowed(i) && (!i.children || i.children.length > 0));
 }
 
 /** Every link path of a role's menu, groups flattened — the pages AppLayout's leader switch can close. */

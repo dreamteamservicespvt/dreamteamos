@@ -4,6 +4,10 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-21 (evening) — Tech admin menu: six links + one "More" dropdown
+
+Owner: only Dashboard, My Team, Orders, Work Assign, Attendance, Income & Expenses outside; everything else in a dropdown. `NAV.tech_admin` rebuilt (one "More" group, ordered by use, Settings last); `getNavItems` now applies the per-link switches (`requiresDailyOps`, `requiresInvoiceSwitch`, the leader menu) INSIDE groups and drops an empty group (it filtered top-level only). The sidebar already opens the group that holds the current page. Files: `utils/roleHelpers.ts`, `test/techAdminMenuDec21.test.ts`. Tested: 2 new cases, nav / leader / invoice tests, tsc 0, build. Other roles' menus unchanged (the sales admin's can follow the same shape).
+
 ## 2026-12-21 (later) — tech and sales admin get full controls on Income & Expenses
 
 Owner: "full controls need". `IncomeExpenses.canEdit` = the four admins; Firestore `moneyWriter` = main, tech, sales, accounts admin (republished, 65 emulator cases); other roles would stay view only. Test `incomeExpensesViewOnly` updated (5 cases).
