@@ -225,7 +225,7 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-19)
 
-- 2026-12-19, **committed locally, not pushed** — **Income & Expenses** (`/main-admin/money`, `/accounts/money`): one book
+- 2026-12-19, **on `main`, rules published 2026-12-21** — **Income & Expenses** (`/main-admin/money`, `/accounts/money`): one book
   of expenses (`expenses`) and income outside sales (`other_income`, now written — it flows into P&L), payment mode, paid to /
   from, period cards, 6-period chart, categories, filters, CSV; Daily Expenses folded into it (`people.md` §9.16; history
   2026-12-19). Owner to try: add one income and one expense, then open Profit & Loss for the same period.

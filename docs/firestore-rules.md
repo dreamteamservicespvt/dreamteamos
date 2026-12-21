@@ -622,10 +622,12 @@ service cloud.firestore {
 
 ## Status
 
-**Written 2026-12-19, NOT published yet:** `expenses` / `other_income` (the money book) — read by the main, tech, sales
-and accounts admin, written only by the main and accounts admin, fields checked as in `utils/moneyBook`. Until it is
-published, any staff account can still read and write both. Publish with the CLI command in the owner's notes, after
-the emulator run.
+**Published 2026-12-21** (Firebase CLI, the block above exactly; compiled and released): `expenses` / `other_income` (the money
+book) — read by the main, tech, sales and accounts admin, written only by the main and accounts admin, fields checked as in
+`utils/moneyBook`. 63 emulator cases passed (every role read / create / update / delete, bad amount / date / category /
+description / party, other person's `addedBy`, "Salary" refused on an expense but an older Salary entry can be corrected,
+anonymous). Checked from outside: anonymous `expenses`, `other_income`, `users` -> 403, `public_badges` -> 200; the live
+site's bundle carries the `/main-admin/money` and `/accounts/money` routes. Not tried with real logins.
 
 **Republished 2026-12-16** (Firebase CLI, the block above): payment records and team-leader menu switches. A leader on
 "Only attendance" reads no `payroll_lines` but their own; a payment record is otherwise read by its member and the four
