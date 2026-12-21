@@ -64,7 +64,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Settings", path: "/main-admin/settings", icon: Settings },
   ],
   tech_admin: [
-    // Six daily links stay on the bar; everything else sits in ONE "More" dropdown, ordered by how often it is opened
+    // Seven daily links stay on the bar; everything else sits in ONE "More" dropdown, ordered by how often it is opened
     // (2026-12-21, owner: "only these outside, the rest in a dropdown"). The dropdown opens by itself when the page
     // you are on is inside it.
     { title: "Dashboard", path: "/tech-admin/dashboard", icon: LayoutDashboard },
@@ -73,6 +73,8 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Work Assign", path: "/tech-admin/work-assign", icon: ClipboardList },
     { title: "Attendance", path: "/tech-admin/attendance", icon: CalendarClock },
     { title: "Income & Expenses", path: "/tech-admin/money", icon: Scale },
+    // One screen to send salaries (2026-12-10); back on the bar at the owner's request (2026-12-21).
+    { title: "Pay Salary", path: "/tech-admin/pay-salary", icon: IndianRupee },
     {
       title: "More", icon: LayoutGrid,
       children: [
@@ -80,7 +82,6 @@ const NAV: Record<UserRole, NavItem[]> = {
         // A month that is behind is only fixed by somebody noticing it: keep Social Media high in the list.
         { title: "Social Media", path: "/smm", icon: Megaphone },
         { title: "Work Done & Reports", path: "/tech-admin/work-reports", icon: BarChart3 },
-        { title: "Pay Salary", path: "/tech-admin/pay-salary", icon: IndianRupee },
         { title: "Payroll", path: "/tech-admin/payroll", icon: Wallet },
         { title: "Clients", path: "/tech-admin/clients", icon: Contact },
         INVOICES_NAV,

@@ -6,7 +6,7 @@
 
 ## 2026-12-21 (evening) — Tech admin menu: six links + one "More" dropdown
 
-Owner: only Dashboard, My Team, Orders, Work Assign, Attendance, Income & Expenses outside; everything else in a dropdown. `NAV.tech_admin` rebuilt (one "More" group, ordered by use, Settings last); `getNavItems` now applies the per-link switches (`requiresDailyOps`, `requiresInvoiceSwitch`, the leader menu) INSIDE groups and drops an empty group (it filtered top-level only). The sidebar already opens the group that holds the current page. Files: `utils/roleHelpers.ts`, `test/techAdminMenuDec21.test.ts`. Tested: 2 new cases, nav / leader / invoice tests, tsc 0, build. Other roles' menus unchanged (the sales admin's can follow the same shape).
+Owner: only Dashboard, My Team, Orders, Work Assign, Attendance, Income & Expenses (then Pay Salary, added to the bar the same evening) outside; everything else in a dropdown. `NAV.tech_admin` rebuilt (one "More" group, ordered by use, Settings last); `getNavItems` now applies the per-link switches (`requiresDailyOps`, `requiresInvoiceSwitch`, the leader menu) INSIDE groups and drops an empty group (it filtered top-level only). The sidebar already opens the group that holds the current page. Files: `utils/roleHelpers.ts`, `test/techAdminMenuDec21.test.ts`. Tested: 2 new cases, nav / leader / invoice tests, tsc 0, build. Other roles' menus unchanged (the sales admin's can follow the same shape).
 
 ## 2026-12-21 (later) — tech and sales admin get full controls on Income & Expenses
 
