@@ -182,7 +182,7 @@ legacy users without the field active.
 | Attendance overrides, holidays, leave approval | | ✅ | ✅ | | ✅ (sales side) | | |
 | Manage tech payroll | ✅ (no route) | ✅ | | | | | |
 | Sales payroll / settlements | | | | | ✅ | request | |
-| Income & Expenses — add / edit / delete expenses and other income (2026-12-19; UI only) | ✅ (`/main-admin/money`) | | | | | | ✅ (`/accounts/money`) |
+| Income & Expenses — add / edit / delete expenses and other income (2026-12-19; UI only). Tech and sales admin: view only (2026-12-21, `/tech-admin/money`, `/sales-admin/money`) | ✅ (`/main-admin/money`) | | | | | | ✅ (`/accounts/money`) |
 | Cinematic Ads | | ✅ | | | | | |
 | Manage AI Accounts (any Flow/paid account: add, assign, disable, delete; settings) | ✅ (no route) | ✅ | ✅ | | | | |
 | Add own Flow accounts, "using now", record / correct own credits | | ✅ | ✅ | ✅ | | | |

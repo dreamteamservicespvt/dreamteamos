@@ -248,7 +248,7 @@ in UTC, so between 00:00 and 05:30 IST it was yesterday): `offerAcceptedOn`, `jo
 `RevenueOverview.tsx`, `pages/shared/Profit.tsx`, `utils/profitAnalytics.ts`. Collections
 `expenses`, `other_income` (both written by Income & Expenses since 2026-12-19), `salary_receipts`.
 **Income & Expenses (2026-12-19, owner: "income expense manager for dts")** — `pages/shared/IncomeExpenses.tsx` at
-`/main-admin/money` and `/accounts/money` (nav "Income & Expenses"; `/accounts/expenses` redirects there; the old
+`/main-admin/money` and `/accounts/money` (nav "Income & Expenses"; **2026-12-21: also `/tech-admin/money` and `/sales-admin/money`, view only — no add / edit / delete, the rules already let them read**; `/accounts/expenses` redirects there; the old
 `accounts-admin/DailyExpenses.tsx` is deleted and the main admin's Accounts page lost its Add Expense form — its button
 opens this page). One book: an expense is an `expenses` doc, an income an `other_income` doc (the two P&L already reads,
 so every entry is in Profit & Loss at once). Optional `paymentMode` (upi / cash / bank / card / cheque / other) and `party`

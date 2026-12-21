@@ -4,6 +4,15 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-21 — Income & Expenses visible to the tech and sales admin (view only)
+
+Why (owner: "they are admins, they must see it"): the page was only in the main and accounts admin's menus. What: routes
+`/tech-admin/money` and `/sales-admin/money`, a nav item beside Profit & Loss in each, a breadcrumb label, and
+`IncomeExpenses` hides Add / Edit / Delete and the dialog unless the role is main or accounts admin (shows "view only"). The
+Firestore rules (published the same day, 63 emulator cases) already let both read and only main / accounts write. Files:
+`App.tsx`, `roleHelpers.ts`, `pages/shared/IncomeExpenses.tsx`, `test/incomeExpensesViewOnly.test.tsx`. Tested: 4 new cases,
+tsc 0 errors. (The code went to `main` in commit 10b1bbe "na", made outside this session.)
+
 ## 2026-12-19 — Income & Expenses manager
 
 Why (owner: "income expense manager for dts"): expenses could be recorded (Daily Expenses, and a copy of its form on the main
