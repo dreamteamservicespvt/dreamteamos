@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Loader2, Pencil, Plus, X } from "lucide-react";
 import { formatCurrency } from "@/utils/formatters";
-import { ACCOUNT_KINDS, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
+import { ACCOUNT_KINDS, validateAccount, type AccountInput, type AccountKind, type BeforeOpening, type MoneyAccount } from "@/utils/moneyAccounts";
 import { accountIcon, accountTint } from "@/components/money/accountStyle";
 
 /**
@@ -16,15 +16,22 @@ const SUGGESTIONS: { name: string; kind: AccountKind; salesLand: boolean }[] = [
   { name: "Personal", kind: "personal", salesLand: false },
 ];
 
-export default function AccountsSheet({ accounts, balances, today, onSave, onArchive, onClose }: {
+export default function AccountsSheet({ accounts, balances, before, startEditId, today, onSave, onArchive, onClose }: {
   accounts: MoneyAccount[];
   balances: Map<string, number>;
+  /** Entries dated before each account's opening date (not in its balance). */
+  before: Map<string, BeforeOpening>;
+  /** Open straight on this account's edit form (from the page's "set the balance" hint). */
+  startEditId?: string;
   today: string;
   onSave: (input: AccountInput, existing?: MoneyAccount) => Promise<void>;
   onArchive: (account: MoneyAccount, archived: boolean) => Promise<void>;
   onClose: () => void;
 }) {
-  const [form, setForm] = useState<{ existing?: MoneyAccount; input: AccountInput } | null>(null);
+  const [form, setForm] = useState<{ existing?: MoneyAccount; input: AccountInput } | null>(() => {
+    const a = startEditId ? accounts.find((x) => x.id === startEditId) : undefined;
+    return a ? { existing: a, input: { name: a.name, kind: a.kind, openingBalance: a.openingBalance, openingDate: a.openingDate, salesLand: a.salesLand } } : null;
+  });
   const live = accounts.filter((a) => !a.archived);
   const archived = accounts.filter((a) => a.archived);
 
@@ -49,7 +56,7 @@ export default function AccountsSheet({ accounts, balances, today, onSave, onArc
         </div>
 
         {form ? (
-          <AccountForm key={form.existing?.id ?? "new"} initial={form.input} existing={form.existing} all={accounts} today={today}
+          <AccountForm key={form.existing?.id ?? "new"} initial={form.input} existing={form.existing} all={accounts} today={today} before={form.existing ? before.get(form.existing.id) : undefined}
             onCancel={() => setForm(null)} onArchive={onArchive} onSave={async (input) => { await onSave(input, form.existing); setForm(null); }} />
         ) : (
           <div className="px-5 pb-5 space-y-3">
@@ -115,8 +122,8 @@ export default function AccountsSheet({ accounts, balances, today, onSave, onArc
 
 }
 
-function AccountForm({ initial, existing, all, today: day, onCancel, onSave: save, onArchive }: {
-  initial: AccountInput; existing?: MoneyAccount; all: MoneyAccount[]; today: string; onCancel: () => void; onSave: (input: AccountInput) => Promise<void>;
+function AccountForm({ initial, existing, all, today: day, before, onCancel, onSave: save, onArchive }: {
+  initial: AccountInput; existing?: MoneyAccount; all: MoneyAccount[]; today: string; before?: BeforeOpening; onCancel: () => void; onSave: (input: AccountInput) => Promise<void>;
   onArchive: (account: MoneyAccount, archived: boolean) => Promise<void>;
 }) {
   const [name, setName] = useState(initial.name);
@@ -168,6 +175,13 @@ function AccountForm({ initial, existing, all, today: day, onCancel, onSave: sav
             className="h-9 px-2 rounded-lg bg-background border border-border text-foreground" />
         </div>
         <p className="mt-1 text-xs text-muted-foreground">Only money after this day moves the balance, so nothing is counted twice.</p>
+        {before && before.count > 0 && before.earliest && openingDate > before.earliest && (
+          <div className="mt-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-foreground" data-test="before-opening-note">
+            <p><strong>{before.count} earlier {before.count === 1 ? "entry" : "entries"}</strong> ({formatCurrency(before.income)} in, {formatCurrency(before.expense)} out, from {before.earliest}) are dated before {openingDate}, so this balance does not count them.</p>
+            <button type="button" data-test="count-past" onClick={() => { setOpeningDate(before.earliest); setOpening(""); }}
+              className="mt-2 h-9 px-3 rounded-lg border border-warning/50 text-foreground font-medium hover:bg-warning/20">Count them too: start from {before.earliest} at ₹0</button>
+          </div>
+        )}
       </div>
       <label className="flex items-start gap-3 rounded-xl border border-border p-3 cursor-pointer">
         <input type="checkbox" checked={salesLand} onChange={(e) => setSalesLand(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />

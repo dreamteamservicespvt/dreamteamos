@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-21 (night 2) — Income & Expenses: no more unexplained ₹0, clearer hero
+
+Owner screenshot (rated the page 1/10, then UI/UX 0/10): every account showed ₹0 beside "All time +₹36,68,146 in". Cause: the
+accounts were opened today at ₹0, and a balance counts only what is dated on or after the opening date, so all older sales
+were (correctly) left out, but nothing said so. Fix, no data change: `utils/moneyAccounts.beforeOpening` / `isBeforeOpening`;
+an amber notice on the page ("N earlier entries not counted — Set <account>'s balance") that opens the account's edit form,
+where "Count them too: start from <first day> at ₹0" moves the opening date back; those rows carry a "Before opening · not in
+balance" chip and are dimmed; hero in the mono font (the display font drew ₹0 like ₹o), Money in / Money out as two tiles.
+Tested: `moneyBeforeOpeningDec21.test.ts` (4), the money suites (24 tests) and tsc 0 errors. NOT driven in a real browser.
+
 ## 2026-12-21 (late night) — Social Media: move a client to a tab by hand; a pause may start in the past
 
 Owner (Telugu, with a screenshot of the five tabs): wanted to move each client into Ongoing / Paused / Expired / Off / Old

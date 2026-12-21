@@ -61,12 +61,14 @@ const KIND_FILTERS: { key: "all" | "income" | "expense" | "transfer"; label: str
 
 export type KindFilter = (typeof KIND_FILTERS)[number]["key"];
 
-export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser, canEdit, kind, onKind, search, onSearch, onEdit, onDelete, emptyNote }: {
+export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser, isUncounted, canEdit, kind, onKind, search, onSearch, onEdit, onDelete, emptyNote }: {
   lines: LedgerLine[];
   loading: boolean;
   today: string;
   nameOfAccount: (id: string | null | undefined) => string;
   nameOfUser: (uid: string | undefined) => string;
+  /** Dated before its account's opening date: shown, but not in the balance. */
+  isUncounted: (line: LedgerLine) => boolean;
   canEdit: boolean;
   kind: KindFilter;
   onKind: (k: KindFilter) => void;
@@ -117,7 +119,7 @@ export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser,
                   <span className={`font-mono text-xs ${t.net >= 0 ? "text-success" : "text-destructive"}`}>{t.net >= 0 ? "+" : "−"}{formatCurrency(Math.abs(t.net))}</span>
                 </div>
                 <ul className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
-                  {items.map((l) => <Row key={l.key} l={l} nameOfAccount={nameOfAccount} nameOfUser={nameOfUser} canEdit={canEdit} onEdit={onEdit} onDelete={onDelete} />)}
+                  {items.map((l) => <Row key={l.key} l={l} uncounted={isUncounted(l)} nameOfAccount={nameOfAccount} nameOfUser={nameOfUser} canEdit={canEdit} onEdit={onEdit} onDelete={onDelete} />)}
                 </ul>
               </section>
             );
@@ -128,8 +130,8 @@ export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser,
   );
 }
 
-function Row({ l, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete }: {
-  l: LedgerLine; nameOfAccount: (id: string | null | undefined) => string; nameOfUser: (uid: string | undefined) => string;
+function Row({ l, uncounted, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete }: {
+  l: LedgerLine; uncounted: boolean; nameOfAccount: (id: string | null | undefined) => string; nameOfUser: (uid: string | undefined) => string;
   canEdit: boolean; onEdit: (l: LedgerLine) => void; onDelete: (l: LedgerLine) => void;
 }) {
   const income = l.kind === "income", transfer = l.kind === "transfer";
@@ -146,13 +148,14 @@ function Row({ l, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete }: {
           <span className="px-2 py-0.5 rounded-full bg-accent text-foreground">{transfer ? `${nameOfAccount(l.accountId)} → ${nameOfAccount(l.toAccountId)}` : l.category}</span>
           {!transfer && <span className="px-2 py-0.5 rounded-full border border-border">{nameOfAccount(l.accountId)}</span>}
           {l.auto && <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary">Auto</span>}
+          {uncounted && <span className="px-2 py-0.5 rounded-full bg-warning/15 text-warning" title="Dated before the account's opening date, so its balance leaves it out" data-test="uncounted-chip">Before opening · not in balance</span>}
           {l.party && <span className="break-words">· {income ? "from" : "to"} {l.party}</span>}
           {who && <span>· by {who}</span>}
           {receipt && <a href={receipt} target="_blank" rel="noreferrer" aria-label="Open the attached screenshot" className="inline-flex items-center gap-0.5 text-primary hover:underline"><Paperclip size={12} /> proof</a>}
         </div>
       </div>
       <div className="shrink-0 flex flex-col items-end -mr-1">
-        <p className={`pr-1 font-mono text-sm font-semibold whitespace-nowrap ${transfer ? "text-info" : income ? "text-success" : "text-destructive"}`}>
+        <p className={`pr-1 font-mono text-[15px] font-bold tabular-nums whitespace-nowrap ${uncounted ? "opacity-60" : ""} ${transfer ? "text-info" : income ? "text-success" : "text-destructive"}`}>
           {transfer ? "" : income ? "+" : "−"}{formatCurrency(l.amount)}
         </p>
         {canEdit && !l.auto && (
@@ -260,7 +263,7 @@ function Stat({ label, value, tone, note, signed }: { label: string; value: numb
   return (
     <div className="bg-card border border-border rounded-2xl p-3 min-w-0">
       <p className="text-[11px] text-muted-foreground truncate">{label}</p>
-      <p className={`mt-1 font-display text-base sm:text-xl font-bold tabular-nums break-all ${tone}`}>{signed && value < 0 ? "−" : ""}{formatCurrency(Math.abs(value))}</p>
+      <p className={`mt-1 font-mono text-base sm:text-xl font-bold tabular-nums break-all ${tone}`}>{signed && value < 0 ? "−" : ""}{formatCurrency(Math.abs(value))}</p>
       <p className="text-[11px] text-muted-foreground">{note}</p>
     </div>
   );

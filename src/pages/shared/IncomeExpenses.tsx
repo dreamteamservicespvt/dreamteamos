@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
-import { ArrowLeftRight, Download, Landmark, Plus } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Download, Landmark, Plus } from "lucide-react";
 import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
 import AddMoneySheet, { type SheetMode, type SheetSave } from "@/components/money/AddMoneySheet";
 import AccountsSheet from "@/components/money/AccountsSheet";
@@ -19,7 +19,7 @@ import { formatCurrency } from "@/utils/formatters";
 import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodLabel, withinPeriod, periodBounds, type PeriodFilter } from "@/utils/periodFilter";
 import { knownCategories, type MoneyEntry } from "@/utils/moneyBook";
 import {
-  accountFigures, buildLedger, ledgerCsv, ledgerTotals, salesAccountOf, sortAccounts, totalBalance, touchesAccount,
+  accountFigures, beforeOpening, buildLedger, isBeforeOpening, ledgerCsv, ledgerTotals, salesAccountOf, sortAccounts, totalBalance, touchesAccount,
   type LedgerLine, type MoneyAccount, type Transfer,
 } from "@/utils/moneyAccounts";
 import type { AppUser, Lead } from "@/types";
@@ -63,7 +63,7 @@ export default function IncomeExpenses() {
   const [kind, setKind] = useState<KindFilter>("all");
   const [search, setSearch] = useState("");
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [managing, setManaging] = useState(false);
+  const [managing, setManaging] = useState<false | { editId?: string }>(false);
 
   useEffect(() => {
     if (!uid) return;
@@ -101,6 +101,17 @@ export default function IncomeExpenses() {
       return `${l.description} ${l.category} ${l.party ?? ""} ${l.amount} ${accountName(l.accountId)}`.toLowerCase().includes(q);
     });
   }, [scopedPeriod, kind, search, accountName]);
+  const before = useMemo(() => beforeOpening(live, ledger), [live, ledger]);
+  const isUncounted = useCallback((l: LedgerLine) => isBeforeOpening(l, live), [live]);
+  const hint = useMemo(() => {
+    const pool = selected !== "all" && selected !== "none" ? live.filter((a) => a.id === selected) : live;
+    let best: { account: MoneyAccount; count: number; income: number; expense: number } | null = null;
+    for (const a of pool) {
+      const b = before.get(a.id);
+      if (b && b.count > 0 && (!best || b.count > best.count)) best = { account: a, count: b.count, income: b.income, expense: b.expense };
+    }
+    return best;
+  }, [live, selected, before]);
   const hasUnassigned = useMemo(() => ledger.some((l) => l.accountId === null && l.kind !== "transfer"), [ledger]);
 
   const selectedAccount = live.find((a) => a.id === selected);
@@ -179,7 +190,7 @@ export default function IncomeExpenses() {
         </div>
         <div className="flex gap-2 shrink-0">
           {canEdit && (
-            <button onClick={() => setManaging(true)} data-test="manage-accounts" aria-label="Accounts"
+            <button onClick={() => setManaging({})} data-test="manage-accounts" aria-label="Accounts"
               className="h-11 px-3 rounded-xl border border-border bg-card text-foreground text-sm font-medium flex items-center gap-2 hover:bg-accent">
               <Landmark size={16} /> <span className="hidden sm:inline">Accounts</span>
             </button>
@@ -192,22 +203,42 @@ export default function IncomeExpenses() {
       </div>
 
       {/* The hero: money now, and what moved this period. */}
-      <div className="rounded-3xl border border-border bg-gradient-to-br from-card to-accent/30 p-5 sm:p-6">
-        <p className="text-xs text-muted-foreground">{heroLabel}{selected === "none" ? "" : " · now"}</p>
+      <div className="rounded-3xl border border-border bg-gradient-to-br from-card to-accent/30 p-5 sm:p-6" data-test="hero">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{heroLabel}{selected === "none" ? "" : " · money now"}</p>
         {loading ? <div className="h-10 mt-2 w-48 rounded bg-muted animate-pulse" /> : (
-          <p className={`mt-1 font-display text-3xl sm:text-4xl font-bold tabular-nums break-all ${heroValue < 0 ? "text-destructive" : "text-foreground"}`} data-test="hero-total">
+          <p className={`mt-1 font-mono text-4xl sm:text-5xl font-bold tabular-nums tracking-tight break-all ${heroValue < 0 ? "text-destructive" : "text-foreground"}`} data-test="hero-total">
             {heroValue < 0 ? "−" : ""}{formatCurrency(Math.abs(heroValue))}
           </p>
         )}
-        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          <span className="text-muted-foreground">{periodLabel(period)}:</span>
-          <span className="text-success font-mono" data-test="total-income">+{formatCurrency(periodTotals.income)} in</span>
-          <span className="text-destructive font-mono" data-test="total-expense">−{formatCurrency(periodTotals.expense)} out</span>
+        <p className="mt-3 text-xs text-muted-foreground">{periodLabel(period)}</p>
+        <div className="mt-1.5 grid grid-cols-2 gap-2">
+          <div className="rounded-2xl bg-success/10 px-3 py-2.5 min-w-0">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-success"><ArrowDownLeft size={13} /> Money in</p>
+            <p className="font-mono text-base sm:text-lg font-bold text-success tabular-nums break-all" data-test="total-income">{formatCurrency(periodTotals.income)}</p>
+          </div>
+          <div className="rounded-2xl bg-destructive/10 px-3 py-2.5 min-w-0">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-destructive"><ArrowUpRight size={13} /> Money out</p>
+            <p className="font-mono text-base sm:text-lg font-bold text-destructive tabular-nums break-all" data-test="total-expense">{formatCurrency(periodTotals.expense)}</p>
+          </div>
         </div>
       </div>
 
+      {!loading && hint && (
+        <div className="rounded-2xl border border-warning/40 bg-warning/10 p-4 flex items-start gap-3" data-test="before-opening-hint" role="status">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-warning" />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-medium text-foreground">{hint.account.name}: the balance is not counting {hint.count} earlier {hint.count === 1 ? "entry" : "entries"}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">They are dated before {hint.account.openingDate || "its opening date"} ({formatCurrency(hint.income)} in, {formatCurrency(hint.expense)} out). Type what {hint.account.name} really holds today, or start counting from the first one.</p>
+            {canEdit && (
+              <button onClick={() => setManaging({ editId: hint.account.id })} data-test="fix-balance"
+                className="mt-2 h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Set {hint.account.name}'s balance</button>
+            )}
+          </div>
+        </div>
+      )}
+
       {live.length === 0 && !loading ? (
-        <button onClick={() => canEdit && setManaging(true)} disabled={!canEdit}
+        <button onClick={() => canEdit && setManaging({})} disabled={!canEdit}
           className="w-full rounded-2xl border border-dashed border-primary/50 bg-primary/5 p-5 text-left">
           <p className="font-medium text-foreground">{canEdit ? "Set up your accounts" : "No accounts yet"}</p>
           <p className="text-sm text-muted-foreground mt-1">DTS bank, Cash, a personal account … type what each holds today, and every sale, salary and entry moves it from then on.</p>
@@ -226,7 +257,7 @@ export default function IncomeExpenses() {
       </div>
 
       {tab === "activity" ? (
-        <ActivityList lines={shown} loading={loading} today={today} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit}
+        <ActivityList lines={shown} loading={loading} today={today} nameOfAccount={accountName} nameOfUser={userName} isUncounted={isUncounted} canEdit={canEdit}
           kind={kind} onKind={setKind} search={search} onSearch={setSearch}
           onEdit={(l) => setSheet(l.transfer ? { mode: "transfer", transfer: l.transfer } : l.entry ? { mode: l.entry.kind, entry: l.entry } : null)}
           onDelete={remove}
@@ -261,14 +292,14 @@ export default function IncomeExpenses() {
           mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} accounts={live} today={today}
           usedCategories={knownCategories(entries, sheet.mode === "transfer" ? "all" : sheet.mode)}
           defaultAccountId={defaultAccountId}
-          onManageAccounts={() => { setSheet(null); setManaging(true); }}
+          onManageAccounts={() => { setSheet(null); setManaging({}); }}
           onClose={() => setSheet(null)} onSave={save}
         />
       )}
 
       {canEdit && managing && (
         <AccountsSheet
-          accounts={sortAccounts(accounts)} balances={accountBalances} today={today} onClose={() => setManaging(false)}
+          accounts={sortAccounts(accounts)} balances={accountBalances} before={before} startEditId={managing.editId} today={today} onClose={() => setManaging(false)}
           onSave={async (input, existing) => {
             if (existing) await updateAccount(existing, input, uid, today, accounts);
             else await addAccount(input, uid, today, accounts);
