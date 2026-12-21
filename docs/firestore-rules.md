@@ -520,12 +520,12 @@ service cloud.firestore {
 
     // ── The money book (2026-12-19, Income & Expenses) ──
     // Read by the four screens that show it: Profit & Loss (main / tech / sales admin), the Accounts Dashboard and
-    // Income & Expenses (accounts admin), the main admin's Accounts. Written only by the main and accounts admin,
+    // Income & Expenses (accounts admin), the main admin's Accounts. Written by the four admins (2026-12-21),
     // with the same checks as utils/moneyBook.validateMoneyEntry (the future-date check stays in the app: the rules
     // have no India day). A "Salary" expense is refused (Payroll's payments are P&L's salary cost) unless the entry
     // already had that category (an older one being corrected).
     function moneyReader() { return isAdmin() || (isStaff() && role() == 'accounts_admin'); }
-    function moneyWriter() { return isStaff() && role() in ['main_admin', 'accounts_admin']; }
+    function moneyWriter() { return isStaff() && role() in ['main_admin', 'tech_admin', 'sales_admin', 'accounts_admin']; }
     function validMoney(d) {
       return d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && d.amount is number && d.amount > 0 && d.amount <= 100000000
@@ -621,6 +621,8 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**Republished 2026-12-21 (later):** the tech and sales admin can now WRITE `expenses` / `other_income` too (`moneyWriter` = main, tech, sales, accounts admin); 65 emulator cases passed; anonymous -> 403.
 
 **Published 2026-12-21** (Firebase CLI, the block above exactly; compiled and released): `expenses` / `other_income` (the money
 book) — read by the main, tech, sales and accounts admin, written only by the main and accounts admin, fields checked as in

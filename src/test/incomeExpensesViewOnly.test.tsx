@@ -1,5 +1,5 @@
 /**
- * Income & Expenses is read by the tech and sales admin (2026-12-21) and written only by the main and accounts admin.
+ * Income & Expenses: the four admins read and write it (2026-12-21); any other role would be view only.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -21,16 +21,15 @@ const open = () => render(<MemoryRouter><IncomeExpenses /></MemoryRouter>);
 
 describe("Income & Expenses by role", () => {
   beforeEach(() => vi.clearAllMocks());
-  it.each(["tech_admin", "sales_admin"])("%s sees the book view only", async (role) => {
-    as(role); open();
-    await waitFor(() => expect(screen.getByText(/view only/i)).toBeTruthy());
-    expect(screen.queryByLabelText("Add income")).toBeNull();
-    expect(screen.queryByLabelText("Add expense")).toBeNull();
-  });
-  it.each(["main_admin", "accounts_admin"])("%s can add", async (role) => {
+  it.each(["tech_admin", "sales_admin", "main_admin", "accounts_admin"])("%s can add", async (role) => {
     as(role); open();
     await waitFor(() => expect(screen.getByLabelText("Add income")).toBeTruthy());
     expect(screen.getByLabelText("Add expense")).toBeTruthy();
     expect(screen.queryByText(/view only/i)).toBeNull();
+  });
+  it("a team leader sees it view only", async () => {
+    as("tech_team_leader"); open();
+    await waitFor(() => expect(screen.getByText(/view only/i)).toBeTruthy());
+    expect(screen.queryByLabelText("Add income")).toBeNull();
   });
 });

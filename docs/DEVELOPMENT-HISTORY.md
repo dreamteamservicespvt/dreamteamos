@@ -4,7 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
-## 2026-12-21 — Income & Expenses visible to the tech and sales admin (view only)
+## 2026-12-21 (later) — tech and sales admin get full controls on Income & Expenses
+
+Owner: "full controls need". `IncomeExpenses.canEdit` = the four admins; Firestore `moneyWriter` = main, tech, sales, accounts admin (republished, 65 emulator cases); other roles would stay view only. Test `incomeExpensesViewOnly` updated (5 cases).
+
+## 2026-12-21 — Income & Expenses visible to the tech and sales admin (view only, first step)
 
 Why (owner: "they are admins, they must see it"): the page was only in the main and accounts admin's menus. What: routes
 `/tech-admin/money` and `/sales-admin/money`, a nav item beside Profit & Loss in each, a breadcrumb label, and

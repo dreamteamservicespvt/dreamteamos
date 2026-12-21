@@ -36,9 +36,9 @@ const inputCls = "w-full h-11 px-3 rounded-lg bg-background border border-border
 
 export default function IncomeExpenses() {
   const uid = useAuthStore((s) => s.user?.uid ?? "");
-  // The tech and sales admins read the book (Profit & Loss already shows its totals); only the main and accounts
-  // admin write it (the Firestore rules say the same, so a hidden button is never the only guard).
-  const canEdit = useAuthStore((s) => s.user?.role === "main_admin" || s.user?.role === "accounts_admin");
+  // The four admins read and write the book (2026-12-21); the Firestore rules say the same, so a hidden button is never
+  // the only guard. Anyone else would be view only.
+  const canEdit = useAuthStore((s) => ["main_admin", "tech_admin", "sales_admin", "accounts_admin"].includes(s.user?.role ?? ""));
   const { toast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
   const today = useToday();
