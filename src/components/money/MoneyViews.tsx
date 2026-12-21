@@ -15,9 +15,7 @@ const BAR_COLOURS = ["bg-primary", "bg-info", "bg-warning", "bg-success", "bg-de
 
 export type AccountFilter = "all" | "none" | string;
 
-export function AccountStrip({ accounts, figures, selected, onSelect, hasUnassigned, total, loading, flagged }: {
-  /** Accounts whose balance leaves some history out (before the opening date): a dot on the card. */
-  flagged?: Set<string>;
+export function AccountStrip({ accounts, figures, selected, onSelect, hasUnassigned, total, loading }: {
   accounts: MoneyAccount[];
   figures: Map<string, AccountFigures>;
   selected: AccountFilter;
@@ -41,7 +39,7 @@ export function AccountStrip({ accounts, figures, selected, onSelect, hasUnassig
         return (
           <button key={a.id} onClick={() => onSelect(a.id)} aria-pressed={selected === a.id} className={card(selected === a.id)} data-test={`account-${a.name}`}>
             <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${accountTint(a.kind)}`}><Icon size={16} /></span>
-            <p className="mt-2 text-xs text-muted-foreground truncate">{a.name}{flagged?.has(a.id) && <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-warning align-middle" title="Some earlier entries are not in this balance" />}</p>
+            <p className="mt-2 text-xs text-muted-foreground truncate">{a.name}</p>
             <p className={`font-mono text-base font-bold tabular-nums ${(f?.balance ?? 0) < 0 ? "text-destructive" : "text-foreground"}`}>{loading ? "…" : formatCurrency(f?.balance ?? 0)}</p>
           </button>
         );
@@ -63,14 +61,12 @@ const KIND_FILTERS: { key: "all" | "income" | "expense" | "transfer"; label: str
 
 export type KindFilter = (typeof KIND_FILTERS)[number]["key"];
 
-export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser, isUncounted, canEdit, kind, onKind, search, onSearch, onEdit, onDelete, emptyNote }: {
+export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser, canEdit, kind, onKind, search, onSearch, onEdit, onDelete, emptyNote }: {
   lines: LedgerLine[];
   loading: boolean;
   today: string;
   nameOfAccount: (id: string | null | undefined) => string;
   nameOfUser: (uid: string | undefined) => string;
-  /** Dated before its account's opening date: shown, but not in the balance. */
-  isUncounted: (line: LedgerLine) => boolean;
   canEdit: boolean;
   kind: KindFilter;
   onKind: (k: KindFilter) => void;
@@ -121,7 +117,7 @@ export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser,
                   <span className={`font-mono text-xs ${t.net >= 0 ? "text-success" : "text-destructive"}`}>{t.net >= 0 ? "+" : "−"}{formatCurrency(Math.abs(t.net))}</span>
                 </div>
                 <ul className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
-                  {items.map((l) => <Row key={l.key} l={l} uncounted={isUncounted(l)} nameOfAccount={nameOfAccount} nameOfUser={nameOfUser} canEdit={canEdit} onEdit={onEdit} onDelete={onDelete} />)}
+                  {items.map((l) => <Row key={l.key} l={l} nameOfAccount={nameOfAccount} nameOfUser={nameOfUser} canEdit={canEdit} onEdit={onEdit} onDelete={onDelete} />)}
                 </ul>
               </section>
             );
@@ -132,8 +128,8 @@ export function ActivityList({ lines, loading, today, nameOfAccount, nameOfUser,
   );
 }
 
-function Row({ l, uncounted, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete }: {
-  l: LedgerLine; uncounted: boolean; nameOfAccount: (id: string | null | undefined) => string; nameOfUser: (uid: string | undefined) => string;
+function Row({ l, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete }: {
+  l: LedgerLine; nameOfAccount: (id: string | null | undefined) => string; nameOfUser: (uid: string | undefined) => string;
   canEdit: boolean; onEdit: (l: LedgerLine) => void; onDelete: (l: LedgerLine) => void;
 }) {
   const income = l.kind === "income", transfer = l.kind === "transfer";
@@ -150,14 +146,13 @@ function Row({ l, uncounted, nameOfAccount, nameOfUser, canEdit, onEdit, onDelet
           <span className="px-2 py-0.5 rounded-full bg-accent text-foreground">{transfer ? `${nameOfAccount(l.accountId)} → ${nameOfAccount(l.toAccountId)}` : l.category}</span>
           {!transfer && <span className="px-2 py-0.5 rounded-full border border-border">{nameOfAccount(l.accountId)}</span>}
           {l.auto && <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary">Auto</span>}
-          {uncounted && <span className="px-2 py-0.5 rounded-full bg-warning/20 border border-warning/50 text-foreground" title="Dated before the account's opening date, so its balance leaves it out" data-test="uncounted-chip">Not in balance</span>}
           {l.party && <span className="break-words">· {income ? "from" : "to"} {l.party}</span>}
           {who && <span>· by {who}</span>}
           {receipt && <a href={receipt} target="_blank" rel="noreferrer" aria-label="Open the attached screenshot" className="inline-flex items-center gap-0.5 text-primary hover:underline"><Paperclip size={12} /> proof</a>}
         </div>
       </div>
       <div className="shrink-0 flex flex-col items-end -mr-1">
-        <p className={`pr-1 font-mono text-[15px] font-bold tabular-nums whitespace-nowrap ${uncounted ? "opacity-60" : ""} ${transfer ? "text-info" : income ? "text-success" : "text-destructive"}`}>
+        <p className={`pr-1 font-mono text-[15px] font-bold tabular-nums whitespace-nowrap ${transfer ? "text-info" : income ? "text-success" : "text-destructive"}`}>
           {transfer ? "" : income ? "+" : "−"}{formatCurrency(l.amount)}
         </p>
         {canEdit && !l.auto && (

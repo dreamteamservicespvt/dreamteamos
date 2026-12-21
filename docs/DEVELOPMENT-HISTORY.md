@@ -4,6 +4,15 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-21 (night 3) — Income & Expenses: the books start from the balance the owner types
+
+Owner (Telugu): forget all old history; he types what Cash and each bank hold today, and from then on sales payments, entries and
+salaries add to it. This replaces the earlier "Before opening / Count them too" notice. `utils/moneyAccounts.isCounted`: once accounts
+exist, a line shows and counts only from its account's opening date (entries with no account are left out; a transfer counts from
+either end's date; before any account exists everything shows). Editing an account's balance restarts the count from today. With
+every balance still ₹0 the page asks "Tell me what each account holds today" (Set). Tested: `moneyStartFromBalanceDec21.test.ts`
+(4), the money suites, tsc 0 errors, a Playwright harness (old row hidden, today's row shown). Profit & Loss is untouched.
+
 ## 2026-12-21 (night 2) — Income & Expenses: no more unexplained ₹0, clearer hero
 
 Owner screenshot (rated the page 1/10, then UI/UX 0/10): every account showed ₹0 beside "All time +₹36,68,146 in". Cause: the

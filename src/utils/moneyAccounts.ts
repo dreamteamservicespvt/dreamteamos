@@ -305,34 +305,18 @@ export function accountFigures(
   return out;
 }
 
-export interface BeforeOpening { count: number; income: number; expense: number; earliest: string }
-
 /**
- * What an account's history holds that its balance does NOT count: the entries, sales and salaries dated before its opening
- * date (2026-12-21 owner screenshot: accounts opened today with ₹0 showed "₹0" beside "+₹36,68,146 in", which read as broken).
- * The page says so out loud and offers to count them.
+ * Does this line belong to the books? (2026-12-21, owner: "forget the old history; I tell what cash and bank hold today, count from
+ * then".) Once accounts exist, a line counts only from its account's opening date: an older sale, entry or salary is neither shown
+ * nor added, and an entry with no account (from before accounts) is left out too. With no account at all, everything shows so the
+ * page still works before the first setup. A transfer counts when it is on or after the opening date of either end.
  */
-export function beforeOpening(accounts: MoneyAccount[], ledger: LedgerLine[]): Map<string, BeforeOpening> {
-  const out = new Map<string, BeforeOpening>();
-  for (const a of accounts) {
-    let count = 0, inc = 0, exp = 0, earliest = "";
-    for (const l of ledger) {
-      if (l.kind === "transfer" || l.accountId !== a.id) continue;
-      if (a.openingDate && l.date >= a.openingDate) continue;
-      count++;
-      if (l.kind === "income") inc += paise(l.amount); else exp += paise(l.amount);
-      if (l.date && (!earliest || l.date < earliest)) earliest = l.date;
-    }
-    out.set(a.id, { count, income: inc / 100, expense: exp / 100, earliest });
-  }
-  return out;
-}
-
-/** Is this line dated before its account's opening date (so the balance leaves it out)? Transfers are always counted per end. */
-export function isBeforeOpening(line: LedgerLine, accounts: MoneyAccount[]): boolean {
-  if (line.kind === "transfer" || !line.accountId) return false;
-  const a = accounts.find((x) => x.id === line.accountId);
-  return !!a && (!a.openingDate || line.date < a.openingDate);
+export function isCounted(line: LedgerLine, accounts: MoneyAccount[]): boolean {
+  if (accounts.length === 0) return true;
+  const find = (id: string | null | undefined) => (id ? accounts.find((a) => a.id === id) : undefined);
+  const from = (a: MoneyAccount | undefined) => !!a && !!a.openingDate && line.date >= a.openingDate;
+  if (line.kind === "transfer") return from(find(line.accountId)) || from(find(line.toAccountId));
+  return from(find(line.accountId));
 }
 
 /** The total across the live accounts. */

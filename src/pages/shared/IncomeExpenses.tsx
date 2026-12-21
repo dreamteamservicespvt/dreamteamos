@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
-import { AlertTriangle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Download, Landmark, Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Download, Landmark, Plus } from "lucide-react";
 import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
 import AddMoneySheet, { type SheetMode, type SheetSave } from "@/components/money/AddMoneySheet";
 import AccountsSheet from "@/components/money/AccountsSheet";
@@ -19,7 +19,7 @@ import { formatCurrency } from "@/utils/formatters";
 import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodLabel, withinPeriod, periodBounds, type PeriodFilter } from "@/utils/periodFilter";
 import { knownCategories, type MoneyEntry } from "@/utils/moneyBook";
 import {
-  accountFigures, beforeOpening, buildLedger, isBeforeOpening, ledgerCsv, ledgerTotals, salesAccountOf, sortAccounts, totalBalance, touchesAccount,
+  accountFigures, buildLedger, isCounted, ledgerCsv, ledgerTotals, salesAccountOf, sortAccounts, totalBalance, touchesAccount,
   type LedgerLine, type MoneyAccount, type Transfer,
 } from "@/utils/moneyAccounts";
 import type { AppUser, Lead } from "@/types";
@@ -84,7 +84,8 @@ export default function IncomeExpenses() {
   const accountName = useCallback((id: string | null | undefined) => (id ? accounts.find((a) => a.id === id)?.name ?? "Old account" : "No account"), [accounts]);
   const userName = useCallback((id: string | undefined) => (id ? users.find((u) => u.uid === id)?.name || "Team member" : ""), [users]);
 
-  const ledger = useMemo(() => buildLedger({ entries, transfers, leads, payroll, accounts }), [entries, transfers, leads, payroll, accounts]);
+  // Only what is on or after each account's opening date: the owner starts the books from the balance he types (isCounted).
+  const ledger = useMemo(() => buildLedger({ entries, transfers, leads, payroll, accounts }).filter((l) => isCounted(l, live)), [entries, transfers, leads, payroll, accounts, live]);
   const bounds = useMemo(() => periodBounds(period), [period]);
   const figures = useMemo(() => accountFigures(live, ledger, { window: bounds }), [live, ledger, bounds]);
   const total = useMemo(() => totalBalance(live, figures), [live, figures]);
@@ -101,17 +102,8 @@ export default function IncomeExpenses() {
       return `${l.description} ${l.category} ${l.party ?? ""} ${l.amount} ${accountName(l.accountId)}`.toLowerCase().includes(q);
     });
   }, [scopedPeriod, kind, search, accountName]);
-  const before = useMemo(() => beforeOpening(live, ledger), [live, ledger]);
-  const isUncounted = useCallback((l: LedgerLine) => isBeforeOpening(l, live), [live]);
-  const hint = useMemo(() => {
-    const pool = selected !== "all" && selected !== "none" ? live.filter((a) => a.id === selected) : live;
-    let best: { account: MoneyAccount; count: number; income: number; expense: number } | null = null;
-    for (const a of pool) {
-      const b = before.get(a.id);
-      if (b && b.count > 0 && (!best || b.count > best.count)) best = { account: a, count: b.count, income: b.income, expense: b.expense };
-    }
-    return best;
-  }, [live, selected, before]);
+  // Accounts exist but none holds a balance yet: ask for the starting amounts (cash, bank …) — the count begins from that day.
+  const needsBalances = live.length > 0 && live.every((a) => a.openingBalance === 0);
   const hasUnassigned = useMemo(() => ledger.some((l) => l.accountId === null && l.kind !== "transfer"), [ledger]);
 
   const selectedAccount = live.find((a) => a.id === selected);
@@ -223,17 +215,15 @@ export default function IncomeExpenses() {
         </div>
       </div>
 
-      {!loading && hint && (
-        <div className="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 flex items-center gap-3" data-test="before-opening-hint" role="status">
-          <AlertTriangle size={18} className="shrink-0 text-warning" />
+      {!loading && needsBalances && canEdit && (
+        <div className="rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3 flex items-center gap-3" data-test="set-balances-hint" role="status">
+          <Landmark size={18} className="shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">{hint.account.name} balance skips {hint.count} earlier {hint.count === 1 ? "entry" : "entries"}</p>
-            <p className="text-xs text-muted-foreground">Dated before {hint.account.openingDate || "its opening date"} · {formatCurrency(hint.income)} in, {formatCurrency(hint.expense)} out</p>
+            <p className="text-sm font-medium text-foreground">Tell me what each account holds today</p>
+            <p className="text-xs text-muted-foreground">Cash, bank … Counting starts from today: new sales and entries move the balance, old history is left out.</p>
           </div>
-          {canEdit && (
-            <button onClick={() => setManaging({ editId: hint.account.id })} data-test="fix-balance"
-              className="shrink-0 h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Fix</button>
-          )}
+          <button onClick={() => setManaging({ editId: live[0]?.id })} data-test="set-balances"
+            className="shrink-0 h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Set</button>
         </div>
       )}
 
@@ -244,7 +234,7 @@ export default function IncomeExpenses() {
           <p className="text-sm text-muted-foreground mt-1">DTS bank, Cash, a personal account … type what each holds today, and every sale, salary and entry moves it from then on.</p>
         </button>
       ) : (
-        <AccountStrip accounts={live} figures={figures} selected={selected} onSelect={setSelected} hasUnassigned={hasUnassigned} total={total} loading={loading} flagged={new Set([...before].filter(([, b]) => b.count > 0).map(([id]) => id))} />
+        <AccountStrip accounts={live} figures={figures} selected={selected} onSelect={setSelected} hasUnassigned={hasUnassigned} total={total} loading={loading} />
       )}
 
       <PeriodFilterBar value={period} onChange={setPeriod} />
@@ -257,7 +247,7 @@ export default function IncomeExpenses() {
       </div>
 
       {tab === "activity" ? (
-        <ActivityList lines={shown} loading={loading} today={today} nameOfAccount={accountName} nameOfUser={userName} isUncounted={isUncounted} canEdit={canEdit}
+        <ActivityList lines={shown} loading={loading} today={today} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit}
           kind={kind} onKind={setKind} search={search} onSearch={setSearch}
           onEdit={(l) => setSheet(l.transfer ? { mode: "transfer", transfer: l.transfer } : l.entry ? { mode: l.entry.kind, entry: l.entry } : null)}
           onDelete={remove}
@@ -301,7 +291,7 @@ export default function IncomeExpenses() {
 
       {canEdit && managing && (
         <AccountsSheet
-          accounts={sortAccounts(accounts)} balances={accountBalances} before={before} startEditId={managing.editId} today={today} onClose={() => setManaging(false)}
+          accounts={sortAccounts(accounts)} balances={accountBalances} startEditId={managing.editId} today={today} onClose={() => setManaging(false)}
           onSave={async (input, existing) => {
             if (existing) await updateAccount(existing, input, uid, today, accounts);
             else await addAccount(input, uid, today, accounts);
