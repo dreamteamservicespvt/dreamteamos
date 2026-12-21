@@ -652,7 +652,7 @@ service cloud.firestore {
 
 ## Status
 
-**Written 2026-12-21 (night), NOT published yet:** `money_accounts` (read / write by the four admins, `validAccount`, never deleted), `money_transfers` (`validTransfer`, addedBy kept) and `accountId` / `receiptUrl` on `expenses` / `other_income`. 105 emulator cases passed. Until published, the catch-all (any staff) still covers the two new collections. Publish: extract the block above to a scratch `firestore.rules`, `firebase deploy --only firestore:rules --project dts-manager --account manaclgs@gmail.com`.
+**Published 2026-12-21 (night), by the Firebase CLI as manaclgs@gmail.com (compiled, released):** `money_accounts` (read / write by the four admins, `validAccount`, never deleted), `money_transfers` (`validTransfer`, addedBy kept) and `accountId` / `receiptUrl` on `expenses` / `other_income`. 105 emulator cases passed. Re-publish the same way: extract the block above to a scratch `firestore.rules`, `firebase deploy --only firestore:rules --project dts-manager --account manaclgs@gmail.com`.
 
 **Republished 2026-12-21 (later):** the tech and sales admin can now WRITE `expenses` / `other_income` too (`moneyWriter` = main, tech, sales, accounts admin); 65 emulator cases passed; anonymous -> 403.
 

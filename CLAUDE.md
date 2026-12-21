@@ -225,10 +225,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-21)
 
-- 2026-12-21 (night), **code on `main` when pushed; rules written, NOT published** — **Income & Expenses v2: accounts** (`people.md` §9.16): DTS /
+- 2026-12-21 (night), **on `main`; rules PUBLISHED 2026-12-21** — **Income & Expenses v2: accounts** (`people.md` §9.16): DTS /
   Nova / personal / Cash accounts with opening balances, sales and paid salaries moving the sales account by themselves, transfers,
   one add sheet with a payment screenshot the app reads, Activity + Insights (history 2026-12-21 night). Owner to try: Accounts → add
-  the accounts, add an expense from Cash with a screenshot, then publish the rules (`docs/firestore-rules.md` Status).
+  the accounts, add an expense from Cash with a screenshot, (rules already published).
 
 - 2026-12-19, **on `main`, rules published 2026-12-21** — **Income & Expenses** (`/main-admin/money`, `/accounts/money`): one book
   of expenses (`expenses`) and income outside sales (`other_income`, now written — it flows into P&L), payment mode, paid to /
