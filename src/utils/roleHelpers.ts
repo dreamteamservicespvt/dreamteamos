@@ -90,6 +90,7 @@ const NAV: Record<UserRole, NavItem[]> = {
       children: [
         { title: "HR & Documents", path: "/tech-admin/hr", icon: FileCheck },
         { title: "Profit & Loss", path: "/tech-admin/profit", icon: PiggyBank },
+        { title: "Income & Expenses", path: "/tech-admin/money", icon: Scale },
         { title: "Drive Management", path: "/tech-admin/drive", icon: FolderOpen },
         { title: "Training Modules", path: "/tech-admin/training", icon: BookOpen },
         // Who assigned, moved, verified or removed what — including the team leaders'.
@@ -144,6 +145,7 @@ const NAV: Record<UserRole, NavItem[]> = {
       children: [
         { title: "Analytics", path: "/sales-admin/analytics", icon: BarChart3 },
         { title: "Profit & Loss", path: "/sales-admin/profit", icon: PiggyBank },
+        { title: "Income & Expenses", path: "/sales-admin/money", icon: Scale },
         { title: "Activity History", path: "/sales-admin/history", icon: History },
         { title: "Session History", path: "/sales-admin/sessions", icon: Clock },
       ],
@@ -383,6 +385,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   control: "Delivery Control",
   "feedback-upsell": "Feedback & Upsell",
   profit: "Profit & Loss",
+  money: "Income & Expenses",
 };
 const ACRONYMS: Record<string, string> = { Ai: "AI", Hr: "HR", Os: "OS", Smm: "SMM" };
 

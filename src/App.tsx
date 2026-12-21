@@ -313,6 +313,7 @@ const App = () => (
             <Route path="/tech-admin/payroll" element={<Payroll />} />
             <Route path="/tech-admin/pay-salary" element={<PaySalary />} />
             <Route path="/tech-admin/profit" element={<Profit />} />
+            <Route path="/tech-admin/money" element={<IncomeExpenses />} />
             <Route path="/tech-admin/orders" element={<Orders />} />
             <Route path="/tech-admin/clients" element={<Clients />} />
             {/* How the delivered work was actually received — the WORK half of the feedback is
@@ -343,6 +344,7 @@ const App = () => (
             <Route path="/sales-admin/pay-salary" element={<PaySalary />} />
             <Route path="/sales-admin/attendance" element={<TeamAttendance />} />
             <Route path="/sales-admin/profit" element={<Profit />} />
+            <Route path="/sales-admin/money" element={<IncomeExpenses />} />
             <Route path="/sales-admin/analytics" element={<SalesAnalytics />} />
             <Route path="/sales-admin/training" element={<SalesTrainingModules />} />
             <Route path="/sales-admin/scripts" element={<SalesScripts />} />

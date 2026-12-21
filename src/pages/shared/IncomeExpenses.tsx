@@ -36,6 +36,9 @@ const inputCls = "w-full h-11 px-3 rounded-lg bg-background border border-border
 
 export default function IncomeExpenses() {
   const uid = useAuthStore((s) => s.user?.uid ?? "");
+  // The tech and sales admins read the book (Profit & Loss already shows its totals); only the main and accounts
+  // admin write it (the Firestore rules say the same, so a hidden button is never the only guard).
+  const canEdit = useAuthStore((s) => s.user?.role === "main_admin" || s.user?.role === "accounts_admin");
   const { toast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
   const today = useToday();
@@ -114,7 +117,7 @@ export default function IncomeExpenses() {
         <div className="min-w-0">
           <h1 className="font-display text-xl md:text-2xl font-bold text-foreground">Income &amp; Expenses</h1>
           <p className="text-muted-foreground text-xs md:text-sm mt-1">
-            Money in and out that is not a sale or a salary · shows in Profit &amp; Loss too
+            Money in and out that is not a sale or a salary · shows in Profit &amp; Loss too{!canEdit && " · view only"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -122,14 +125,14 @@ export default function IncomeExpenses() {
             className="h-11 px-3 rounded-lg border border-border bg-card text-foreground text-sm font-medium flex items-center gap-2 hover:bg-accent disabled:opacity-40">
             <Download size={15} /> CSV
           </button>
-          <button onClick={() => setDialog({ kind: "income" })} data-test="add-income" aria-label="Add income"
+          {canEdit && <button onClick={() => setDialog({ kind: "income" })} data-test="add-income" aria-label="Add income"
             className="h-11 px-4 rounded-lg bg-success text-white text-sm font-semibold flex items-center gap-2 hover:bg-success/90">
             <Plus size={15} /> Income
-          </button>
-          <button onClick={() => setDialog({ kind: "expense" })} data-test="add-expense" aria-label="Add expense"
+          </button>}
+          {canEdit && <button onClick={() => setDialog({ kind: "expense" })} data-test="add-expense" aria-label="Add expense"
             className="h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold flex items-center gap-2 hover:bg-primary/90">
             <Plus size={15} /> Expense
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -250,7 +253,7 @@ export default function IncomeExpenses() {
                   <p className={`pr-2 font-mono text-sm font-semibold whitespace-nowrap ${e.kind === "income" ? "text-success" : "text-destructive"}`}>
                     {e.kind === "income" ? "+" : "−"}{formatCurrency(e.amount)}
                   </p>
-                  <div className="flex">
+                  {canEdit && <div className="flex">
                     <button onClick={() => setDialog({ kind: e.kind, entry: e })} aria-label="Edit"
                       className="w-10 h-10 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10">
                       <Pencil size={15} />
@@ -259,7 +262,7 @@ export default function IncomeExpenses() {
                       className="w-10 h-10 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10">
                       <Trash2 size={15} />
                     </button>
-                  </div>
+                  </div>}
                 </div>
               </li>
             ))}
@@ -267,7 +270,7 @@ export default function IncomeExpenses() {
         )}
       </div>
 
-      {dialog && (
+      {canEdit && dialog && (
         <EntryDialog
           kind={dialog.kind}
           entry={dialog.entry}
