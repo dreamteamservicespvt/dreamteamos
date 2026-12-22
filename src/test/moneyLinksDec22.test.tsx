@@ -11,10 +11,11 @@ import type { AppUser } from "@/types";
  */
 const toast = vi.hoisted(() => vi.fn());
 const told = vi.hoisted(() => vi.fn(() => "id1"));
+const [sent, forgotten] = vi.hoisted(() => [vi.fn(), vi.fn()]);
 vi.mock("firebase/firestore", () => import("./memoryFirestore"));
 vi.mock("@/services/firebase", () => ({ db: {}, auth: {} }));
 vi.mock("@/services/moneyReceipt", () => ({ attachReceipt: vi.fn(async () => ({ url: "https://pictures/1.jpg", found: null })) }));
-vi.mock("@/services/moneyNews", () => ({ tellMoney: told, holdMoneyNews: told, sendMoneyNews: vi.fn(), forgetMoneyNews: vi.fn(), startMoneyNews: () => () => {} }));
+vi.mock("@/services/moneyNews", () => ({ tellMoney: told, holdMoneyNews: told, sendMoneyNews: sent, forgetMoneyNews: forgotten, startMoneyNews: () => () => {} }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }), toast }));
 
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -140,6 +141,21 @@ describe("the usual bills", () => {
     const saved = mem.__all("expenses").find((e) => e.amount === 26000);
     expect(saved).toMatchObject({ date: "2026-12-22", category: "Rent", description: "Office rent Dec", party: "Landlord", accountId: "dts" });
     expect(told).toHaveBeenCalledWith(expect.objectContaining({ act: "added", amount: 26000 }));
+    expect(sent).toHaveBeenCalledWith("id1");
+    expect(forgotten).not.toHaveBeenCalled();
+  });
+  it("the server refuses it: the form stays, says what to do, and nobody hears of an entry that is not there", async () => {
+    last("r");
+    start("/money");
+    fireEvent.click(await come("bill-add"));
+    await come("amount");
+    mem.__refuseWrites("expenses");
+    fireEvent.click(tid("save-money"));
+    await waitFor(() => expect(sheet()?.textContent).toContain("The server refused it. Sign out, sign in again"));
+    expect(amount()).toBe("25,000");
+    expect(mem.__all("expenses").filter((e) => e.date === "2026-12-22")).toEqual([]);
+    expect(forgotten).toHaveBeenCalledWith("id1");
+    expect(sent).not.toHaveBeenCalled();
   });
   it("not this month: gone until the next one, and the tap can be taken back", async () => {
     last("r");

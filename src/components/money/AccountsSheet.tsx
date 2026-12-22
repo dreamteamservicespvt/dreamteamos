@@ -6,6 +6,7 @@ import { emsOf, fitVars, shortDay } from "@/components/money/screen";
 import { accountIcon, accountSkins, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { formatMoney } from "@/utils/formatters";
 import { ACCOUNT_KINDS, bookStart, cashAccountOf, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
+import { whyNotSaved } from "@/utils/moneyBook";
 
 /**
  * The accounts and what each holds (the first ones are typed together, on `StartSheet`). Editing one is a step inside the same sheet,
@@ -93,7 +94,7 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
     if (problem) { setError(problem); return; }
     busy.current = true; setSaving(true); setError(null);
     try { open(null, await onSave(input, existing)); }
-    catch (e) { setError(e instanceof Error && e.message ? e.message : "Could not save. Check the connection and try again."); }
+    catch (e) { setError(whyNotSaved(e)); }
     finally { busy.current = false; setSaving(false); }
   };
 

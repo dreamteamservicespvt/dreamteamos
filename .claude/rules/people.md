@@ -176,7 +176,8 @@ back, › only as far as the running period — `payMonthsBetween`), with "Due n
 "Past period" under the label (`payroll-period-state`); they opened on the running period, which on payday had every day
 still to come (full salary) while the period due stayed unpaid. **Paying a period that has not ended asks first** ("Pay
 <name> before the period ends?", destructive "Pay early", text from `payrollEngine.earlyPayWarning` naming the days not
-worked yet, today included — `daysNotWorkedYet`); Upload receipt on an unpaid row asks the same. `payrollRun.markSalaryPaid`
+worked yet, today included — `daysNotWorkedYet`); Upload receipt on an unpaid row asks the same; on a paid row it keeps `paidAt` / `paidBy`
+(2026-12-23: it had moved the salary to the day of the receipt, also in the money book). `payrollRun.markSalaryPaid`
 refuses a new early payment without `earlyPayConfirmed` (`EarlyPaymentError`) and stores `payroll_lines.earlyPay {from, to,
 workingDays}`; a paid-early row shows "Paid early" (`payroll-paid-early`, `sales-payroll-paid-early`). On days 1–9 of a month
 the period due IS the running one, so paying it then asks. `isLinePaid` is now pure in `payrollEngine`. (2) **Receipts'

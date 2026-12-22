@@ -14,8 +14,8 @@ const login = vi.hoisted(() => ({
   user: null as { uid: string; email: string; getIdToken: () => Promise<string> } | null, watchers: new Set<(u: unknown) => void>(),
   passwords: {} as Record<string, string>, uids: {} as Record<string, string>, trouble: null as string | null,
 }));
-/** `silent`: it was asked and never answers (seen on iPhones). `first`: what happens on the phone before its answer. */
-const phone = vi.hoisted(() => ({ can: false, knows: true, made: [] as string[], asked: 0, silent: false, first: null as (() => void) | null, stopped: 0 }));
+/** `silent`: it was asked and never answers (seen on iPhones). `first`: what happens on the phone before its answer. `hold`: it answers only then, called off or not. */
+const phone = vi.hoisted(() => ({ can: false, knows: true, made: [] as string[], asked: 0, silent: false, first: null as (() => void) | null, hold: null as Promise<void> | null, stopped: 0 }));
 const leaving = vi.hoisted(() => vi.fn());
 const renew = vi.hoisted(() => vi.fn());
 
@@ -62,6 +62,7 @@ Object.defineProperty(window, "Notification", { configurable: true, value: alert
 async function says(type: string, challenge: Uint8Array) {
   phone.asked += 1;
   phone.first?.();
+  if (phone.hold) await phone.hold;
   if (!phone.knows) throw new DOMException("no", "NotAllowedError");
   const data = new Uint8Array(37);
   data.set(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(location.hostname))));
@@ -73,7 +74,7 @@ Object.defineProperty(navigator, "credentials", { configurable: true, value: {
   create: async ({ publicKey }: { publicKey: { challenge: Uint8Array } }) => { const response = await says("webauthn.create", publicKey.challenge); const rawId = new Uint8Array([1, 2, 3, phone.made.length]); phone.made.push(toText(rawId)); return { id: toText(rawId), rawId: rawId.buffer, response }; },
   get: async ({ publicKey, signal }: { publicKey: { challenge: Uint8Array; allowCredentials: { id: Uint8Array }[] }; signal: AbortSignal }) => {
     signal.addEventListener("abort", () => { phone.stopped += 1; });
-    if (phone.silent) { phone.asked += 1; await new Promise(() => {}); }
+    if (phone.silent) { phone.asked += 1; await new Promise((_, no) => signal.addEventListener("abort", () => no(new DOMException("called off", "AbortError")))); }
     return { id: toText(publicKey.allowCredentials[0].id), response: await says("webauthn.get", publicKey.challenge) };
   },
 } });
@@ -120,7 +121,7 @@ beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); mem.__reset(); heard.clear(); vi.clearAllMocks(); __resetUpdateStateForTests();
   Object.assign(login, { user: null, trouble: null, passwords: { "boss@dts.in": "right", "ravi@dts.in": "right", "off@dts.in": "right", "ghost@dts.in": "right" }, uids: { "boss@dts.in": "boss", "ravi@dts.in": "ravi", "off@dts.in": "off", "ghost@dts.in": "ghost" } });
   login.watchers.clear();
-  Object.assign(phone, { can: false, knows: true, made: [], asked: 0, silent: false, first: null, stopped: 0 });
+  Object.assign(phone, { can: false, knows: true, made: [], asked: 0, silent: false, first: null, hold: null, stopped: 0 });
   alerts.permission = "default";
   useAuthStore.setState({ user: null, loading: true });
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
@@ -273,11 +274,35 @@ describe("the lock", () => {
     tap("unlock");
     await waitFor(() => expect(phone.asked).toBe(2));
     expect(phone.stopped).toBe(1);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(tid("unlock").textContent).toContain("Waiting"); // the first question's "called off" is no answer to the second
     tap("unlock-other");
     expect(phone.stopped).toBe(2);
     expect(tid("unlock-go")).not.toBeDisabled();
     type("unlock-password", "right"); tap("unlock-go");
     await gone("lock");
+  });
+  it("what the phone says after another way was chosen counts for nothing", async () => {
+    let answer = () => {};
+    phone.can = true; phone.hold = new Promise<void>((done) => { answer = done; });
+    signedIn(); localStorage.setItem(ASKED, "1");
+    start();
+    await come("lock-phone");
+    tap("lock-phone");
+    tap("lock-password");
+    await book();
+    answer();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(phone.asked).toBe(1);
+    expect(JSON.parse(localStorage.getItem(LOCK)!)).toEqual({ way: "password" });
+
+    const { openWithPhone, stopAsking } = await import("@/money/lock");
+    phone.hold = new Promise<void>((done) => { answer = done; });
+    const said = openWithPhone("AQIDCQ");
+    stopAsking(); answer();
+    expect(await said).toBe(false);
+    phone.hold = null;
+    expect(await openWithPhone("AQIDCQ")).toBe(true);
   });
   it("from the password back to the phone: asked in the same tap", async () => {
     settled({ way: "phone", key: "AQIDCQ" }); phone.can = true; phone.silent = true;
@@ -303,14 +328,20 @@ describe("the lock", () => {
     vi.setSystemTime(Date.now() + 60_000); sight("hidden"); sight("visible");
     await come("lock");
   });
-  it("opened over the PIN screen and never looked at: hours later it is locked", async () => {
+  it("opened over the PIN screen, the time away counts from then: ten seconds are nothing, hours lock it", async () => {
     settled({ way: "phone", key: "AQIDCQ" });
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     phone.first = () => sight("hidden");
+    const { unmount } = start();
+    await gone("lock");
+    phone.first = null; phone.silent = true;
+    vi.setSystemTime(Date.now() + 10_000); sight("visible"); // a call came in between
+    expect(find("lock")).toBeNull();
+    unmount(); sessionStorage.clear(); phone.silent = false; phone.first = () => sight("hidden");
     start();
     await gone("lock");
     phone.first = null; phone.silent = true;
-    vi.setSystemTime(Date.now() + 3 * 3_600_000); sight("visible");
+    vi.setSystemTime(Date.now() + 3 * 3_600_000); sight("visible"); // never looked at
     await come("lock");
   });
   it("what the app was asking is answered no when it locks; what the page was asking waits under the lock", async () => {

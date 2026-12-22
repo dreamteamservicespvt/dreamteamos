@@ -6,6 +6,7 @@ import { accountSkins } from "@/components/money/accountStyle";
 import { emsOf, fitVars } from "@/components/money/screen";
 import { formatMoney } from "@/utils/formatters";
 import { ACCOUNT_KINDS, validateAccount, type AccountEdit, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
+import { whyNotSaved } from "@/utils/moneyBook";
 
 /**
  * What every account holds right now, on ONE sheet: the moment the books begin (owner 2026-12-22: "from when we first type how much is in
@@ -80,7 +81,7 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
     }
     busy.current = true; setSaving(true); setError(null);
     try { await onSave(edits); }
-    catch (e) { setError(e instanceof Error && e.message ? e.message : "Could not save. Check the connection and try again."); }
+    catch (e) { setError(whyNotSaved(e)); }
     finally { busy.current = false; setSaving(false); }
   };
 

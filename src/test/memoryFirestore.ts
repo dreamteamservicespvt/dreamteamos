@@ -50,12 +50,15 @@ const clone = <T,>(v: T): T => {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Test helpers. */
-export function __reset() { docs.clear(); listeners.clear(); failing.clear(); unindexed.clear(); unanswered.clear(); autoId = 0; }
+export function __reset() { docs.clear(); listeners.clear(); failing.clear(); refusing.clear(); unindexed.clear(); unanswered.clear(); autoId = 0; }
 /**
  * Make every listener opened from now on for this collection (or document) path fail, the way a
  * denied or broken read does — its error callback is called and it never delivers.
  */
 export function __failReads(path: string) { failing.add(path); }
+/** Refuse every write into this collection from now on, as the published rules refuse one: nothing of it (or of its batch) lands. */
+export function __refuseWrites(path: string) { refusing.add(path); }
+const refusing = new Set<string>();
 /** The device has nothing of this collection and the server has not answered: "none", out of its own store, as Firestore says it without internet. */
 export function __unanswered(path: string) { unanswered.add(path); }
 /** Now it has. */
@@ -306,6 +309,7 @@ type Op =
 
 /** Applies every op to a copy first, so one bad op (an update of a missing doc) writes nothing. */
 function commit(ops: Op[]) {
+  if (ops.some((op) => refusing.has(parentOf(op.ref.path)))) throw Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
   const staged = new Map<string, Data | null>();
   const read = (path: string) => (staged.has(path) ? staged.get(path) : docs.has(path) ? clone(docs.get(path)!) : null);
   for (const op of ops) {

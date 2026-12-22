@@ -43,11 +43,19 @@ name had last time (`categoryOfParty`), else on what the bank's words suggest (`
 **Accounts and the ledger.** `money_accounts` (bank / personal / cash; `openingBalance` on `openingDate`; `salesLand` = the one account
 sales come into and salaries leave; archived, never deleted) and `money_transfers`. `moneyAccounts.buildLedger` makes ONE ledger; keys
 `expense#<id>`, `income#<id>`, `transfer#<id>`, `salary#<id>`, `incentive#<id>`, and a sale payment's own key. **Automatic lines are computed,
-never stored:** an approved sale's payments, a paid `payroll_lines` row, and (since 2026-12-22) a paid `commission_settlements` row. An
-account counts only lines on or after its `openingDate`; nothing older is even shown (`isCounted`). Balances in integer paise.
-- `holds[]` on an account = automatic lines an admin moved into it by hand (one account at most holds a key).
-- `inside[]` = automatic lines the typed balance held already though the app counts them only later (paid at nine, balance typed at ten,
-  approved at eleven). `accountsChange` writes both; never write the arrays by hand.
+never stored:** an approved sale's payments, a paid `payroll_lines` row (in whole rupees), and (since 2026-12-22) a paid `commission_settlements`
+row. Balances in integer paise. **The typed balance is the truth (2026-12-23):** it held everything the app knew of its day, only what comes
+after it moves it, and typing it again hides nothing:
+- `openingBalance` was typed for `openingDate`; `since` = the day the FIRST balance was typed (absent = `openingDate`). A line is SHOWN from
+  `since` on (`bookStart`, `partOf`, `isCounted`) and MOVES the balance from `openingDate` on (`effectOn`). A past day is worked back from now.
+- `inside[]` = lines of `openingDate` the balance held already: every one the app knew, of whatever account, and what a client had paid and nobody
+  had approved. They never move it, also not when corrected or deleted later. For one entry a person can say it: "Leave the balance" / "Count it"
+  while adding, the switch "In the typed balance" in its details (`setInside`).
+- `outside[]` = older cash sales that waited for approval when the box was counted: they move it once approved.
+- `holds[]` = automatic lines kept in this account by hand, or by a change of the accounts (`linesToKeep`: another sales account, an account
+  archived; the old money stays where it was). One account at most holds a key.
+- `accountsChange` writes all four, never do it by hand; and only on the server's own word (`useMoneyRecords.bookSince`), since a line this phone had
+  not heard of would be counted twice.
 
 **Cash sales (2026-12-22, owner).** The sale form asks **Paid by: Bank / UPI or Cash** (`components/sales/PaidByChoice`; also for a balance
 collected later): `paidBy: "cash"` on `SaleDetail` and `SalePayment`, absent = bank. Cash goes to the cash account, everything else to the
@@ -55,8 +63,9 @@ collected later): `paidBy: "cash"` on `SaleDetail` and `SalePayment`, absent = b
 
 **How counting starts (2026-12-22, owner: "it begins by itself from the first balances we type").** With no counted account the page shows
 one sheet, `StartSheet`: every account, what it holds now, **Start counting**. That moment is the opening day; earlier entries are not
-shown in the balances, and today's payments already in the bank go to `inside`. On a slow first opening the page waits, it never asks for
-balances because the accounts have not come yet (`listenMoneyAccounts` ignores "empty" out of the browser's own store).
+shown in the balances, and today's payments already in the bank go to `inside`. The first three accounts have the same ids on every phone (`bank`,
+`cash`, `personal`): two people who start in the same minute make one set, and the second is told so. On a slow first opening the page waits, it
+never asks for balances because the accounts have not come yet (`listenMoneyAccounts` ignores "empty" out of the browser's own store).
 
 **The monthly balance check (2026-12-22, owner).** From the 1st, "November is over" asks for each account except personal ones
 (`moneyCheck.checksDue`; "later" is kept per device). `CheckSheet`: type what the bank shows → agrees, or `whyApart` names at most three
@@ -68,8 +77,10 @@ password never kept.** The reader knows no bank by name; it trusts the running b
 **Usual bills (2026-12-22).** `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
 alone) and not in the book yet this month is offered with everything filled in; "Not this month" is kept per device.
 
-**Offline.** An entry saved without internet is on the phone at once and goes up later (`sendOrKeep`); the page says so. News waits in
-`localStorage` `dts.money.outbox` until the server took it, each with its own id, so it is told once.
+**Offline.** An entry saved without internet is on the phone at once and goes up later (`sendOrKeep`); the page says so. Its news is written into
+`localStorage` `dts.money.outbox` BEFORE the entry is sent (`holdMoneyNews`; somebody who saves and closes the app has still told the others), goes out
+when it is saved or kept (`sendMoneyNews`), is dropped when it was refused (`forgetMoneyNews`), and has its own id, so it is told once. A form says
+why it was not saved through `moneyBook.whyNotSaved`: our own sentence, never the database's.
 
 **The screen (2026-12-22; owner: "Apple graded, premium like an Apple app").** Its OWN scoped styles, light and dark: `money.css` (`.mn` tokens,
 `mn-*` classes; everything in a portal carries `mn`). Use those, not Tailwind / shadcn. Pieces: `IncomeExpenses` (data, layout: two columns
@@ -102,19 +113,29 @@ finger / PIN, news on top of the phone like Instagram's.
   (`vercel.json`): on `dtsmoney.vercel.app` everything except `/api` is `money.html`; on `dreamteamos.vercel.app` `/money` leads there. An
   own address is needed: a phone treats every page inside an installed app's address as that app. `dts-money.vercel.app` is somebody else's.
 - **Not in a store, no APK** (this computer has no Java / Android SDK): it is installed from the browser (`Install.tsx`: Android's own question, or
-  Safari's Share → Add to Home Screen, shown step by step). It updates itself (`services/appUpdate`, `deploymentReload`).
+  Safari's Share → Add to Home Screen, shown step by step). That screen has its own address, `/money/install`: a tapped notification looks for the
+  app by its address and must not find this page left open in the browser.
+- **A new version** (`MoneyApp.useUpdates` → `appUpdate.openNewVersion`, which empties nothing and keeps `?entry=…`) is taken in the background or
+  behind the lock; never over a form, a half-typed password or the phone's own question; each version once. A part of the app that does not load
+  never reloads the page over a form or without internet (`deploymentReload`): whoever asked for it says so.
 - **Worker** `public/money-sw.js`, registered ONLY on the app's own address (never on DTS-OS's, where another worker lives): keeps the last
-  page with its files, waits 2.5 s for a slow line and then opens what it has, draws the notifications, takes a shared picture
-  (`/money/shared-picture`: share a payment screenshot to DTS Money → the expense form reads it).
+  page with its files, all of a version or nothing (Vercel answers a missing file with the page: never kept under the file's name), waits 2.5 s for a
+  slow line and then opens what it has, draws the notifications, takes a shared picture (`/money/shared-picture`: share a payment screenshot to
+  DTS Money → the expense form reads it).
 - **Gate** (`MoneyApp` → `SignIn` → role check → `LockScreen` → `IncomeExpenses`). Another role is told that the app is not for them.
 - **Lock** (`utils/appLock`, `src/money/lock.ts`, `useAppLock`): WebAuthn of the phone itself (face, finger or PIN; the phone decides which it
   allows) or the DTS password. Asked at every opening, after being away (at once / 1 / 5 / 15 / 60 min, usual 1) and after 10 idle minutes.
   It guards against somebody holding the phone; the data is guarded by the login and the rules. `leave.ts` clears everything on sign-out.
+  One question to the phone at a time (`lock.put`); an iPhone can forget one, so it can be asked anew and never holds up the password. Coming back
+  from the phone's PIN screen does not lock again (3 s). What the PAGE was asking waits under the lock, with its figures; only the app's own
+  question ("Sign out?") lies over it (`MoneyAlert overLock`).
 - **Bell and phone** (`useNews`, `Bell`, `push.ts`; 2026-12-23): a person's news with its amounts, and the phones it rings, are in
   `notification_state/{uid}` (`moneyNews.BELL`), which only that person can open: `moneyNews.<event>` (the last 60) and `moneyPhones.<device>` (own
   list, apart from `fcmTokens`). **Never in `notifications`: the whole staff can read that.** An admin without the app gets a row there all the
   same, for DTS-OS's bell, without a figure or a word of the entry (`plainNews`). Who gets what: `users.moneyNotify` {entries, own, evening,
-  reminders}, absent = on.
+  reminders}, absent = on. **Whose phone rings:** one goes on the list when its owner has opened the lock (`seenAt`), not when it is started; one
+  not opened since the last change of the password is left out (`api/money.signedInSince`), and while nobody can say, it rings without a figure
+  (`UNSAID`); with nobody signed in it stops listening (`stopRinging`). The offer to turn it on comes after the lock.
 - **Server** `api/money.ts`: POST `tell` (an event of an admin's device → the bell of each of the four admins + a push to their phones with the app;
   the doer's own is quiet and already read; a phone clock that runs ahead counts as now), POST `test`, GET = the two crons of `vercel.json` (04:00 and 15:00 UTC ≈ 09:30 and 20:30
   IST): morning = a month not checked (1st, 3rd, 7th, 12th) and usual bills (their day, and three days later); evening = the day in one line,
@@ -139,6 +160,8 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Transfers are neither income nor expense. A salary is never typed as an expense.
 - News of an entry goes to all four admins; it rings only phones with DTS Money. Its figures are never written where the rest of the staff can read.
 - A bank statement never leaves the device.
+- Paid before the balance was typed, added after it: "Leave the balance", or it is taken off twice.
+- A phone is lost: change the DTS password. It rings no more, and its sign-in ends within the hour; everybody signs in to DTS Money again.
 
 ## 25 / 27. STATUS AND RISKS
 
@@ -153,4 +176,5 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Payment screenshots go to Cloudinary (`moneyReceipt`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
-  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`.
+  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
+  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`.

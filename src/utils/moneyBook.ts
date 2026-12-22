@@ -164,6 +164,17 @@ export function validateMoneyEntry(
   return null;
 }
 
+/**
+ * Why something was not saved, in words for a person. A sentence of our own is said as it is. What the database throws carries a `code` and
+ * a line for programmers ("Missing or insufficient permissions."): a refusal is nearly always a sign-in that ended (a changed password).
+ */
+export function whyNotSaved(e: unknown): string {
+  const code = (e as { code?: unknown } | null | undefined)?.code;
+  if (typeof code === "string" && /permission-denied|unauthenticated/.test(code)) return "The server refused it. Sign out, sign in again, then save it once more.";
+  if (e instanceof Error && e.name === "Error" && code === undefined && e.message) return e.message;
+  return "Could not save. Check the connection and try again.";
+}
+
 /** The fields stored in Firestore for an input (no timestamps — the service adds those). */
 export function moneyEntryFields(input: MoneyEntryInput): Record<string, unknown> {
   const fields: Record<string, unknown> = {

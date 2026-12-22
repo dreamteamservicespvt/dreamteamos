@@ -36,6 +36,18 @@ a computed line's name is kept apart. `main.tsx`'s chunk recovery is `services/d
 person's own `notification_state/{uid}` now (its published rule lets in only that person). DTS-OS's bell still tells an admin without the app who
 did what, without a figure. Signing out also closes the phone's own ear for pushes, so it cannot ring for somebody who left without internet.
 
+**The second look, the same night.** Live, and nobody in it yet: the ledger and the app were read once more for the rare cases, and each fix has a
+test that fails without it. *The balance* was kept as "what the day began with": a line of that morning corrected or deleted after the balance was
+typed moved it, and typing a balance again took the month's entries off the page. Now the typed number is the truth and the entries stay
+(`since`, `inside`, `outside`: `money.md`), and something paid before it was typed can be added without taking it off twice ("Leave the balance"). Also:
+an older cash sale approved after the box was counted never reached the box; two admins starting in the same minute made two sets of accounts; an
+archived account took its entries with it; a receipt attached a week later moved a salary to that day. *The app:* a phone that forgets its own question
+(iPhones do) held up the password for 90 seconds; a question that was open when the app locked lay over the lock; a new version, or a part of the
+app that did not load, could open the page anew over a half-typed entry; a tap on the news banner closed the form under it; a tapped notification could
+land on the install page left open in the browser; half a new version could be kept for the times without internet; closing the app in the second
+after saving lost the news of it; a phone nobody is signed in on, or whose owner had changed the password, went on ringing with the amounts (and when
+the sign-in service cannot be asked, the news says no figure); the offer to ring came before the lock; a refused save showed the database's own words.
+
 **Different for the team.** The sale form asks Bank / UPI or Cash (Bank is chosen). Team results on Profit & Loss are words (Good from ₹2 for every ₹1
 of cost, Just enough from ₹1, else Low) instead of percents, and no person's salary is shown there. When a screenshot, a statement line or a
 check fills in an amount, the category is the one that name had last time, else what the bank's own words suggest (`bankGuess`: charges

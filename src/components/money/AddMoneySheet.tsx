@@ -9,7 +9,7 @@ import { shortCategory } from "@/components/money/categoryStyle";
 import { attachReceipt } from "@/services/moneyReceipt";
 import { bankGuess } from "@/utils/bankStatement";
 import { formatMoney } from "@/utils/formatters";
-import { validateMoneyEntry, type MoneyEntry, type MoneyEntryInput, type MoneyKind } from "@/utils/moneyBook";
+import { validateMoneyEntry, whyNotSaved, type MoneyEntry, type MoneyEntryInput, type MoneyKind } from "@/utils/moneyBook";
 import {
   balanceAfter, bookStart, entryLine, isCounted, isInside, partOf, transferLine, validateTransfer, type MoneyAccount, type Movement, type Transfer, type TransferInput,
 } from "@/utils/moneyAccounts";
@@ -198,7 +198,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
     try {
       await onSave(payload);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "Could not save. Check the connection and try again.");
+      setError(whyNotSaved(e));
     } finally {
       busy.current = false; setSaving(false);
     }

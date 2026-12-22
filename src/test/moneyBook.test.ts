@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   categoryBreakdown, categoryOfParty, csvCell, filterEntries, knownCategories, moneyCsv, moneyEntryFields, moneyTotals,
-  monthSeries, sortEntries, toMoneyEntry, validateMoneyEntry, MONEY_COLLECTION,
+  monthSeries, sortEntries, toMoneyEntry, validateMoneyEntry, whyNotSaved, MONEY_COLLECTION,
   type MoneyEntry, type MoneyEntryInput, type MoneyFilter,
 } from "@/utils/moneyBook";
 import type { PeriodFilter } from "@/utils/periodFilter";
@@ -23,6 +23,18 @@ const input = (fields: Partial<MoneyEntryInput> = {}): MoneyEntryInput => ({
 describe("moneyBook — collections", () => {
   it("keeps expenses and income in the collections Profit & Loss reads", () => {
     expect(MONEY_COLLECTION).toEqual({ expense: "expenses", income: "other_income" });
+  });
+});
+
+describe("why it was not saved", () => {
+  it("says our own sentence as it is, and never a programmer's one", () => {
+    expect(whyNotSaved(new Error("Pick a day that has come."))).toBe("Pick a day that has come.");
+    const refused = Object.assign(new Error("Missing or insufficient permissions."), { code: "permission-denied" });
+    expect(whyNotSaved(refused)).toBe("The server refused it. Sign out, sign in again, then save it once more.");
+    const down = Object.assign(new Error("The service is currently unavailable."), { code: "unavailable" });
+    for (const e of [down, new TypeError("Cannot read properties of undefined"), new Error(""), "x", null, undefined]) {
+      expect(whyNotSaved(e)).toBe("Could not save. Check the connection and try again.");
+    }
   });
 });
 
