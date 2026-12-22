@@ -460,7 +460,7 @@ export async function restartMonth(campaignId: string, setup: MonthSetupInput, a
       restarts: [...(c.restarts || []), { startDate: c.cycle.startDate, endDate: c.cycle.endDate, at: Timestamp.now(), byName: actor.name }],
     };
   });
-  const result = await applyMonthSetup(campaignId, setup, actor);
+  // Told as soon as the dates are in: the set-up below takes many seconds, and leaving the page during it lost this.
   const name = setup.businessName?.trim() || after?.businessName || current.clientName;
   const told = new Set([current.soldBy, ...jobsByMember(setup.team).map((m) => m.uid)].filter((uid) => uid && uid !== actor.uid));
   for (const uid of told) {
@@ -473,7 +473,7 @@ export async function restartMonth(campaignId: string, setup: MonthSetupInput, a
       dedupeKey: `smm_restart_${campaignId}_${cycle.startDate}_${cycle.endDate}_${uid}`,
     }).catch(() => undefined);
   }
-  return result;
+  return applyMonthSetup(campaignId, setup, actor);
 }
 
 /* ── A history month's people (2026-10-05) ───────────────────────────────────────────────────── */
