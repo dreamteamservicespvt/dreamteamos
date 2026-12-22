@@ -57,9 +57,11 @@ describe("validateMoneyEntry", () => {
     expect(validateMoneyEntry(input({ description: "" }), today)).toMatch(/for/);
     expect(validateMoneyEntry(input({ description: "a".repeat(201) }), today)).toMatch(/200/);
   });
-  it("sends salaries to Payroll so P&L never counts them twice — but an old Salary entry can still be edited", () => {
-    expect(validateMoneyEntry(input({ category: "Salary" }), today)).toMatch(/Payroll/);
-    expect(validateMoneyEntry(input({ category: "salaries" }), today)).toMatch(/Payroll/);
+  it("sends salaries to Pay Salary so P&L never counts them twice — but an old Salary entry can still be edited", () => {
+    expect(validateMoneyEntry(input({ category: "Salary" }), today)).toMatch(/Pay Salary/);
+    expect(validateMoneyEntry(input({ category: "salaries" }), today)).toMatch(/Pay Salary/);
+    // What it says to write for somebody Payroll does not know is accepted.
+    expect(validateMoneyEntry(input({ category: "Team leader pay" }), today)).toBeNull();
     expect(validateMoneyEntry(input({ category: "Salary" }), today, "Salary")).toBeNull();
     expect(validateMoneyEntry(input({ kind: "income", category: "Salary" }), today)).toBeNull();
   });

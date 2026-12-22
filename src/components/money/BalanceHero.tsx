@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight } from "lucide-react";
 import BalanceChart from "@/components/money/BalanceChart";
 import { RollingRupees, Rupees, Swatch, Waiting } from "@/components/money/parts";
 import { dayName } from "@/components/money/chartMath";
@@ -28,7 +28,10 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
   /** How much the balance moved in the period, transfers included. Null before the first account: `value` is that same figure. */
   change: number | null;
   totals: LedgerTotals;
-  /** The part of `change` that is neither income nor expense: transfers in or out of the chosen account. */
+  /**
+   * The part of `change` that is neither income nor expense: transfers in or out of the chosen account. For all of them together: what went
+   * through accounts that are archived by now, so it is in the list and not in the total.
+   */
   moved: number;
   /** "in this period", "today" … said after the change. */
   span: string;
@@ -96,9 +99,9 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
         </div>
         {!loading && moved !== 0 && (
           <div className="mn-flow">
-            <dt><i><ArrowLeftRight size={12} strokeWidth={2.8} aria-hidden="true" /></i>Transfers</dt>
+            <dt><i>{skin ? <ArrowLeftRight size={12} strokeWidth={2.8} aria-hidden="true" /> : <Archive size={12} strokeWidth={2.6} aria-hidden="true" />}</i>{skin ? "Transfers" : "Archived"}</dt>
             <dd data-test="total-moved"><Rupees value={moved} plus /></dd>
-            <dd>{moved > 0 ? "came in" : "went out"}</dd>
+            <dd>{skin ? (moved > 0 ? "came in" : "went out") : "not in the total"}</dd>
           </div>
         )}
       </dl>

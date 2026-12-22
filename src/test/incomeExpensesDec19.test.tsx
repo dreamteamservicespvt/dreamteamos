@@ -92,7 +92,7 @@ describe("Income & Expenses page", () => {
     type("Category name", "Salary");
     type("What was it for", "Asha's salary");
     fireEvent.click(tid("save-money"));
-    expect((await vi.waitFor(() => tid("money-error"))).textContent).toMatch(/Payroll/);
+    expect((await vi.waitFor(() => tid("money-error"))).textContent).toMatch(/Pay Salary/);
 
     fireEvent.click(screen.getByRole("button", { name: "Rent" }));
     type("Pick a date", "2026-12-21");

@@ -1,6 +1,6 @@
 import { addDays, format } from "date-fns";
 import type { BankLine, BankStatement } from "./bankStatement.js";
-import { accountFigures, effectOn, type BalanceCheck, type LedgerLine, type MoneyAccount, type Movement } from "./moneyAccounts.js";
+import { accountFigures, effectOn, isInside, partOf, type BalanceCheck, type LedgerLine, type MoneyAccount, type Movement } from "./moneyAccounts.js";
 
 /**
  * ── Does the app hold what the bank holds? (2026-12-22) ──
@@ -76,11 +76,8 @@ const effectIfHere = (l: LedgerLine, account: MoneyAccount): number[] => {
   return l.kind === "transfer" ? [here({ accountId: account.id, toAccountId: undefined }), here({ accountId: null, toAccountId: account.id })] : [here({ accountId: account.id })];
 };
 const touches = (l: LedgerLine, account: MoneyAccount) => l.accountId === account.id || l.toAccountId === account.id;
-/** The sales the typed balance held already (`MoneyAccount.inside`), with what each did to the bank that day. */
-const insideOf = (account: MoneyAccount, sales: LedgerLine[]) => {
-  const asTyped = { ...account, inside: undefined };
-  return sales.filter((l) => account.inside?.includes(l.key)).map((line) => ({ line, fx: effectOn(line, asTyped) }));
-};
+/** What the typed balance held already (`MoneyAccount.inside`), with what each line did to the bank that day. */
+const insideOf = (account: MoneyAccount, lines: LedgerLine[]) => lines.filter((l) => isInside(l, account)).map((line) => ({ line, fx: partOf(line, account) })).filter((l) => l.fx !== 0);
 
 /**
  * The most likely reasons for a difference, the surest first, at most three. Each one, put right, makes the two agree to the
@@ -90,7 +87,7 @@ export function whyApart({ account, accounts, ledger, awaiting, check }: {
   account: MoneyAccount;
   accounts: MoneyAccount[];
   ledger: LedgerLine[];
-  /** Payments of sales the ledger does not count: they wait for approval (`saleLines` with `isAwaitingApproval`), or are `inside` the typed balance. */
+  /** Payments of sales that wait for approval, so the ledger does not have them yet (`saleLines` with `isAwaitingApproval`). */
   awaiting: LedgerLine[];
   check: Pick<BalanceCheck, "date" | "balance">;
 }): Reason[] {
@@ -106,9 +103,10 @@ export function whyApart({ account, accounts, ledger, awaiting, check }: {
     if (reason && !found.some((r) => r.line && r.line.key === reason.line?.key)) found.push(reason);
   };
 
-  // "Start from" is always what the account held as that day began, with every movement of the day counted on top of it.
+  // What was entered for that day after the balance was typed. "Start from" is always what the account held as the day began, with every
+  // movement of the day counted on top of it.
   const firstDay = until.filter((l) => l.line.date === account.openingDate).reduce((sum, l) => sum + l.fx, 0);
-  const inside = insideOf(account, awaiting).reduce((sum, l) => sum + l.fx, 0);
+  const inside = insideOf(account, [...ledger, ...awaiting]).reduce((sum, l) => sum + l.fx, 0);
   add(firstDay === -off && { kind: "start", opening: (paise(account.openingBalance) + off - inside) / 100 });
 
   const waiting = awaiting.find((l) => l.date <= check.date && effectOn(l, account) === off);
@@ -169,7 +167,8 @@ export interface StatementResult {
   before: number;
 }
 
-interface Side<T> { of: T; fx: number; day: number; done: boolean }
+/** `held`: the typed balance held this line of the bank already, and the app has it too. */
+interface Side<T> { of: T; fx: number; day: number; done: boolean; held?: boolean }
 
 /** Words of a movement that the bank's own words hold too: tells two payments of the same amount apart. */
 function alike(line: LedgerLine, bank: BankLine): number {
@@ -201,12 +200,13 @@ export function matchStatement({ account, ledger, awaiting, statement, today }: 
   const from = statement.from > opened ? statement.from : opened;
 
   const bank: Side<BankLine>[] = statement.lines.filter((l) => l.date >= opened).map((of) => ({ of, fx: paise(of.amount), day: dayNo(of.date), done: false }));
-  // What the typed balance held already is a line of the statement as well, though the app shows it nowhere.
-  const inside: Side<LedgerLine>[] = insideOf(account, awaiting).map(({ line, fx }) => ({ of: line, fx, day: dayNo(line.date), done: false }));
+  // What the typed balance held already is a line of the statement as well, though it does not move that balance.
+  const inside: Side<LedgerLine>[] = insideOf(account, [...ledger, ...awaiting]).map(({ line, fx }) => ({ of: line, fx, day: dayNo(line.date), done: false }));
   const app: Side<LedgerLine>[] = [...ledger.map((of) => ({ of, fx: effectOn(of, account), day: dayNo(of.date), done: false })).filter((l) => l.fx !== 0), ...inside];
   const late: LedgerLine[] = [];
   const pair = (banks: Side<BankLine>[], lines: Side<LedgerLine>[]) => {
     for (const side of [...banks, ...lines]) side.done = true;
+    if (lines.every((l) => inside.includes(l))) for (const b of banks) b.held = true;
     for (const l of lines) if (l.of.date > to) late.push(l.of);
   };
 
@@ -227,7 +227,7 @@ export function matchStatement({ account, ledger, awaiting, statement, today }: 
   for (const a of app) { const parts = a.done ? null : onlySum(a.fx, near(a, bank)); if (parts) pair(parts, [a]); }
 
   let missing = bank.filter((b) => !b.done);
-  const extra = app.filter((a) => !a.done && a.of.date >= from && a.of.date <= to && !inside.includes(a));
+  const extra = app.filter((a) => !a.done && a.of.date >= from && a.of.date <= to && !awaiting.includes(a.of));
   const sum = (sides: { fx: number }[]) => sides.reduce((total, s) => total + s.fx, 0);
 
   // The day the books were opened: did the balance typed in that day hold its movements already? The statement knows, when it covers the day.
@@ -239,7 +239,8 @@ export function matchStatement({ account, ledger, awaiting, statement, today }: 
     if (began !== typed) {
       let running = began, already = -1;
       bank.some((b, i) => {
-        if (b.of.date !== opened || b.done) return true; // counted by the app as well: then the starting balance is wrong
+        if (b.of.date !== opened) return true;
+        if (b.done) return !b.held; // entered after the balance was typed, so it is counted twice: then the starting balance is wrong
         running += b.fx;
         if (running === typed) already = i;
         return already >= 0;
@@ -251,7 +252,7 @@ export function matchStatement({ account, ledger, awaiting, statement, today }: 
 
   const held = heldOn(account, ledger, to);
   const off = statement.closing === undefined || held === null ? null : paise(statement.closing) - paise(held);
-  const explained = sum(missing) - sum(extra) + late.reduce((total, l) => total + effectOn(l, account), 0) + (opening === undefined ? 0 : opening - typed);
+  const explained = sum(missing) - sum(extra.filter((a) => !inside.includes(a))) + late.reduce((total, l) => total + effectOn(l, account), 0) + (opening === undefined ? 0 : opening - typed);
 
   const taken = new Set<string>();
   const claim = (b: Side<BankLine>, lines: LedgerLine[], fits: (l: LedgerLine) => boolean): LedgerLine | undefined => {

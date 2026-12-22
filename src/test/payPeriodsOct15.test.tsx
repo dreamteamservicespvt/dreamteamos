@@ -93,11 +93,14 @@ describe("the period due, and paying one that has not ended", () => {
     await markSalaryPaid({ ...input, earlyPayConfirmed: true }, { uid: "admin" });
     expect(mem.__read("payroll_lines/2026-09_asha")?.earlyPay).toEqual({ from: "2026-10-03", to: "2026-10-09", workingDays: 6 });
 
-    // A receipt attached afterwards is not a new payment: never refused, the early days kept as recorded.
+    // A receipt attached afterwards is not a new payment: never refused, the early days kept as recorded. The money left on the day it
+    // was paid, and the book of accounts counts it on that day (2026-12-23), by the one who paid it.
+    const paid = mem.__read("payroll_lines/2026-09_asha")!;
     vi.setSystemTime(new Date(2026, 9, 5, 11, 0));
-    await markSalaryPaid(input, { uid: "admin" }, { receiptUrl: "https://x/r.pdf" });
+    await markSalaryPaid(input, { uid: "somebody else" }, { receiptUrl: "https://x/r.pdf" });
     const line = mem.__read("payroll_lines/2026-09_asha")!;
     expect(line.receiptUrl).toBe("https://x/r.pdf");
+    expect([line.paidAt, line.paidBy]).toEqual([paid.paidAt, "admin"]);
     expect(line.earlyPay).toEqual({ from: "2026-10-03", to: "2026-10-09", workingDays: 6 });
   });
 

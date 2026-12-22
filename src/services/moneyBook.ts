@@ -1,5 +1,6 @@
-import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
+import { listenWithWord, type OnWord } from "@/services/moneyListen";
 import {
   MONEY_COLLECTION, moneyEntryFields, toMoneyEntry, validateMoneyEntry,
   type MoneyEntry, type MoneyEntryInput, type MoneyKind,
@@ -13,16 +14,17 @@ import {
  */
 
 /** Listen to both collections; `onChange` gets all of it each time either changes. `since`: only entries dated from that day on ("" = everything). */
-export function listenMoneyBook(onChange: (entries: MoneyEntry[], loaded: boolean) => void, onError?: (e: Error) => void, since = ""): () => void {
+export function listenMoneyBook(onChange: (entries: MoneyEntry[], loaded: boolean) => void, onError?: (e: Error) => void, since = "", onWord?: OnWord): () => void {
   const parts: Record<MoneyKind, MoneyEntry[] | null> = { expense: null, income: null };
   const emit = () => onChange([...(parts.expense ?? []), ...(parts.income ?? [])], parts.expense !== null && parts.income !== null);
   const unsubs = (Object.keys(MONEY_COLLECTION) as MoneyKind[]).map((kind) =>
-    onSnapshot(
+    listenWithWord(
       since ? query(collection(db, MONEY_COLLECTION[kind]), where("date", ">=", since)) : collection(db, MONEY_COLLECTION[kind]),
       (snap) => {
         parts[kind] = snap.docs.map((d) => toMoneyEntry(kind, d.id, d.data()));
         emit();
       },
+      (sure) => onWord?.(kind, sure),
       (err) => {
         // A refused read (rules) leaves that half empty rather than the page loading for ever.
         parts[kind] = [];

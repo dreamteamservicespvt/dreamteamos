@@ -203,7 +203,7 @@ describe("a balance typed from the bank", () => {
     expect(screen.queryByRole("button", { name: "30 Nov" })).toBeNull(); // before its books
     fireEvent.change(label("Pick a date"), { target: { value: "2026-12-10" } });
     await press("check-compare");
-    expect(says("check-error")).toBe("DTS is counted from 20 Dec. Choose that day or a later one.");
+    expect(says("check-error")).toBe("The balance of DTS was typed on 20 Dec. Choose that day or a later one.");
   });
 
   it("cash that is short is written off with one tap", async () => {
@@ -322,7 +322,7 @@ describe("the bank's statement", () => {
     await give(file("hello"));
     await waitFor(() => expect(says("check-error")).toContain("No list of payments was found in this file."));
     await give(statement(ROWS));
-    await waitFor(() => expect(says("check-error")).toBe("This statement ends on 16 Dec, and DTS is counted from 20 Dec. Choose one that goes past that day."));
+    await waitFor(() => expect(says("check-error")).toBe("This statement ends on 16 Dec, and the balance of DTS was typed on 20 Dec. Choose one that goes past that day."));
   });
 
   it("a statement without balances still finds the missing lines, and keeps no balance", async () => {

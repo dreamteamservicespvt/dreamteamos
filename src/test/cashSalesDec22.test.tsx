@@ -169,7 +169,7 @@ describe("putting one automatic line where its money really went", () => {
     fireEvent.click(tid("move-line"));
     fireEvent.click(await waitFor(() => tid("move-to-srinu")));
     let ask = await screen.findByRole("alertdialog");
-    expect(ask.textContent).toContain("SRINU is counted from 15 Dec");
+    expect(ask.textContent).toContain("The balance of SRINU was typed on 15 Dec and held this money already, so it stays as it is. The line leaves the list.");
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(mem.__read("money_accounts/srinu")!.holds).toBeUndefined();

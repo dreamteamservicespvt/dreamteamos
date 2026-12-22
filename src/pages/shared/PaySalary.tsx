@@ -180,7 +180,7 @@ export default function PaySalary() {
     return buildUpiLink({
       upiId: upiIdOf(account),
       payeeName: account?.accountHolderName || i.member.name || "",
-      amount: i.amount,
+      amount: Math.round(i.amount), // as the page shows it and as the book counts it
       note: `DTS salary ${monthLabel}`,
     });
   };

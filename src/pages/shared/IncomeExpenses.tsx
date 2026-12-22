@@ -30,7 +30,7 @@ import { useMoneyRecords, usePeopleNames } from "@/hooks/useMoneyRecords";
 import { useToday } from "@/hooks/useToday";
 import { addMoneyEntry, deleteMoneyEntry, newMoneyId, sendOrKeep, updateMoneyEntry } from "@/services/moneyBook";
 import {
-  addTransfer, deleteTransfer, moveAutoLine, newAccountId, newTransferId, saveAccounts, saveCheck, setAccountArchived, updateTransfer,
+  addTransfer, deleteTransfer, moveAutoLine, newAccountId, newTransferId, saveAccounts, saveCheck, setAccountArchived, setInside, updateTransfer,
 } from "@/services/moneyAccounts";
 import { forgetMoneyNews, startMoneyNews, tellMoney } from "@/services/moneyNews";
 import { formatMoney } from "@/utils/formatters";
@@ -39,7 +39,8 @@ import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodBounds, per
 import { categoriesByUse, categoryOfParty, type MoneyEntry, type MoneyKind } from "@/utils/moneyBook";
 import type { MoneyEvent } from "@/utils/moneyNews";
 import {
-  accountFigures, balanceSeries, buildLedger, isCounted, ledgerCsv, ledgerTotals, saleLines, salesAccountOf, sortAccounts, totalBalance, touchesAccount,
+  accountFigures, balanceSeries, booksStart, bookStart, buildLedger, effectOn, isCounted, ledgerCsv, ledgerTotals, partOf, saleLines, salesAccountOf, sortAccounts,
+  totalBalance, touchesAccount,
   type AccountEdit, type LedgerLine, type MoneyAccount, type Transfer,
 } from "@/utils/moneyAccounts";
 import { checksDue, checkState } from "@/utils/moneyCheck";
@@ -109,7 +110,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const today = useToday();
 
   const trouble = useCallback(() => say("Could not load part of the book", "Check the connection and open the page again.", true), [say]);
-  const { accounts, records, loading, refused, recordsSince } = useMoneyRecords(uid, today, trouble);
+  const { accounts, records, loading, refused, bookSince } = useMoneyRecords(uid, today, trouble);
   const canEdit = isAdmin && !refused;
   const { entries, leads } = records;
   useEffect(startMoneyNews, []);
@@ -136,8 +137,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const skins = useMemo(() => accountSkins(accounts), [accounts]);
   const accountName = useCallback((id: string | null | undefined) => (id ? accounts.find((a) => a.id === id)?.name ?? "Old account" : "No account"), [accounts]);
 
-  // Only what is on or after each account's opening date: the owner starts the books from the balance he types (isCounted).
-  const ledger = useMemo(() => buildLedger({ ...records, accounts }).filter((l) => isCounted(l, live)), [records, accounts, live]);
+  // Only what each account's book holds: the owner starts the books from the balance he types first (isCounted).
+  const ledger = useMemo(() => buildLedger({ ...records, accounts }).filter((l) => isCounted(l, accounts)), [records, accounts]);
   const line = detail ? ledger.find((l) => l.key === detail) : undefined;
   const authors = useMemo(() => [...new Set(ledger.map((l) => l.addedBy))], [ledger]);
   const userName = usePeopleNames([...authors, line?.byUid]);
@@ -172,7 +173,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const heroValue = noAccounts ? totals.net : account ? figures.get(account.id)?.balance ?? 0 : total;
   const chartNote = useMemo(() => {
     if (points.length > 0 || !bounds || scope.length === 0) return null;
-    const days = scope.map((a) => a.openingDate).sort();
+    const days = scope.map(bookStart).sort();
     if (!days[0]) return null;
     return bounds.to < days[0]
       ? `The books start on ${shortDay(days[0])}. There is nothing before that day.`
@@ -186,11 +187,11 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   const sales = salesAccountOf(accounts);
   const defaultAccountId = useCallback((mode: SheetMode): string => {
-    const last = lastAccount(mode);
-    const ok = (id: string) => live.some((a) => a.id === id);
-    if (mode === "income") return sales?.id ?? (ok(last) ? last : live[0]?.id ?? "");
+    // The card that is open says which account somebody is busy with.
     if (account && mode !== "transfer") return account.id;
-    return ok(last) ? last : sales?.id ?? live[0]?.id ?? "";
+    const last = lastAccount(mode);
+    const used = live.some((a) => a.id === last) ? last : undefined;
+    return (mode === "income" ? sales?.id ?? used : used ?? sales?.id) ?? live[0]?.id ?? "";
   }, [live, sales, account]);
   const categories = useCallback((k: MoneyKind) => categoriesByUse(entries, k), [entries]);
   const categoryOf = useCallback((k: MoneyKind, party: string | null | undefined) => categoryOfParty(entries, k, party), [entries]);
@@ -213,19 +214,14 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const leaveCheck = () => setCheck((c) => c && { ...c, id: ++openings.current });
   // What only the check asks for.
   const checking = !!check;
-  // The sales no balance counts: those that wait for approval, and those the typed balance held already.
-  const awaiting = useMemo(() => {
-    if (!checking) return [];
-    const inside = new Set(accounts.flatMap((a) => a.inside ?? []));
-    return [...saleLines(leads, accounts, isAwaitingApproval), ...saleLines(leads, accounts).filter((l) => inside.has(l.key))];
-  }, [checking, leads, accounts]);
+  const awaiting = useMemo(() => (checking ? saleLines(leads, accounts, isAwaitingApproval) : []), [checking, leads, accounts]);
   const owed = useMemo(() => (checking ? pendingSales(leads).map((s) => ({ client: (s.lead.realName || s.lead.displayName || "").trim() || "A client", amount: s.pending })) : []), [checking, leads]);
   const checkable = useMemo(() => live.filter((a) => a.openingDate), [live]);
   const due = useMemo(() => checksDue(checkable, today), [checkable, today]);
   const canCheck = canEdit && !loading && checkable.length > 0;
 
   // The usual bills nobody has added yet. Before the count begins there is no balance they would be missing from.
-  const { bills, put: putBill } = useUsualBills(entries, today, checkable.map((a) => a.openingDate).sort()[0] ?? "", canCheck && !needsBalances);
+  const { bills, put: putBill } = useUsualBills(entries, today, booksStart(accounts), canCheck && !needsBalances);
   const billsRef = useRef<HTMLElement>(null);
   const addBill = (b: Bill) => add("expense", {
     amount: b.last.amount, guess: true, category: b.last.category, description: b.title === b.last.category ? "" : b.title, party: b.last.party,
@@ -253,12 +249,13 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   /** Accounts, new or changed, all at once. A balance typed for now is told to the others. */
   const saveAll = async (edits: AccountEdit[]): Promise<boolean> => {
-    // What moved since the day it is counted from has to be known first: it is taken off a balance typed for now, and none of it may
+    // What moved since the day it is counted from has to be known first: a balance typed for now held it already, and none of it may
     // change its place with the accounts.
-    const days = edits.flatMap((e) => [e.input.openingDate, e.existing?.openingDate]).filter((d): d is string => !!d).sort();
-    const known = await recordsSince(days[0] ?? today);
     const typed = edits.filter((e) => e.input.asOfNow).map((e) => ({ name: e.input.name.trim(), amount: e.input.openingBalance }));
-    return write(saveAccounts(edits, uid, today, accounts, known),
+    const days = edits.flatMap((e) => [e.input.openingDate, e.existing && bookStart(e.existing)]).filter((d): d is string => !!d).sort();
+    const book = await bookSince(days[0] ?? today, typed.length > 0);
+    if (accounts.length === 0 && book.accounts.length > 0) throw new Error("Somebody else has added the accounts just now. Look at what they hold first.");
+    return write(saveAccounts(edits, uid, today, book.accounts, book.records),
       typed.length > 0 ? { act: "balance", amount: Math.round(typed.reduce((sum, a) => sum + a.amount, 0) * 100) / 100, accounts: typed } : null);
   };
   const startFrom = async (a: MoneyAccount, opening: number) => {
@@ -281,9 +278,10 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   }), [today, accountName]);
 
   const remove = useCallback(async (l: LedgerLine) => {
+    const moves = accounts.some((a) => !a.archived && effectOn(l, a) !== 0);
     const yes = await ask({
       title: `Delete this ${l.kind}?`,
-      text: `“${lineTitle(l, accountName)}”, ${formatMoney(l.amount)} on ${shortDay(l.date)}. The balances change with it, and it cannot be undone.`,
+      text: `“${lineTitle(l, accountName)}”, ${formatMoney(l.amount)} on ${shortDay(l.date)}. ${moves ? "The balances change with it, and it" : "No balance changes: the typed one held it already. It"} cannot be undone.`,
       action: "Delete",
     });
     if (!yes) return;
@@ -294,30 +292,41 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     } catch {
       say("Could not delete", "Check the connection and try again.", true);
     }
-  }, [ask, accountName, say, checking, write, eventOf]);
+  }, [ask, accounts, accountName, say, checking, write, eventOf]);
 
   /** An automatic line, into the account its money really went through. */
   const move = async (l: LedgerLine, to: MoneyAccount): Promise<boolean> => {
-    if (l.date < to.openingDate) {
+    const there = { ...l, accountId: to.id };
+    if (effectOn(there, to) === 0) {
       const yes = await ask({
         title: `Put it in ${to.name}?`,
-        text: `${to.name} is counted from ${shortDay(to.openingDate)}, so the balance typed for it already holds this money. The line leaves the list.`,
+        text: `The balance of ${to.name} was typed on ${shortDay(to.openingDate)} and held this money already, so it stays as it is.${partOf(there, to) === 0 ? " The line leaves the list." : ""}`,
         action: "Put it there", calm: true,
       });
       if (!yes) return false;
     }
-    try { await moveAutoLine(l, to.id, accounts, uid); }
+    try { await write(moveAutoLine(l, to.id, accounts, uid), null); }
     catch { say("Could not change the account", "Check the connection and try again.", true); return false; }
     const back = l.accountId!;
     say(`Now in ${to.name}`, `${formatMoney(l.amount)} · ${lineTitle(l, accountName)}`, false, () => {
-      moveAutoLine({ ...l, accountId: to.id, homeAccountId: l.homeAccountId ?? back }, back, accounts, uid)
+      write(moveAutoLine({ ...l, accountId: to.id, homeAccountId: l.homeAccountId ?? back }, back, accounts, uid), null)
         .then(() => say(`Back in ${accountName(back)}`), () => say("Could not undo it", "Check the connection and try again.", true));
     });
     return true;
   };
 
+  /** Whether the balance typed that day held a line already (`MoneyAccount.inside`). */
+  const holdInside = (key: string, inside: boolean, typed: MoneyAccount[]) => {
+    write(setInside(key, inside, typed, uid), null).catch(() => say("Could not change it", "Check the connection and try again.", true));
+  };
+
   const save = async (payload: SheetSave) => {
     let key: string;
+    /** Said on the sheet: the balance typed that day held it already, or did not. First, so that no balance jumps there and back. */
+    const saidInside = (date: string, ids: (string | undefined)[]) => {
+      const typed = payload.inside === undefined ? [] : accounts.filter((a) => a.openingDate === date && ids.includes(a.id));
+      if (typed.length > 0) holdInside(key, payload.inside!, typed);
+    };
     /** The word after saving; none over a check, which comes back and says it better. */
     const done = (title: string, description: string, kept: boolean) => { if (!checking) say(title, kept ? `${description}\n${KEPT}` : description); };
     /** What the news says about either kind. */
@@ -328,6 +337,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       const { input } = payload, was = sheet?.transfer;
       const id = was?.id ?? newTransferId();
       key = `transfer#${id}`;
+      saidInside(input.date, [input.fromId, input.toId]);
       const kept = await write(was ? updateTransfer(was, input, uid, today) : addTransfer(input, uid, today, id),
         { ...news(input.amount, was, input.date), what: "transfer", description: input.note?.trim() || undefined, account: accountName(input.fromId), to: accountName(input.toId) });
       rememberAccount("transfer", input.fromId);
@@ -337,6 +347,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       const id = was?.id ?? newMoneyId(input.kind);
       key = `${input.kind}#${id}`;
       const account = input.accountId ? accountName(input.accountId) : undefined;
+      saidInside(input.date, [input.accountId]);
       const kept = await write(was ? updateMoneyEntry(was, input, uid, today) : addMoneyEntry(input, uid, today, id),
         { ...news(input.amount, was, input.date), what: input.kind, category: input.category.trim(), description: input.description.trim(), party: input.party?.trim() || undefined, account });
       rememberAccount(input.kind, input.accountId ?? "");
@@ -415,6 +426,9 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   /** On a phone the field and what it finds go to the top, above the keyboard. */
   const startSearch = () => { setSearching(true); showActivity(); };
 
+  /** What the add sheet offers. An old entry of an archived account can be corrected without giving it another one. */
+  const choices = sheet?.entry || sheet?.transfer
+    ? [...live, ...accounts.filter((a) => a.archived && [sheet.entry?.accountId, sheet.transfer?.fromId, sheet.transfer?.toId].includes(a.id))] : live;
   const label = account ? account.name : noAccounts && !loading ? "Money left" : "Total money";
   const online = useOnline();
   const filtered = !!search.trim() || kind !== "all" || !!category;
@@ -545,10 +559,10 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
       <AnimatePresence>
         {line && (
-          <EntrySheet key="detail" line={line} accountId={account?.id} accounts={live} skins={skins} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onEdit={() => edit(line)} onDelete={() => remove(line)} onMove={(to) => move(line, to)} onClose={() => setDetail(null)} />
+          <EntrySheet key="detail" line={line} accountId={account?.id} accounts={live} skins={skins} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onEdit={() => edit(line)} onDelete={() => remove(line)} onMove={(to) => move(line, to)} onInside={(inside, typed) => holdInside(line.key, inside, typed)} onClose={() => setDetail(null)} />
         )}
         {canEdit && sheet && (
-          <AddMoneySheet key={`add-${sheet.id}`} mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} start={sheet.start} accounts={live} skins={skins} balances={balances} loading={loading} today={today} categories={categories} categoryOf={categoryOf} defaultAccountId={defaultAccountId}
+          <AddMoneySheet key={`add-${sheet.id}`} mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} start={sheet.start} accounts={choices} skins={skins} balances={balances} loading={loading} today={today} categories={categories} categoryOf={categoryOf} defaultAccountId={defaultAccountId}
             onManageAccounts={() => { setSheet(null); manage(); }} onClose={() => setSheet(null)} onSave={save} />
         )}
         {canCheck && check && !sheet && !line && !managing && (
@@ -565,7 +579,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
               return id;
             }}
             onArchive={async (a, archived) => {
-              try { await setAccountArchived(a, archived, accounts, await recordsSince(a.openingDate)); }
+              try { await write(setAccountArchived(a, archived, accounts, (await bookSince(bookStart(a))).records), null); }
               catch { say("Could not change the account", "Check the connection and try again.", true); }
             }} />
         )}

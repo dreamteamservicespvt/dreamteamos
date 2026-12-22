@@ -39,6 +39,8 @@ describe("how far back the books are read", () => {
   it("from the earliest live account; entries three months at least, for the usual bills", () => {
     expect(reachOf([acc("2026-12-20"), acc("2026-12-10"), acc("2025-01-01", true)], TODAY)).toEqual({ auto: "2026-12-10", entries: "2026-09-01" });
     expect(reachOf([acc("2026-06-15")], TODAY)).toEqual({ auto: "2026-06-15", entries: "2026-06-15" });
+    // Typed again yesterday, its entries stay on the page, so they are still read.
+    expect(reachOf([{ ...acc("2026-12-21"), since: "2026-06-15" }], TODAY)).toEqual({ auto: "2026-06-15", entries: "2026-06-15" });
   });
   it("before the first account: every entry, and today's sales for the balance about to be typed", () => {
     expect(reachOf([], TODAY)).toEqual({ auto: TODAY, entries: "" });
@@ -94,13 +96,38 @@ describe("the records of the book", () => {
   it("for an earlier day they are read once; while loading, a change of the accounts is refused", async () => {
     account("dts");
     const view = book();
-    await expect(view.result.current.recordsSince(TODAY)).rejects.toThrow("still loading");
-    const { recordsSince, records } = await ready(view);
-    expect(await recordsSince("2026-12-15")).toBe(records);
-    const wide = await recordsSince("2026-10-01");
+    await expect(view.result.current.bookSince(TODAY)).rejects.toThrow("still loading");
+    const { bookSince, records } = await ready(view);
+    expect((await bookSince("2026-12-15")).records).toBe(records);
+    const { records: wide } = await bookSince("2026-10-01");
     expect(ids(wide.leads)).toEqual(["after", "before", "that-morning"]);
     expect(ids(wide.payroll)).toEqual(["new", "old"]);
     expect(wide.entries).toBe(records.entries);
+  });
+  it("a balance typed for now waits for the server: what this phone had kept may be without this morning's sale", async () => {
+    account("dts"); mem.__unanswered("leads");
+    const view = book();
+    act(() => mem.__answer("leads")); await ready(view);
+    expect((await view.result.current.bookSince(TODAY, true)).accounts.map((a) => a.id)).toEqual(["dts"]);
+
+    // Another phone, that only has its own memory yet.
+    cleanup(); mem.__unanswered("expenses");
+    const slow = book(); await ready(slow);
+    let answer: unknown;
+    const asked = slow.result.current.bookSince(TODAY, true).then((b) => { answer = b.records; });
+    await act(async () => { await new Promise((r) => setTimeout(r, 150)); });
+    expect(answer).toBeUndefined();
+    act(() => mem.__answer("expenses"));
+    await asked;
+    expect(ids((answer as { entries: { id: string }[] }).entries)).toEqual(["autumn", "now"]);
+  });
+  it("without internet it says so at once, and nothing is typed on top of old figures", async () => {
+    account("dts"); mem.__unanswered("payroll_lines");
+    const { bookSince, records } = await ready(book());
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await expect(bookSince(TODAY, true)).rejects.toThrow("needs the internet");
+    expect((await bookSince(TODAY)).records).toBe(records); // a new name or an archived account can wait
+    online.mockRestore();
   });
   it("a refused read says so once and never leaves the page waiting", async () => {
     account("dts"); mem.__failReads("leads"); mem.__failReads("payroll_lines");

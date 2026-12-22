@@ -153,7 +153,7 @@ export function validateMoneyEntry(
   if (!category) return "Choose a category.";
   if (category.length > 60) return "Keep the category under 60 letters.";
   if (input.kind === "expense" && /^salar(y|ies)$/i.test(category) && category !== storedCategory?.trim()) {
-    return "Salaries come from Payroll automatically. Record them in Pay Salary, not here.";
+    return "Salaries come in by themselves from Pay Salary. For somebody who is not listed there, tap + Other and write it another way, like “Team leader pay”.";
   }
   const description = input.description.trim();
   if (!description) return "Write what it was for.";

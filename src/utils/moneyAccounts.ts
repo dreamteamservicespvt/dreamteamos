@@ -21,8 +21,8 @@ import type { PayrollLine } from "../types/payroll.js";
  * the sale or the payment it came from. The one thing stored about them is an admin's correction of WHERE one of them went
  * (`holds`): a salary handed over in cash, a sale the client paid into the owner's own account.
  *
- * An account counts only what is dated on or after its OPENING DATE: the balance typed in already includes everything
- * before it, so counting an old sale again would add it twice.
+ * An account's balance is the one that was TYPED, and what moved after it: the typed one already includes everything before it, so
+ * counting an old sale again would add it twice. Its entries are shown from the day its first balance was typed (`bookStart`).
  *
  * Pure: no React, no Firestore. The server reads it too (`api/money`), so what it imports is written with a relative path ending in `.js`.
  */
@@ -39,10 +39,15 @@ export interface MoneyAccount {
   id: string;
   name: string;
   kind: AccountKind;
-  /** What it held on `openingDate`, in rupees (may be negative: an overdraft). */
+  /** What it held when that was typed, in rupees (may be negative: an overdraft). */
   openingBalance: number;
-  /** `yyyy-MM-dd`. */
+  /** The day it was typed for (`yyyy-MM-dd`): with nothing `inside`, what the account held as that day began. */
   openingDate: string;
+  /**
+   * The day its first balance was typed: its entries are shown from then on (2026-12-23). A balance typed again later is a new number to count
+   * from, and must not take the month's entries off the page. Absent = `openingDate`.
+   */
+  since?: string;
   /** Approved sales and Payroll's salaries go through this account. At most one is used (the first, by order). */
   salesLand: boolean;
   archived: boolean;
@@ -50,11 +55,14 @@ export interface MoneyAccount {
   /** Automatic lines an admin moved INTO this account by hand, by line key (2026-12-22). A key is held by one account at most. */
   holds?: string[];
   /**
-   * Automatic lines whose money the typed balance held already, though the app did not count them yet: a client pays at nine, the
-   * balance is typed at ten, the sale is approved at eleven. Counted then, it would be in the balance twice (2026-12-22). By line key;
-   * `accountsChange` writes them, and they are left out like everything older than the balance.
+   * Lines of `openingDate` whose money the typed balance held already, by line key; `accountsChange` writes them. Everything the app knew of
+   * that day when somebody read the balance off the bank, and what waited for approval: a client pays at nine, the balance is typed at ten,
+   * the sale is approved at eleven. They are shown and summed like any other line, but they never move the balance that was typed, also not
+   * when one of them is corrected or deleted later (2026-12-23).
    */
   inside?: string[];
+  /** The other way round: older cash sales that waited for approval when the box was counted. Cash is approved when it is handed over, so they count then. */
+  outside?: string[];
   /** The balances somebody read off the bank (or counted in the cash box) and typed in, newest first (2026-12-22, `utils/moneyCheck`). */
   checks?: BalanceCheck[];
 }
@@ -112,17 +120,22 @@ const readKeys = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((k
 export function toMoneyAccount(id: string, raw: Record<string, unknown>): MoneyAccount {
   const opening = Number(raw.openingBalance);
   const order = Number(raw.order);
+  const isDay = (day: unknown): day is string => typeof day === "string" && DATE_RE.test(day);
+  // Typed in the first hours of 23 Dec, by a version that wrote `inside` and not yet `since`: its book began that day.
+  const since = isDay(raw.since) ? raw.since : Array.isArray(raw.inside) && isDay(raw.openingDate) ? raw.openingDate : undefined;
   return {
     id,
     name: typeof raw.name === "string" ? raw.name.trim() : "",
     kind: typeof raw.kind === "string" && KINDS.has(raw.kind) ? (raw.kind as AccountKind) : "bank",
     openingBalance: Number.isFinite(opening) ? opening : 0,
-    openingDate: typeof raw.openingDate === "string" && DATE_RE.test(raw.openingDate) ? raw.openingDate : "",
+    openingDate: isDay(raw.openingDate) ? raw.openingDate : "",
     salesLand: raw.salesLand === true,
     archived: raw.archived === true,
     order: Number.isFinite(order) ? order : 0,
+    ...(since ? { since } : {}),
     holds: readKeys(raw.holds),
     inside: readKeys(raw.inside),
+    outside: readKeys(raw.outside),
     checks: readChecks(raw.checks),
   };
 }
@@ -135,8 +148,10 @@ export interface AccountInput {
   salesLand: boolean;
   /** The balance was read off the bank (or counted) this moment, so it already holds what moved earlier today: `accountsChange`. */
   asOfNow?: boolean;
-  /** `MoneyAccount.inside`, worked out by `accountsChange`. Absent = as it is. */
+  /** `since`, `inside` and `outside` of `MoneyAccount`, worked out by `accountsChange`. Absent = as they are. */
+  since?: string;
   inside?: string[];
+  outside?: string[];
 }
 
 /** Why an account cannot be saved, in plain words, or null. `others` = the other accounts (for the name check). */
@@ -161,7 +176,9 @@ export function accountFields(input: AccountInput): Record<string, unknown> {
     openingBalance: Math.round(input.openingBalance * 100) / 100,
     openingDate: input.openingDate,
     salesLand: input.salesLand,
+    ...(input.since ? { since: input.since } : {}),
     ...(input.inside ? { inside: input.inside } : {}),
+    ...(input.outside ? { outside: input.outside } : {}),
   };
 }
 
@@ -299,12 +316,13 @@ function salaryMoney(payroll: PayrollLine[], accounts: MoneyAccount[]): LedgerLi
   const accountId = salesAccountOf(accounts)?.id ?? null;
   const lines: LedgerLine[] = [];
   for (const l of payroll) {
-    if (!isPaidLine(l) || !(l.netSalary > 0)) continue;
+    if (!isPaidLine(l) || !(Math.round(l.netSalary) > 0)) continue;
     const date = dayOf(l.paidAt);
     if (!date) continue;
     lines.push({
       key: `salary#${l.id}`,
-      source: "salary", kind: "expense", date, amount: l.netSalary, accountId,
+      // Pay Salary shows, copies and transfers whole rupees; Profit & Loss counts them the same way.
+      source: "salary", kind: "expense", date, amount: Math.round(l.netSalary), accountId,
       category: "Salary", description: `${l.memberName || "Team member"} · ${l.month}`,
       proofUrl: l.receiptUrl || undefined, byUid: l.paidBy || undefined,
       auto: true, createdAtSec: 0,
@@ -372,17 +390,24 @@ export interface MoneyRecords {
 }
 export interface LedgerInput extends MoneyRecords { accounts: MoneyAccount[] }
 
+type AutoMoney = Pick<MoneyRecords, "leads" | "payroll" | "settlements">;
+const autoMoney = ({ leads, payroll, settlements = [] }: AutoMoney, accounts: MoneyAccount[]): LedgerLine[] =>
+  [...saleMoney(leads, accounts), ...salaryMoney(payroll, accounts), ...incentiveMoney(settlements, accounts)];
+const autoLines = (records: AutoMoney, accounts: MoneyAccount[]): LedgerLine[] => placed(autoMoney(records, accounts), accounts);
+
+/** What clients have paid into a bank and nobody has approved yet. Cash is handed over when it is approved. */
+const paidWaiting = (leads: Lead[], accounts: MoneyAccount[]): LedgerLine[] => saleMoney(leads, accounts, isAwaitingApproval).filter((l) => l.paidBy !== "cash");
+
 /** Every movement, newest day first; inside a day the one written last first. */
-export function buildLedger({ entries, transfers, leads, payroll, accounts, settlements = [] }: LedgerInput): LedgerLine[] {
-  const auto = [...saleMoney(leads, accounts), ...salaryMoney(payroll, accounts), ...incentiveMoney(settlements, accounts)];
-  const lines = [...entries.map(entryLine), ...transfers.map(transferLine), ...placed(auto, accounts)];
+export function buildLedger({ entries, transfers, accounts, ...auto }: LedgerInput): LedgerLine[] {
+  const lines = [...entries.map(entryLine), ...transfers.map(transferLine), ...autoLines(auto, accounts)];
   return lines.sort((a, b) => (a.date === b.date ? b.createdAtSec - a.createdAtSec || (a.key < b.key ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
 
 // ── Balances and statistics ────────────────────────────────────────────────────────────────────────────────────────
 
 export interface AccountFigures {
-  /** Opening balance + every movement dated on or after the opening date (up to `upTo` when given). */
+  /** The typed balance and what moved since then (or what that comes to at the end of `upTo`). */
   balance: number;
   /** Money in / out inside the window, transfers included (they are movements of this account). */
   inflow: number;
@@ -394,12 +419,17 @@ const paise = (n: number) => Math.round(n * 100);
 /** The part of a line that moves a balance — what a form can say before anything is saved. */
 export type Movement = Pick<LedgerLine, "kind" | "date" | "amount" | "accountId" | "toAccountId"> & { key?: string };
 
-/** The balance typed for this account held the line's money already. */
-const isInside = (line: Movement, account: MoneyAccount): boolean => !!line.key && !!account.inside?.length && account.inside.includes(line.key);
+const isOneOf = (keys: string[] | undefined, line: Movement): boolean => !!line.key && !!keys?.length && keys.includes(line.key);
 
-/** The signed effect of a line on one account, in paise; 0 when it does not touch it or predates its opening date. */
-export function effectOn(line: Movement, account: MoneyAccount): number {
-  if (!account.openingDate || line.date < account.openingDate || isInside(line, account)) return 0;
+/** The balance typed for this account held the line's money already. A line dated anew to a later day is no longer in it. */
+export const isInside = (line: Movement, account: MoneyAccount): boolean => line.date <= account.openingDate && isOneOf(account.inside, line);
+
+/** The first day of an account's book; "" while no balance was typed for it. */
+export const bookStart = (account: Pick<MoneyAccount, "since" | "openingDate">): string =>
+  account.since && account.since < account.openingDate ? account.since : account.openingDate;
+
+/** What a line did to one account, in paise, whenever that was; 0 when it does not touch it. */
+function movedBy(line: Movement, account: MoneyAccount): number {
   if (line.kind === "transfer") {
     if (line.accountId === account.id) return -paise(line.amount);
     if (line.toAccountId === account.id) return paise(line.amount);
@@ -407,6 +437,17 @@ export function effectOn(line: Movement, account: MoneyAccount): number {
   }
   if (line.accountId !== account.id) return 0;
   return line.kind === "income" ? paise(line.amount) : -paise(line.amount);
+}
+
+const isInBook = (line: Movement, account: MoneyAccount): boolean => !!account.openingDate && (line.date >= bookStart(account) || isOneOf(account.outside, line));
+
+/** What a line of the account's book came to, in paise: its money in or out, also when the balance was typed after it. */
+export const partOf = (line: Movement, account: MoneyAccount): number => (isInBook(line, account) ? movedBy(line, account) : 0);
+
+/** How a line moves the balance that was typed, in paise: 0 when it does not touch the account, is older than that balance, or was in it already. */
+export function effectOn(line: Movement, account: MoneyAccount): number {
+  const fx = account.openingDate ? movedBy(line, account) : 0;
+  return fx && (line.date < account.openingDate ? !isOneOf(account.outside, line) : isInside(line, account)) ? 0 : fx;
 }
 
 // ── Changing the accounts must not change the past (2026-12-22) ─────────────────────────────────────────────────────
@@ -429,18 +470,20 @@ function accountsWith(edits: AccountEdit[], accounts: MoneyAccount[]): MoneyAcco
  * all the old money would jump over as well, and both balances would be wrong at once. What is known at the change stays where it was
  * (`holds`); what comes after it goes the new way.
  * Between two accounts whose balance was `typed` for now it may go: each of them holds what is its own already.
+ * A payment that still waits for its approval is kept as well (2026-12-23): the client paid into the account of that day. Cash is not handed over yet.
  */
 export function linesToKeep(records: MoneyRecords, before: MoneyAccount[], after: MoneyAccount[], typed: ReadonlySet<string> = new Set()): Map<string, string[]> {
   const keep = new Map<string, string[]>();
-  const then = new Map(buildLedger({ ...records, accounts: after }).map((l) => [l.key, l]));
-  const counts = (l: LedgerLine | undefined, accounts: MoneyAccount[]) => {
+  const lines = (accounts: MoneyAccount[]) => [...autoLines(records, accounts), ...placed(paidWaiting(records.leads, accounts), accounts)];
+  const then = new Map(lines(after).map((l) => [l.key, l]));
+  const shows = (l: LedgerLine | undefined, accounts: MoneyAccount[]) => {
     const account = l && accounts.find((a) => a.id === l.accountId);
-    return !!account && effectOn(l, account) !== 0;
+    return !!account && partOf(l, account) !== 0;
   };
-  for (const l of buildLedger({ ...records, accounts: before })) {
+  for (const l of lines(before)) {
     const next = then.get(l.key);
-    // A line neither of them counts is older than both: it is inside the balances that were typed in.
-    if (!l.auto || next?.accountId === l.accountId || !(counts(l, before) || counts(next, after))) continue;
+    // A line in neither of their books is older than both.
+    if (next?.accountId === l.accountId || !(shows(l, before) || shows(next, after))) continue;
     if (typed.has(l.accountId!) && typed.has(next?.accountId ?? "")) continue;
     keep.set(l.accountId!, [...(keep.get(l.accountId!) ?? []), l.key]);
   }
@@ -448,32 +491,38 @@ export function linesToKeep(records: MoneyRecords, before: MoneyAccount[], after
 }
 
 /**
- * What to store when accounts are added or changed: `keep` for the others (`linesToKeep`), and the balance of THESE. A balance typed
- * for now already holds the sale that came in this morning, and counting starts with the whole of today, so what has moved so far
- * is taken off what is stored: right after saving, the account holds exactly what was typed. A sale of today that still waits for its approval
- * is in the bank as well but not in the app; it is written down as `inside`, so the approval does not add it a second time.
+ * What to store when accounts are added or changed: `keep` for the others (`linesToKeep`), and the balance of THESE.
+ *
+ * A balance typed for now is stored as it was typed. It already holds the sale that came in this morning, so every line of today the app
+ * knows is written down as `inside` it, and so is what a client paid today and nobody has approved yet. All of them, whichever account they
+ * are in now: an entry put into the right account at noon did not move this money at noon.
+ * With another day than today it is what the account held as THAT day began: every line of the day counts.
+ *
+ * Cash is another matter: it is approved when it is handed over, so until then it is not in the box, whichever day that is counted for.
+ * A cash sale from before the day is written down as `outside`.
  */
 export function accountsChange(records: MoneyRecords, accounts: MoneyAccount[], edits: AccountEdit[]): { inputs: AccountInput[]; keep: Map<string, string[]> } {
-  const sameDay = (e: AccountEdit) => e.existing?.openingDate === e.input.openingDate;
-  // Typed again on the same day, what was inside the balance this morning still is. Another day starts a new count.
-  const before = (e: AccountEdit) => (sameDay(e) ? e.existing?.inside ?? [] : []);
-  const after = accountsWith(edits.map((e) => ({ ...e, input: { ...e.input, inside: e.input.inside ?? before(e) } })), accounts);
-  const keep = linesToKeep(records, accounts, after, new Set(edits.filter((e) => e.input.asOfNow).map((e) => e.id)));
-  const ledger = buildLedger({ ...records, accounts: after.map((a) => (keep.has(a.id) ? { ...a, holds: [...(a.holds ?? []), ...keep.get(a.id)!] } : a)) });
-  // Cash is another matter: it is approved when it is handed over, so until then it is not in the box that was counted.
-  const waiting = saleLines(records.leads, after, isAwaitingApproval).filter((l) => l.paidBy !== "cash");
-  const inputs = edits.map((e) => {
-    if (!e.input.asOfNow) return sameDay(e) || !e.existing ? e.input : { ...e.input, inside: [] };
-    const saved = after.find((a) => a.id === e.id)!;
-    const moved = ledger.reduce((sum, l) => sum + effectOn(l, saved), 0);
-    return { ...e.input, openingBalance: (paise(e.input.openingBalance) - moved) / 100, inside: [...before(e), ...waiting.filter((l) => effectOn(l, saved) !== 0).map((l) => l.key)] };
+  const keep = linesToKeep(records, accounts, accountsWith(edits, accounts), new Set(edits.filter((e) => e.input.asOfNow).map((e) => e.id)));
+  const waiting = saleMoney(records.leads, accounts, isAwaitingApproval);
+  const known = [...records.entries.map(entryLine), ...records.transfers.map(transferLine), ...autoMoney(records, accounts), ...waiting.filter((l) => l.paidBy !== "cash")];
+  const cash = waiting.filter((l) => l.paidBy === "cash");
+  const inputs = edits.map((e): AccountInput => {
+    const { openingDate: day, asOfNow } = e.input;
+    if (!asOfNow && e.existing?.openingDate === day) return e.input;
+    const had = e.existing?.since;
+    return {
+      ...e.input,
+      since: had && had < day ? had : day,
+      inside: asOfNow ? known.filter((l) => l.date >= day).map((l) => l.key) : [],
+      outside: cash.filter((l) => l.date < day).map((l) => l.key),
+    };
   });
   return { inputs, keep };
 }
 
 /**
- * Each account's balance now (or on `upTo`), and its money in and out inside `window` (null = all of it).
- * Integer paise inside, so 0.1 + 0.2 stays 0.30.
+ * Each account's balance now (or at the end of `upTo`), and its money in and out inside `window` (null = all of it).
+ * Integer paise inside, so 0.1 + 0.2 stays 0.30. An earlier day is worked out backwards from now: what was typed is what is known.
  */
 export function accountFigures(
   accounts: MoneyAccount[],
@@ -484,10 +533,10 @@ export function accountFigures(
   for (const a of accounts) {
     let balance = paise(a.openingBalance), inflow = 0, outflow = 0;
     for (const line of ledger) {
-      if (opts.upTo && line.date > opts.upTo) continue;
-      const fx = effectOn(line, a);
+      balance += effectOn(line, a);
+      const fx = partOf(line, a);
       if (!fx) continue;
-      balance += fx;
+      if (opts.upTo && line.date > opts.upTo) { balance -= fx; continue; }
       const inWindow = !opts.window || (line.date >= opts.window.from && line.date <= opts.window.to);
       if (inWindow) { if (fx > 0) inflow += fx; else outflow -= fx; }
     }
@@ -496,27 +545,32 @@ export function accountFigures(
   return out;
 }
 
+/** The first day of the books: the earliest of the accounts in use. "" before the first of them. */
+export const booksStart = (accounts: MoneyAccount[]): string => accounts.filter((a) => !a.archived && a.openingDate).map(bookStart).sort()[0] ?? "";
+
 /**
  * Does this line belong to the books? (2026-12-21, owner: "forget the old history; I tell what cash and bank hold today, count from
- * then".) Once accounts exist, a line counts only from its account's opening date: an older sale, entry or salary is neither shown
+ * then".) Once accounts exist, a line is shown only from the first day of its account's book: an older sale, entry or salary is neither shown
  * nor added, and an entry with no account (from before accounts) is left out too. With no account at all, everything shows so the
- * page still works before the first setup. A transfer counts when it is on or after the opening date of either end.
+ * page still works before the first setup. A transfer is in the books when it is in those of either end.
+ * `accounts`: all of them. One that is not used any more leaves the total, not the list: its entries stay, as far back as the books in use go.
  */
 export function isCounted(line: Movement, accounts: MoneyAccount[]): boolean {
-  if (accounts.length === 0) return true;
-  const find = (id: string | null | undefined) => (id ? accounts.find((a) => a.id === id) : undefined);
-  const from = (a: MoneyAccount | undefined) => !!a && !!a.openingDate && line.date >= a.openingDate && !isInside(line, a);
-  if (line.kind === "transfer") return from(find(line.accountId)) || from(find(line.toAccountId));
-  return from(find(line.accountId));
+  if (accounts.every((a) => a.archived)) return true;
+  const shown = (id: string | null | undefined) => {
+    const a = id ? accounts.find((x) => x.id === id) : undefined;
+    return !!a && isInBook(line, a) && (!a.archived || line.date >= booksStart(accounts));
+  };
+  return shown(line.accountId) || (line.kind === "transfer" && shown(line.toAccountId));
 }
 
 /**
  * What an account will hold once a form is saved: its balance now, with what the edited line had done to it taken back,
  * plus what the new one does. The add sheet shows it while the amount is typed, so an extra zero or the wrong account is
- * seen before it is saved.
+ * seen before it is saved. `then`: the account as the form will leave it, when it also says what the typed balance held (`inside`).
  */
-export function balanceAfter(account: MoneyAccount, balance: number, next: Movement, previous?: Movement): number {
-  return (paise(balance) - (previous ? effectOn(previous, account) : 0) + effectOn(next, account)) / 100;
+export function balanceAfter(account: MoneyAccount, balance: number, next: Movement, previous?: Movement, then = account): number {
+  return (paise(balance) - (previous ? effectOn(previous, account) : 0) + effectOn(next, then)) / 100;
 }
 
 export interface BalancePoint {
@@ -534,26 +588,28 @@ const MOST_STEPS = 800;
 /**
  * The balance day by day inside `window` (null = since the books opened), for the line under the total.
  *
- * It starts on the day EVERY given account was open. Before its opening date an account's balance is simply not known, and
+ * It starts on the day EVERY given account had its book. Before that an account's balance is simply not known, and
  * starting earlier would draw a jump on that day that no money made. The first point is the balance before that day's
  * movements, so books opened today already draw a line; the last is today, or the period's last day if that is earlier.
  * Empty when the window is entirely before the books opened. After some two years it takes every second day, then every third …
  * (`MOST_STEPS`): each point is still exactly what was held at the end of its day, and the last day is always there.
  */
 export function balanceSeries(accounts: MoneyAccount[], ledger: LedgerLine[], window: { from: string; to: string } | null, today: string): BalancePoint[] {
-  const opened = accounts.reduce((latest, a) => (a.openingDate > latest ? a.openingDate : latest), "");
+  const opened = accounts.map(bookStart).sort().pop();
   if (!opened) return [];
   const start = window && window.from > opened ? window.from : opened;
   const end = window && window.to < today ? window.to : today;
   if (start > end) return [];
 
+  // From what is held now, back to the morning of the first day.
   let balance = accounts.reduce((sum, a) => sum + paise(a.openingBalance), 0);
   const byDay = new Map<string, number>();
   for (const line of ledger) {
-    const fx = accounts.reduce((sum, a) => sum + effectOn(line, a), 0);
-    if (!fx || line.date > end) continue;
-    if (line.date < start) balance += fx;
-    else byDay.set(line.date, (byDay.get(line.date) ?? 0) + fx);
+    balance += accounts.reduce((sum, a) => sum + effectOn(line, a), 0);
+    const fx = accounts.reduce((sum, a) => sum + partOf(line, a), 0);
+    if (!fx || line.date < start) continue;
+    balance -= fx;
+    if (line.date <= end) byDay.set(line.date, (byDay.get(line.date) ?? 0) + fx);
   }
 
   const points: BalancePoint[] = [{ date: start, balance: balance / 100 }];

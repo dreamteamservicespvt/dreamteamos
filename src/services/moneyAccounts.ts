@@ -1,5 +1,6 @@
-import { arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch, type WriteBatch } from "firebase/firestore";
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, writeBatch, type WriteBatch } from "firebase/firestore";
 import { db } from "@/services/firebase";
+import { listenWithWord, type OnWord } from "@/services/moneyListen";
 import {
   accountFields, accountsChange, linesToKeep, toMoneyAccount, toTransfer, transferFields, validateAccount, validateTransfer,
   type AccountEdit, type AccountInput, type BalanceCheck, type LedgerLine, type MoneyAccount, type MoneyRecords, type Transfer, type TransferInput,
@@ -16,19 +17,23 @@ import {
  * word: on a phone that never had the book, a slow line makes Firestore answer "none" out of its own empty store after ten seconds, and a
  * second set of accounts would be typed (2026-12-23). For the same reason a refused read is not an empty list.
  */
-export function listenMoneyAccounts(onChange: (accounts: MoneyAccount[]) => void, onRefused: (e: Error) => void): () => void {
+export function listenMoneyAccounts(onChange: (accounts: MoneyAccount[]) => void, onRefused: (e: Error) => void, onWord?: OnWord): () => void {
   return onSnapshot(
     collection(db, "money_accounts"),
     { includeMetadataChanges: true }, // or the server's own "none" would not be told: it changes nothing but who says it
-    (snap) => { if (!snap.empty || !snap.metadata.fromCache) onChange(snap.docs.map((d) => toMoneyAccount(d.id, d.data()))); },
+    (snap) => {
+      if (!snap.empty || !snap.metadata.fromCache) onChange(snap.docs.map((d) => toMoneyAccount(d.id, d.data())));
+      onWord?.("accounts", !snap.metadata.fromCache);
+    },
     onRefused,
   );
 }
 
-export function listenTransfers(onChange: (transfers: Transfer[], loaded: boolean) => void, onError?: (e: Error) => void): () => void {
-  return onSnapshot(
-    collection(db, "money_transfers"),
+export function listenTransfers(onChange: (transfers: Transfer[], loaded: boolean) => void, onError?: (e: Error) => void, onWord?: OnWord): () => void {
+  return listenWithWord(
+    query(collection(db, "money_transfers")),
     (snap) => onChange(snap.docs.map((d) => toTransfer(d.id, d.data())), true),
+    (sure) => onWord?.("transfers", sure),
     (err) => { onChange([], true); onError?.(err); },
   );
 }
@@ -108,6 +113,16 @@ export async function moveAutoLine(line: LedgerLine, toId: string, accounts: Mon
     // Also from the account it is in now: moved and taken back within a second, that account's list has not come back yet.
     else if (a.holds?.includes(line.key) || (line.homeAccountId && a.id === line.accountId)) batch.update(ref, { holds: arrayRemove(line.key), ...stamp });
   }
+  await batch.commit();
+}
+
+/**
+ * Was the line in the balance that was typed that day, or did it move it? The app takes what it knew of the day as `inside`; what was paid in
+ * the morning and entered at noon only somebody who was there can tell (2026-12-23). `accounts`: those whose balance was typed for that day.
+ */
+export async function setInside(key: string, inside: boolean, accounts: MoneyAccount[], uid: string): Promise<void> {
+  const batch = writeBatch(db);
+  for (const a of accounts) batch.update(doc(db, "money_accounts", a.id), { inside: inside ? arrayUnion(key) : arrayRemove(key), updatedBy: uid, updatedAt: serverTimestamp() });
   await batch.commit();
 }
 

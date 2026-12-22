@@ -1,5 +1,6 @@
-import { collection, getDocs, onSnapshot, query, Timestamp, where, type Query, type QuerySnapshot } from "firebase/firestore";
+import { collection, getDocs, query, Timestamp, where, type Query, type QuerySnapshot } from "firebase/firestore";
 import { db } from "@/services/firebase";
+import { listenWithWord, type OnWord } from "@/services/moneyListen";
 import type { CommissionSettlement, Lead } from "@/types";
 import type { PayrollLine } from "@/types/payroll";
 
@@ -25,16 +26,16 @@ const everySold = (): Query => query(collection(db, "leads"), where("saleDone", 
 const noIndex = (e: unknown): boolean => (e as { code?: string } | null)?.code === "failed-precondition";
 
 /** `onRecords` gets one part at a time, as each of them answers. A refused read is an empty part, so that the page never waits for ever. */
-export function listenAutoRecords(since: string, onRecords: (part: Partial<AutoRecords>) => void, onError?: (e: Error) => void): () => void {
+export function listenAutoRecords(since: string, onRecords: (part: Partial<AutoRecords>) => void, onError?: (e: Error) => void, onWord?: OnWord): () => void {
   let stopped = false;
   const stops: (() => void)[] = [];
-  const listen = (q: Query, take: (snap: QuerySnapshot) => void, refused: (e: Error) => void) => { stops.push(onSnapshot(q, take, refused)); };
+  const listen = (part: string, q: Query, take: (snap: QuerySnapshot) => void, refused: (e: Error) => void) => { stops.push(listenWithWord(q, take, (sure) => onWord?.(part, sure), refused)); };
   const takeLeads = (snap: QuerySnapshot) => onRecords({ leads: rows<Lead>(snap) });
   const noLeads = (e: Error) => { onRecords({ leads: [] }); onError?.(e); };
 
-  listen(soldSince(since), takeLeads, (e) => { if (stopped) return; if (noIndex(e)) listen(everySold(), takeLeads, noLeads); else noLeads(e); });
-  listen(paidSince("payroll_lines", since), (snap) => onRecords({ payroll: rows<PayrollLine>(snap) }), () => onRecords({ payroll: [] }));
-  listen(paidSince("commission_settlements", since), (snap) => onRecords({ settlements: rows<CommissionSettlement>(snap) }), () => onRecords({ settlements: [] }));
+  listen("leads", soldSince(since), takeLeads, (e) => { if (stopped) return; if (noIndex(e)) listen("every lead", everySold(), takeLeads, noLeads); else noLeads(e); });
+  listen("payroll", paidSince("payroll_lines", since), (snap) => onRecords({ payroll: rows<PayrollLine>(snap) }), () => onRecords({ payroll: [] }));
+  listen("settlements", paidSince("commission_settlements", since), (snap) => onRecords({ settlements: rows<CommissionSettlement>(snap) }), () => onRecords({ settlements: [] }));
   return () => { stopped = true; stops.forEach((stop) => stop()); };
 }
 

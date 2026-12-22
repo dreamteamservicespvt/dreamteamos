@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleAlert, LoaderCircle, Plus } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { AccountBadge, AmountField, Rupees, Segmented } from "@/components/money/parts";
@@ -17,11 +17,13 @@ import { ACCOUNT_KINDS, validateAccount, type AccountEdit, type AccountKind, typ
 
 interface Row { id: string; existing?: MoneyAccount; name: string; kind: AccountKind; amount: string; /** Added here by hand, so its kind is asked. */ extra?: boolean }
 
-const FIRST: Omit<Row, "id">[] = [
-  { name: "DTS bank", kind: "bank", amount: "" },
-  { name: "Cash", kind: "cash", amount: "" },
-  { name: "Personal", kind: "personal", amount: "" },
+/** Their ids are the same on every phone: two people who start the count in the same minute make one set of accounts, not two. */
+const FIRST: Row[] = [
+  { id: "bank", name: "DTS bank", kind: "bank", amount: "" },
+  { id: "cash", name: "Cash", kind: "cash", amount: "" },
+  { id: "personal", name: "Personal", kind: "personal", amount: "" },
 ];
+const rowsOf = (accounts: MoneyAccount[]): Row[] => accounts.map((a) => ({ id: a.id, existing: a, name: a.name, kind: a.kind, amount: "" }));
 
 export default function StartSheet({ accounts, balances, today, newId, onSave, onClose }: {
   /** Every account, archived ones too (a new name may not repeat theirs). */
@@ -35,13 +37,19 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
 }) {
   const live = useMemo(() => accounts.filter((a) => !a.archived), [accounts]);
   const starting = live.length === 0;
-  const [rows, setRows] = useState<Row[]>(() => (starting
-    ? FIRST.map((r) => ({ ...r, id: newId() }))
-    : live.map((a) => ({ id: a.id, existing: a, name: a.name, kind: a.kind, amount: "" }))));
+  const [rows, setRows] = useState<Row[]>(() => (starting ? FIRST.map((r) => (accounts.length === 0 ? r : { ...r, id: newId() })) : rowsOf(live)));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const first = useRef<HTMLInputElement>(null);
+  /** Somebody else has started the count while this sheet was open: it goes on with the accounts there are now, not with a second set. */
+  const [overtaken, setOvertaken] = useState(false);
+  const began = useRef(starting);
+  useEffect(() => {
+    if (!began.current || starting || busy.current) return;
+    began.current = false;
+    setRows(rowsOf(live)); setError(null); setOvertaken(true);
+  }, [starting, live, saving]);
 
   const change = (id: string, part: Partial<Row>) => { setRows((all) => all.map((r) => (r.id === id ? { ...r, ...part } : r))); setError(null); };
   const typed = (r: Row) => r.amount.trim() !== "" && r.amount !== "-";
@@ -59,10 +67,11 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (busy.current) return;
-    const edits = rows.filter(typed).map((r): AccountEdit => ({
-      id: r.id, existing: r.existing,
-      input: { name: r.name, kind: r.kind, openingBalance: Number(r.amount), openingDate: today, salesLand: r.existing ? r.existing.salesLand : r.id === salesId, asOfNow: true },
-    }));
+    const edits = rows.filter(typed).map((r): AccountEdit => {
+      const existing = r.existing && (accounts.find((a) => a.id === r.id) ?? r.existing);
+      const { name, kind, salesLand } = existing ?? { name: r.name, kind: r.kind, salesLand: r.id === salesId };
+      return { id: r.id, existing, input: { name, kind, salesLand, openingBalance: Number(r.amount), openingDate: today, asOfNow: true } };
+    });
     if (edits.length === 0) { setError("Type what at least one account holds."); return; }
     const names = [...accounts.filter((a) => !edits.some((e) => e.id === a.id)), ...edits.map((e) => ({ id: e.id, name: e.input.name }))];
     for (const e of edits) {
@@ -86,7 +95,7 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
           </button>
         </>
       )}>
-      <p className="mn-tip is-lead">{starting
+      <p className="mn-tip is-lead" data-test={overtaken ? "overtaken" : undefined}>{overtaken ? "Somebody else has typed the balances just now. Type one again only where it is wrong." : starting
         ? "Open the bank app, count the cash, and type what each one holds right now. From this moment every sale, salary and entry moves it by itself."
         : "Type what each one really holds right now. An account you leave empty stays as it is."}</p>
       <div className="mn-block mn-group">
@@ -107,7 +116,7 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
           <Plus size={20} strokeWidth={2.3} aria-hidden="true" /> Another account
         </button>
       </div>
-      <p className="mn-tip">{starting ? "Leave one empty if you do not use it. A name can be changed: tap it. Anything older than now is left out." : "The count starts again from today for the ones you type."}</p>
+      <p className="mn-tip">{starting ? "Leave one empty if you do not use it. A name can be changed: tap it. Anything older than now is left out." : "The count goes on from what you type. The entries stay in the list."}</p>
     </MoneySheet>
   );
 }

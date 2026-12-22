@@ -74,9 +74,11 @@ describe("the count starts from the typed balance", () => {
   });
 
   it("test balances typed before the real start are gone with the first real one", async () => {
-    const testing = book({ ...records, entries: [spent("trial", "2026-12-21", 123, "x")] });
-    await addAccount(input({ openingBalance: 10, openingDate: "2026-12-21" }), "u1", "2026-12-21", [], book());
+    // Made by the version of 21 Dec: neither `inside` nor `since`.
+    mem.__seed("money_accounts/old", { name: "DTS", kind: "bank", openingBalance: 10, openingDate: "2026-12-21", salesLand: true, archived: false, order: 1 });
+    const testing = book({ ...records, entries: [spent("trial", "2026-12-21", 123, "old")] });
     expect(held(testing).DTS).not.toBe(50000);
+    expect(shown(testing)).toContain("expense#trial");
     await change("DTS", { openingBalance: 50000, openingDate: TODAY, asOfNow: true }, testing);
     expect(held(testing)).toEqual({ DTS: 50000 });
     expect(shown(testing)).toEqual(["early_1#opening", "salary#p2"]);
@@ -98,7 +100,7 @@ describe("a sale paid before the balance was typed and approved after it", () =>
     const noon = approved(morning);
     // Only the cash one: cash is approved when it is handed over.
     expect(held(noon)).toEqual({ DTS: 50800 });
-    expect(shown(noon)).toEqual(["cash_1#opening"]);
+    expect(shown(noon)).toEqual(["cash_1#opening", "paid_1#opening"]);
   });
 
   it("one recorded after it is new money", async () => {
@@ -112,11 +114,12 @@ describe("a sale paid before the balance was typed and approved after it", () =>
     const noon = approved(book({ leads: [morning.leads[0], lead("noon", TODAY, 2000, { verificationStatus: "pending" })] }));
     await change("DTS", { openingBalance: 60000, asOfNow: true }, noon);
     expect(held(noon)).toEqual({ DTS: 60000 });
-    expect(the("DTS").inside).toEqual(["paid_1#opening"]);
+    expect(the("DTS").inside).toEqual(["paid_1#opening", "noon_1#opening"]);
 
     await change("DTS", { openingBalance: 70000, openingDate: "2026-12-24", asOfNow: true }, noon, "2026-12-24");
     expect(the("DTS").inside).toEqual([]);
     expect(held(noon)).toEqual({ DTS: 70000 });
+    expect(shown(noon)).toEqual(["noon_1#opening", "paid_1#opening"]);
   });
 
   it("a new name or type leaves the balance and what is inside it alone", async () => {
@@ -129,45 +132,45 @@ describe("a sale paid before the balance was typed and approved after it", () =>
     await add({}, morning);
     const records = approved(book({ leads: [morning.leads[0], lead("noon", TODAY, 2000)] }));
     const account = the("DTS"), ledger = buildLedger({ ...records, accounts: [account] }).filter((l) => isCounted(l, [account]));
-    const uncounted = saleLines(records.leads, [account]).filter((l) => account.inside!.includes(l.key));
     const bank = (lines: [string, number][], began: number): BankStatement => ({
       lines: lines.map(([date, amount]) => ({ date, amount, text: "UPI" })), from: TODAY, to: "2026-12-24", closing: began + lines.reduce((s, [, a]) => s + a, 0), gaps: 0,
     });
-    const right = matchStatement({ account, ledger, awaiting: uncounted, statement: bank([[TODAY, 1500], [TODAY, 2000]], 48500), today: "2026-12-24" });
+    const right = matchStatement({ account, ledger, awaiting: [], statement: bank([[TODAY, 1500], [TODAY, 2000]], 48500), today: "2026-12-24" });
     expect(right).toMatchObject({ off: 0, found: 2, missing: [], extra: [], before: 0 });
     expect(right.opening).toBeUndefined();
+    // The same while nobody has approved it yet.
+    const pending = { ...records, leads: [morning.leads[0], records.leads[1]] };
+    const waiting = matchStatement({
+      account, ledger: buildLedger({ ...pending, accounts: [account] }), awaiting: saleLines(pending.leads, [account], isAwaitingApproval), statement: bank([[TODAY, 1500], [TODAY, 2000]], 48500), today: "2026-12-24",
+    });
+    expect(waiting).toMatchObject({ off: 0, found: 2, missing: [], extra: [], before: 0 });
 
     // It reached the bank only the day after: the typed balance did not hold it, and starting from the bank's own figure puts it right.
-    const late = matchStatement({ account, ledger, awaiting: uncounted, statement: bank([[TODAY, 2000], ["2026-12-24", 1500]], 50000), today: "2026-12-24" });
+    const late = matchStatement({ account, ledger, awaiting: [], statement: bank([[TODAY, 2000], ["2026-12-24", 1500]], 50000), today: "2026-12-24" });
     expect(late).toMatchObject({ off: 1500, missing: [], extra: [], opening: 50000, before: 0 });
     await change("DTS", { openingBalance: late.opening!, inside: [] }, records);
     expect(held(records)).toEqual({ DTS: 53500 });
 
-    // Not in the bank at all: it was never in the balance, and nothing is said about it.
-    const never = matchStatement({ account, ledger, awaiting: uncounted, statement: bank([[TODAY, 2000]], 50000), today: "2026-12-24" });
-    expect(never).toMatchObject({ off: 0, missing: [], extra: [] });
+    // Not in the bank at all: the balance is right, and the sale is named, because the list says it came in.
+    const never = matchStatement({ account, ledger, awaiting: [], statement: bank([[TODAY, 2000]], 50000), today: "2026-12-24" });
+    expect(never).toMatchObject({ off: 0, missing: [], extra: [{ key: "paid_1#opening" }], before: 0 });
     expect(never.opening).toBeUndefined();
   });
 
   it("“start from … instead” still means what the day began with", async () => {
-    const early = lead("early", TODAY, 1000);
-    const records = book({ leads: [early, morning.leads[0]] });
-    // Typed as the balance of that morning, though it was the balance of now: 1,000 too much, and 1,500 more waits inside.
-    await add({}, records);
-    await change("DTS", { openingBalance: 50000 }, records);
-    const done = approved(records), account = the("DTS"), ledger = buildLedger({ ...done, accounts: [account] });
-    const uncounted = saleLines(done.leads, [account]).filter((l) => account.inside!.includes(l.key));
+    // One sale waited when the balance was typed. Another was paid before it as well, and nobody had written it down yet.
+    await add({}, book({ leads: [morning.leads[0]] }));
+    const done = approved(book({ leads: [lead("early", TODAY, 1000), morning.leads[0]] })), account = the("DTS"), ledger = buildLedger({ ...done, accounts: [account] });
     expect(held(done)).toEqual({ DTS: 51000 });
-    const [start] = whyApart({ account, accounts: [account], ledger, awaiting: uncounted, check: { date: TODAY, balance: 50000 } });
+    const [start] = whyApart({ account, accounts: [account], ledger, awaiting: [], check: { date: TODAY, balance: 50000 } });
     expect(start).toMatchObject({ kind: "start", opening: 47500 });
     await change("DTS", { openingBalance: start.opening!, inside: [] }, done);
     expect(held(done)).toEqual({ DTS: 50000 });
   });
 
-  it("a sale waiting in another account's place is not written down here", async () => {
+  it("a second account typed a moment later: the sale still goes where it was paid", async () => {
     await add({}, morning);
     await add({ name: "Cash", kind: "cash", openingBalance: 500, salesLand: false }, morning);
-    expect(the("Cash").inside).toEqual([]);
     expect(held(approved(morning))).toEqual({ DTS: 50000, Cash: 1300 });
     expect(saleLines(morning.leads, all(), isAwaitingApproval)).toHaveLength(2);
   });

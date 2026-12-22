@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { addDays, format } from "date-fns";
 import { CircleAlert, LoaderCircle, Plus, ScanLine, X } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
@@ -10,7 +10,9 @@ import { attachReceipt } from "@/services/moneyReceipt";
 import { bankGuess } from "@/utils/bankStatement";
 import { formatMoney } from "@/utils/formatters";
 import { validateMoneyEntry, type MoneyEntry, type MoneyEntryInput, type MoneyKind } from "@/utils/moneyBook";
-import { balanceAfter, entryLine, isCounted, transferLine, validateTransfer, type MoneyAccount, type Movement, type Transfer, type TransferInput } from "@/utils/moneyAccounts";
+import {
+  balanceAfter, bookStart, entryLine, isCounted, isInside, partOf, transferLine, validateTransfer, type MoneyAccount, type Movement, type Transfer, type TransferInput,
+} from "@/utils/moneyAccounts";
 
 /**
  * The one place money is added or corrected. The amount first and biggest; then the account; then the category as chips, the
@@ -20,9 +22,11 @@ import { balanceAfter, entryLine, isCounted, transferLine, validateTransfer, typ
 
 export type SheetMode = MoneyKind | "transfer";
 
-export type SheetSave =
+/** `inside`: the balance typed that very day held this money already, or did not. Absent when nobody said anything about it. */
+export type SheetSave = { inside?: boolean } & (
   | { type: "entry"; input: MoneyEntryInput }
-  | { type: "transfer"; input: TransferInput };
+  | { type: "transfer"; input: TransferInput }
+);
 
 /** What a new entry opens with: a line of the bank statement, a bill of last month. All of it can still be changed. */
 export interface SheetStart {
@@ -54,7 +58,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   entry?: MoneyEntry;
   transfer?: Transfer;
   start?: SheetStart;
-  /** Live (not archived) accounts, in display order. */
+  /** Live (not archived) accounts in display order, and the archived one of an old entry that is being corrected. */
   accounts: MoneyAccount[];
   skins: Map<string, AccountSkin>;
   balances: Map<string, number>;
@@ -82,6 +86,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   const accountId = chosenId || defaultAccountId(kind);
   const fromId = chosenFromId || defaultAccountId("transfer");
   const [toId, setToId] = useState(transfer?.toId ?? start?.toId ?? "");
+  /** Paid before the balance of that day was typed (`SheetSave`)? Null until somebody says so here. */
+  const [held, setHeld] = useState<boolean | null>(null);
   /**
    * The usual category stands ready for somebody who types an entry. An amount that filled itself in (a bank line, what a check found
    * missing, a screenshot) opens on what its name was the last time, or on none: the usual one would be saved without anybody looking.
@@ -174,7 +180,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
       const input: TransferInput = { date, amount: Number(amount), fromId, toId, note: description };
       const problem = validateTransfer(input, today);
       if (problem) { setError(problem); return; }
-      payload = { type: "transfer", input };
+      payload = { type: "transfer", input, inside };
     } else {
       const cat = category === CUSTOM ? custom : category;
       const input: MoneyEntryInput = {
@@ -186,7 +192,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
       if (!accountId && accounts.length > 0) { setError(mode === "income" ? "Choose the account it went into." : "Choose the account that paid."); return; }
       const problem = validateMoneyEntry(input, today, entry?.category);
       if (problem) { setError(problem); return; }
-      payload = { type: "entry", input };
+      payload = { type: "entry", input, inside };
     }
     busy.current = true; setSaving(true); setError(null);
     try {
@@ -198,18 +204,24 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
     }
   };
 
-  // What the accounts will hold once this is saved, or why it will not show at all.
-  const next: Movement = { kind: mode, date, amount: Number(amount) || 0, accountId: mode === "transfer" ? fromId : accountId, toAccountId: mode === "transfer" ? toId : undefined };
+  // What the accounts will hold once this is saved, or why one of them stays as it is.
   const before = entry ? entryLine(entry) : transfer ? transferLine(transfer) : undefined;
-  const after = (id: string) => {
-    const a = accounts.find((x) => x.id === id), now = balances.get(id) ?? 0;
-    const balance = a && next.amount > 0 ? balanceAfter(a, now, next, before) : now;
-    return a && balance !== now ? { name: a.name, balance } : null;
+  const next: Movement = { key: before?.key ?? "new", kind: mode, date, amount: Number(amount) || 0, accountId: mode === "transfer" ? fromId : accountId, toAccountId: mode === "transfer" ? toId : undefined };
+  const ends = next.amount > 0 ? (mode === "transfer" ? [fromId, toId] : [accountId]).flatMap((id) => accounts.find((a) => a.id === id) ?? []) : [];
+  /** Typed for this very day: which came first, the balance or this, only somebody who was there can tell. */
+  const asked = ends.filter((a) => a.openingDate === date);
+  const inside = held === null || asked.length === 0 ? undefined : held;
+  const isHeld = asked.length > 0 && (inside ?? asked.every((a) => isInside(next, a)));
+  const then = (a: MoneyAccount): MoneyAccount => {
+    const others = a.inside?.filter((k) => k !== next.key) ?? [];
+    return inside === undefined || a.openingDate !== date ? a : { ...a, inside: inside ? [...others, next.key!] : others };
   };
-  const source = after(mode === "transfer" ? fromId : accountId);
-  const target = mode === "transfer" ? after(toId) : null;
+  const moves = ends.map((a) => ({ name: a.name, now: balances.get(a.id) ?? 0, balance: balanceAfter(a, balances.get(a.id) ?? 0, next, before, then(a)) })).filter((a) => a.balance !== a.now);
+  const low = moves.some((a) => a.balance < 0 && a.balance < a.now);
   const opened = accounts.find((a) => a.id === (mode === "transfer" ? fromId : accountId));
   const tooEarly = !!opened && (mode !== "transfer" || !!toId) && !isCounted(next, accounts);
+  /** In their list, and older than the balance that was typed again later. */
+  const older = ends.filter((a) => date < a.openingDate && partOf(next, a) !== 0);
 
   const yesterday = format(addDays(new Date(`${today}T00:00:00`), -1), "yyyy-MM-dd");
   const picked = date !== today && date !== yesterday;
@@ -280,11 +292,22 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
         <AccountPicks label={mode === "income" ? "Received in" : "Paid from"} accounts={accounts} skins={skins} balances={balances} loading={loading} value={accountId} onChange={setChosenId} />
       )}
       {tooEarly && opened ? (
-        <p className="mn-tip" data-warn role="status">The count for {opened.name} starts on {shortDay(opened.openingDate)}. An entry before that day is saved, but it is not shown or counted.</p>
-      ) : !loading && source && (
-        <p className="mn-tip" data-warn={source.balance < 0 || undefined} role="status">
-          After this, {source.name} holds <b className="mn-num">{formatMoney(source.balance)}</b>{target && <> and {target.name} <b className="mn-num">{formatMoney(target.balance)}</b></>}.{source.balance < 0 && " Check the amount and the account."}
-        </p>
+        <p className="mn-tip" data-warn role="status">The count for {opened.name} starts on {shortDay(bookStart(opened))}. An entry before that day is saved, but it is not shown or counted.</p>
+      ) : !loading && (
+        <>
+          {moves.length > 0 && (
+            <p className="mn-tip" data-warn={low || undefined} role="status">
+              After this, {moves.map((a, i) => <Fragment key={a.name}>{i > 0 && " and "}{a.name} {i === 0 && "holds "}<b className="mn-num">{formatMoney(a.balance)}</b></Fragment>)}.{low && " Check the amount and the account."}
+            </p>
+          )}
+          {older.length > 0 && <p className="mn-tip" data-test="older">The balance of {inWords(older.map((a) => a.name))} was typed after that day, on {shortDay(older[0].openingDate)}. This goes into the list, and that balance stays as it is.</p>}
+          {asked.length > 0 && (
+            <p className="mn-tip" data-test="held">
+              {isHeld ? `${inWords(asked.map((a) => a.name))} had this already when the balance was typed. ` : `${mode === "transfer" ? "Moved" : mode === "income" ? "Received" : "Paid"} before ${date === today ? "today's" : "that day's"} balance was typed? `}
+              <button type="button" className="mn-link" onClick={() => setHeld(!isHeld)}>{isHeld ? "Count it" : "Leave the balance"}</button>
+            </p>
+          )}
+        </>
       )}
 
       {mode !== "transfer" && (

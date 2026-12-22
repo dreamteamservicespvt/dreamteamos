@@ -5,7 +5,7 @@ import { AccountBadge, AmountField, DateField, Rupees, Segmented } from "@/compo
 import { emsOf, fitVars, shortDay } from "@/components/money/screen";
 import { accountIcon, accountSkins, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { formatMoney } from "@/utils/formatters";
-import { ACCOUNT_KINDS, cashAccountOf, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
+import { ACCOUNT_KINDS, bookStart, cashAccountOf, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
 
 /**
  * The accounts and what each holds (the first ones are typed together, on `StartSheet`). Editing one is a step inside the same sheet,
@@ -14,16 +14,24 @@ import { ACCOUNT_KINDS, cashAccountOf, validateAccount, type AccountInput, type 
  */
 
 const NEW = "new";
-interface Draft { existing?: MoneyAccount; initial: AccountInput; name: string; kind: AccountKind; opening: string; openingDate: string; salesLand: boolean }
+interface Draft {
+  existing?: MoneyAccount; initial: AccountInput; name: string; kind: AccountKind; openingDate: string; salesLand: boolean;
+  opening: string;
+  /** Somebody typed in the amount. The same number again is an answer too: it holds that much NOW. */
+  touched?: boolean;
+}
 
+const hasAmount = (d: Draft) => /\d/.test(d.opening);
+const typedBalance = (d: Draft) => (hasAmount(d) ? Number(d.opening) : 0);
+/** A balance was typed. A field that was emptied says nothing, so the account keeps the balance it has. */
+const isTyped = (d: Draft) => !!d.touched && hasAmount(d);
 /**
- * The day the count starts from. A new balance on an existing account starts it again from today: what the owner types is what it
- * holds NOW, and the days between the old opening date and today are not replayed (owner 2026-12-21: "from that time onward").
+ * The day the balance is for. A new one on an existing account is what it holds NOW, and the days between the old one and today
+ * are not replayed on top of it (owner 2026-12-21: "from that time onward").
  */
-const typedBalance = (d: Draft) => (d.opening.trim() === "" ? 0 : Number(d.opening));
-const countsFrom = (d: Draft, today: string) => (d.existing && typedBalance(d) !== d.initial.openingBalance && d.openingDate === d.initial.openingDate ? today : d.openingDate);
+const countsFrom = (d: Draft, today: string) => (d.existing && isTyped(d) && d.openingDate === d.initial.openingDate ? today : d.openingDate);
 /** Only the name, the type or the sales mark was changed: the balance stays what it is, also when money moves while the form is open. */
-const sameBalance = (d: Draft) => !!d.existing && typedBalance(d) === d.initial.openingBalance && d.openingDate === d.initial.openingDate;
+const sameBalance = (d: Draft) => !!d.existing && !isTyped(d) && d.openingDate === d.initial.openingDate;
 
 const draftOf = (initial: AccountInput, existing?: MoneyAccount): Draft => ({
   existing, initial, name: initial.name, kind: initial.kind, opening: initial.openingBalance ? String(initial.openingBalance) : "", openingDate: initial.openingDate, salesLand: initial.salesLand,
@@ -43,7 +51,7 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
   onArchive: (account: MoneyAccount, archived: boolean) => Promise<void>;
   onClose: () => void;
 }) {
-  // On the day it was typed a balance is what the account holds NOW; any later day it is what it held as that day began.
+  // On the day it was typed the form shows what the account holds now; any later day the number that was typed.
   const draftOfAccount = (a: MoneyAccount) =>
     draftOf({ name: a.name, kind: a.kind, openingBalance: a.openingDate === today ? balances.get(a.id) ?? a.openingBalance : a.openingBalance, openingDate: a.openingDate, salesLand: a.salesLand }, a);
   const [draft, setDraft] = useState<Draft | null>(() => { const a = accounts.find((x) => x.id === startEditId); return a ? draftOfAccount(a) : null; });
@@ -68,13 +76,18 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!draft || busy.current) return;
-    const { existing } = draft;
+    // As it is now: another admin may have changed it while the form was open, and what was not touched here is not put back (2026-12-23).
+    const existing = draft.existing && (accounts.find((a) => a.id === draft.existing!.id) ?? draft.existing);
+    const was = draft.initial;
     const openingDate = countsFrom(draft, today);
+    if (existing && !hasAmount(draft) && openingDate !== existing.openingDate) { setError(`Type what it held as ${shortDay(openingDate)} began.`); return; }
     const input: AccountInput = {
-      name: draft.name, kind: draft.kind, salesLand: draft.salesLand,
+      name: existing && draft.name === was.name ? existing.name : draft.name,
+      kind: existing && draft.kind === was.kind ? existing.kind : draft.kind,
+      salesLand: existing && draft.salesLand === was.salesLand ? existing.salesLand : draft.salesLand,
       ...(existing && sameBalance(draft)
         ? { openingBalance: existing.openingBalance, openingDate: existing.openingDate }
-        : { openingBalance: typedBalance(draft), openingDate, asOfNow: openingDate === today && draft.opening.trim() !== "" }),
+        : { openingBalance: typedBalance(draft), openingDate, asOfNow: openingDate === today && hasAmount(draft) }),
     };
     const problem = validateAccount(input, today, accounts, existing?.id);
     if (problem) { setError(problem); return; }
@@ -105,7 +118,7 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
             {live.map((a) => (
               <button type="button" key={a.id} className="mn-acct" data-fresh={a.id === changed || undefined} onClick={() => open(draftOfAccount(a))} aria-label={`Edit ${a.name}`}>
                 <AccountBadge kind={a.kind} skin={accountSkins(accounts).get(a.id)} />
-                <div><b><span className="mn-cut">{a.name}</span>{a.salesLand && <span className="mn-auto">Sales</span>}</b><small>Since {shortDay(a.openingDate)}</small></div>
+                <div><b><span className="mn-cut">{a.name}</span>{a.salesLand && <span className="mn-auto">Sales</span>}</b><small>Since {shortDay(bookStart(a))}</small></div>
                 <span className="mn-num"><Rupees value={balances.get(a.id) ?? a.openingBalance} /></span>
                 <ChevronRight size={16} strokeWidth={2.4} color="var(--mn-ink3)" aria-hidden="true" />
               </button>
@@ -165,12 +178,13 @@ function AccountForm({ slide, draft, change, today, cash, skin, now, nameRef, ba
 
       <div className="mn-block mn-group">
         <label className="mn-field"><span>Name</span><input ref={nameRef} value={draft.name} onChange={(e) => change({ name: e.target.value })} maxLength={40} placeholder="DTS, Cash, Srinu …" aria-label="Account name" autoComplete="off" /></label>
-        <div className="mn-field"><span>{from === today ? "It holds now" : `Start of ${shortDay(from)}`}</span><AmountField row value={draft.opening} onChange={(opening) => change({ opening })} label="Balance in rupees" inputRef={balanceRef} test="opening-balance" allowMinus /></div>
+        <div className="mn-field"><span>{from === today ? "It holds now" : `${untouched ? "Held on" : "Start of"} ${shortDay(from)}`}</span><AmountField row value={draft.opening} onChange={(opening) => change({ opening, touched: true })} label="Balance in rupees" inputRef={balanceRef} test="opening-balance" allowMinus /></div>
         <div className="mn-field"><span>Counted from</span>
           <DateField value={from} max={today} label="Balance date" onChange={(openingDate) => change({ openingDate })}>{from === today ? "Today" : shortDay(from)}</DateField>
         </div>
       </div>
-      <p className="mn-tip">{untouched ? "Not what the account really holds? Type what it holds now, and the count starts again from today." : draft.kind === "cash" ? "Sales paid in cash and the entries from this day on move the balance. Anything older is left out." : "Sales, entries and salaries from this day on move the balance. Anything older is left out."}</p>
+      <p className="mn-tip">{untouched ? "Not what the account really holds? Type what it holds now. The count goes on from that number, and the entries stay in the list."
+        : `${draft.kind === "cash" ? "Sales paid in cash and the entries" : "Sales, entries and salaries"} ${from === today ? "from now" : "from this day"} on move the balance.${draft.existing ? "" : " Anything older is left out."}`}</p>
 
       <div className="mn-block mn-group">
         <label className="mn-field is-tall">

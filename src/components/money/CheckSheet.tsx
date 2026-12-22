@@ -125,7 +125,7 @@ export default function CheckSheet({ draft, onChange, accounts, skins, ledger, a
     const balance = Number(draft.typed);
     if (!/\d/.test(draft.typed)) { setError(cash ? "Type how much cash there is." : "Type the balance the bank shows."); return; }
     if (Math.abs(balance) > MAX_BALANCE) { setError("That balance looks too large. Check the zeros."); return; }
-    if (heldOn(account, ledger, draft.day) === null) { setError(`${account.name} is counted from ${shortDay(account.openingDate)}. Choose that day or a later one.`); return; }
+    if (heldOn(account, ledger, draft.day) === null) { setError(`The balance of ${account.name} was typed on ${shortDay(account.openingDate)}. Choose that day or a later one.`); return; }
     go({ step: "result", statement: undefined });
     save(account, draft.day, balance);
   };
@@ -138,7 +138,7 @@ export default function CheckSheet({ draft, onChange, accounts, skins, ledger, a
       const opened = await openStatement(file, key);
       if (opened.to < account.openingDate) {
         setLocked(null);
-        setError(`This statement ends on ${shortDay(opened.to)}, and ${account.name} is counted from ${shortDay(account.openingDate)}. Choose one that goes past that day.`);
+        setError(`This statement ends on ${shortDay(opened.to)}, and the balance of ${account.name} was typed on ${shortDay(account.openingDate)}. Choose one that goes past that day.`);
         return;
       }
       go({ step: "result", statement: opened });
@@ -434,7 +434,7 @@ function Findings({ account, accounts, statement, found, owed, nameOfAccount, bu
       {found.opening !== undefined && (
         <div className="mn-block mn-group">
           <Row test="why-start" disabled={busy} icon={<i className="mn-way" aria-hidden="true"><Plus size={16} strokeWidth={2.8} /></i>} title={`Start from ${formatMoney(found.opening)} instead`}
-            text={`The bank held this as ${shortDay(account.openingDate)} began. The app starts from ${formatMoney(account.openingBalance)}.`} onClick={() => void onStartFrom(found.opening!)} />
+            text={`The bank held this as ${shortDay(account.openingDate)} began, and the balance typed that day does not go with it.`} onClick={() => void onStartFrom(found.opening!)} />
         </div>
       )}
 

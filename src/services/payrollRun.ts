@@ -379,8 +379,8 @@ export async function markSalaryPaid(
       ...(input.incentive ? { incentive: input.incentive } : {}),
       ...(notWorked ? { earlyPay: { from: notWorked.from, to: notWorked.to, workingDays: notWorked.workingDays } } : {}),
       paymentStatus: "completed" satisfies PaymentStatus,
-      paidAt: serverTimestamp(),
-      paidBy: actor.uid,
+      // The day the money went stays. A receipt attached the next week made last month's salary leave the bank today (2026-12-23).
+      ...(alreadyPaid && existing.data()?.paidAt ? {} : { paidAt: serverTimestamp(), paidBy: actor.uid }),
       ...(extras.transactionId ? { transactionId: extras.transactionId } : {}),
       ...(extras.receiptUrl ? { receiptUrl: extras.receiptUrl } : {}),
       ...(extras.receiptName ? { receiptName: extras.receiptName } : {}),

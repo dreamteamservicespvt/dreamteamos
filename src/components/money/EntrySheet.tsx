@@ -4,15 +4,16 @@ import { Check, ChevronRight, FileText, Pencil, Trash2 } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { lineTitle, lineWhat } from "@/components/money/lineWords";
 import { AccountBadge, CategoryTile, Rupees, Swatch } from "@/components/money/parts";
-import { shortDay } from "@/components/money/screen";
+import { inWords, shortDay } from "@/components/money/screen";
 import type { AccountSkin } from "@/components/money/accountStyle";
 import { paymentModeLabel } from "@/utils/moneyBook";
 import { PAID_BY_LABEL } from "@/utils/salePayments";
-import { signOf, type LedgerLine, type MoneyAccount } from "@/utils/moneyAccounts";
+import { bookStart, isInside, signOf, type LedgerLine, type MoneyAccount } from "@/utils/moneyAccounts";
 
 /**
  * One movement in full: everything the row had to shorten, its picture, and where an automatic line comes from. An automatic line
- * is changed where it was made; only the account it went through can be put right here, because nothing else in the app knows it.
+ * is changed where it was made; only the account it went through can be put right here, because nothing else in the app knows it, and
+ * whether a balance typed on that very day held it already.
  */
 
 /** Where an automatic line comes from, and so where it is changed. */
@@ -22,7 +23,7 @@ const ORIGIN: Partial<Record<LedgerLine["source"], string>> = {
   incentive: "Settlements paid this incentive, so it was added by itself. It changes only in Settlements.",
 };
 
-export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete, onMove, onClose }: {
+export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete, onMove, onInside, onClose }: {
   line: LedgerLine;
   accountId?: string;
   /** Live (not archived) accounts, in display order. */
@@ -35,6 +36,8 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   onDelete: () => void;
   /** Puts an automatic line into another account; false when it was not done. */
   onMove: (to: MoneyAccount) => Promise<boolean>;
+  /** Says whether the balance typed for these accounts that day held the money already. */
+  onInside: (inside: boolean, accounts: MoneyAccount[]) => void;
   onClose: () => void;
 }) {
   const [choosing, setChoosing] = useState(false);
@@ -50,6 +53,9 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   const proof = l.entry?.receiptUrl ?? l.proofUrl;
   const movable = canEdit && l.auto && accounts.length > 1;
   const went = income ? "Went into" : "Paid from";
+  /** Typed for this very day: which came first, the balance or this, only somebody who was there can tell. */
+  const typed = canEdit ? accounts.filter((a) => a.openingDate === l.date && (a.id === l.accountId || a.id === l.toAccountId)) : [];
+  const inside = typed.length > 0 && typed.every((a) => isInside(l, a));
 
   const facts: [string, React.ReactNode][] = transfer
     ? [["From", account(l.accountId)], ["To", account(l.toAccountId)]]
@@ -85,7 +91,7 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
             {accounts.map((a) => (
               <button type="button" key={a.id} className="mn-acct" onClick={() => void choose(a)} aria-pressed={a.id === l.accountId} disabled={moving} data-test={`move-to-${a.id}`}>
                 <AccountBadge kind={a.kind} skin={skins.get(a.id)} />
-                <div><b><span className="mn-cut">{a.name}</span></b><small>{(l.homeAccountId ?? l.accountId) === a.id ? "Its usual account" : `Since ${shortDay(a.openingDate)}`}</small></div>
+                <div><b><span className="mn-cut">{a.name}</span></b><small>{(l.homeAccountId ?? l.accountId) === a.id ? "Its usual account" : `Since ${shortDay(bookStart(a))}`}</small></div>
                 {a.id === l.accountId && <Check size={19} strokeWidth={2.6} color="var(--mn-tint)" aria-hidden="true" />}
               </button>
             ))}
@@ -113,6 +119,14 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
               {ORIGIN[l.source]}
               {l.homeAccountId ? ` It is kept in ${nameOfAccount(l.accountId)}. By itself it would ${income ? "go to" : "come from"} ${nameOfAccount(l.homeAccountId)}.` : movable ? ` If the money ${income ? "went into" : "came from"} another account, tap ${nameOfAccount(l.accountId)}.` : ""}
             </p>
+          )}
+          {typed.length > 0 && (
+            <div className="mn-block mn-group">
+              <label className="mn-field is-tall">
+                <span>In the typed balance<small>{inWords(typed.map((a) => a.name))} {typed.length > 1 ? "were" : "was"} typed on this day. On: this was {transfer ? "moved" : income ? "received" : "paid"} before that, so the balance does not move.</small></span>
+                <input type="checkbox" role="switch" className="mn-switch" checked={inside} onChange={(e) => onInside(e.target.checked, typed)} data-test="inside" />
+              </label>
+            </div>
           )}
           {proof && <Proof key={proof} url={proof} name={l.source === "salary" ? "Payment receipt" : l.paidBy === "cash" ? "Photo of the cash" : "Payment screenshot"} />}
         </div>

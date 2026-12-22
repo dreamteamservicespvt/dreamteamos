@@ -22,7 +22,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import admin from "firebase-admin";
 import { addDays, istDay, istHour } from "../src/devos/core/days.js";
 import { cronAuthProblem } from "../src/utils/cronAuth.js";
-import { accountFigures, buildLedger, isCounted, ledgerTotals, toMoneyAccount, toTransfer, totalBalance, type MoneyAccount } from "../src/utils/moneyAccounts.js";
+import { accountFigures, booksStart, buildLedger, isCounted, ledgerTotals, toMoneyAccount, toTransfer, totalBalance, type MoneyAccount } from "../src/utils/moneyAccounts.js";
 import { MONEY_APP_HOST, MONEY_ROLES, isMoneyRole } from "../src/utils/moneyApp.js";
 import { toMoneyEntry, type MoneyKind } from "../src/utils/moneyBook.js";
 import { checksDue } from "../src/utils/moneyCheck.js";
@@ -250,7 +250,7 @@ const toAll = (people: Person[], today: string, what: string, news: MoneyNews, o
 async function morning(db: admin.firestore.Firestore, today: string) {
   const people = await withPhones(db, "reminders");
   if (people.length === 0) return { told: 0, rang: 0 };
-  const { live, from } = await openAccounts(db);
+  const { all, live, from } = await openAccounts(db);
   if (!from) return { told: 0, rang: 0 };
   const news: Told[] = [];
 
@@ -260,7 +260,7 @@ async function morning(db: admin.firestore.Firestore, today: string) {
 
   // The usual bills: on their day, and once more three days later.
   const spent = await db.collection("expenses").where("date", ">=", billsFrom(today)).get();
-  const bills = billsDue(spent.docs.map((d) => toMoneyEntry("expense", d.id, d.data())), today, from).filter((b) => b.day === today || addDays(b.day, 3) === today);
+  const bills = billsDue(spent.docs.map((d) => toMoneyEntry("expense", d.id, d.data())), today, booksStart(all)).filter((b) => b.day === today || addDays(b.day, 3) === today);
   if (bills.length > 0) news.push(...toAll(people, today, "bills", billNews(bills.map((b) => ({ title: b.title, amount: b.last.amount }))), "do=bills"));
   return tell(db, news);
 }
@@ -298,7 +298,7 @@ async function evening(db: admin.firestore.Firestore, today: string) {
     leads: leads.docs.map((d) => ({ id: d.id, ...d.data() }) as Lead),
     payroll: payroll.docs.map((d) => ({ id: d.id, ...d.data() }) as PayrollLine),
     settlements: settlements.docs.map((d) => ({ id: d.id, ...d.data() }) as CommissionSettlement),
-  }).filter((l) => isCounted(l, live));
+  }).filter((l) => isCounted(l, all));
   const moved = ledger.filter((l) => l.date === today);
   // Typed today counts too, whatever day it is for: "nothing was added" would be wrong.
   const byHand = ledger.filter((l) => !l.auto && (l.date === today || (l.createdAtSec > 0 && istDay(l.createdAtSec * 1000) === today))).length;
