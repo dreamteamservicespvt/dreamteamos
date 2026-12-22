@@ -17,11 +17,11 @@ paths:
 
 No schema files or migrations exist. Shapes are the TypeScript interfaces in `src/types/*`.
 Timestamps are typed `any` (Firestore `Timestamp`/`serverTimestamp()`); `Timestamp.now()` is used
-inside arrays. **Composite indexes:** since 2026-10-13 `firestore.indexes.json` (root, with `firebase.json` pointing at
-it — indexes only, no rules, and `.firebaserc` → `dts-manager`) holds the bell's `notifications (userId ↑, createdAt ↓)`.
-It is the only one written down: every other composite index a query needs lives only in the console [NOT CONFIRMED],
-so a `firebase deploy --only firestore:indexes` asks whether to delete the console's others — answer **No** (or first
-add them: `firebase firestore:indexes > firestore.indexes.json` exports the live list).
+inside arrays. **Composite indexes:** `firestore.indexes.json` (root, with `firebase.json` pointing at
+it — indexes only, no rules, and `.firebaserc` → `dts-manager`) holds both that exist: the bell's `notifications (userId ↑, createdAt ↓)` and
+the money page's `leads (saleDone ↑, lastUpdated ↑)`. Both READY, and no other in the project (read back 2026-12-23): a query that needs one
+more gets it in that file, then `firebase deploy --only firestore:indexes --project dts-manager --account manaclgs@gmail.com
+--non-interactive` (never `--force`: it deletes what the file lacks).
 
 ### Core collections
 | Collection (doc id) | Type | Key fields / notes |

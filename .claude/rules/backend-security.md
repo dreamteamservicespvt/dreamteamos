@@ -345,8 +345,8 @@ Gemini key), the production API base URL, and CORS allow-lists in `api/*`.
   person with a long unread backlog reads and writes each unread row once. A person who dismisses more than ~180 of
   their newest 200 rows one by one sees fewer than 20 until they Clear all (the window stops at 200). On a phone a
   toast now sits at the bottom for its 5 s, over whatever is there (a chat's message box, a sticky Save bar); swipe
-  it right to close it. The bell's index is in `firestore.indexes.json`, but whether it exists live is
-  [NOT CONFIRMED] (the CLI here was not signed in). Checked by unit tests, the services on the in-memory Firestore,
+  it right to close it. The bell's index is live (read back from the project,
+  2026-12-23). Checked by unit tests, the services on the in-memory Firestore,
   the real Topbar and UpdatePopup in jsdom (`notificationInboxOct13`, `notificationRowsOct13`) and a browser
   harness. Not checked against live Firebase, push, or the published rule for `notification_state`.
 

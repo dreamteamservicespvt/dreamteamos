@@ -302,8 +302,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   listen to the voice-overs in Flow — does a duo clip's second line now fit its half at 17–20 words, and is the slower run
   (up to ~2–4 min while the script is improved) acceptable?; make one Real Owner Duo (Male + Female) ad from two real photos — attach owner
   photo 1 then 2 with each frame prompt in ChatGPT / Gemini, then one Flow clip: are both faces their own, on their own
-  sides, and does only the speaker's mouth move?; deploy the bell's index (`firebase login`, then
-  `firebase deploy --only firestore:indexes`, answering **No** to deleting other indexes) or check it in the console;
+  sides, and does only the speaker's mouth move?;
   on a phone dismiss one notification by swiping, mark one unread, and watch a toast appear at the bottom;
   in the live bell press Mark all read, then Clear all (and Undo), then reopen
   the app on another device. Does it stay read / empty?; refine one poster ("red and gold colours, headline …", "leave out the

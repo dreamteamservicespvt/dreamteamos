@@ -166,7 +166,7 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 ## 25 / 27. STATUS AND RISKS
 
 - Not possible to test here: real logins, a real phone's face / finger and notification bar. Drawn and driven in Chrome and the Safari engine with made-up data.
-- `firestore.indexes.json` has `leads (saleDone, lastUpdated)`; until it is deployed the page reads every lead with a sale (dearer, never wrong).
+- The index `leads (saleDone, lastUpdated)` is live (read back 2026-12-23). Without it the page would read every lead with a sale: dearer, never wrong.
 - The Android app of DTS-OS is its own copy: it shows the new pages only after a new APK.
 - Old sales have no `paidBy` and stay in the sales account; put one right with the sale's Edit, or move its line by its account in the details.
 - `expenses`, `other_income`, `money_accounts`, `money_transfers` are written by the four admins (rules of 2026-12-21); a
