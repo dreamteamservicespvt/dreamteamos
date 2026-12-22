@@ -111,6 +111,10 @@ one-photo notes.
 number's last month (same business name) and opens as its renewal even without Renew; **"Not a renewal — this is a different business
 on the same number"** saves `SmmSaleSpec.separateBusiness`. When that last month had nothing posted, the note says to ask the tech
 admin for Restart month instead of recording a sale (`smm.md` §9.9). My Leads no longer prefills a month already renewed.
+**Bank or cash (owner, 2026-12-22: "a sale paid in cash must go to the Cash account").** Where an amount is typed as received the form asks **Paid
+by: Bank / UPI · Cash** (`components/sales/PaidByChoice`): `SaleDetail.paidBy` for the money taken at the sale, `SalePayment.paidBy` for a balance
+collected later (My Leads → Collect); `"cash"` or absent = bank. It decides only which account of Income & Expenses the money lands in (`money.md`
+§9.26), never the revenue or the commission. SalesApprovals shows "Cash" beside the amount, and Edit can correct it later.
 **Sale dates, payments and commission (owner, 2026-10-15).** (1) **"Month starts on"** — an SMM sale asks the day its month
 starts (`SmmSaleSpec.startDate`, `data-test="sale-smm-start"`): a renewal opens on the renewed month's end date
 (`renewal.previousEnd` — always, even recorded late), refuses an earlier day ("The last month runs until 5 Oct — the next
@@ -184,6 +188,8 @@ verifies (10% loyalty discount) → member uploads a feedback video.
   while one has work. Revoking an approval keeps the order on the tech side ("Pending approval"); only a
   rejection takes it out. (Before: edits were locked after assignment with update notes instead, and a
   delete left the job with a `saleDeleted` banner — jobs flagged that way earlier keep their banner.)
+- **Bank or cash (owner, 2026-12-22):** every payment of a sale says whether it came by bank / UPI (the usual) or in cash; cash goes to the Cash
+  account of Income & Expenses.
 - **Sale dates and payments (owner, 2026-10-15):** an SMM sale says when its month starts (a renewal on the old end
   date or later, never earlier; a new client on the sale day unless changed). A balance is dated the day the money came —
   never before the sale, never in the future. Editing a sale never drops or re-dates a recorded payment; the advance is

@@ -182,7 +182,7 @@ legacy users without the field active.
 | Attendance overrides, holidays, leave approval | | ✅ | ✅ | | ✅ (sales side) | | |
 | Manage tech payroll | ✅ (no route) | ✅ | | | | | |
 | Sales payroll / settlements | | | | | ✅ | request | |
-| Income & Expenses — add / edit / delete expenses and other income (2026-12-19; UI only). Tech and sales admin: full controls too (2026-12-21, `/tech-admin/money`, `/sales-admin/money`) | ✅ (`/main-admin/money`) | | | | | | ✅ (`/accounts/money`) |
+| Income & Expenses — add / edit / delete expenses and other income, accounts, transfers, the balance check (UI and, since 2026-12-21, the Firestore rules); the DTS Money phone app is for the same four (`moneyApp.MONEY_ROLES`) | ✅ (`/main-admin/money`) | ✅ (`/tech-admin/money`) | | | ✅ (`/sales-admin/money`) | | ✅ (`/accounts/money`) |
 | Cinematic Ads | | ✅ | | | | | |
 | Manage AI Accounts (any Flow/paid account: add, assign, disable, delete; settings) | ✅ (no route) | ✅ | ✅ | | | | |
 | Add own Flow accounts, "using now", record / correct own credits | | ✅ | ✅ | ✅ | | | |
@@ -260,7 +260,7 @@ redirects to `/` (`orders-work.md` §9.24, `ai-accounts.md` §9.25).
 `dashboard` (Dashboard) · `team` (TeamManagement: all users, create admins) · `revenue`
 (RevenueOverview) · `tech` (TechDepartment) · `sales` (SalesDepartment) · `sessions`
 (SessionHistory) · `accounts` (Accounts: finance overview; its button opens Income & Expenses) · `money` (shared/IncomeExpenses,
-2026-12-19) · `profit` (shared/Profit) ·
+2026-12-19; `?do=check|bills`, `?add=expense|income|transfer`, `?entry=<line key>` open that part) · `profit` (shared/Profit) ·
 `settings` (Settings) · `salary` (shared/MySalary) · `clients` (shared/Clients).
 
 ### tech_admin — `/tech-admin/*`
@@ -271,7 +271,7 @@ legacy `agreements` (shared/HrCenter) · `drive` (DriveManagement: member Drive 
 `training` (TrainingModules) · `sessions` · `activity` (ActivityHistory) · `settings` · `salary`
 (shared/MySalary) · `work-assign` (WorkAssign) · `work-assign/:memberId` (MemberAssignments;
 `?verify=<id>` deep link) · `work-reports` (shared/WorkReports) · `payroll` (shared/Payroll) ·
-`profit` · `orders` (Orders) · `clients` · `feedback-upsell` (shared/FeedbackUpsell, read-only
+`profit` · `money` (shared/IncomeExpenses, 2026-12-21) · `orders` (Orders) · `clients` · `feedback-upsell` (shared/FeedbackUpsell, read-only
 ratings) · `tools` (shared/Tools: AI platform, script duration checker, generation history) ·
 `ai-accounts` (shared/AiAccounts) · `cinematic-ads` (CinematicAds) · `chat` (shared/Chat) · `meeting` (shared/Meeting) ·
 `chat-monitor` (shared/AdminChatMonitor).
@@ -282,7 +282,7 @@ ratings) · `tools` (shared/Tools: AI platform, script duration checker, generat
 (LeadsManagement) · `leads/:memberId` (MemberLeadsDetail) · `schedule-numbers` · `approvals`
 (SalesApprovals: pending/verified/rejected, date filters, disputes, frozen numbers) ·
 `client-lookup` · `settlements` (`?member=<uid>` deep link) · `payroll` (sales-admin/Payroll) ·
-`attendance` · `profit` · `analytics` · `training` · `scripts` (sales-member/SalesScripts) ·
+`attendance` · `profit` · `money` (shared/IncomeExpenses, 2026-12-21) · `analytics` · `training` · `scripts` (sales-member/SalesScripts) ·
 `sessions` · `settings` · `hr` and `agreements` · `history` (ActivityHistory) · `clients` ·
 `feedback-upsell` · `chat` · `meeting` · `chat-monitor` · `salary`.
 

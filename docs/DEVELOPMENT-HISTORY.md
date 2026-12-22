@@ -4,6 +4,48 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-23 — Money, part 2: DTS Money on the phone, cash sales, a monthly balance check, Profit & Loss in the same design
+
+Owner (22 Dec, then away: "do everything and push"): a sale paid in cash must go to the Cash account; once a month the balance is checked against
+the bank statement, "so a missed entry is found"; Profit & Loss in the same design; and whatever else I would suggest. Then: Income & Expenses
+alone as an app on his and Govardhan's phones ("only this one page"), each with their own login, opened with the phone's face / thumb / PIN, with
+news in the app AND on top of the phone "like Instagram" when an expense is added; and a light / dark switch at the top for this page only. "I
+start using it tomorrow; from the moment we type how much is in the bank, count by itself." How it works now: `money.md` §9.26 (new file).
+
+**Built.** (1) `paidBy` "bank" | "cash" on a sale and on each later payment, asked in the sale form and at Collect; the ledger sends cash to the Cash
+account. (2) `CheckSheet`: type what the bank shows and get "it matches" or the likely reasons (only ones that are exact to the paisa), or give the
+statement (PDF with its password, .xls, .xlsx, CSV) and get the lines the app lacks, ready to add. (3) The app: a second Vite entry at its own
+address, own worker, sign-in, lock, bell, settings, install steps for Android and iPhone, a screenshot shared straight into the expense form,
+`api/money` with two daily notices. (4) `StartSheet`: every balance on one sheet, Start counting. (5) Usual bills offered when they are due. (6) `ThemeSwitch`
+on `<html data-mn>`. (7) The Profit & Loss page; `computeProfit` untouched.
+
+**Decisions.** An own address, because a phone treats every page inside an installed app's address as that app (`dreamteamos.vercel.app` is DTS-OS's).
+No APK: this computer has neither Java nor the Android SDK, and an installed web app gives the lock, the notifications and the sharing. A statement
+is read on the device and goes nowhere, not to Gemini either. The reader knows no bank: it trusts the running balance, which proves its own reading. The
+phone's lock is checked on the phone (WebAuthn): it guards against somebody holding it; the data is guarded by the login and the rules. Pushes are data
+only, drawn by the app's own worker, to a list of phones apart from DTS-OS's. No new Firestore rule was needed.
+
+**Wrong before, right now.** Incentives paid in Settlements never left the sales account. A sale paid before the balance was typed and approved after it
+was counted twice (`inside[]`). The page listened to EVERY lead ever called at each opening; now only to sales written since counting began (index
+`leads (saleDone, lastUpdated)`; without it every lead with a sale). "Empty" out of the browser's own store was taken for "no accounts yet". Profit
+& Loss showed a profit without its costs for a moment, counted a refused collection as ₹0, and rounded to whole rupees. A category somebody typed with
+a computed line's name is kept apart. `main.tsx`'s chunk recovery is `services/deploymentReload` now, shared by both entries.
+
+**Different for the team.** The sale form asks Bank / UPI or Cash (Bank is chosen). Team results on Profit & Loss are words (Good from ₹2 for every ₹1
+of cost, Just enough from ₹1, else Low) instead of percents, and no person's salary is shown there. When a screenshot, a statement line or a
+check fills in an amount, the category is the one that name had last time, else what the bank's own words suggest (`bankGuess`: charges
+and tax, interest, a refund), else it must be chosen.
+
+Files: `money.md`'s table. Also `components/sales/{SaleForm,PaidByChoice}`, `SalesApprovals`, `MyLeads`, `utils/{salePayments,saleEdit,salesRevenue}`,
+`vercel.json`, `vite.config.ts`, `firestore.indexes.json`, `pdfjs-dist` (new library, loaded only for a PDF statement).
+Tested: 329 test files, 5,046 tests (`autoExtrasNov05` had to run once more alone: the computer was busy), type check 0 errors, a real build. In a browser with a fake Firestore (harness
+deleted after), Chrome and Safari's engine, 320 – 1920, light and dark: every button of both pages, the lock with a made-up fingerprint, the worker
+(no internet, a slow line, a push with the app open / away / closed, an update, sharing), statements of made-up banks. Not driven: real logins, a real
+phone's face or finger, a real notification bar, a real bank's statement. **A mistake of mine:** on 22 Dec an early test really uploaded three made-up
+pictures to the company's Cloudinary; the test browsers refuse every outside address since.
+Context: `money.md` split out of `people.md`; the SMM server checker, gone since 19 Dec, taken out of the notes; CLAUDE.md §32 cut from 345 lines to about
+100 (each entry is here under its date).
+
 ## 2026-12-22 (evening) — Income & Expenses: the whole screen redesigned to the standard of an Apple app
 
 Owner: "ui/ux redesign to world class i want like apple graded and ui/ux premimum like apple app", "do the worlds best" (the night

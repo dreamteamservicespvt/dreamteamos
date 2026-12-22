@@ -39,7 +39,8 @@
 | `.claude/rules/invoices.md` | §9.22 Invoice Builder (GST invoices, `DTS/26-27/0001` numbers, live A4 preview, PDF) | `components/invoice`, Invoices pages, `invoice*` utils / services, `utils/gst`, `useLeaveGuard` |
 | `.claude/rules/devos.md` | §9.23 DREAM TEAM AI Development OS (ten skills, daily quests, evidence-gated ranks, Control Center; `api/devos` + its cron) | `src/devos/**`, `api/devos.ts`, `components/devos`, `pages/shared/DevOs.tsx`, `useDevOs`, `devosApi` / `devosLocal`, `devos*` tests |
 | `.claude/rules/chat.md` | §9.10 client order chat + calls, §9.12 team chat / calls / meetings | chat, order-chat and call files, `api/order-chat.ts` |
-| `.claude/rules/people.md` | §9.13 attendance & leave, §9.14 payroll & commission, §9.15 HR & documents, §9.16 finance, Income & Expenses | `components/money`, HR, agreements, payroll, attendance, onboarding, accounts-admin, salary pages |
+| `.claude/rules/people.md` | §9.13 attendance & leave, §9.14 payroll & commission, §9.15 HR & documents, §9.16 finance (accounts admin, the revenue rule) | HR, agreements, payroll, attendance, onboarding, accounts-admin, salary pages |
+| `.claude/rules/money.md` | §9.26 Money: Income & Expenses, the DTS Money phone app, Profit & Loss | `components/money`, `components/profit`, `src/money`, `IncomeExpenses` / `Profit`, `money*` utils / services / tests, `api/money.ts`, `money.html` |
 | `docs/DEVELOPMENT-HISTORY.md` | §31 development history (newest first) | never; read it on demand |
 
 - Each module file also carries its own share of **§24 business rules**, **§25 status** and **§27 risks**.
@@ -113,7 +114,8 @@
   transactions are all-or-nothing, `increment` / `arrayUnion` / `FieldPath` applied) mocks
   `firebase/firestore` with `src/test/memoryFirestore.ts`; a browser harness can alias it too. Real-browser checks use a throwaway harness (a temporary root `.html` + `src/__verify__/`
   mounting real components with `firebase/*` aliased to an in-memory fake, driven over CDP or
-  Playwright) because real pages need a Firebase login. Delete the harness afterwards.
+  Playwright) because real pages need a Firebase login. **It must refuse every address outside this computer** (`context.route`): on
+  2026-12-22 a test really uploaded three made-up pictures to the company's Cloudinary. Delete the harness afterwards.
 - **Never edit** `aiadsdts/`, `dist/`, or generated `services/characterCatalogue.ts` by hand for
   large changes (edit the JSON source).
 - **`api/` is outside the build and the typecheck** — a syntax error there ships unnoticed (it
@@ -223,31 +225,37 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-22)
+## 32. CURRENT PROJECT STATE (as of 2026-12-23)
 
-- 2026-12-22 (evening), **on `main`** — **Income & Expenses redesigned to the standard of an Apple app** (look and
+Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
+
+- 2026-12-23 — **Money, part 2** (`money.md` §9.26): **DTS Money**, Income & Expenses alone as an app on the phone (`dtsmoney.vercel.app`; own
+  login, the phone's face / finger / PIN, news on top of the phone, two daily notices); **cash sales go to the Cash account**; the **monthly balance
+  check**, typed or from the bank's statement (read on the device only); usual bills; a **light / dark switch for the money pages alone**;
+  **Profit & Loss in the same design**. Owner to try: open the address on the phone → Install → sign in → type the balances → Start counting.
+- 2026-12-22 (evening) — **Income & Expenses redesigned to the standard of an Apple app** (look and
   handling only: the book, its rules and the data did not change): a balance card with its day-by-day line, the accounts as wallet
   cards, one sheet for adding, a details sheet, swipe, insights that open their entries; its own scoped styles,
-  `components/money/money.css` (`people.md` §9.16; history 2026-12-22 evening). Owner to try, on the phone: drag a finger along the
+  `components/money/money.css` (`money.md` §9.26). Owner to try, on the phone: drag a finger along the
   line, tap an account card, + Expense, swipe a row left.
 
 - 2026-12-22, **on `main`** — **Social Media: one client = one run of months** (a second sale is linked as the renewal by itself,
   one card per client, split months joined or asked) and **Restart month** (an ended month still owing posts gets new dates on the
   same sale) (`smm.md` §9.9, `sales.md`; history 2026-12-22). Owner to try: Mee Developers → Restart month → Start from today.
 
-- 2026-12-21 (late night), **committed locally** — **Social Media: Move a client to a tab by hand** (`pileOverride`, Move on
+- 2026-12-21 (late night) — **Social Media: Move a client to a tab by hand** (`pileOverride`, Move on
   every card / Move to tab on the month page, Back to automatic) and **a pause may start in the past** (the days a client was
   silent are not paid days; renewal day moves) (`smm.md` §9.9; history 2026-12-21 late night). Owner to try: Move → Paused →
   Pause with dates (first day last week); Move another client to Off, then back to Ongoing.
 
-- 2026-12-21 (night), **on `main`; rules PUBLISHED 2026-12-21** — **Income & Expenses v2: accounts** (`people.md` §9.16): DTS /
+- 2026-12-21 (night), **on `main`; rules PUBLISHED 2026-12-21** — **Income & Expenses v2: accounts** (`money.md` §9.26): DTS /
   Nova / personal / Cash accounts with opening balances, sales and paid salaries moving the sales account by themselves, transfers,
   one add sheet with a payment screenshot the app reads, Activity + Insights (history 2026-12-21 night). Owner to try: Accounts → add
   the accounts, add an expense from Cash with a screenshot, (rules already published).
 
 - 2026-12-19, **on `main`, rules published 2026-12-21** — **Income & Expenses** (`/main-admin/money`, `/accounts/money`): one book
   of expenses (`expenses`) and income outside sales (`other_income`, now written — it flows into P&L), payment mode, paid to /
-  from, period cards, 6-period chart, categories, filters, CSV; Daily Expenses folded into it (`people.md` §9.16; history
+  from, period cards, 6-period chart, categories, filters, CSV; Daily Expenses folded into it (`money.md` §9.26; history
   2026-12-19). Owner to try: add one income and one expense, then open Profit & Loss for the same period.
 
 - 2026-12-19, **on `main`** — **Social Media: five piles** (Ongoing opens; Paused, Expired, Off, Old clients), **Client's word**
@@ -268,275 +276,25 @@ errors:** done means every listed item is fully resolved with no build, console 
 - 2026-12-16, **on `main`** — **Team leader Attendance: Only attendance / Full, with salary** in My Team → Menu; a
   junior lead on Only attendance sees no salary (`roles-routes.md` §7; history 2026-12-16).
 
-- 2026-12-11, **on `main`** — **AI ads: no bindi on a Professional / In-shirt & Pant model** — a clean forehead said in
-  code on the outfit of every frame (single presenter, stylist cast, cast sheet); saree keeps its bindi; real owners
-  as photographed (`ai-ads.md` §24; history 2026-12-11). Owner to try: one Professional female ad → frame in ChatGPT.
-
-- 2026-12-10, **on `main`** — **Tech Team Leader menu switches**: a new leader starts with Orders, Work Assign, Daily
-  Operations; the tech admin switches the rest on / off in My Team → Menu; old leaders keep the whole menu
-  (`roles-routes.md` §7; history 2026-12-10). Owner to try: create a test team leader, log in, then switch Social Media on.
-
-- 2026-12-10, **on `main`** — **Pay Salary** (`/tech-admin|sales-admin/pay-salary`: Tech Full / Part-time or Sales, copy
-  bank / PhonePe / amount, UPI Pay or QR, Mark paid = Payroll's record, "Salary credited" on member dashboards, Import
-  bank sheet), **Work Done** Full / Part-time filter + videos / attendance / salary table with CSV, **Team Attendance**
-  Full / Part-time filter + **Leave history** (`people.md` 9.14; history 2026-12-10). Owner to do once: Pay Salary →
-  Import bank sheet (the CSV), check the matches, Save.
-
-- 2026-12-05 (evening), **on `main`** — **AI Products**: status (Draft / Promoting / Done), search / filters / sort, typed
-  views / likes / comments per post with 7-day growth and product totals (`ai-accounts.md` §9.25).
-
-- 2026-12-05, **on `main`** (`1ae30bc`; the team-scoped rules published with `f96b288`) — **Daily Operations** (`/daily-ops`: the morning plan popup after
-  check-in, priority order, WhatsApp message to copy; the check-out report Completed / Not completed + remarks; a calendar
-  of past days; the team leader writes too and sees the team) and **AI Influencers & Products** (`/ai-influencers`:
-  accounts with link / Open, username, password, typed follower stats with 7-day growth; products and their links) —
-  only full-time, on-site tech people + the tech admin (`orders-work.md` §9.24, `ai-accounts.md` §9.25; history
-  2026-12-05). Owner to try: as a full-time member check in, write 3 works, copy the message; check out and mark them.
-
-- 2026-11-30, **on `main`** — **Work from home**: a third choice in Apply for leave (tech and sales) — one date + a
-  required reason, approved like leave, **W** on every calendar, paid like a normal day, never leave, **2 per pay period**
-  (pending included); "Worked on holiday" now prints **HW** (`people.md` §9.13; history 2026-11-30). Owner to try: ask for
-  two WFH days as a member, see a third refused, approve one as the lead and find W on Team Attendance.
-
-- 2026-11-09, **on `main`** (`5372173`) — **Team Attendance**: each tech member's salary for the period (₹,
-  days paid, Est. / Due / Paid — Payroll's own figure) under their totals for the tech team leader (and tech / main
-  admin), view only; **🎉 in amber for a holiday**, Sundays keep "—", on every attendance calendar (`people.md` §9.13;
-  history 2026-11-09). Checked live (local dev, real data, 10 Oct – 9 Nov): as the team leader all 14 amounts equal
-  Payroll's (3 with deductions; sum ₹1,15,481 = Payroll's total).
-
-- 2026-11-05 (late night), **committed locally, not pushed** — **AdGen: B-roll (6) and overlays (7) are written by
-  themselves** after 1 – 5 (after a run, and on reopening a saved kit without them), tried twice; an empty answer is no
-  longer taken as done (`ai-ads.md`; history 2026-11-05 late night). Owner to try: one video ad — rows 6 and 7 fill without
-  pressing Generate; reopen an older kit with no B-roll and watch them appear.
-
-- 2026-11-05 (night), **committed locally, not pushed** — **AdGen script**: no pincode / door / survey / ward number,
-  floor, district or state spoken (also when written in words) — only the main address; a name's initials ("A S Aqua
-  Solutions" → ఏ ఎస్ …) spelt in code and kept in every line (`ai-ads.md` §24; history 2026-11-05 night). Owner to try:
-  one Telugu ad for a business with initials and a full address (door no + pincode) — listen to the last clip.
-
-- 2026-11-05, **committed locally, not pushed** — **AdGen**: the ad's ratio on every frame, B-roll and the kit's poster
-  (no longer always 9:16), people close (head to mid-thigh), readable overlays and true colours, B-roll never on or
-  repeating the text, and the **frame / label refine rebuilt** (a JSON plan applied in code, the member's change wins)
-  (`ai-ads.md`; history 2026-11-05). An older kit reopens with the ratio on its frames / B-roll. Evening: **overlay
-  texts take no ratio** — a transparent PNG cropped to the words (the ratio canvas gave a white 9:16 frame). Owner to
-  try: one 16:9 ad, make one overlay image in ChatGPT (transparent, cropped?), then refine a frame ("make her saree red").
-
-- 2026-11-05, **committed locally, not pushed** — **SMM: pause a running month** (the owner: "make yourself the best
-  decision"; reverses 2026-10-15's "no mid-month pause"): Pause month on the month page (salesperson + SMM admins), a
-  required restart day and reason, paused days move the renewal day, ≤ 15 days a month (main / tech admin past it), quiet
-  everywhere while paused, a Paused banner (restart today / change / cancel) and board filter (`smm.md`; history
-  2026-11-05). Owner to try: pause one real month for 3 days, check its renewal day and that nobody is chased, then
-  Restart today.
-
-- 2026-10-30, **committed locally, not pushed** — **AdGen failures**: Google's "project has been denied access" key is dropped for
-  every model (no raw JSON on screen), and voice-over repairs are ranked by words AND syllables with one "more, shorter
-  words" direction (`ai-ads.md`; history 2026-10-30). Afternoon, from the live check: the clip editor answers in **word
-  lists** (it wrote 14–16-word sentences when told 17–20; both live runs had stopped at 16) — live after: a 6-clip Telugu
-  ad 9.4 in 142 s, a duo 10/10 in 113 s, every clip 17–18 words (history 2026-10-30 afternoon). Owner to try: one ad of
-  each in the studio; push when happy.
-
-- 2026-10-23 (night) — **AI Accounts: Pro proof** — each Flow account gets a screenshot of myaccount.google.com (Pro
-  badge + full email), the app reads it first, the tech admin / a team leader confirms it or sends it back with a reason;
-  the **Pro proof** tab counts not sent / waiting / confirmed / sent back, by member (`ai-accounts.md`; history 2026-10-23
-  night). Owner to try: send one real proof from a member login, then confirm it.
-
-- 2026-10-23 (evening), **local, not pushed** — **AI ads generation speed**: every Gemini request has a time limit (a
-  held-open request cost 250 s), the old frame location check runs only when nothing planned the backgrounds (~17 s on
-  presenter ads), and each clip-repair pass asks two edits at once (3 of 6 runs had stopped on the word gate). Live:
-  presenter 82 → 63 s, festival 128 s / failures → 81 s (`ai-ads.md` §17.2 Speed; history 2026-10-23 evening). **Owner to
-  decide:** the 2-clip Telugu festival greeting vs 17 words + ≤ 54 syllables (`ai-ads.md` §27).
-
-- 2026-10-23, **local, not pushed** — **the owner's three AI-ads decisions**: a deity's festival ad = the deity's own
-  blessing in clip 1, the business's wish (no "మా") in the final clip; one extra script round when the best draft still
-  breaks a hard rule; a pair's line ≤ 12 words in the final gate. Kids left out of testing (`ai-ads.md` §24, §27;
-  history 2026-10-23). Seen live once (midday): the deity's shape held; the missing wish audience and the Latin
-  "Vinayaka Chavithi" it showed are fixed (history 2026-10-23 midday) — re-run the Ganesha check once the keys reset.
-
-- 2026-10-23 (morning), **local, not pushed** — **the audit's remaining ad types tested live** (Real Owner Face from an
-  invented face, a client photo, English, Kids, Ganesha, label, poster; 4 Flow clips / 48 credits): five fixes — "టూ
-  బీహెచ్‌కే, త్రీ బీహెచ్‌కే" no longer a "spoken phone number", the single owner named by the photograph and framed
-  three-quarter, a client-photo frame describes no invented place, every push-in keeps the sign in frame, the one
-  presenter's ordered outfit stamped on every frame (English ads came back in a suit). **Flow refuses a photoreal child's
-  frame** — Kids ads cannot use Frames to Video (`ai-ads.md`; history 2026-10-23 morning). The four open decisions were
-  made and built the same day (the entry above).
-  Leftover folder `Desktop\dts-wt-check`: remove its `node_modules` junction first, then `git worktree remove`.
-- 2026-10-23 (overnight), **local, not pushed** — **AI ads audit, every ad type tested** (live Gemini ×7, ChatGPT frames,
-  5 Flow clips / 60 credits, Whisper + frame strips): 14 mistakes of the same kind fixed — a syllable limit so every
-  Telugu clip is SAID in 8 s, lakh / crore prices, no broken sentence after a number is removed, her / his, a quoted
-  name removed cleanly, the final clip's room for the judge and the short message test, the logo's name in Telugu
-  letters, no five words twice, `mariyu` for "అండ్", no product in the greeting, one framing + semi-jewellery, "the logo
-  is the only text" stamped on every frame, a pair's video "no cut, never closer" + frames "an arm's length apart"
-  (`ai-ads.md`; history 2026-10-23). The Telugu call line stays in every ad (owner).
-
-- 2026-10-22 (night), **local, not pushed** — **the six fixes checked on a real ad** (live Gemini, logo attached, ChatGPT
-  frames, one Flow clip on the JPN account): five more fixes — a bare "Phone 98480 12345" label, "<place>ను … రండి",
-  "the model flat" → "she flat", a phone inside the typed address, and the **Telugu greeting shortened** (the owner: drop
-  శ్రేయోభిలాషులు and హృదయపూర్వక — Flow cut the wish word at 8 s). `HANDOFF.md` holds the audit that follows (`ai-ads.md`;
-  history 2026-10-22 night).
-- 2026-10-22, **local, not pushed** — **AI ads, six fixes**: English words (flats, plots, arrangements …) in English
-  letters in a Telugu voice-over and no formal words, enforced in code both ways; **every cast moves only when the words
-  need it** (faces the camera, no turning, the arc retired); the **namaskaram on the wish words**; the **festival theme**
-  on every frame, the label and the poster; the **final business name** from the attached files, the sale's name a
-  reference (`ai-ads.md` §17.2, §24; history 2026-10-22).
-- 2026-10-22, **local, not pushed** — **no pincode, door number or phone number is ever spoken in a voice-over**: removed
-  in code from every line before numbers become words (`utils/unspokenNumbers` in `speakableLine`), the spoken address
-  cleaned too, the prompts aligned (`ai-ads.md`; history 2026-10-22).
-
-- 2026-10-22 — **Paste Flow accounts** (tech admin) and accounts with **"Opening day not set"** (no expiry, no credits
-  until dated on Edit); a paste never changes an existing account except to fill a missing password (`ai-accounts.md`;
-  history 2026-10-22).
-
-- 2026-10-19 (late night, 3), **local, not pushed** — **departed members hold no numbers**: a number held only by a
-  deleted / switched-off member's lead is the requester's at once (Take it back), the duplicate resolver never lets
-  such a member keep one, and requests reach the REQUESTER's sales admin too (`sales.md`; history late night 3).
-- 2026-10-19 (late night, 2), **on `main`** (`c80d5ea`, the owner's push) — **number requests**: a blocked number names
-  the member holding it and can be requested; the holder or the sales admin gives it (a sold one: the sales admin only);
-  her old lead comes back (`sales.md`, `data-model.md` `number_requests`, `roles-routes.md`; history late night 2).
-
-- 2026-10-19 (late night), **on `main`** — **My Leads fast for big lists** (duplicate scan once a session, 6 at
-  a time), **search finds a number on any day**, one filter row on every tab (Duplicates too), "already yours" for a
-  frozen lead now says who has it, **deadline alerts once** per order and state (`sales.md`, `orders-work.md`,
-  `backend-security.md`; history 2026-10-19 late night).
-
-- 2026-10-19 (night), **local, not pushed** — **Leaderboard incentives = plan rate × verified money, no 75% target check**
-  (as before 15 Oct; the evening's "so far" version, pushed as `0e3df2b`, is replaced) (`sales.md`, `people.md`; history
-  2026-10-19 night).
-
-- 2026-10-19 (afternoon), **local, not pushed** — **Development OS fixes** from the owner's screenshots: answers revealed at
-  the end; written answers and practicals graded in their own request (no more hours on "Being graded"); Career's false
-  "top rank"; a rank timeline with badge pictures; an editable Profile (`/dev-os/profile`); back buttons that go back
-  (`devos.md`; history 2026-10-19 afternoon).
-
-- 2026-10-19, **on `main` and live** (with the 2026-10-18 security work and the Dev OS's open tick; pushed by the owner as
-  `802f09a`, build `1792320604656`, checked 2026-10-18 10:52 UTC: both APIs 401 without a token, `/api/devos` 200;
-  the **Firestore rules PUBLISHED** 10:58 UTC — anonymous reads / writes now 403 — and public sign-up switched off,
-  `backend-security.md` §14) — **whole-app audit fixes**: revenue = approved sales everywhere (pending shown beside it, one
-  util `salesRevenue` + `revenueReport`), dashboard counters, Accounts = P&L, external creators not staff, Work Assign's
-  sold-ad label, HR filter on phones, another role's URL → own home, breadcrumbs in words, chart axes, My Leads' duplicate
-  sold lead (`people.md`, `roles-routes.md`, `orders-work.md`; history 2026-10-19).
-
-- 2026-10-18, **on `main` and live** (`1399a78`; live from the one-line `1c4e4bd`, build `1792295123286` — Vercel did
-  not deploy the Claude co-authored commits by themselves) — **DREAM TEAM AI Development OS** (`devos.md` §9.23), from the
-  owner's MSRS: `/dev-os/*` for all seven roles — ten skills, a baseline, daily quests, weekly practicals, retention /
-  transfer checks, six evidence-gated ranks (XP never unlocks one), never the same question twice, AI rubric grading with
-  two judges, seasons / leagues / boards / team missions, and the admins' Control Center; every write on the server
-  (`api/devos.ts` + `src/devos/`). It **runs with nobody involved** (later that day): seven daily Vercel crons wake its
-  tick with no secret needed (one run per 20-minute slot), appeals are decided by the tick, profiles self-repair each
-  morning; an in-app catch-up as a safety net. Optional: `CRON_SECRET` (needed by the SMM checker), the `devos_*` rules.
-
-- 2026-10-16, **on `main`** — **AdGen speed**: the script quality loop ships a READY script
-  (≥ 9/10, every hard rule met) at once instead of chasing 10/10; budget 3 passes / 45 s (`ai-ads.md` §17.2, §27).
-
-- 2026-10-15, **on `main`** — **dates and periods**: an SMM month's end date is its renewal day
-  (own days end the day before), the sale asks "Month starts on", one checked way to change a month's dates, posts dated
-  outside not counted, Months to check; Payroll opens on the period due and asks before paying early; pay terms apply
-  from a chosen period (`users.payHistory`); ONE commission rule (collected in the period, 75% gate, Settlements and
-  Payroll never pay the same money); P&L / Accounts Dashboard per pay period; invoice dates kept in their series; Flow
-  credits dated by the day made; the India day everywhere (`smm.md`, `sales.md`, `people.md`, `orders-work.md`,
-  `invoices.md`, `ai-accounts.md`, `data-model.md`; the `invoice_numbers` rule).
-- 2026-10-15, **on `main`** — **the voice-over word contract**: every clip of every generated
-  script holds 17–20 spoken words (18–19 preferred, 20 the hard ceiling), for every cast, ad type and language — a pair's
-  two lines together — counted by ONE counter on the exact shipped text (`utils/scriptContract`, `prompts/wordContract`);
-  a 10/10 quality loop (8-dimension rubric, the score computed in code, ≤ 5 passes / 120 s) and a final gate that stops a
-  run whose script still breaks the contract (`ai-ads.md` §17.2 step 3, §24, §25, §27; `data-model.md`).
-- 2026-10-15, **on `main`** — **SMM Delivery Control, all phases (0–7)**, starting in **Preview**:
-  each client's month as WEEKLY tasks (`utils/smmCadence`), the supervisor (`utils/smmMonitor`), a new screen behind
-  **✨ Delivery Control** on the classic Social Media page (`/smm/control`: Today, Weeks, Client plan, Team, Starting line,
-  Alerts log, Settings — per role), the writes (`services/smmDelivery`: switch a month on, Do it now / Need more time,
-  Blocked, Why late, moves, reassigns, approvals with proof, posted links, check-out reasons, `smm_alert_state`), full-screen
-  alerts in the app (`components/smm/alerts`, through the popup coordinator; the 11 AM / 5 PM check and the due card step
-  aside for covered people), the AI layer (`services/smmAi`: titles, briefs, reasons, the client's WhatsApp update; 2027
-  festivals), the server checker `api/smm-monitor.ts` (cron, `CRON_SECRET`), and phase 7: Make it in the AI studio, the
-  Flow-credit forecast, and one-tap client approval in the client chat (`api/order-chat` `smm-approvals` / `smm-answer`)
-  (`smm.md` §9.9, `data-model.md`, `roles-routes.md`, `backend-security.md`, `people.md`, `chat.md`, `architecture.md`).
-- 2026-10-15, **on `main`** — the **Real Owner Duo**: Real Owner Face for two owners (Male + Male,
-  Female + Female, Male + Female). Two labelled owner-photo slots in the studio, both required (the run is refused
-  without either); Owner 1 = photo 1 = LEFT, speaks first (the man on Male + Female), Owner 2 = RIGHT; the duo face lock
-  and two-photo attach line on every frame, the owner's template for two on every Veo prompt; the sales notes ask for a
-  photo of EACH owner. Its first half was already on `main` (`74b0b8e`), so the three entries show in the pickers there
-  without this wiring (`ai-ads.md` §17.2, §24, §25, §27; `sales.md` §9.4).
-- 2026-10-14, **documentation in `main`** — cross-module DTS-OS navigation consolidated into the repository-wide system-navigation section in `.claude/rules/architecture.md`; `CLAUDE.md` points to it. This indexes the existing module guides, key service/data flows, repository layout, verification steps and security caveats; it is not a claim of a full runtime or pixel-level audit.
-- 2026-10-13 (late night), **on `main`**: the bell's follow-ups — **toasts at the bottom on
-  phones**, a smaller badge, **dismiss one row** (X / swipe, Undo) and **mark as unread**, a **daily 90-day clean-up** of
-  `notifications`, and the bell's index in **`firestore.indexes.json`** (+ `firebase.json`, `.firebaserc`)
-  (`backend-security.md` §18, `data-model.md`).
-- 2026-10-13 (night), **on `main`**: the **bell's Mark all read and Clear all work**. They act
-  on every notification, not the 50 loaded. Clear all is one `notification_state/{uid}` point with Undo, and the
-  once-a-day reminders are written once (`sendNotification({ once })`), so they never come back
-  (`backend-security.md` §18, `data-model.md`; new rule in `docs/firestore-rules.md`).
-- 2026-10-13 (evening), **on `main`** — **poster refine works**: design requests go in one
-  "Changes:" line (the three sentences untouched), a refine can leave out / bring back a verified number or the address and
-  change the words' language, and the studio says when nothing or not all was applied (`ai-ads.md` §17.2, §24).
-- 2026-10-13, **on `main`** — SMM **"Create next renewal" only for the main admin and the tech
-  admin** (not the team leaders; the salesperson keeps Renew, the sale), in the screens and in `createRenewalMonth`
-  (`smm.md`, `roles-routes.md`).
-- 2026-10-13 (later), **on `main`** — **contact numbers on the poster and the footer**: one
-  verified list (`utils/businessFacts.contactNumbersOf`, at most 3, each once, as written) printed by the label, both
-  posters, overlays, frames and refines; an order id / account / price is never a phone number; the label's WhatsApp
-  number is one of its pills, not an extra; the poster's Format line names the count or "No phone number" (`ai-ads.md`).
-- 2026-10-13, **on `main`** — the 3-item task of 2026-10-12: the **Social Media Team Lead is
-  view-only** on months she is not on and works her own like a member (`smm.md`, `roles-routes.md`, the first
-  `smm_campaigns` rule in `docs/firestore-rules.md`); **Half Day leave** — Full day / Half day, ½ of the allowance, the HL
-  mark, counted in halves everywhere (`people.md`, `data-model.md`); **poster prompts** — ONE conceptual ad type, the
-  owner's three sentences + a Format line, for Poster Creation AND the video kit's poster, 9:16 by default (`ai-ads.md`).
-- 2026-10-10, **on `main`**: **Motu & Patlu walk only where a clip's words need it** — every
-  other clip is acted out standing, so Veo keeps their heights and clothes (`ai-ads.md` §17.2 step 6, §24).
-
-- 2026-10-10, **on `main` and live** (`7c36262`, pushed by the owner): **Attendance → Pay Salary on one source of truth** — one tally, paid =
-  the payment record, Sales Payroll on the member's rule, Accounts linked to Payroll (`people.md` §9.13–9.14, `data-model.md`);
-  then **inactive people shown only in My Team / Team Management** (`cbe33fc`, live; `roleHelpers.isActiveUser`,
-  `roles-routes.md`); then, **on `main`**, **comp-off** — W "Worked on holiday" earns a credit,
-  C "Comp Off" pays an absence, Apply in Payroll (`people.md` §9.13).
-- 2026-10-10, **on `main`**: **Gemini API keys on the Flow accounts** (asked in the Add form too; the AI Studio link
-  can be copied) + the tech admin's
-  **API keys** tab (copy / `.env` / in use); AdGen still reads Vercel's `API_KEY_1…30` (`ai-accounts.md`).
-- 2026-10-10, **on `main`**: **AdGen's Gemini calls no longer fail on a retired, busy or
-  used-up model** — the model list made current (2.0 Flash, shut down 2026-06-01, was still asked; 3.8 / 3.6 Flash and
-  Google's never-retired `-latest` aliases added), `callWithFallback` rewritten on shared facts only, a plain sentence
-  when nothing can answer (`utils/geminiModels`; `ai-ads.md` §17.3).
-- 2026-10-08 (later), **on `main` and live** (pushed first to branch `claude/cast-consistency-smm-attendance`, then
-  fast-forwarded into `main` at the owner's go-ahead — a branch is not on dreamteamos.vercel.app, which is built
-  from `main`): **the ad's cast from the configuration to the last video prompt** (a Male & Female Duo — or any
-  pair — can no longer ship a one-voice script or one-speaker Veo prompts: the dialogue reader keeps every turn its
-  own, the quality gate never prefers a draft that lost a speaker and a run that cannot keep the cast stops, every
-  step after the run uses the kit's own `spec`; `ai-ads.md`), the same class fixed in **Cinematic Ads** (the AI's
-  format read by id or label, its cast details recorded, projects saved whole), and **Social Media → Attendance**
-  — rebuilt that night as the lead's TODAY board for her daily meeting: who to call (Call / WhatsApp), who is not
-  coming, who is in; the team from every month on the board, editable (`app_settings/smm_team`; `smm.md`, `people.md`).
-- Before it on `main` (`abeab79`, 2026-10-08 17:10, the owner's commits): everything through 2026-10-05 (§31),
-  **Sales → Tech on one permanent `saleId`** (`sales.md`, `orders-work.md`), **Real Owner Face** and **దసరా**
-  (`ai-ads.md`), and the **Invoice Builder** with Invoices → Settings (`invoices.md` §9.22).
-- `npm run build` ✅ (2026-12-22: main chunk ≈497 KB; IncomeExpenses ≈93 KB, was 368 KB with recharts, + its own 42 KB of styles;
-  geminiService ≈971 KB, still over the warning. 2026-10-18: main chunk ≈497 KB, vendor-firebase ≈665 KB, geminiService chunk ≈890 KB — 913 KB on
-  2026-10-22, over Vite's 900 KB warning; lazy pages for
-  AI Accounts, Invoices, SMM Delivery Control and its AI / alert parts, and the Development OS — its question engine never
-  ships to the browser).
-- `npx vitest run` ✅ 312 files, 4727 of 4727 (2026-12-22 evening, Income & Expenses redesign;
-  fewer than in November because SMM Delivery Control went with its 12 test files on 2026-12-19).
-  Before: 298 files, 4866 of 4866 (2026-11-09, Team Attendance salary line).
-  Before: 286 files, 4745 of 4745 (2026-10-23 night, with Pro proof; the SMM test below passed — flaky).
-  Before: 283 files, 4711 of 4711 (2026-10-23 morning).
-  Before: 4706 of 4707 (2026-10-23, after the AI-ads audit). The one failure,
-  `smmDeliveryControlUiOct15` "Live, the view-only Social Media Team Lead…" (cannot find "View only — only the people on
-  this month"), fails alone too and ALSO on `19763d6` (before the audit) — pre-existing, not yet investigated. Under
-  heavy parallel load a few UI tests can time out; they pass re-run alone.
-- `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-22).
+- **Earlier (all on `main`):** *December* 11: no bindi on a Professional ad model · 10: Tech Team Leader menu switches, Pay Salary, Work Done by
+  Full / Part-time · 5: Daily Operations, AI Influencers & Products. *November* 30: Work from home · 9: salaries and 🎉 holidays on Team
+  Attendance · 5: AdGen (B-roll and overlays by themselves, only the main address spoken, one ratio on every image, refine rebuilt), SMM pause a month.
+  *October* 30: AdGen failures · 23: Pro proof, the AI-ads audit and speed, the owner's three AI-ads decisions · 22: AI ads six fixes, no phone /
+  pincode spoken, Paste Flow accounts · 19: whole-app audit (revenue = approved sales), number requests, My Leads for big lists, Leaderboard
+  incentives, Development OS fixes · 18: Development OS, Firestore rules published · 16: AdGen speed · 15: dates and periods, the voice-over word
+  contract, the Real Owner Duo · 13: the bell, poster refine, contact numbers, half-day leave, Team Lead view-only · 10: attendance → pay salary on
+  one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
+  one permanent `saleId`, Real Owner Face.
+- `npm run build` ✅ (2026-12-23, 53 s: `index` 216 KB, `money` 41 KB, IncomeExpenses 127 KB; first load 385 KB zipped, DTS Money 454 KB; geminiService
+  970 KB, over Vite's 900 KB warning).
+- `npx vitest run` ✅ 329 files, 5046 tests (2026-12-23). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-23).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
-- Most recent work (newest first; detail in §31): the DREAM TEAM AI Development OS (2026-10-18); dates and periods across SMM, pay, invoices and AI accounts (2026-10-15); the voice-over word contract + 10/10 loop (2026-10-15); SMM Delivery Control, all phases (2026-10-15); the Real Owner Duo (2026-10-15); bottom toasts, one-row dismiss / unread, the 90-day clean-up, the
-  index file; the bell's Mark all read / Clear all; poster refine (a Changes line,
-  contacts, language, what was not applied); one contact-number list for posters and the footer; SMM Team Lead
-  view-only, Half Day leave, one-type poster prompts (2026-10-13); Motu & Patlu walk only where needed; AdGen's Gemini model list and call layer; Gemini API keys on the Flow accounts; attendance → pay salary on one source of truth (2026-10-10); the ad's cast kept from the configuration to the video prompts
-  (AI Ads + Cinematic Ads) and Social Media → Attendance (2026-10-08, later); the Invoice Builder and Invoices →
-  Settings; Sales → Tech on one `saleId`, Real Owner Face and దసరా (2026-10-08); SMM On hold, renewals and renewal
-  money, the Veo 3 dynamic pass, the wardrobe stylist, the SMM client calendar (2026-10-05); earlier SMM, AdGen,
-  AI Accounts and Cinematic Ads work.
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a
   logo / card attached and check in ChatGPT / Gemini and Flow: is the business name the one on the files, are the frames,
   label and poster in the festival's look (a client photo decorated but unchanged), does the presenter stay facing the
   camera without turning, walk only where the words say so, and join palms exactly on the wish? Is a clip in place too
-  static?; **SMM Delivery Control** — set `CRON_SECRET` in Vercel and redeploy, create the
-  cron-job.org job (GET `https://dreamteamos.vercel.app/api/smm-monitor`, header `x-cron-secret`, every 30 min 09–20
-  Asia/Kolkata), publish the `smm_alert_state` rule, build a new APK (the `smm_urgent` channel), try it in Preview (Client plan →
-  Switch on a month; Settings → rehearsal, test alert), then go Live with a pilot group (Settings); repair Dhana lakshmi (Social Media → Months to check → Open → Edit setup back to
+  static?; repair Dhana lakshmi (Social Media → Months to check → Open → Edit setup back to
   6 Sep → 6 Oct, then fix its posts' dates); publish the `invoice_numbers` rule (`docs/firestore-rules.md`); check one
   Payroll month and one Settlement; confirm the behaviour changes — the Accounts Dashboard's revenue is now one pay period
   with no tech delivered value, Settlements pays only ended periods, and recording Flow credits, editing a Flow account,
@@ -577,13 +335,14 @@ attendance, payroll, commission and finance.
 
 **Stack.** React 18 + TS (non-strict) + Vite 5 + Tailwind/shadcn + zustand; Firebase
 Auth/Firestore/FCM called **directly from the browser**; 6 Vercel functions in `api/`
-(`send-notification`, `order-chat`, `onboarding`, `smm-monitor`, `devos`, `staff-account`); Gemini via `@google/genai` from the browser
-with key/model rotation; Cloudinary uploads; WebRTC; Capacitor Android; PWA with self-update.
+(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`); Gemini via `@google/genai` from the browser
+with key/model rotation; Cloudinary uploads; WebRTC; Capacitor Android; PWA with self-update. One build, two addresses: `dreamteamos.vercel.app`
+and `dtsmoney.vercel.app` (`money.html`, the DTS Money phone app; `money.md`).
 
 **Architecture.** Thick client with no CRUD backend. Rules live in `src/utils` (pure, tested) and
 `src/services` (Firestore ops with side-effects: notifications, activity logs, mirrors). Realtime
 `onSnapshot` everywhere. Free-tier read quota shapes everything: scope queries, keep listeners
-session-long, key effects on `uid`. Crons: `api/smm-monitor` (needs `CRON_SECRET`) and `api/devos` (seven a day, runs without it); other
+session-long, key effects on `uid`. Crons: `api/devos` (seven a day) and `api/money` (two), both without `CRON_SECRET`; other
 sweeps run when pages open. The **Development OS** is the exception to the thick client: all its writes are the
 server's (`api/devos` + the isomorphic engine `src/devos/`; `devos.md`).
 
@@ -604,7 +363,8 @@ SMM posting needs client approval; a sale the tech team started can be edited (n
 `member_credentials`, `public_badges`), pay (`payroll_*`, `salary_*`, `commission_settlements`,
 `leave_requests`, `daily_checkins`, `attendance`, `holidays`, `salesCheckins`), AI accounts
 (`flow_accounts`, `flow_usage`, `paid_accounts`, and their `*_secrets`, `gemini_api_keys`), invoices (`invoices` with embedded
-lines, `invoice_counters`, `invoice_numbers`, `invoice_settings` — §9.22; one engine, `utils/invoiceMath`), the
+lines, `invoice_counters`, `invoice_numbers`, `invoice_settings` — §9.22; one engine, `utils/invoiceMath`), money (`expenses`,
+`other_income`, `money_accounts`, `money_transfers`, `money_devices` — §9.26; one ledger, `utils/moneyAccounts`), the
 Development OS (`devos_users/{uid}` + subcollections, `devos_questions` (sealed keys), `devos_config/policy`, boards,
 leagues, missions, queue, health — §9.23, server-written only).
 
@@ -642,8 +402,8 @@ own; the tech admin and team leaders manage all. Each Flow account also carries 
 in it (2026-10-10); only the tech admin sees every key (API keys tab: copy, `.env`, check, in use).
 
 **Conventions.** The AI platform is styled with its own scoped system (`.adgen`,
-`components/ai-platform/adgen.css`, dark-only) — use `ag-*` classes there; Income & Expenses too (`.mn`,
-`components/money/money.css`, light and dark) — `mn-*` there; Tailwind/shadcn everywhere else. `@/` alias; heavy "why" comments; optional fields for back-compat, no
+`components/ai-platform/adgen.css`, dark-only) — use `ag-*` classes there; the money pages too (`.mn`,
+`components/money/money.css`, light and dark by their own switch, `<html data-mn>`) — `mn-*` there; Tailwind/shadcn everywhere else. `@/` alias; heavy "why" comments; optional fields for back-compat, no
 migrations; deterministic ids + `dedupeKey`; transactions for shared arrays; edit both
 duplicated WorkAssign/MemberAssignments pages; verify with `npm run build` + `npx vitest run` +
 `npx tsc -p tsconfig.check.json --noEmit` (0 errors); browser checks via a throwaway

@@ -31,11 +31,11 @@ cache recovery. `pages/auth/Login.tsx`, `hooks/useAuth.ts`, `store/authStore.ts`
 
 ## 12. BACKEND & API ARCHITECTURE
 
-The backend is Firestore (accessed directly from the client) plus **five Vercel serverless
-functions** in `api/`. Each initialises `firebase-admin` from `FIREBASE_SERVICE_ACCOUNT_KEY` and
-accepts `POST` only (`OPTIONS` → 204) — except `smm-monitor` (GET or POST, behind `CRON_SECRET`) and `devos` (GET =
-its cron tick behind `CRON_SECRET`, POST = actions with an ID token). There is no Express server, no middleware stack;
-the background jobs are the SMM server checker (2026-10-15) and the Development OS tick (2026-10-18), both below.
+The backend is Firestore (accessed directly from the client) plus **six Vercel serverless
+functions** in `api/` (`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`). Each initialises `firebase-admin` from `FIREBASE_SERVICE_ACCOUNT_KEY` and
+accepts `POST` only (`OPTIONS` → 204) — except `devos` and `money` (GET = their crons, POST = actions with an ID token). There is no Express
+server, no middleware stack; the background jobs are the Development OS tick (2026-10-18) and the money book's two daily notices (2026-12-22), both
+below. (The SMM server checker `api/smm-monitor` was removed with SMM Delivery Control on 2026-12-19.)
 `vite dev` does **not** serve `/api/*`; use `vercel dev` or the DEV-only fallbacks.
 
 ### `POST /api/send-notification` (`api/send-notification.ts`)
@@ -69,18 +69,15 @@ the background jobs are the SMM server checker (2026-10-15) and the Development 
 CORS: production, `dreamteamos-*.vercel.app` previews, `https://localhost`, `http://localhost:*`.
 Notification links per recipient come from `homeFor(role)`.
 
-### `GET|POST /api/smm-monitor` (`api/smm-monitor.ts`, 2026-10-15, `maxDuration` 60)
-SMM Delivery Control's **server checker** — the supervisor (`utils/smmMonitor.monitorSmm`) run when every app is closed. **Auth:**
-`Authorization: Bearer <CRON_SECRET>` (what Vercel Cron sends) or `x-cron-secret: <CRON_SECRET>` (cron-job.org), constant-time
-compare (`utils/smmServerDelivery.cronAuthProblem`); no `CRON_SECRET` → 500, wrong → 401, nothing read before the check; takes no input.
-**Woken** by cron-job.org every 30 min 09:00–20:00 IST (to be set up by the owner) plus the Vercel daily cron at 04:30 UTC
-(`vercel.json` `crons`, the Hobby plan's once a day). **Reads** (Admin SDK): `app_settings/smm_delivery`, active `smm_campaigns`,
-`users` (name, role, smmLeader, isActive), `holidays`, today's `attendance` / `daily_checkins`, `leave_requests` with `toDate >= today`,
-`smm_alert_state`. **Writes** only `notifications/{key}` with `create()` (exists = already sent — the dedupe; types `smm_urgent` /
-`smm_notice`), the heartbeat `lastRunAt` + `lastRunSummary` (merge; a failed run writes none), and deletes dead FCM tokens. Pushes with
-`messaging().sendEach` directly (NOT `/api/send-notification`): data-only; urgent = high priority / 4 h TTL, channel `smm_urgent` only to
-tokens flagged `channels: "smm_urgent"` (else `default`); notice = normal / 24 h. Off → heartbeat only; Preview → computed, nothing
-sent; stops sending after 40 s (the rest next run). Its runtime imports of the alias-free utils end in `.js` (Node ESM on Vercel).
+### `GET|POST /api/money` (`api/money.ts`, 2026-12-22, `maxDuration` 60)
+The money book's news (`money.md` §9.26); the book itself is written by the browser. **POST** `{action: "tell", event}` / `{action: "test"}`: `Authorization:
+Bearer <Firebase ID token>` → `verifyIdToken` → `users/{uid}` must be one of the four admins and active; the name comes from the record, never from
+the body; an event is checked and cut to size (`moneyNews.readMoneyEvent`), older than its limit it is dropped, and told once (`create()` on a
+deterministic row id). A test rings only the caller's own phones. **GET** = the daily notices: with `CRON_SECRET` set it needs it
+(`utils/cronAuth.cronAuthProblem`), without it it is open, but each notice runs only in its own India hours and once a day (a claim in
+`app_settings/money_reminders`). Accepted risk: anybody can make the normal notice run on time, never twice. **Writes** `notifications/mny_*` and data-only FCM
+pushes to `money_devices`; dead tokens are deleted. Parse after editing:
+`npx esbuild api/money.ts --bundle --platform=node --format=esm --external:firebase-admin --external:@vercel/node --log-level=error --outfile=/dev/null`.
 
 ### `GET|POST /api/devos` (`api/devos.ts`, 2026-10-18, `maxDuration` 60)
 The **Development OS server** — the one module whose every write is server-side (answer keys, scores, XP and ranks
@@ -88,7 +85,7 @@ must stay out of the browser; `devos.md` §9.23). **POST** `{action, …}`: `Aut
 `verifyIdToken` → `users/{uid}` (name, role, `createdBy`, `isActive`, `externalCreator` — never the body) →
 `engine/router.dispatch` (refuses a switched-off account / an external creator first; input validated per action);
 answers `{ok, result}` or `{ok:false, code, error}` with a plain sentence (`DevError` status). **GET** = the tick
-(`engine/tick.runTick`, 48 s budget). With `CRON_SECRET` set: exactly like `smm-monitor` (`cronAuthProblem`; wrong /
+(`engine/tick.runTick`, 48 s budget). With `CRON_SECRET` set: `Bearer` or `x-cron-secret` (`utils/cronAuth.cronAuthProblem`; wrong /
 missing → 401). **Without it (2026-10-18, owner: "0% human involvement") the tick is OPEN but throttled:** a repeat within
 a minute on a warm instance → 202 before any read; otherwise one transaction on `devos_runs/open` lets at most ONE run per
 20-minute slot company-wide (`tick.claimTickSlot`) → 202 for the rest. Accepted risk: anybody can make the normal,
@@ -275,11 +272,12 @@ setupSaleMonth / applyMonthSetup`, `smmAssign.fetchMyMonthJobs`, `workDrive.mark
   `number_request` (2026-10-19: a number asked for / given / declined — links `/sales/leads`, the sales admin's
   `/sales-admin/leads`), `smm_renewal_cancelled` — a renewal month removed, told to the tech admins and team leaders; 2026-10-15:
   `smm_delivery_off` — SMM Delivery Control turned off, with the reason, to every other active main admin, key
-  `smm_delivery_off_<ms>_<uid>`, link `/smm`; SMM Delivery Control (2026-10-15): `smm_urgent` / `smm_notice` — written ONLY by
-  `api/smm-monitor` (the apps only display them; `smm_urgent` is deliberately NOT an `UpdatePopup` popup type — the in-app full
-  screen is the alert host's, computed live), `smm_moved`, `smm_reassigned`, `smm_remind` (`once`), `smm_test`, and
+  `smm_delivery_off_<ms>_<uid>`, link `/smm`; SMM Delivery Control (2026-10-15, REMOVED 2026-12-19; old rows may still carry its types): `smm_urgent` /
+  `smm_notice`, `smm_moved`, `smm_reassigned`, `smm_remind` (`once`), `smm_test`, and
   `smm_approved` / `smm_changes` from the client chat) and HR types, `ai_account`
   (an AI account assigned to or moved from someone), `drive_folder_missing` (a tech member with no Drive folder asks their tech admin; link `/tech-admin/drive`),
+  the money book's (2026-12-22, `money_*`, written ONLY by `api/money`; shown in the bell of the four admins and in the DTS Money app, never as a
+  popup; they ring only phones in `money_devices`),
   and the Development OS's (2026-10-18, written ONLY by `api/devos`, key = the notice's once key): `devos_invite`,
   `devos_quest` (09:00), `devos_due` (17:00), `devos_result`, `devos_badge`, `devos_rankup`, `devos_league`,
   `devos_mission`, `devos_report` (main + tech admin) — links `/dev-os…`, quiet hours 20:00–09:00 for pushes.
@@ -293,7 +291,7 @@ setupSaleMonth / applyMonthSetup`, `smmAssign.fetchMyMonthJobs`, `workDrive.mark
 | Firebase Cloud Messaging | Push | `services/fcm.ts`, sw, `api/send-notification.ts`, `api/order-chat.ts` | tokens, data payloads | VAPID key; service account | invalid tokens deleted |
 | Google Gemini | Scripts, prompts, extraction, vision reads; the Development OS's question writer, solver, rubric judges, embeddings, coach, reports, practicals (2026-10-18, server-side REST) | `services/geminiService.ts`, `cinematicAdsService.ts`, `gemini.ts`, `src/devos/engine/geminiPort.ts` (via `api/devos`) | business info, uploaded images/audio/text as base64, prompts; Dev OS: fictional scenarios, rubrics and answer text only — no names | API keys in bundle; Dev OS: the same keys on the server | key/model rotation (§17.3); Dev OS: dead keys remembered a day, bounded calls, answers stay pending when it fails |
 | Cloudinary | File/image uploads (avatars, signatures, chat files, proofs, frames) | `services/cloudinary.ts` | files → `secure_url` | unsigned upload preset | rejects on non-2xx |
-| Vercel | Hosting + 5 functions + 2 daily crons (`smm-monitor`, `devos`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
+| Vercel | Hosting (two addresses: `dreamteamos.vercel.app`, and since 2026-12-23 `dtsmoney.vercel.app` for the DTS Money app) + 6 functions + 9 daily crons (7 `devos`, 2 `money`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
 | Metered.ca TURN + Google STUN | WebRTC relay | `services/webrtcConfig.ts` | media | hard-coded TURN credentials | call UI states |
 | WhatsApp | Deep links only (`wa.me`) for requirements, attendance updates, reports, client messages | ≈11 files | prefilled text | none | — |
 | Google Flow / Gemini app / ChatGPT / Grok | External generation tools (links only); their logins and Flow credit use are kept in AI Accounts (§9.21), entered by hand — no API | `generation/mission.ts`, `PosterConceptsPanel.tsx`, `services/aiAccounts.ts` | none (user copies prompts) | stored logins | — |
@@ -313,7 +311,7 @@ bundled into client JavaScript**.
 | `VITE_API_KEY` / `API_KEY` / `GEMINI_API_KEY` | `geminiService.ts` | Single-key fallback when no numbered key exists |
 | `VITE_FIREBASE_VAPID_KEY` | `services/fcm.ts` | Web Push VAPID key for FCM `getToken`. **Not in local `.env`**; Vercel value [NOT CONFIRMED] |
 | `FIREBASE_SERVICE_ACCOUNT_KEY` | `api/*.ts` (server only) | JSON service account for firebase-admin (Vercel project env) |
-| `CRON_SECRET` (2026-10-15) | `api/smm-monitor.ts`, and since 2026-10-18 `api/devos.ts` GET (server only; NOT `VITE_`-prefixed, never bundled) | protects the SMM server checker; for the Development OS tick it is OPTIONAL hardening (unset → the open, slot-throttled tick — it runs by itself on Vercel's crons). Vercel Cron sends it as `Authorization: Bearer`, cron-job.org as `x-cron-secret`. Not set as of 2026-10-18: `smm-monitor` answers 500 and sends no server alerts until it is |
+| `CRON_SECRET` (2026-10-15) | `api/devos.ts` GET and `api/money.ts` GET (server only; NOT `VITE_`-prefixed, never bundled) | OPTIONAL hardening of the two: unset → they are open but throttled (one run per slot / per day) and run by themselves on Vercel's crons. Vercel Cron sends it as `Authorization: Bearer`, another caller may use `x-cron-secret`. Not set as of 2026-12-22 |
 | `import.meta.env.DEV` | `onboardingGuest.ts`, `orderChatGuest.ts` | Enables in-browser fallbacks for `/api` flows during `vite dev` |
 | `__BUILD_ID__` (define, not env) | `services/appUpdate.ts` | Build identity compared with `/version.json` |
 

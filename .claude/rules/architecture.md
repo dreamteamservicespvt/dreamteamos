@@ -138,7 +138,7 @@ hiring link), and hand-maintained social-media plans (SMM campaigns).
 | Files | Cloudinary unsigned uploads (`services/cloudinary.ts`) |
 | Realtime A/V | WebRTC with Google STUN and Metered.ca TURN (`services/webrtcConfig.ts`), signalling through Firestore |
 | Mobile | Capacitor 8 Android shell (`android/`, `capacitor.config.ts`, `webDir: dist`) with push, local-notifications, keyboard, status-bar, splash, haptics, app, keep-awake plugins |
-| PWA | `public/manifest.webmanifest`, `public/chat.webmanifest` (client chat), service worker `public/firebase-messaging-sw.js`, self-update via `/version.json` |
+| PWA | `public/manifest.webmanifest`, `public/chat.webmanifest` (client chat), service worker `public/firebase-messaging-sw.js`, self-update via `/version.json`; **DTS Money** (2026-12-22) is a second installable app out of the same build: `money.html`, `public/money.webmanifest`, worker `public/money-sw.js`, own address `dtsmoney.vercel.app` (`money.md` §9.26) |
 | Tests | Vitest 3 + jsdom + Testing Library (`src/test/`, 183 files); `src/test/memoryFirestore.ts` is an in-memory `firebase/firestore` for tests that need real writes and live listeners |
 | Lint | ESLint 9 flat config (`eslint.config.js`); not part of the build |
 | Package managers | `package-lock.json` (npm) is canonical; a stale `bun.lockb` is also committed |
@@ -185,7 +185,10 @@ Key architectural facts:
   entry chunk (see the comment in `vite.config.ts`).
 - **Self-updating PWA.** Vite writes `version.json` with a build id (`__BUILD_ID__`).
   `services/appUpdate.ts` polls it, `AppUpdateBanner` offers or applies it, and `holdUpdates()`
-  blocks auto-reload while the AI generator is open.
+  blocks auto-reload while the AI generator is open. A chunk that a new version took away is recovered by one reload
+  (`services/deploymentReload`, both entries).
+- **Two entries, one build (2026-12-22).** `index.html` → `src/main.tsx` (DTS-OS) and `money.html` → `src/money/main.tsx` (the DTS Money phone app).
+  Which one an address opens is decided by the host in `vercel.json`; the plugin `moneyAddress()` in `vite.config.ts` does the same for `/money` in dev.
 
 ## 6. PROJECT STRUCTURE
 
@@ -199,10 +202,12 @@ DTS-OS/
 │   ├── send-notification.ts   ← FCM multicast push to a user's tokens
 │   ├── order-chat.ts          ← client-chat guest token, push registration, alerts, review mirror
 │   ├── onboarding.ts          ← hiring-link actions; creates the employee account
-│   ├── smm-monitor.ts         ← SMM Delivery Control's server checker (cron, CRON_SECRET; 2026-10-15)
+│   ├── staff-account.ts       ← an admin changes a staff login (2026-10-18)
+│   ├── money.ts               ← the money book's news: tell / test (ID token) + two daily notices (cron; 2026-12-22)
 │   └── devos.ts               ← the Development OS server: actions (ID token) + its tick (cron, CRON_SECRET; 2026-10-18)
 ├── src/
 │   ├── main.tsx               ← entry: Capacitor init, service-worker registration, PWA install prompt
+│   ├── money/                 ← the DTS Money phone app: its entry, sign-in, lock, bell, settings (`money.html`)
 │   ├── App.tsx                ← ALL routes + role guards (AppLayout allowedRoles)
 │   ├── index.css              ← theme tokens (HSL vars), print CSS for documents
 │   ├── pages/<role>/          ← main-admin, tech-admin, sales-admin, accounts-admin, tech-member,
@@ -234,7 +239,7 @@ DTS-OS/
 ├── aiadsdts/                  ← DEAD standalone copy of an old AI-ads app. Not imported. Never edit.
 ├── vite.config.ts             ← envPrefix, build id plugin, manualChunks, `@` alias
 ├── vitest.config.ts · tsconfig*.json · tailwind.config.ts · components.json · eslint.config.js
-├── vercel.json                ← SPA rewrite + cache headers (sw, manifest, version.json no-cache)
+├── vercel.json                ← which page each of the two addresses opens, cache headers (sw, manifest, version.json no-cache), crons
 ├── firestore.indexes.json     ← composite indexes (2026-10-13: the bell's); firebase.json points at it (indexes
 │                                only — the rules are pasted from docs/firestore-rules.md), .firebaserc → dts-manager
 └── capacitor.config.ts
@@ -473,6 +478,7 @@ Commands: `npm run build`, `npm run lint`, `npx vitest run`, `npx tsc -p tsconfi
 - **AI Ads / prompts:** `src/components/ai-platform/`, `src/services/geminiService.ts`, `src/services/prompts.ts`, `src/services/prompts/`, `src/utils/adPipeline.ts`, `adSpec.ts`, `businessFacts.ts`, cast/voice/scene/QA helpers; generated kits persist in `ai_generations`. Separate Cinematic Ads pipeline lives in `src/components/cinematic-ads/`, `src/services/cinematicAdsService.ts`, `cinematicProjects.ts`, and `src/types/cinematicAds.ts`. See `ai-ads.md`.
 - **Social Media Management:** `src/pages/shared/SocialMedia.tsx`, `SmmCampaignPage.tsx`, `src/components/smm/`, `src/services/smm.ts`, `smmSetup.ts`, `smmAssign.ts`, `src/utils/smmPlan.ts`, `smmPackage.ts`, `smmGlance.ts`, `smmReminders.ts`; `smm_campaigns` is the month/content source of truth and order progress is derived. Reminder calculations are not themselves a background scheduler. See `smm.md`.
 - **Attendance / payroll / leave:** `src/services/techAttendance.ts`, `salesCheckin.ts`, `leave.ts`, `payroll.ts`, `payrollRun.ts`; pure calculation rules in `src/utils/payrollEngine.ts`; attendance UI under `src/components/attendance/` and `src/pages/shared/TeamAttendance.tsx`. Do not create a second salary/attendance formula. See `people.md`.
+- **Money (Income & Expenses, the DTS Money app, Profit & Loss):** `src/pages/shared/IncomeExpenses.tsx`, `Profit.tsx`, `src/components/money/`, `src/components/profit/`, `src/money/`, `src/utils/moneyAccounts.ts` (one ledger), `moneyCheck.ts`, `src/services/moneyBook.ts`, `moneyAuto.ts`, `api/money.ts`. Automatic lines are computed, never stored. See `money.md`.
 - **Invoices:** `src/pages/shared/Invoices.tsx`, `InvoiceBuilder.tsx`, `src/components/invoice/`, `src/services/invoices.ts`, `src/utils/invoiceMath.ts`, `invoiceDraft.ts`, `invoiceNumber.ts`, `invoiceLayout.ts`, `invoicePdf.ts`. UI, stored totals and PDF must share the same calculation engine. See `invoices.md`.
 - **AI accounts / credits:** `src/services/aiAccounts.ts`, `src/utils/flowCredits.ts`, `src/hooks/useAiAccounts.ts`, `src/pages/shared/AiAccounts.tsx`, `src/pages/tech-member/MyAiAccounts.tsx`; password material has separate secret collections. See `ai-accounts.md`.
 - **Client and team communications:** `src/components/order-chat/`, `src/services/orderChat.ts`, `orderChatGuest.ts`, `api/order-chat.ts`; team chat/meetings/calls under `src/components/chat/` and shared pages. See `chat.md`.
