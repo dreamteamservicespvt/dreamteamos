@@ -354,6 +354,16 @@ describe("whom the phone rings for", () => {
     await gone("lock");
     await waitFor(() => expect(Object.keys(mine()?.moneyPhones ?? {})).toHaveLength(1));
   });
+  it("is offered to somebody who has opened the lock, and to nobody before that", async () => {
+    signedIn(); localStorage.setItem(LOCK, JSON.stringify({ way: "password" }));
+    start();
+    await come("lock");
+    expect(find("ask-push")).toBeNull();
+    type("unlock-password", "right"); tap("unlock-go");
+    await come("ask-push");
+    tap("ask-push-no");
+    await book();
+  });
   it("signed out elsewhere (a new password), it stops listening by itself", async () => {
     settled(); alerts.permission = "granted";
     start();
@@ -401,6 +411,21 @@ describe("a new version", () => {
     sight("visible"); sight("hidden"); // the old page came back, because the internet was slow: not round and round
     expect(renew).toHaveBeenCalledTimes(1);
   });
+});
+
+it("a new version waits while the phone is asking who holds it", async () => {
+  settled({ way: "phone", key: "AQIDCQ" }); phone.can = true; phone.silent = true;
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  start();
+  await come("lock");
+  await waitFor(() => expect(phone.asked).toBe(1));
+  deployed("later");
+  sight("visible");
+  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  expect(renew).not.toHaveBeenCalled();
+  tap("unlock-other"); // the question is called off, and nothing is typed yet
+  sight("visible");
+  await waitFor(() => expect(renew).toHaveBeenCalledTimes(1));
 });
 
 it("stands at its own address, whatever way it was opened, and keeps what a link asked for", async () => {

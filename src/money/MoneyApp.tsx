@@ -83,7 +83,8 @@ function Inside({ user }: { user: AppUser }) {
   useEffect(() => { holdBack(locked); return () => holdBack(false); }, [locked]);
 
   if (!lock) return <LockSetup who={who} onPhone={again} onChoose={change} />;
-  if (!askedPush) return <AskPush uid={user.uid} onDone={() => { kept.set(ASKED_PUSH, "1"); setAskedPush(true); }} />;
+  // Offered to whoever has opened the lock, not to somebody who found the phone.
+  if (!askedPush && !locked) return <AskPush uid={user.uid} onDone={() => { kept.set(ASKED_PUSH, "1"); setAskedPush(true); }} />;
   return (
     <>
       <div className="mn-app">

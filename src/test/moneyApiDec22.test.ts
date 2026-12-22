@@ -210,10 +210,17 @@ describe("an expense was added", () => {
     __seed("notification_state/gov", { moneyPhones: { lost: phone("lost", changed + 60_000) } });
     expect((await tell("t_srinu", { id: "ev2" })).body).toMatchObject({ rang: 2 });
   });
-  it("when the server cannot say since when a sign-in counts, everybody is still told", async () => {
+  it("when nobody can say since when a sign-in counts, the phones ring without a figure and the bell has all of it", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     h.signIns = "down";
     expect((await tell("t_srinu")).body).toMatchObject({ told: 4, rang: 3 });
+    expect([...new Set(h.pushed.map((p) => `${p.data.title}. ${p.data.body}`))]).toEqual(["News from the money book. Open the app to read it."]);
+    expect(bell("gov")[0].title).toBe("₹4,500 spent · Rent");
+  });
+  it("a phone of somebody who can no longer sign in is not rung", async () => {
+    __seed("notification_state/acc", { moneyPhones: { old: { token: "old", platform: "android", seenAt: Date.now() } } });
+    expect((await tell("t_srinu")).body).toMatchObject({ told: 4, rang: 3 });
+    expect(h.pushed.map((p) => p.token)).not.toContain("old");
   });
   it("a deleted entry opens the book, not an entry that is gone", async () => {
     await tell("t_gov", { act: "deleted" });

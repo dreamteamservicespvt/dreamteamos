@@ -134,6 +134,9 @@ export function plainNews(e: MoneyEvent, who: string): MoneyNews {
   return { type: eventNews(e, who).type, title, body: "Open Income & Expenses to see it." };
 }
 
+/** For the lock screen of a phone nobody can say is still its owner's: there is news, and not what. */
+export const UNSAID: Pick<MoneyNews, "title" | "body"> = { title: "News from the money book", body: "Open the app to read it." };
+
 export interface DaySummary { income: number; expense: number; /** Entries and transfers typed by hand that day. */ byHand: number; total: number }
 
 /** The evening notice: what moved today, or a question when nobody typed anything. */

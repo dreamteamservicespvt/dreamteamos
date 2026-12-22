@@ -27,7 +27,7 @@ import { MONEY_APP_HOST, MONEY_ROLES, isMoneyRole } from "../src/utils/moneyApp.
 import { toMoneyEntry, type MoneyKind } from "../src/utils/moneyBook.js";
 import { checksDue } from "../src/utils/moneyCheck.js";
 import {
-  BELL, billNews, checkNews, eveningNews, eventNews, moneyLink, phonesIn, plainNews, readMoneyEvent, roomFor, wantsNews,
+  BELL, UNSAID, billNews, checkNews, eveningNews, eventNews, moneyLink, phonesIn, plainNews, readMoneyEvent, roomFor, wantsNews,
   type KeptNews, type ListedPhone, type MoneyBell, type MoneyNews, type MoneyNotify,
 } from "../src/utils/moneyNews.js";
 import { billsDue, billsFrom } from "../src/utils/moneyRepeat.js";
@@ -55,7 +55,15 @@ function database(): admin.firestore.Firestore {
   return admin.firestore();
 }
 
-interface Person { uid: string; name: string; role: string; notify?: MoneyNotify; phones: ListedPhone[] }
+interface Person {
+  uid: string;
+  name: string;
+  role: string;
+  notify?: MoneyNotify;
+  phones: ListedPhone[];
+  /** Nobody could say whether these phones are still in the right hands: they ring without a figure. */
+  unsure?: boolean;
+}
 
 const personOf = (uid: string, u: admin.firestore.DocumentData): Person => ({
   uid, name: String(u.name || "").trim().slice(0, 40) || "Team member", role: String(u.role ?? ""), notify: u.moneyNotify, phones: [],
@@ -69,15 +77,15 @@ const CLOCKS = 5 * 60_000;
 
 /**
  * Since when each person's sign-ins count, in ms: changing the password ends the older ones everywhere. A phone that was lost must not go on
- * showing the amounts on its lock screen, so one its owner has not opened the app on since then is not rung.
+ * showing the amounts on its lock screen, so one its owner has not opened the app on since then is not rung. Null: the service does not answer.
  */
-async function signedInSince(uids: string[]): Promise<Map<string, number>> {
+async function signedInSince(uids: string[]): Promise<Map<string, number> | null> {
   try {
     const { users } = await admin.auth().getUsers(uids.map((uid) => ({ uid })));
     return new Map(users.map((u) => [u.uid, Date.parse(u.tokensValidAfterTime ?? "") || 0]));
   } catch (e) {
     console.error("[money] sign-ins:", e instanceof Error ? e.message : e);
-    return new Map();
+    return null;
   }
 }
 
@@ -87,7 +95,10 @@ async function bookKeepers(db: admin.firestore.Firestore): Promise<Person[]> {
   const people = snap.docs.filter((d) => d.data().isActive !== false).map((d) => personOf(d.id, d.data()));
   if (people.length === 0) return people;
   const [since] = await Promise.all([signedInSince(people.map((p) => p.uid)), ...people.map(async (p) => { p.phones = await phonesOf(db, p.uid); })]);
-  for (const p of people) p.phones = p.phones.filter((f) => f.seenAt >= (since.get(p.uid) ?? 0) - CLOCKS);
+  for (const p of people) {
+    if (since) p.phones = p.phones.filter((f) => f.seenAt >= (since.get(p.uid) ?? Infinity) - CLOCKS); // nobody signs in by this name any more: no phone either
+    else p.unsure = true;
+  }
   // Signed out without the internet, a phone stays on the list of the one before: it rings once, for the last who opened the app on it.
   const last = new Map<string, ListedPhone>();
   for (const f of people.flatMap((p) => p.phones)) if (f.seenAt >= (last.get(f.token)?.seenAt ?? -1)) last.set(f.token, f);
@@ -146,7 +157,7 @@ async function ring(db: admin.firestore.Firestore, all: Pick<Told, "person" | "i
       token: phone.token,
       // Data only: the app's service worker draws it (public/money-sw.js), once, and knows whether the app is on screen.
       data: {
-        app: "money", id, type: news.type, title: news.title, body: news.body,
+        app: "money", id, type: news.type, ...(person.unsure ? UNSAID : { title: news.title, body: news.body }),
         link: `/money${news.key ? `?entry=${encodeURIComponent(news.key)}` : news.open ? `?${news.open}` : ""}`,
         ...(news.own ? { own: "1" } : {}),
       },
