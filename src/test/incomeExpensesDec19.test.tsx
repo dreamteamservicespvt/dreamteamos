@@ -110,6 +110,7 @@ describe("Income & Expenses page", () => {
     typeAmount("650");
     fireEvent.click(tid("save-money"));
     await vi.waitFor(() => expect(mem.__read("expenses/old")).toMatchObject({ amount: 650, category: "Salary", updatedBy: "acc" }));
+    await vi.waitFor(() => expect(document.querySelector("[data-test=amount]")).toBeNull());
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));

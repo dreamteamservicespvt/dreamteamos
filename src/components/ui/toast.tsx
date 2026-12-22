@@ -12,6 +12,9 @@ const ToastProvider = ToastPrimitives.Provider;
   over the top bar — the menu, the bell and the bell's own buttons — for the five seconds each one
   stays; a tap meant for "Mark all read" landed on a toast. The bottom padding clears the iPhone's
   home bar / Android's gesture bar (viewport-fit=cover makes env() real).
+
+  A page with its own bar of buttons at the bottom sets `--toast-lift` to that bar's height, so a message
+  never covers them (Income & Expenses, 2026-12-22). Not set anywhere else, it is 0 and nothing moves.
 */
 const ToastViewport = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Viewport>,
@@ -20,7 +23,7 @@ const ToastViewport = React.forwardRef<
   <ToastPrimitives.Viewport
     ref={ref}
     className={cn(
-      "fixed bottom-0 z-[100] flex max-h-screen w-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:right-0 md:max-w-[420px]",
+      "fixed bottom-0 z-[100] mb-[var(--toast-lift,0px)] flex max-h-screen w-full flex-col p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:right-0 md:max-w-[420px]",
       className,
     )}
     {...props}

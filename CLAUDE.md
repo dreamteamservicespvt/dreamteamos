@@ -39,7 +39,7 @@
 | `.claude/rules/invoices.md` | §9.22 Invoice Builder (GST invoices, `DTS/26-27/0001` numbers, live A4 preview, PDF) | `components/invoice`, Invoices pages, `invoice*` utils / services, `utils/gst`, `useLeaveGuard` |
 | `.claude/rules/devos.md` | §9.23 DREAM TEAM AI Development OS (ten skills, daily quests, evidence-gated ranks, Control Center; `api/devos` + its cron) | `src/devos/**`, `api/devos.ts`, `components/devos`, `pages/shared/DevOs.tsx`, `useDevOs`, `devosApi` / `devosLocal`, `devos*` tests |
 | `.claude/rules/chat.md` | §9.10 client order chat + calls, §9.12 team chat / calls / meetings | chat, order-chat and call files, `api/order-chat.ts` |
-| `.claude/rules/people.md` | §9.13 attendance & leave, §9.14 payroll & commission, §9.15 HR & documents, §9.16 finance | HR, agreements, payroll, attendance, onboarding, accounts-admin, salary pages |
+| `.claude/rules/people.md` | §9.13 attendance & leave, §9.14 payroll & commission, §9.15 HR & documents, §9.16 finance, Income & Expenses | `components/money`, HR, agreements, payroll, attendance, onboarding, accounts-admin, salary pages |
 | `docs/DEVELOPMENT-HISTORY.md` | §31 development history (newest first) | never; read it on demand |
 
 - Each module file also carries its own share of **§24 business rules**, **§25 status** and **§27 risks**.
@@ -223,7 +223,13 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-21)
+## 32. CURRENT PROJECT STATE (as of 2026-12-22)
+
+- 2026-12-22 (evening), **committed locally, not pushed** — **Income & Expenses redesigned to the standard of an Apple app** (look and
+  handling only: the book, its rules and the data did not change): a balance card with its day-by-day line, the accounts as wallet
+  cards, one sheet for adding, a details sheet, swipe, insights that open their entries; its own scoped styles,
+  `components/money/money.css` (`people.md` §9.16; history 2026-12-22 evening). Owner to try, on the phone: drag a finger along the
+  line, tap an account card, + Expense, swipe a row left.
 
 - 2026-12-22, **on `main`** — **Social Media: one client = one run of months** (a second sale is linked as the renewal by itself,
   one card per client, split months joined or asked) and **Restart month** (an ended month still owing posts gets new dates on the
@@ -499,18 +505,21 @@ errors:** done means every listed item is fully resolved with no build, console 
 - Before it on `main` (`abeab79`, 2026-10-08 17:10, the owner's commits): everything through 2026-10-05 (§31),
   **Sales → Tech on one permanent `saleId`** (`sales.md`, `orders-work.md`), **Real Owner Face** and **దసరా**
   (`ai-ads.md`), and the **Invoice Builder** with Invoices → Settings (`invoices.md` §9.22).
-- `npm run build` ✅ (2026-10-18: main chunk ≈497 KB, vendor-firebase ≈665 KB, geminiService chunk ≈890 KB — 913 KB on
+- `npm run build` ✅ (2026-12-22: main chunk ≈497 KB; IncomeExpenses ≈93 KB, was 368 KB with recharts, + its own 42 KB of styles;
+  geminiService ≈971 KB, still over the warning. 2026-10-18: main chunk ≈497 KB, vendor-firebase ≈665 KB, geminiService chunk ≈890 KB — 913 KB on
   2026-10-22, over Vite's 900 KB warning; lazy pages for
   AI Accounts, Invoices, SMM Delivery Control and its AI / alert parts, and the Development OS — its question engine never
   ships to the browser).
-- `npx vitest run` ✅ 298 files, 4866 of 4866 (2026-11-09, Team Attendance salary line).
+- `npx vitest run` ✅ 312 files, 4727 of 4727 (2026-12-22 evening, Income & Expenses redesign;
+  fewer than in November because SMM Delivery Control went with its 12 test files on 2026-12-19).
+  Before: 298 files, 4866 of 4866 (2026-11-09, Team Attendance salary line).
   Before: 286 files, 4745 of 4745 (2026-10-23 night, with Pro proof; the SMM test below passed — flaky).
   Before: 283 files, 4711 of 4711 (2026-10-23 morning).
   Before: 4706 of 4707 (2026-10-23, after the AI-ads audit). The one failure,
   `smmDeliveryControlUiOct15` "Live, the view-only Social Media Team Lead…" (cannot find "View only — only the people on
   this month"), fails alone too and ALSO on `19763d6` (before the audit) — pre-existing, not yet investigated. Under
   heavy parallel load a few UI tests can time out; they pass re-run alone.
-- `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-10-18).
+- `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-22).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Most recent work (newest first; detail in §31): the DREAM TEAM AI Development OS (2026-10-18); dates and periods across SMM, pay, invoices and AI accounts (2026-10-15); the voice-over word contract + 10/10 loop (2026-10-15); SMM Delivery Control, all phases (2026-10-15); the Real Owner Duo (2026-10-15); bottom toasts, one-row dismiss / unread, the 90-day clean-up, the
   index file; the bell's Mark all read / Clear all; poster refine (a Changes line,
@@ -633,8 +642,8 @@ own; the tech admin and team leaders manage all. Each Flow account also carries 
 in it (2026-10-10); only the tech admin sees every key (API keys tab: copy, `.env`, check, in use).
 
 **Conventions.** The AI platform is styled with its own scoped system (`.adgen`,
-`components/ai-platform/adgen.css`, dark-only) — use `ag-*` classes there, Tailwind/shadcn
-everywhere else. `@/` alias; heavy "why" comments; optional fields for back-compat, no
+`components/ai-platform/adgen.css`, dark-only) — use `ag-*` classes there; Income & Expenses too (`.mn`,
+`components/money/money.css`, light and dark) — `mn-*` there; Tailwind/shadcn everywhere else. `@/` alias; heavy "why" comments; optional fields for back-compat, no
 migrations; deterministic ids + `dedupeKey`; transactions for shared arrays; edit both
 duplicated WorkAssign/MemberAssignments pages; verify with `npm run build` + `npx vitest run` +
 `npx tsc -p tsconfig.check.json --noEmit` (0 errors); browser checks via a throwaway

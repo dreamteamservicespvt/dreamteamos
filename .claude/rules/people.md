@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/components/{hr,agreement,payroll,attendance,onboarding,profile}/**"
+  - "src/components/{hr,agreement,payroll,attendance,onboarding,profile,money}/**"
   - "src/components/{MyIdCardCard,SalaryTimeline,ImageCropper}.tsx"
-  - "src/pages/shared/{HrCenter,SendAgreement,Payroll,TeamAttendance,MySalary,MemberProfileDetail,Profit}.tsx"
+  - "src/pages/shared/{HrCenter,SendAgreement,Payroll,TeamAttendance,MySalary,MemberProfileDetail,Profit,IncomeExpenses}.tsx"
   - "src/pages/accounts-admin/**"
   - "src/components/analytics/MemberAnalyticsDashboard.tsx"
   - "src/components/sales/{AttendanceCard,SalesDayCalendar}.tsx"
@@ -12,12 +12,12 @@ paths:
   - "src/pages/sales-admin/{Payroll,Settlements}.tsx"
   - "src/pages/sales-member/{MySalary,Settlements,MyProfile}.tsx"
   - "src/pages/tech-member/{MySalaryDashboard,MyProfile}.tsx"
-  - "src/services/{hr,hrDocuments,agreements,companyAssets,publicBadge,onboarding,onboardingGuest,payroll,payrollRun,leave,settlements,techAttendance,salesCheckin,employment,salaryReceipts}.ts"
+  - "src/services/{hr,hrDocuments,agreements,companyAssets,publicBadge,onboarding,onboardingGuest,payroll,payrollRun,leave,settlements,techAttendance,salesCheckin,employment,salaryReceipts,moneyBook,moneyAccounts,moneyReceipt}.ts"
   - "src/hooks/{useMonthPayroll,useSalaryMonth,useSalesEarnings,useSalesMemberPay,useTechProductivity,useEmployeeProfile,useCompany,useCompanyLogo,usePrintDocument,useToday,usePayrollConfig,useSalaryPayments}.ts"
   - "src/types/{hr,payroll,onboarding}.ts"
   - "api/onboarding.ts"
   - "docs/firestore-rules-onboarding.md"
-  - "src/utils/{agreementPdf,agreementPrint,agreementTokens,attendance,documentPages,documentRef,documentSubject,employeeId,employmentDefaults,company,hrPolicy,hrTemplates,idCard,idCardExport,leaveAllowance,onboardingLetters,payrollEngine,payslipPdf,performanceCycle,profitAnalytics,roleLadder,salesIncentive,salesPay,salesRevenue,salesTargets,signatureImage,techProductivity,imageCrop,missingLetters}.ts"
+  - "src/utils/{agreementPdf,agreementPrint,agreementTokens,attendance,documentPages,documentRef,documentSubject,employeeId,employmentDefaults,company,hrPolicy,hrTemplates,idCard,idCardExport,leaveAllowance,onboardingLetters,payrollEngine,payslipPdf,performanceCycle,profitAnalytics,roleLadder,salesIncentive,salesPay,salesRevenue,salesTargets,signatureImage,techProductivity,imageCrop,missingLetters,moneyBook,moneyAccounts}.ts"
 ---
 
 # People: attendance & leave, payroll & commission, HR & documents, finance — DTS-OS module context
@@ -258,12 +258,8 @@ description required ≤ 200, party ≤ 100), **no "Salary" expense** (Payroll's
 otherwise; an older Salary entry can still be edited with its category), income presets leave out loans / owners' money
 (P&L would call it profit), totals in paise, category breakdown, 6-period chart, CSV (expenses negative, formula-safe cells).
 Writes in `services/moneyBook` (listen to both, add, update — the kind never changes —, delete), all validated again.
-Screen: the PeriodFilterBar (pay period by default, as P&L), Money in / Money out / Balance cards, the chart on the same
-basis, "where the money went / came from", All / Income / Expenses + category + payment mode + search, edit / delete
-(confirm), Add dialog (a bottom sheet on phones; `noValidate` so the plain-language message shows, not the browser's).
-Firestore: own rules WRITTEN in `docs/firestore-rules.md` (2026-12-19, not published yet): read = main / tech / sales /
-accounts admin (the P&L readers), write = main + accounts admin, fields validated, a new Salary expense refused. Until
-published, the catch-all (any staff) still applies.
+Firestore (`docs/firestore-rules.md`, published 2026-12-21): the four admins read and write, fields validated, a new Salary
+expense refused.
 **Income & Expenses v2 — accounts (2026-12-21, owner's sketch "Money on Banks": DTS / a second bank / Srinu + Cash).** The page
 is rebuilt around WHERE the money is. `money_accounts` (the team's own list, `kind` bank / personal / cash, `openingBalance` +
 `openingDate`, `salesLand` = the one account approved sales come into and Payroll's salaries leave; archived, never
@@ -272,15 +268,31 @@ ledger: hand-made entries (`accountId` on `expenses` / `other_income`; none = an
 in no balance), transfers (neither income nor expense), and two COMPUTED lines never stored — every approved sale's payment
 events (`salePayments.paymentEvents`, "Auto") into the sales account and every paid `payroll_lines` row (completed /
 transferred, `paidAt`, `netSalary`) out of it. An account counts only lines dated on / after its `openingDate` (the typed
-balance already holds the past). Balances in integer paise. Screen: total hero, account cards (tap = filter, "No account" for
-older entries), period bar, Activity (grouped by day, Auto badge, who added, proof link; In / Out / Transfers + search) and
-Insights (per account, 6-period chart, categories, who recorded it). One bottom sheet adds income / expense / transfer: big
-amount, account chips (income defaults to the sales account, expense to the last used), category chips, optional payment
-screenshot — `services/moneyReceipt` uploads it (Cloudinary, `receiptUrl`) and Gemini `fast` reads amount / day / name / direction
-to fill the form (advice, never throws, 25 s). Accounts sheet: Start-with chips (DTS, Cash, Personal), opening balance + date,
-"Sales land here". The four admins write everything; P&L is unchanged (still reads `expenses` / `other_income`; sales and
+balance already holds the past), and once accounts exist nothing older is even shown (`isCounted`, 2026-12-21 night 3; an entry
+with no account is left out too); a new balance typed on an account starts its count again from today. Balances in integer
+paise. Income defaults to the sales account, an expense to the last used one. A payment screenshot:
+`services/moneyReceipt` uploads it (Cloudinary, `receiptUrl`) and Gemini `fast` reads amount / day / name / direction to fill the
+form (advice, never throws, 25 s). The four admins write everything; P&L is unchanged (still reads `expenses` / `other_income`; sales and
 salaries stay its own lines). NOT included yet: commission settlements as an outflow, a sale paid in cash going to the Cash
 account (every sale payment lands in the sales account), per-account reconciliation against a bank statement.
+**The screen (redesigned 2026-12-22; owner: "Apple graded, premium like an Apple app").** Look and handling only: the book, its rules and
+the Firestore shapes did not change. It has its OWN scoped system, light and dark: `components/money/money.css` (`.mn` tokens, `mn-*`
+classes; everything in a portal carries `mn` too). Use those classes here, not Tailwind / shadcn. Pieces: `IncomeExpenses` (data,
+layout: two columns from 980px of PAGE width, else a phone column with a bottom bar) · `BalanceHero` + `BalanceChart` (the balance
+and its day-by-day line, `moneyAccounts.balanceSeries`; point, drag or arrow keys read a day) · `AccountWallet` (cards; a tap
+narrows the whole page) · `PeriodControl` (the same `PeriodFilter`) · `ActivityList` (swipe left on touch / buttons under the mouse) ·
+`EntrySheet` (details) · `AddMoneySheet` (all three kinds; the most used category first; "After this, X holds …", `balanceAfter`) ·
+`AccountsSheet` · `MoneyInsights` (a category opens its entries) · `MoneySheet` (the one sheet) · `MoneyAlert` + `screen.useQuestion` ·
+`parts` (small components), `screen.ts` / `chartMath.ts` / `lineWords.ts` (no drawing), `categoryStyle` / `accountStyle` (one colour each).
+Keep: (1) amounts by `formatMoney` (exact, paise only when there are any), never `formatCurrency`, which rounds; (2) a figure that can
+grow is fitted to its box (`fitVars(emsOf(text))`), tried with crores at 320px; (3) while the book loads, placeholders (`Waiting`,
+`InsightsWait`), never ₹0 or "nothing" — and + Expense already works, taking the usual account when it comes; (4) a sheet is
+rendered inside `AnimatePresence` with a new key per opening, and closes by `onEscape` (Radix gives Escape to an open toast first);
+(5) the page is a direct child of `main` (its title sticks inside main's padding); (6) `--toast-lift` raises the app's messages above
+the bottom bar (`ui/toast.tsx`; 0 on every other page); (7) the speed of a pull or a swipe is
+`screen.liftSpeed`, from the pointer events (Framer's own is up to eight times too slow in Safari); (8) `balanceSeries` takes at most
+800 steps: one opening date with a mistyped year was 660,000 days and hung the page; (9) a day of another year says its year
+(`shortDay`, `dayHeading`, `periodTitle`). Tests: `moneyScreenDec22`, `incomeExpensesDesignDec22`.
 Client invoices (GST, numbered `DTS/26-27/0001`, PDF) are their own module since 2026-10-08 — the accounts admin
 uses them at `/invoices`; see `invoices.md` §9.22. They are not yet linked to revenue or P&L.
 **Periods and days (2026-10-15).** **P&L salary cost** (`profitAnalytics.computeProfit`; input `salaryMonths` and

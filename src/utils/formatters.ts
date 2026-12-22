@@ -9,6 +9,23 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+const RUPEES = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const RUPEES_PAISE = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Rupees, exactly: "₹12,000", "₹1,475.50", "−₹300".
+ *
+ * ── Why not `formatCurrency` ──
+ * That one rounds to whole rupees, which suits sales and reports. In the money book it showed an entry of ₹1,475.50 as
+ * ₹1,476, so the rows did not add up to the balance above them. Paise appear only when there are any, and a minus is a
+ * real minus sign (a hyphen sits too low and too short beside large figures).
+ */
+export function formatMoney(amount: number): string {
+  const paise = Math.round((Number(amount) || 0) * 100);
+  const text = (paise % 100 === 0 ? RUPEES : RUPEES_PAISE).format(Math.abs(paise) / 100);
+  return paise < 0 ? `\u2212${text}` : text;
+}
+
 /**
  * Rupees for a chart's value axis: "₹0", "₹500", "₹1.5k", "₹2k", "₹1.2L", "₹3.4Cr".
  *

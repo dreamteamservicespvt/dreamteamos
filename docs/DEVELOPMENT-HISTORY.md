@@ -4,6 +4,34 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-22 (evening) — Income & Expenses: the whole screen redesigned to the standard of an Apple app
+
+Owner: "ui/ux redesign to world class i want like apple graded and ui/ux premimum like apple app", "do the worlds best" (the night
+before, the page had been rated 1/10, then its UI 0/10). Look and handling only: no collection, field, rule, role or calculation changed.
+
+What: a balance card with its own line (new `balanceSeries`: day by day, from the day every account was open), accounts as cards in a
+wallet, one pill for the dates, the activity day by day with one icon and colour per category, insights that open their entries,
+one sheet for adding (`balanceAfter` says what the account will hold before anything is saved), a details sheet, and a question
+before a delete. Two columns on a computer, one with a bottom bar on a phone; swipe a row, pull a sheet down, drag along the
+line; light and dark. Its own scoped system, `components/money/money.css` (`mn-*`). What to keep in mind: `people.md` §9.16.
+
+Wrong before, and right now: amounts were rounded to whole rupees, so rows did not add up to the balance (`formatMoney`: exact);
+while loading the page said "₹0" and "Add your accounts first"; a red error stayed after it was corrected; "25,000" typed as the
+screen writes it was not found; a phone message covered the add buttons (`--toast-lift` in `ui/toast.tsx`, 0 on every other page);
+a day of another year did not say its year.
+
+Different for the team: the category they use most is already chosen (was always the first); Search is a button on a phone, and it
+also finds a transfer by the account it went to; "by <name>" is in an entry's details on a phone; adding or archiving an account
+lights its row up instead of a message; Edit on Accounts appears once the book has loaded; "Move" is now "Transfer".
+
+Files: `pages/shared/IncomeExpenses`, `components/money/*` (new: all but `AddMoneySheet`, `AccountsSheet`, `accountStyle`; `MoneyViews`
+deleted, only this page used it), `utils/{formatters,moneyAccounts,moneyBook,periodFilter}` (additions only), `ui/toast.tsx`.
+Tested: new `moneyScreenDec22` and `incomeExpensesDesignDec22` (60 and 20 tests), the full suite (312 files, 4727 tests), tsc 0 errors, eslint clean, build.
+In a browser with a fake Firestore (harness deleted after): Chrome and Safari's engine, 17 widths from 320 to 1920, light and dark,
+real touches (swipe, flick, pull, drag along the line), keyboard only, reduced motion, landscape, an open phone keyboard, a slow
+start, 1,500 entries (24 – 60 ms per letter in Search), crores and 60-letter names, a faked screenshot upload. Not driven: the real
+Firebase, a real screenshot reading, Firefox, a real iPhone. The one test changed: `incomeExpensesDec19` waits for the sheet to leave.
+
 ## 2026-12-22 — Social Media: a second month is a renewal, and an unworked month can be restarted
 
 Owner (Telugu): a client taking month 2 got a new card instead of a renewal; and Mee Developers (sold 17 Nov, no work until the first

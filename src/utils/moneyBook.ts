@@ -287,6 +287,17 @@ export function knownCategories(entries: MoneyEntry[], kind: "all" | MoneyKind):
 }
 
 /**
+ * A kind's categories for the add sheet: the ones the book really uses first (most used first), then the presets in their
+ * usual order. The team files most entries under four or five of the fourteen, and those should not need a search.
+ */
+export function categoriesByUse(entries: MoneyEntry[], kind: MoneyKind): string[] {
+  const count = new Map<string, number>();
+  for (const e of entries) if (e.kind === kind) count.set(e.category, (count.get(e.category) ?? 0) + 1);
+  const all = knownCategories(entries, kind);
+  return [...all].sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || all.indexOf(a) - all.indexOf(b));
+}
+
+/**
  * One CSV cell: quoted when it holds a comma, quote or line break, and a leading = + - @ made plain text,
  * so a description like "=HYPERLINK(...)" cannot run as a formula when the file is opened in a spreadsheet.
  */

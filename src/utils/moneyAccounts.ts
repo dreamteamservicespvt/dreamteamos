@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { addDays, differenceInCalendarDays, format } from "date-fns";
 import { categoryLabel } from "@/utils/serviceCatalog";
 import { paymentEvents, saleItemsOf } from "@/utils/salePayments";
 import { isApprovedSale } from "@/utils/salesRevenue";
@@ -268,8 +268,11 @@ export interface AccountFigures {
 
 const paise = (n: number) => Math.round(n * 100);
 
+/** The part of a line that moves a balance — what a form can say before anything is saved. */
+export type Movement = Pick<LedgerLine, "kind" | "date" | "amount" | "accountId" | "toAccountId">;
+
 /** The signed effect of a line on one account, in paise; 0 when it does not touch it or predates its opening date. */
-function effectOn(line: LedgerLine, account: MoneyAccount): number {
+function effectOn(line: Movement, account: MoneyAccount): number {
   if (!account.openingDate || line.date < account.openingDate) return 0;
   if (line.kind === "transfer") {
     if (line.accountId === account.id) return -paise(line.amount);
@@ -311,12 +314,82 @@ export function accountFigures(
  * nor added, and an entry with no account (from before accounts) is left out too. With no account at all, everything shows so the
  * page still works before the first setup. A transfer counts when it is on or after the opening date of either end.
  */
-export function isCounted(line: LedgerLine, accounts: MoneyAccount[]): boolean {
+export function isCounted(line: Movement, accounts: MoneyAccount[]): boolean {
   if (accounts.length === 0) return true;
   const find = (id: string | null | undefined) => (id ? accounts.find((a) => a.id === id) : undefined);
   const from = (a: MoneyAccount | undefined) => !!a && !!a.openingDate && line.date >= a.openingDate;
   if (line.kind === "transfer") return from(find(line.accountId)) || from(find(line.toAccountId));
   return from(find(line.accountId));
+}
+
+/**
+ * What an account will hold once a form is saved: its balance now, with what the edited line had done to it taken back,
+ * plus what the new one does. The add sheet shows it while the amount is typed, so an extra zero or the wrong account is
+ * seen before it is saved.
+ */
+export function balanceAfter(account: MoneyAccount, balance: number, next: Movement, previous?: Movement): number {
+  return (paise(balance) - (previous ? effectOn(previous, account) : 0) + effectOn(next, account)) / 100;
+}
+
+export interface BalancePoint {
+  date: string;
+  /** What the accounts held together at the end of that day (for the first point: before anything moved that day). */
+  balance: number;
+}
+
+/**
+ * The most steps the balance line takes. A screen cannot show more, and without a limit one opening date saved with a mistyped
+ * year ("0202") would be a line of 660,000 days, and the page would hang for everybody.
+ */
+const MOST_STEPS = 800;
+
+/**
+ * The balance day by day inside `window` (null = since the books opened), for the line under the total.
+ *
+ * It starts on the day EVERY given account was open. Before its opening date an account's balance is simply not known, and
+ * starting earlier would draw a jump on that day that no money made. The first point is the balance before that day's
+ * movements, so books opened today already draw a line; the last is today, or the period's last day if that is earlier.
+ * Empty when the window is entirely before the books opened. After some two years it takes every second day, then every third …
+ * (`MOST_STEPS`): each point is still exactly what was held at the end of its day, and the last day is always there.
+ */
+export function balanceSeries(accounts: MoneyAccount[], ledger: LedgerLine[], window: { from: string; to: string } | null, today: string): BalancePoint[] {
+  const opened = accounts.reduce((latest, a) => (a.openingDate > latest ? a.openingDate : latest), "");
+  if (!opened) return [];
+  const start = window && window.from > opened ? window.from : opened;
+  const end = window && window.to < today ? window.to : today;
+  if (start > end) return [];
+
+  let balance = accounts.reduce((sum, a) => sum + paise(a.openingBalance), 0);
+  const byDay = new Map<string, number>();
+  for (const line of ledger) {
+    const fx = accounts.reduce((sum, a) => sum + effectOn(line, a), 0);
+    if (!fx || line.date > end) continue;
+    if (line.date < start) balance += fx;
+    else byDay.set(line.date, (byDay.get(line.date) ?? 0) + fx);
+  }
+
+  const points: BalancePoint[] = [{ date: start, balance: balance / 100 }];
+  const moves = [...byDay].sort(([a], [b]) => (a < b ? -1 : 1));
+  const first = new Date(`${start}T00:00:00`);
+  const days = differenceInCalendarDays(new Date(`${end}T00:00:00`), first);
+  const step = Math.max(1, Math.ceil(days / MOST_STEPS));
+  for (let i = 0, done = 0; i <= Math.ceil(days / step); i++) {
+    const date = format(addDays(first, Math.min(days, i * step)), "yyyy-MM-dd");
+    for (; done < moves.length && moves[done][0] <= date; done++) balance += moves[done][1];
+    points.push({ date, balance: balance / 100 });
+  }
+  return points;
+}
+
+/**
+ * How a line reads: +1 money in, −1 money out, 0 neither. A transfer is neither for the company as a whole, but looking at
+ * ONE account it came in or went out.
+ */
+export function signOf(line: LedgerLine, accountId?: string): 1 | -1 | 0 {
+  if (line.kind === "income") return 1;
+  if (line.kind === "expense") return -1;
+  if (!accountId) return 0;
+  return line.toAccountId === accountId ? 1 : line.accountId === accountId ? -1 : 0;
 }
 
 /** The total across the live accounts. */
@@ -365,7 +438,8 @@ export function dayHeading(date: string, today: string): string {
   const d = new Date(`${date}T00:00:00`);
   const t = new Date(`${today}T00:00:00`);
   if (Math.round((t.getTime() - d.getTime()) / 86400000) === 1) return "Yesterday";
-  return Number.isNaN(d.getTime()) ? date || "No date" : format(d, "EEE, d MMM");
+  if (Number.isNaN(d.getTime())) return date || "No date";
+  return format(d, d.getFullYear() === t.getFullYear() ? "EEE, d MMM" : "EEE, d MMM yyyy");
 }
 
 export function ledgerCsv(lines: LedgerLine[], nameOf: (id: string | null | undefined) => string): string {

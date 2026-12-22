@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { Archive, ArchiveRestore, Loader2, Pencil, Plus, X } from "lucide-react";
-import { formatCurrency } from "@/utils/formatters";
+import { ChevronRight, CircleAlert, LoaderCircle, Plus } from "lucide-react";
+import MoneySheet from "@/components/money/MoneySheet";
+import { AmountField, DateField, Rupees, Segmented } from "@/components/money/parts";
+import { emsOf, fitVars, shortDay } from "@/components/money/screen";
+import { accountIcon, accountSkins, skinVars, type AccountSkin } from "@/components/money/accountStyle";
+import { formatMoney } from "@/utils/formatters";
 import { ACCOUNT_KINDS, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
-import { accountIcon, accountTint } from "@/components/money/accountStyle";
 
 /**
- * "Money on Banks" — the team's accounts and what each holds today (2026-12-21). The first time it opens it suggests the
- * three the owner sketched (a company bank, Cash, a personal account) so setting up is three taps and three numbers.
- * An account is archived, never deleted: its name sits on every entry that went through it.
+ * The accounts and what each holds. The first time it suggests the three the owner sketched (a company bank, Cash, a personal
+ * account), so setting up is three taps and three numbers. Editing one is a step inside the same sheet, with the card itself on
+ * top changing as it is typed. An account is archived, never deleted: its name sits on every entry that went through it.
  */
 
 const SUGGESTIONS: { name: string; kind: AccountKind; salesLand: boolean }[] = [
@@ -16,186 +19,183 @@ const SUGGESTIONS: { name: string; kind: AccountKind; salesLand: boolean }[] = [
   { name: "Personal", kind: "personal", salesLand: false },
 ];
 
+const NEW = "new";
+interface Draft { existing?: MoneyAccount; initial: AccountInput; name: string; kind: AccountKind; opening: string; openingDate: string; salesLand: boolean }
+
+/**
+ * The day the count starts from. A new balance on an existing account starts it again from today: what the owner types is what it
+ * holds NOW, and the days between the old opening date and today are not replayed (owner 2026-12-21: "from that time onward").
+ */
+const typedBalance = (d: Draft) => (d.opening.trim() === "" ? 0 : Number(d.opening));
+const countsFrom = (d: Draft, today: string) => (d.existing && typedBalance(d) !== d.initial.openingBalance && d.openingDate === d.initial.openingDate ? today : d.openingDate);
+
+const draftOf = (initial: AccountInput, existing?: MoneyAccount): Draft => ({
+  existing, initial, name: initial.name, kind: initial.kind, opening: initial.openingBalance ? String(initial.openingBalance) : "", openingDate: initial.openingDate, salesLand: initial.salesLand,
+});
+const draftOfAccount = (a: MoneyAccount) => draftOf({ name: a.name, kind: a.kind, openingBalance: a.openingBalance, openingDate: a.openingDate, salesLand: a.salesLand }, a);
+
 export default function AccountsSheet({ accounts, balances, startEditId, today, onSave, onArchive, onClose }: {
+  /** Every account, archived ones too. */
   accounts: MoneyAccount[];
   balances: Map<string, number>;
   /** Open straight on this account's edit form (from the page's "set the balance" hint). */
   startEditId?: string;
   today: string;
-  onSave: (input: AccountInput, existing?: MoneyAccount) => Promise<void>;
+  /** Gives back the id of the account it saved. */
+  onSave: (input: AccountInput, existing?: MoneyAccount) => Promise<string>;
   onArchive: (account: MoneyAccount, archived: boolean) => Promise<void>;
   onClose: () => void;
 }) {
-  const [form, setForm] = useState<{ existing?: MoneyAccount; input: AccountInput } | null>(() => {
-    const a = startEditId ? accounts.find((x) => x.id === startEditId) : undefined;
-    return a ? { existing: a, input: { name: a.name, kind: a.kind, openingBalance: a.openingBalance, openingDate: a.openingDate, salesLand: a.salesLand } } : null;
-  });
+  const [draft, setDraft] = useState<Draft | null>(() => { const a = accounts.find((x) => x.id === startEditId); return a ? draftOfAccount(a) : null; });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  /** The account just saved or restored: its row lights up. A message over the sheet would cover the very list that shows it. */
+  const [changed, setChanged] = useState<string | null>(null);
+  const busy = useRef(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const balanceRef = useRef<HTMLInputElement>(null);
+  // The first screen comes in with the sheet; every step after it slides, forward from the right and back from the left.
+  const stepped = useRef(false);
   const live = accounts.filter((a) => !a.archived);
   const archived = accounts.filter((a) => a.archived);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") (form ? setForm(null) : onClose()); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [form, onClose]);
-
+  const open = (d: Draft | null, saved: string | null = null) => { stepped.current = true; setDraft(d); setError(null); setChanged(saved); };
+  const change = (part: Partial<Draft>) => { setDraft((d) => d && { ...d, ...part }); setError(null); };
   const blank = (over: Partial<AccountInput> = {}): AccountInput => ({
     name: "", kind: "bank", openingBalance: 0, openingDate: today, salesLand: live.every((a) => !a.salesLand) && accounts.length === 0, ...over,
   });
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="accounts-title"
-        className="w-full sm:max-w-md bg-card border border-border rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[94dvh] overflow-y-auto overscroll-contain">
-        <div className="sm:hidden mx-auto mt-2 h-1 w-10 rounded-full bg-border" />
-        <div className="px-5 pt-3 pb-2 flex items-center justify-between">
-          <h2 id="accounts-title" className="font-display font-semibold text-foreground">Accounts</h2>
-          <button onClick={onClose} aria-label="Close" className="w-10 h-10 -mr-2 flex items-center justify-center text-muted-foreground hover:text-foreground"><X size={18} /></button>
-        </div>
-
-        {form ? (
-          <AccountForm key={form.existing?.id ?? "new"} initial={form.input} existing={form.existing} all={accounts} today={today}
-            onCancel={() => setForm(null)} onArchive={onArchive} onSave={async (input) => { await onSave(input, form.existing); setForm(null); }} />
-        ) : (
-          <div className="px-5 pb-5 space-y-3">
-            <p className="text-xs text-muted-foreground">Where the company's money is. Type what each holds today; from then on every entry, sale and salary moves it.</p>
-
-            {live.length === 0 && (
-              <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-3 space-y-2">
-                <p className="text-sm text-foreground font-medium">Start with these</p>
-                <div className="flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s.name} onClick={() => setForm({ input: blank(s) })} data-test={`suggest-${s.name}`}
-                      className="h-10 px-3 rounded-xl border border-border bg-card text-sm text-foreground hover:bg-accent flex items-center gap-2">
-                      <Plus size={14} /> {s.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <ul className="space-y-2">
-              {live.map((a) => {
-                const Icon = accountIcon(a.kind);
-                return (
-                  <li key={a.id} className="rounded-xl border border-border p-3 flex items-center gap-3">
-                    <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${accountTint(a.kind)}`}><Icon size={18} /></span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground truncate">{a.name}</p>
-                      <p className="text-xs text-muted-foreground">{a.salesLand ? "Sales land here · " : ""}Opening {formatCurrency(a.openingBalance)} on {a.openingDate}</p>
-                    </div>
-                    <p className="font-mono text-sm font-semibold text-foreground shrink-0">{formatCurrency(balances.get(a.id) ?? a.openingBalance)}</p>
-                    <button onClick={() => setForm({ existing: a, input: { name: a.name, kind: a.kind, openingBalance: a.openingBalance, openingDate: a.openingDate, salesLand: a.salesLand } })}
-                      aria-label={`Edit ${a.name}`} className="w-10 h-10 shrink-0 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10"><Pencil size={15} /></button>
-                  </li>
-                );
-              })}
-            </ul>
-
-            {live.length > 0 && (
-              <button onClick={() => setForm({ input: blank() })} data-test="add-account"
-                className="w-full h-11 rounded-xl border border-dashed border-border text-sm text-foreground hover:bg-accent flex items-center justify-center gap-2">
-                <Plus size={15} /> Add an account
-              </button>
-            )}
-
-            {archived.length > 0 && (
-              <div className="pt-2">
-                <p className="text-xs font-medium text-muted-foreground mb-2">Archived</p>
-                <ul className="space-y-1">
-                  {archived.map((a) => (
-                    <li key={a.id} className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <span className="flex-1 truncate">{a.name}</span>
-                      <button onClick={() => void onArchive(a, false)} className="h-9 px-2 rounded-md hover:bg-accent flex items-center gap-1 text-xs"><ArchiveRestore size={14} /> Restore</button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-
-}
-
-function AccountForm({ initial, existing, all, today: day, onCancel, onSave: save, onArchive }: {
-  initial: AccountInput; existing?: MoneyAccount; all: MoneyAccount[]; today: string; onCancel: () => void; onSave: (input: AccountInput) => Promise<void>;
-  onArchive: (account: MoneyAccount, archived: boolean) => Promise<void>;
-}) {
-  const [name, setName] = useState(initial.name);
-  const [kind, setKind] = useState<AccountKind>(initial.kind);
-  const [opening, setOpening] = useState(initial.openingBalance ? String(initial.openingBalance) : "");
-  const [openingDate, setOpeningDate] = useState(initial.openingDate);
-  const [salesLand, setSalesLand] = useState(initial.salesLand);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const busy = useRef(false);
-
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (busy.current) return;
-    const balance = opening.trim() === "" ? 0 : Number(opening);
-    // A new balance on an existing account starts the count again from today: what the owner types is what it holds NOW, and the
-    // days between the old opening date and today are not replayed (owner 2026-12-21: "from that time onward").
-    const restart = !!existing && balance !== initial.openingBalance && openingDate === initial.openingDate;
-    const input: AccountInput = { name, kind, openingBalance: balance, openingDate: restart ? day : openingDate, salesLand };
-    const problem = validateAccount(input, day, all, existing?.id);
+    if (!draft || busy.current) return;
+    const { existing } = draft;
+    const input: AccountInput = { name: draft.name, kind: draft.kind, openingBalance: typedBalance(draft), openingDate: countsFrom(draft, today), salesLand: draft.salesLand };
+    const problem = validateAccount(input, today, accounts, existing?.id);
     if (problem) { setError(problem); return; }
     busy.current = true; setSaving(true); setError(null);
-    try { await save(input); }
+    try { open(null, await onSave(input, existing)); }
     catch (e) { setError(e instanceof Error && e.message ? e.message : "Could not save. Check the connection and try again."); }
     finally { busy.current = false; setSaving(false); }
   };
 
   return (
-    <form onSubmit={submit} noValidate className="px-5 pb-5 space-y-4">
-      <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Account name (e.g. DTS, Cash, Srinu)" aria-label="Account name" autoFocus
-        className="w-full h-12 px-3 rounded-xl bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground" />
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Type">
-        {ACCOUNT_KINDS.map((k) => {
-          const Icon = accountIcon(k.key);
-          return (
-            <button type="button" key={k.key} onClick={() => setKind(k.key)} aria-pressed={kind === k.key}
-              className={`h-11 rounded-xl border text-sm flex items-center justify-center gap-2 ${kind === k.key ? "bg-primary/15 border-primary text-primary font-medium" : "border-border text-muted-foreground hover:bg-accent"}`}>
-              <Icon size={15} /> {k.label}
-            </button>
-          );
-        })}
-      </div>
-      <div>
-        <p className="text-xs font-medium text-muted-foreground mb-2">It holds right now</p>
-        <div className="flex items-baseline gap-1 rounded-xl bg-accent/40 px-4 py-3">
-          <span className="text-lg font-semibold text-primary">₹</span>
-          <input value={opening} onChange={(e) => setOpening(e.target.value.replace(/[^\d.-]/g, ""))} inputMode="decimal" placeholder="0" aria-label="Balance in rupees" data-test="opening-balance"
-            className="flex-1 min-w-0 bg-transparent font-mono text-2xl font-bold text-foreground placeholder:text-muted-foreground/40 focus:outline-none" />
+    <MoneySheet title={!draft ? "Accounts" : draft.existing ? "Edit account" : "New account"} onClose={onClose} onBack={draft ? () => open(null) : undefined} locked={saving} onSubmit={submit}
+      focusRef={draft?.name ? balanceRef : nameRef}
+      footer={draft && (
+        <>
+          {error && <p className="mn-error" role="alert" data-test="account-error"><CircleAlert size={17} strokeWidth={2.3} aria-hidden="true" /><span>{error}</span></p>}
+          <button type="submit" className="mn-btn is-big is-solid" disabled={saving} data-test="save-account">
+            {saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}{saving ? "Saving…" : draft.existing ? "Save" : "Add account"}
+          </button>
+        </>
+      )}>
+      {draft ? (
+        <AccountForm key={draft.existing?.id ?? NEW} slide={stepped.current} draft={draft} change={change} today={today} skin={skinFor(draft, accounts, today)} now={draft.existing && balances.get(draft.existing.id)} nameRef={nameRef} balanceRef={balanceRef}
+          onArchive={draft.existing && (async () => { await onArchive(draft.existing!, true); open(null); })} />
+      ) : (
+        <div className="mn-step" data-from={stepped.current ? "left" : undefined}>
+          <p className="mn-tip is-lead">Type what each account holds today. From then on every sale, salary and entry moves it.</p>
+          {live.length === 0 ? (
+            <div className="mn-block">
+              <p className="mn-cap">Start with these</p>
+              <div className="mn-group">
+                {SUGGESTIONS.map((s) => (
+                  <button type="button" key={s.name} className="mn-acct" onClick={() => open(draftOf(blank(s)))} data-test={`suggest-${s.name}`}>
+                    <AccountBadge kind={s.kind} skin={skinFor(draftOf(blank(s)), accounts, today)} />
+                    <div><b>{s.name}</b><small>{ACCOUNT_KINDS.find((k) => k.key === s.kind)?.label}{s.salesLand && " · sales come here"}</small></div>
+                    <Plus size={19} strokeWidth={2.4} color="var(--mn-tint)" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mn-block mn-group" data-long={live.some((a) => formatMoney(balances.get(a.id) ?? a.openingBalance).length > 10) || undefined}>
+              {live.map((a) => (
+                <button type="button" key={a.id} className="mn-acct" data-fresh={a.id === changed || undefined} onClick={() => open(draftOfAccount(a))} aria-label={`Edit ${a.name}`}>
+                  <AccountBadge kind={a.kind} skin={accountSkins(accounts).get(a.id)} />
+                  <div><b><span className="mn-cut">{a.name}</span>{a.salesLand && <span className="mn-auto">Sales</span>}</b><small>Since {shortDay(a.openingDate)}</small></div>
+                  <span className="mn-num"><Rupees value={balances.get(a.id) ?? a.openingBalance} /></span>
+                  <ChevronRight size={16} strokeWidth={2.4} color="var(--mn-ink3)" aria-hidden="true" />
+                </button>
+              ))}
+              <button type="button" className="mn-acct is-add" onClick={() => open(draftOf(blank()))} data-test="add-account"><Plus size={20} strokeWidth={2.3} aria-hidden="true" /> Add an account</button>
+            </div>
+          )}
+          {archived.length > 0 && (
+            <div className="mn-block">
+              <p className="mn-cap">Archived</p>
+              <div className="mn-group">
+                {archived.map((a) => (
+                  <div key={a.id} className="mn-field"><span className="mn-cut">{a.name}</span><button type="button" className="mn-link" onClick={() => { setChanged(a.id); void onArchive(a, false); }} aria-label={`Restore ${a.name}`}>Restore</button></div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          <span>As on</span>
-          <input type="date" value={openingDate} max={day} onChange={(e) => e.target.value && setOpeningDate(e.target.value)} aria-label="Balance date"
-            className="h-9 px-2 rounded-lg bg-background border border-border text-foreground" />
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">Counting starts from this day: new sales, entries and salaries move the balance, older history is left out. A new balance restarts the count from today.</p>
-      </div>
-      <label className="flex items-start gap-3 rounded-xl border border-border p-3 cursor-pointer">
-        <input type="checkbox" checked={salesLand} onChange={(e) => setSalesLand(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />
-        <span className="text-sm">
-          <span className="block font-medium text-foreground">Sales land here</span>
-          <span className="block text-xs text-muted-foreground">Approved sales come in to this account by themselves, and Payroll's salaries go out of it.</span>
-        </span>
-      </label>
-      {error && <p className="text-sm text-destructive" role="alert" data-test="account-error">{error}</p>}
-      <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="h-12 px-4 rounded-xl border border-border text-sm text-foreground hover:bg-accent">Back</button>
-        <button type="submit" disabled={saving} data-test="save-account" className="flex-1 h-12 rounded-xl bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-60 flex items-center justify-center gap-2">
-          {saving && <Loader2 size={16} className="animate-spin" />} {existing ? "Save account" : "Add account"}
-        </button>
-      </div>
-      {existing && (
-        <button type="button" onClick={async () => { await onArchive(existing, true); onCancel(); }}
-          className="w-full h-10 text-xs text-muted-foreground hover:text-destructive flex items-center justify-center gap-1"><Archive size={13} /> Archive this account</button>
       )}
-    </form>
+    </MoneySheet>
+  );
+}
+
+/** The card this account has, or will have once it is saved, so the preview is the card the wallet will show. */
+function skinFor({ existing, kind }: Pick<Draft, "existing" | "kind">, accounts: MoneyAccount[], today: string): AccountSkin | undefined {
+  const id = existing?.id ?? NEW;
+  const card: MoneyAccount = existing
+    ? { ...existing, kind }
+    : { id: NEW, name: "", kind, openingBalance: 0, openingDate: today, salesLand: false, archived: false, order: accounts.reduce((m, a) => Math.max(m, a.order), 0) + 1 };
+  return accountSkins([...accounts.filter((a) => a.id !== id), card]).get(id);
+}
+
+function AccountBadge({ kind, skin }: { kind: AccountKind; skin: AccountSkin | undefined }) {
+  const Icon = accountIcon(kind);
+  return <span className="mn-swatch is-big" style={skinVars(skin)} aria-hidden="true"><Icon size={17} /></span>;
+}
+
+function AccountForm({ slide, draft, change, today, skin, now, nameRef, balanceRef, onArchive }: {
+  slide: boolean; draft: Draft; change: (part: Partial<Draft>) => void; today: string; skin: AccountSkin | undefined;
+  /** What an existing account holds by the app's count: the card shows it until another balance is typed. */
+  now?: number;
+  nameRef: React.RefObject<HTMLInputElement>; balanceRef: React.RefObject<HTMLInputElement>; onArchive?: () => void;
+}) {
+  const Icon = accountIcon(draft.kind);
+  const typed = Number(draft.opening) || 0;
+  const untouched = !!draft.existing && typed === draft.initial.openingBalance && draft.openingDate === draft.initial.openingDate;
+  const balance = untouched ? now ?? typed : typed;
+  const from = countsFrom(draft, today);
+  // On a computer only, like the sheet itself: a phone's keyboard would cover the form before it is read.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (window.matchMedia?.("(min-width: 640px)").matches) (draft.name ? balanceRef : nameRef).current?.focus(); }, []);
+  return (
+    <div className="mn-step" data-from={slide ? "right" : undefined}>
+      <div className="mn-acc is-preview" style={skinVars(skin)} aria-hidden="true">
+        <span className="mn-acc-name"><Icon size={19} /><span>{draft.name.trim() || "Account name"}</span></span>
+        <span className="mn-acc-bal" style={fitVars(emsOf(formatMoney(balance), 0.6))}><Rupees value={balance} /></span>
+      </div>
+
+      <div className="mn-block"><Segmented label="Type" value={draft.kind} onChange={(kind) => change({ kind })} options={ACCOUNT_KINDS} /></div>
+
+      <div className="mn-block mn-group">
+        <label className="mn-field"><span>Name</span><input ref={nameRef} value={draft.name} onChange={(e) => change({ name: e.target.value })} maxLength={40} placeholder="DTS, Cash, Srinu …" aria-label="Account name" autoComplete="off" /></label>
+        <div className="mn-field"><span>{from === today ? "It holds today" : `It held on ${shortDay(from)}`}</span><AmountField row value={draft.opening} onChange={(opening) => change({ opening })} label="Balance in rupees" inputRef={balanceRef} test="opening-balance" allowMinus /></div>
+        <div className="mn-field"><span>Counted from</span>
+          <DateField value={from} max={today} label="Balance date" onChange={(openingDate) => change({ openingDate })}>{from === today ? "Today" : shortDay(from)}</DateField>
+        </div>
+      </div>
+      <p className="mn-tip">{untouched ? "Not what the account really holds? Type today's balance, and the count starts again from today." : "Sales, entries and salaries from this day on move the balance. Anything older is left out."}</p>
+
+      <div className="mn-block mn-group">
+        <label className="mn-field is-tall">
+          <span>Sales come here<small>Approved sales come in by themselves, and the salaries Payroll pays go out.</small></span>
+          <input type="checkbox" role="switch" className="mn-switch" checked={draft.salesLand} onChange={(e) => change({ salesLand: e.target.checked })} />
+        </label>
+      </div>
+
+      {onArchive && (
+        <>
+          <div className="mn-block mn-group"><button type="button" className="mn-acct is-add is-danger" onClick={onArchive}>Archive this account</button></div>
+          <p className="mn-tip">It leaves the total. Its entries stay, and you can restore it here.</p>
+        </>
+      )}
+    </div>
   );
 }

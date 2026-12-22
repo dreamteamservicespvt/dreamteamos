@@ -133,3 +133,19 @@ export function shiftMonth(filter: PeriodFilter, delta: number): PeriodFilter {
   const next = new Date(y, m - 1 + delta, 1);
   return { ...filter, mode: "month", month: format(next, "yyyy-MM") };
 }
+
+/** One step back or forward: a month (calendar or 10 → 9) or a day. A range and "all time" have no neighbour, so they stay. */
+export function stepPeriod(filter: PeriodFilter, delta: number): PeriodFilter {
+  if (filter.mode === "month") return shiftMonth(filter, delta);
+  if (filter.mode === "day") {
+    const [y, m, d] = filter.day.split("-").map(Number);
+    return { ...filter, day: format(new Date(y, m - 1, d + delta), "yyyy-MM-dd") };
+  }
+  return filter;
+}
+
+/** Does the period reach today (or later)? Nothing in the books is dated in the future, so there is no "next" after it. */
+export function reachesToday(filter: PeriodFilter, today: string = currentDay()): boolean {
+  const bounds = periodBounds(filter);
+  return !bounds || bounds.to >= today;
+}

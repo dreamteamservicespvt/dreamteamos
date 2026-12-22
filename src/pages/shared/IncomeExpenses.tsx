@@ -1,13 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Download, Landmark, Plus } from "lucide-react";
-import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
-import AddMoneySheet, { type SheetMode, type SheetSave } from "@/components/money/AddMoneySheet";
+import { AnimatePresence } from "framer-motion";
+import { ArrowLeftRight, Plus, Wallet, X } from "lucide-react";
+import "@/components/money/money.css";
 import AccountsSheet from "@/components/money/AccountsSheet";
-import { AccountStrip, ActivityList, Insights, type AccountFilter, type KindFilter } from "@/components/money/MoneyViews";
+import AccountWallet, { type AccountFilter } from "@/components/money/AccountWallet";
+import ActivityList, { ActivityTools, DownloadButton, SearchButton, type KindFilter } from "@/components/money/ActivityList";
+import AddMoneySheet, { type SheetMode, type SheetSave } from "@/components/money/AddMoneySheet";
+import BalanceHero from "@/components/money/BalanceHero";
+import EntrySheet from "@/components/money/EntrySheet";
+import MoneyAlert from "@/components/money/MoneyAlert";
+import MoneyInsights, { InsightsWait } from "@/components/money/MoneyInsights";
+import PeriodControl from "@/components/money/PeriodControl";
+import { accountSkins } from "@/components/money/accountStyle";
+import { shortCategory } from "@/components/money/categoryStyle";
+import { lineTitle } from "@/components/money/lineWords";
+import { CategoryTile } from "@/components/money/parts";
+import { periodTitle, shortDay, useQuestion, useWide } from "@/components/money/screen";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
-import { useConfirm } from "@/hooks/useConfirm";
 import { useToday } from "@/hooks/useToday";
 import { useFirestoreCollection } from "@/hooks/useFirestore";
 import { db } from "@/services/firebase";
@@ -15,30 +26,34 @@ import { addMoneyEntry, deleteMoneyEntry, listenMoneyBook, updateMoneyEntry } fr
 import {
   addAccount, addTransfer, deleteTransfer, listenMoneyAccounts, listenTransfers, setAccountArchived, updateAccount, updateTransfer,
 } from "@/services/moneyAccounts";
-import { formatCurrency } from "@/utils/formatters";
-import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodLabel, withinPeriod, periodBounds, type PeriodFilter } from "@/utils/periodFilter";
-import { knownCategories, type MoneyEntry } from "@/utils/moneyBook";
+import { formatMoney } from "@/utils/formatters";
+import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodBounds, periodLabel, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
+import { categoriesByUse, type MoneyEntry, type MoneyKind } from "@/utils/moneyBook";
 import {
-  accountFigures, buildLedger, isCounted, ledgerCsv, ledgerTotals, salesAccountOf, sortAccounts, totalBalance, touchesAccount,
+  accountFigures, balanceSeries, buildLedger, isCounted, ledgerCsv, ledgerTotals, salesAccountOf, sortAccounts, totalBalance, touchesAccount,
   type LedgerLine, type MoneyAccount, type Transfer,
 } from "@/utils/moneyAccounts";
 import type { AppUser, Lead } from "@/types";
 import type { PayrollLine } from "@/types/payroll";
 
 /**
- * Income & Expenses (2026-12-21 redesign): the company's money, account by account.
+ * Income & Expenses: the company's money, account by account (accounts 2026-12-21; this design 2026-12-22).
  *
- * Top: what is in the accounts now (DTS bank, Cash, a personal account … the team's own list) and what moved this
- * period. Below: the day-by-day activity — hand-made entries, transfers, and the sales and salaries that come in and go
- * out by themselves — or the insights. Everything is added through ONE sheet. The four admins write; anyone else who
- * reaches the page would only read.
+ * The balance and how it moved, the accounts as cards in a wallet, then the day-by-day activity — hand-made entries,
+ * transfers, and the sales and salaries that come in and go out by themselves — and the insights. Choosing an account or a
+ * period narrows all of it at once. Wide enough, the accounts and the insights stand beside the activity; on a phone they
+ * are above it and behind a tab. Everything is added through ONE sheet. The four admins write; anyone else would only read.
  */
 
 const LAST_KEY = "dts.money.lastAccount.";
 const lastAccount = (mode: string): string => { try { return localStorage.getItem(LAST_KEY + mode) ?? ""; } catch { return ""; } };
 const rememberAccount = (mode: string, id: string) => { try { if (id) localStorage.setItem(LAST_KEY + mode, id); } catch { /* private mode */ } };
 
-type Sheet = { mode: SheetMode; entry?: MoneyEntry; transfer?: Transfer } | null;
+/** `id`: every opening is a new sheet. Opened again while the last one is still leaving, it must not come back with its amount. */
+type Sheet = { id: number; mode: SheetMode; entry?: MoneyEntry; transfer?: Transfer };
+
+/** The page needs this much for two columns: less, and the rows of the activity would wrap. */
+const TWO_COLUMNS = 980;
 
 export default function IncomeExpenses() {
   const uid = useAuthStore((s) => s.user?.uid ?? "");
@@ -46,7 +61,9 @@ export default function IncomeExpenses() {
   // the only guard. Anyone else would be view only.
   const canEdit = useAuthStore((s) => ["main_admin", "tech_admin", "sales_admin", "accounts_admin"].includes(s.user?.role ?? ""));
   const { toast } = useToast();
-  const { confirm, ConfirmDialog } = useConfirm();
+  /** The word after something was done, or was not: the app's own message, dressed for this screen. */
+  const say = useCallback((title: string, description?: string, bad = false) => { toast({ title, description, className: "mn mn-toast", variant: bad ? "destructive" : "default" }); }, [toast]);
+  const { ask, question } = useQuestion();
   const today = useToday();
 
   const [entries, setEntries] = useState<MoneyEntry[]>([]);
@@ -61,13 +78,18 @@ export default function IncomeExpenses() {
   const [tab, setTab] = useState<"activity" | "insights">("activity");
   const [selected, setSelected] = useState<AccountFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
+  const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [sheet, setSheet] = useState<Sheet>(null);
-  const [managing, setManaging] = useState<false | { editId?: string }>(false);
+  const [searching, setSearching] = useState(false);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [managing, setManaging] = useState<{ id: number; editId?: string } | null>(null);
+  const openings = useRef(0);
+  const [fresh, setFresh] = useState<string | null>(null);
 
   useEffect(() => {
     if (!uid) return;
-    const fail = () => toast({ title: "Could not load part of the book", description: "Check the connection and open the page again.", variant: "destructive" });
+    const fail = () => say("Could not load part of the book", "Check the connection and open the page again.", true);
     const unsubs = [
       listenMoneyBook((all, done) => { setEntries(all); if (done) setLoaded((l) => ({ ...l, book: true })); }, fail),
       listenMoneyAccounts((all, done) => { setAccounts(all); if (done) setLoaded((l) => ({ ...l, accounts: true })); }, fail),
@@ -81,6 +103,7 @@ export default function IncomeExpenses() {
 
   const loading = !loaded.book || !loaded.accounts || !loaded.transfers || leadsLoading;
   const live = useMemo(() => sortAccounts(accounts.filter((a) => !a.archived)), [accounts]);
+  const skins = useMemo(() => accountSkins(accounts), [accounts]);
   const accountName = useCallback((id: string | null | undefined) => (id ? accounts.find((a) => a.id === id)?.name ?? "Old account" : "No account"), [accounts]);
   const userName = useCallback((id: string | undefined) => (id ? users.find((u) => u.uid === id)?.name || "Team member" : ""), [users]);
 
@@ -90,36 +113,55 @@ export default function IncomeExpenses() {
   const figures = useMemo(() => accountFigures(live, ledger, { window: bounds }), [live, ledger, bounds]);
   const total = useMemo(() => totalBalance(live, figures), [live, figures]);
 
-  const scope = useCallback((l: LedgerLine) => (selected === "all" ? true : selected === "none" ? l.accountId === null && l.kind !== "transfer" : touchesAccount(l, selected)), [selected]);
-  const scopedAll = useMemo(() => ledger.filter(scope), [ledger, scope]);
+  const account = live.find((a) => a.id === selected);
+  const scope = useMemo(() => (account ? [account] : live), [account, live]);
+  const scopedAll = useMemo(() => (account ? ledger.filter((l) => touchesAccount(l, account.id)) : ledger), [ledger, account]);
   const scopedPeriod = useMemo(() => scopedAll.filter((l) => withinPeriod(l.date, period)), [scopedAll, period]);
-  const periodTotals = useMemo(() => ledgerTotals(scopedPeriod), [scopedPeriod]);
+  const totals = useMemo(() => ledgerTotals(scopedPeriod), [scopedPeriod]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
+    // An amount typed as the screen writes it finds it too: "₹25,000", "616.50".
+    const typed = /^₹?\s*\d[\d,]*(\.\d*)?$/.test(q) ? q.replace(/[₹,\s]/g, "") : "";
+    const hasAmount = (n: number) => !!typed && (typed.includes(".") ? n.toFixed(2) : String(n)).includes(typed);
     return scopedPeriod.filter((l) => {
       if (kind !== "all" && l.kind !== kind) return false;
-      if (!q) return true;
-      return `${l.description} ${l.category} ${l.party ?? ""} ${l.amount} ${accountName(l.accountId)}`.toLowerCase().includes(q);
+      if (category && l.category !== category) return false;
+      if (!q || hasAmount(l.amount)) return true;
+      return `${l.description} ${l.category} ${l.party ?? ""} ${l.amount} ${accountName(l.accountId)} ${l.toAccountId ? accountName(l.toAccountId) : ""}`.toLowerCase().includes(q);
     });
-  }, [scopedPeriod, kind, search, accountName]);
-  // Accounts exist but none holds a balance yet: ask for the starting amounts (cash, bank …) — the count begins from that day.
-  const needsBalances = live.length > 0 && live.every((a) => a.openingBalance === 0);
-  const hasUnassigned = useMemo(() => ledger.some((l) => l.accountId === null && l.kind !== "transfer"), [ledger]);
+  }, [scopedPeriod, kind, category, search, accountName]);
 
-  const selectedAccount = live.find((a) => a.id === selected);
-  const heroValue = selectedAccount ? figures.get(selectedAccount.id)?.balance ?? 0 : selected === "none" ? periodTotals.net : total;
-  const heroLabel = selectedAccount ? selectedAccount.name : selected === "none" ? "Older entries (no account)" : "Total money";
+  const points = useMemo(() => balanceSeries(scope, ledger, bounds, today), [scope, ledger, bounds, today]);
+  // Before the first account there is no balance to know: what came in less what went out stands in for it.
+  const noAccounts = live.length === 0;
+  /** The very first visit: one card that says what to do. No figures, filters or charts about nothing. */
+  const blank = !loading && noAccounts && ledger.length === 0;
+  const change = noAccounts ? null : Math.round(scope.reduce((sum, a) => { const f = figures.get(a.id); return sum + (f ? f.inflow - f.outflow : 0); }, 0) * 100) / 100;
+  const heroValue = noAccounts ? totals.net : account ? figures.get(account.id)?.balance ?? 0 : total;
+  const chartNote = useMemo(() => {
+    if (points.length > 0 || !bounds || scope.length === 0) return null;
+    const days = scope.map((a) => a.openingDate).sort();
+    if (!days[0]) return null;
+    return bounds.to < days[0]
+      ? `The books start on ${shortDay(days[0])}. There is nothing before that day.`
+      : `The balance line starts on ${shortDay(days[days.length - 1])}, when every account was open.`;
+  }, [points, bounds, scope]);
+  // Accounts exist but none holds a balance yet: ask for the starting amounts (cash, bank …) — the count begins from that day.
+  const needsBalances = !loading && !noAccounts && canEdit && live.every((a) => a.openingBalance === 0);
   const basis = period.monthBasis ?? "calendar";
   const chartEnd = period.mode === "month" ? period.month : basis === "cycle" ? currentCycleMonth() : currentMonth();
+  const span = period.mode === "career" ? "since the books opened" : period.mode === "day" ? (period.day === today ? "today" : "that day") : "in this period";
 
   const sales = salesAccountOf(accounts);
   const defaultAccountId = useCallback((mode: SheetMode): string => {
     const last = lastAccount(mode);
     const ok = (id: string) => live.some((a) => a.id === id);
     if (mode === "income") return sales?.id ?? (ok(last) ? last : live[0]?.id ?? "");
-    if (selectedAccount && mode !== "transfer") return selectedAccount.id;
+    if (account && mode !== "transfer") return account.id;
     return ok(last) ? last : sales?.id ?? live[0]?.id ?? "";
-  }, [live, sales, selectedAccount]);
+  }, [live, sales, account]);
+  const categories = useCallback((k: MoneyKind) => categoriesByUse(entries, k), [entries]);
+  const balances = useMemo(() => new Map([...accountFigures(accounts, ledger)].map(([id, f]) => [id, f.balance])), [accounts, ledger]);
 
   const exportCsv = () => {
     const blob = new Blob([`\uFEFF${ledgerCsv(shown, accountName)}`], { type: "text/csv;charset=utf-8" });
@@ -131,178 +173,236 @@ export default function IncomeExpenses() {
     URL.revokeObjectURL(url);
   };
 
-  const remove = async (l: LedgerLine) => {
-    const what = l.kind === "transfer" ? "transfer" : l.kind === "income" ? "income" : "expense";
-    const { confirmed } = await confirm({
-      title: `Delete this ${what}?`,
-      description: `${formatCurrency(l.amount)} · ${l.description || l.category} · ${l.date}. The balances change with it.`,
-      confirmText: "Delete",
-      variant: "destructive",
+  const add = (mode: SheetMode) => setSheet({ id: ++openings.current, mode });
+  const manage = (editId?: string) => setManaging({ id: ++openings.current, editId });
+  const open = useCallback((l: LedgerLine) => setDetail(l.key), []);
+  const edit = useCallback((l: LedgerLine) => {
+    setDetail(null);
+    if (l.transfer) setSheet({ id: ++openings.current, mode: "transfer", transfer: l.transfer });
+    else if (l.entry) setSheet({ id: ++openings.current, mode: l.entry.kind, entry: l.entry });
+  }, []);
+
+  const remove = useCallback(async (l: LedgerLine) => {
+    const yes = await ask({
+      title: `Delete this ${l.kind}?`,
+      text: `“${lineTitle(l, accountName)}”, ${formatMoney(l.amount)} on ${shortDay(l.date)}. The balances change with it, and it cannot be undone.`,
+      action: "Delete",
     });
-    if (!confirmed) return;
+    if (!yes) return;
     try {
       if (l.transfer) await deleteTransfer(l.transfer);
       else if (l.entry) await deleteMoneyEntry(l.entry);
-      toast({ title: "Deleted" });
+      setDetail(null);
+      say("Deleted");
     } catch {
-      toast({ title: "Could not delete", description: "Check the connection and try again.", variant: "destructive" });
+      say("Could not delete", "Check the connection and try again.", true);
     }
-  };
+  }, [ask, accountName, say]);
 
   const save = async (payload: SheetSave) => {
+    let key: string;
     if (payload.type === "transfer") {
-      if (sheet?.transfer) await updateTransfer(sheet.transfer, payload.input, uid, today);
-      else await addTransfer(payload.input, uid, today);
-      rememberAccount("transfer", payload.input.fromId);
-      toast({ title: sheet?.transfer ? "Saved" : "Money moved", description: `${formatCurrency(payload.input.amount)} · ${accountName(payload.input.fromId)} → ${accountName(payload.input.toId)}` });
+      const { input } = payload;
+      let id = sheet?.transfer?.id;
+      if (sheet?.transfer) await updateTransfer(sheet.transfer, input, uid, today);
+      else id = await addTransfer(input, uid, today);
+      key = `transfer#${id}`;
+      rememberAccount("transfer", input.fromId);
+      say(sheet?.transfer ? "Saved" : "Transferred", `${formatMoney(input.amount)} · ${accountName(input.fromId)} → ${accountName(input.toId)}`);
     } else {
-      if (sheet?.entry) await updateMoneyEntry(sheet.entry, payload.input, uid, today);
-      else await addMoneyEntry(payload.input, uid, today);
-      rememberAccount(payload.input.kind, payload.input.accountId ?? "");
-      toast({
-        title: sheet?.entry ? "Saved" : payload.input.kind === "income" ? "Income added" : "Expense added",
-        description: `${formatCurrency(payload.input.amount)} · ${payload.input.category}${payload.input.accountId ? ` · ${accountName(payload.input.accountId)}` : ""}`,
-      });
+      const { input } = payload;
+      let id = sheet?.entry?.id;
+      if (sheet?.entry) await updateMoneyEntry(sheet.entry, input, uid, today);
+      else id = await addMoneyEntry(input, uid, today);
+      key = `${input.kind}#${id}`;
+      rememberAccount(input.kind, input.accountId ?? "");
+      say(sheet?.entry ? "Saved" : input.kind === "income" ? "Income added" : "Expense added",
+        `${formatMoney(input.amount)} · ${shortCategory(input.category)}${input.accountId ? ` · ${accountName(input.accountId)}` : ""}`);
     }
     setSheet(null);
+    setFresh(key);
   };
+  useEffect(() => {
+    if (!fresh) return;
+    const t = setTimeout(() => setFresh(null), 2600);
+    return () => clearTimeout(t);
+  }, [fresh]);
 
-  const accountBalances = useMemo(() => new Map([...accountFigures(accounts, ledger)].map(([id, f]) => [id, f.balance])), [accounts, ledger]);
+  // ── Layout ───────────────────────────────────────────────────────────────────────────────────────────────────────
+  const page = useRef<HTMLDivElement>(null);
+  const totalRef = useRef<HTMLParagraphElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
+  const activity = useRef<HTMLElement>(null);
+  const wide = useWide(page, TWO_COLUMNS);
+  const { scrolled, past } = useScrolled(page, totalRef);
+  useStayInView(rail, wide);
+
+  // A frame later than the render: Safari puts the cursor in a new field just after it, which would stop a scroll already on its way.
+  const showActivity = () => requestAnimationFrame(() => requestAnimationFrame(() => activity.current?.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
+  /** From the insights: this category's entries, and nothing else. */
+  const pick = (k: MoneyKind, c: string) => {
+    setKind(k); setCategory(c); setSearch(""); setSearching(false); setTab("activity");
+    showActivity();
+  };
+  /** On a phone the field and what it finds go to the top, above the keyboard. */
+  const startSearch = () => { setSearching(true); showActivity(); };
+
+  const line = detail ? ledger.find((l) => l.key === detail) : undefined;
+  const label = account ? account.name : noAccounts && !loading ? "Money left" : "Total money";
+  const filtered = !!search.trim() || kind !== "all" || !!category;
+
+  const hero = (
+    <BalanceHero label={label} skin={account && skins.get(account.id)} value={heroValue} now={!noAccounts && !!bounds && bounds.to < today} points={points} change={change} totals={totals}
+      moved={change === null ? 0 : Math.round((change - totals.net) * 100) / 100} span={span} today={today} loading={loading} chartNote={chartNote} viewOnly={!canEdit} totalRef={totalRef}
+      period={<PeriodControl value={period} onChange={setPeriod} today={today} />} />
+  );
+  const setup = !loading && noAccounts && (
+    <section className="mn-panel mn-setup">
+      <span className="mn-setup-cards" aria-hidden="true"><i style={{ "--c1": "#1C763B", "--c2": "#125027" } as React.CSSProperties} /><i style={{ "--c1": "#BA440A", "--c2": "#8A2F06" } as React.CSSProperties} /></span>
+      <h2 className="mn-h2">{canEdit ? "Set up your accounts" : "No accounts yet"}</h2>
+      <p>{canEdit ? "DTS bank, Cash, a personal account. Type what each holds today, and every sale, salary and entry moves it from then on." : "The balances show here once an admin adds the accounts."}</p>
+      {canEdit && <button type="button" className="mn-btn is-solid" onClick={() => manage()}>Add accounts</button>}
+    </section>
+  );
+  const hint = needsBalances && (
+    <div className="mn-panel mn-hint" data-test="set-balances-hint" role="status">
+      <Wallet size={26} strokeWidth={1.9} aria-hidden="true" />
+      <div><b>What does each account hold today?</b><p>Type it once. New sales and entries move the balance from then on; old history is left out.</p></div>
+      <button type="button" className="mn-btn is-solid" onClick={() => manage(live[0]?.id)} data-test="set-balances">Set</button>
+    </div>
+  );
+  const wallet = (loading || !noAccounts) && (
+    <AccountWallet accounts={live} skins={skins} figures={figures} total={total} selected={account ? account.id : "all"} onSelect={setSelected} stacked={wide} loading={loading} onEdit={canEdit && !loading ? () => manage() : undefined} />
+  );
+  const insights = loading ? <InsightsWait /> : (
+    <MoneyInsights accounts={live} skins={skins} figures={figures} periodLines={scopedPeriod} allLines={scopedAll} basis={basis} chartEnd={chartEnd} today={today} nameOfUser={userName} onPick={pick} showAccounts={!account && live.length > 1} />
+  );
+  const list = (
+    <>
+      <ActivityTools kind={kind} onKind={(k) => { setKind(k); setCategory(null); }} search={search} onSearch={setSearch} searching={searching || !!search} onSearching={setSearching} wide={wide} />
+      {category && (
+        <p className="mn-only">Only
+          <button type="button" className="mn-chip" onClick={() => { setCategory(null); setKind("all"); }} aria-label={`Only ${category}. Show everything again.`}><CategoryTile category={category} size="tiny" />{shortCategory(category)}<X size={14} strokeWidth={2.8} aria-hidden="true" /></button>
+        </p>
+      )}
+      <ActivityList lines={shown} loading={loading} today={today} accountId={account?.id} freshKey={fresh} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onOpen={open} onEdit={edit} onDelete={remove}
+        empty={filtered && scopedPeriod.length > 0
+          ? { title: "Nothing found", text: search.trim() ? `No entry matches “${search.trim()}” in ${periodTitle(period, today)}.` : `There is none of this in ${periodTitle(period, today)}.` }
+          : ledger.length === 0
+            ? { title: "Nothing here yet", text: canEdit ? "Add the first income or expense. Approved sales and paid salaries come by themselves." : "Entries show here once they are added." }
+            : { title: "No activity", text: `Nothing moved ${account ? `in ${account.name} ` : ""}in ${periodTitle(period, today)}.` }} />
+    </>
+  );
+  const download = <DownloadButton onClick={exportCsv} disabled={loading || shown.length === 0} />;
 
   return (
-    <div className="space-y-4 pb-28 sm:pb-6">
-      {ConfirmDialog}
-
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-display text-xl md:text-2xl font-bold text-foreground">Income &amp; Expenses</h1>
-          <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
-            Where the money is, and where it went{!canEdit && " · view only"}
-          </p>
+    <div className="mn mn-page" ref={page}>
+      <header className="mn-head" data-stuck={scrolled || undefined} data-past={past || undefined}>
+        <div className="mn-head-titles">
+          <h1 className="mn-h1">Income &amp; Expenses</h1>
+          <p className="mn-head-mini mn-num" aria-hidden="true"><b>{loading ? "" : formatMoney(heroValue)}</b>{label}</p>
         </div>
-        <div className="flex gap-2 shrink-0">
-          {canEdit && (
-            <button onClick={() => setManaging({})} data-test="manage-accounts" aria-label="Accounts"
-              className="h-11 px-3 rounded-xl border border-border bg-card text-foreground text-sm font-medium flex items-center gap-2 hover:bg-accent">
-              <Landmark size={16} /> <span className="hidden sm:inline">Accounts</span>
-            </button>
-          )}
-          <button onClick={exportCsv} disabled={shown.length === 0} aria-label="Download CSV"
-            className="h-11 px-3 rounded-xl border border-border bg-card text-foreground text-sm font-medium flex items-center gap-2 hover:bg-accent disabled:opacity-40">
-            <Download size={16} /> <span className="hidden sm:inline">CSV</span>
-          </button>
-        </div>
-      </div>
-
-      {/* The hero: money now, and what moved this period. */}
-      <div className="rounded-3xl border border-border bg-gradient-to-br from-card to-accent/30 p-5 sm:p-6" data-test="hero">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{heroLabel}{selected === "none" ? "" : " · now"}</p>
-        {loading ? <div className="h-10 mt-2 w-48 rounded bg-muted animate-pulse" /> : (
-          <p className={`mt-1 font-mono text-4xl sm:text-5xl font-bold tabular-nums tracking-tight break-all ${heroValue < 0 ? "text-destructive" : "text-foreground"}`} data-test="hero-total">
-            {heroValue < 0 ? "−" : ""}{formatCurrency(Math.abs(heroValue))}
-          </p>
+        {canEdit && (
+          <div className="mn-actions">
+            <button type="button" className="mn-btn" onClick={() => add("transfer")} data-test="add-transfer" aria-label="Transfer" title="Transfer"><ArrowLeftRight size={16} strokeWidth={2.3} aria-hidden="true" /><span>Transfer</span></button>
+            <button type="button" className="mn-btn" onClick={() => add("income")} data-test="add-income" aria-label="Add income"><Plus size={17} strokeWidth={2.6} aria-hidden="true" /> Income</button>
+            <button type="button" className="mn-btn is-solid" onClick={() => add("expense")} data-test="add-expense" aria-label="Add expense"><Plus size={17} strokeWidth={2.6} aria-hidden="true" /> Expense</button>
+          </div>
         )}
-        <p className="mt-3 text-xs text-muted-foreground">{periodLabel(period)}</p>
-        <div className="mt-1.5 grid grid-cols-2 gap-2">
-          <div className="rounded-2xl bg-success/10 px-3 py-2.5 min-w-0">
-            <p className="flex items-center gap-1 text-[11px] font-medium text-success"><ArrowDownLeft size={13} /> Money in</p>
-            <p className="font-mono text-base sm:text-lg font-bold text-success tabular-nums break-all" data-test="total-income">{formatCurrency(periodTotals.income)}</p>
+      </header>
+
+      {blank ? <div className="mn-stack mn-first">{setup}</div> : wide ? (
+        <div className="mn-cols">
+          <div className="mn-stack">
+            {setup}{hint}{hero}
+            <section className="mn-activity" ref={activity} aria-label="Activity">
+              <div className="mn-bar-row"><h2 className="mn-h2">Activity{account && <small>{account.name}</small>}</h2>{download}</div>
+              {list}
+            </section>
           </div>
-          <div className="rounded-2xl bg-destructive/10 px-3 py-2.5 min-w-0">
-            <p className="flex items-center gap-1 text-[11px] font-medium text-destructive"><ArrowUpRight size={13} /> Money out</p>
-            <p className="font-mono text-base sm:text-lg font-bold text-destructive tabular-nums break-all" data-test="total-expense">{formatCurrency(periodTotals.expense)}</p>
-          </div>
+          <div className="mn-stack mn-rail" ref={rail}>{wallet}{insights}</div>
         </div>
-      </div>
-
-      {!loading && needsBalances && canEdit && (
-        <div className="rounded-2xl border border-primary/40 bg-primary/10 px-4 py-3 flex items-center gap-3" data-test="set-balances-hint" role="status">
-          <Landmark size={18} className="shrink-0 text-primary" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">Tell me what each account holds today</p>
-            <p className="text-xs text-muted-foreground">Cash, bank … Counting starts from today: new sales and entries move the balance, old history is left out.</p>
-          </div>
-          <button onClick={() => setManaging({ editId: live[0]?.id })} data-test="set-balances"
-            className="shrink-0 h-10 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-semibold">Set</button>
+      ) : (
+        <div className="mn-stack">
+          {setup}{hero}{hint}{wallet}
+          <section className="mn-activity" ref={activity} aria-label={tab === "activity" ? "Activity" : "Insights"} data-searching={(tab === "activity" && searching) || undefined}>
+            <div className="mn-bar-row">
+              <div className="mn-tabs" role="tablist" aria-label="View">
+                {([["activity", "Activity"], ["insights", "Insights"]] as const).map(([k, label]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>)}
+              </div>
+              {tab === "activity" && <div className="mn-rounds">{!searching && !search && <SearchButton onClick={startSearch} />}{download}</div>}
+            </div>
+            {tab === "activity" ? list : <div className="mn-stack mn-rail" style={{ marginTop: 14 }}>{insights}</div>}
+          </section>
         </div>
-      )}
-
-      {live.length === 0 && !loading ? (
-        <button onClick={() => canEdit && setManaging({})} disabled={!canEdit}
-          className="w-full rounded-2xl border border-dashed border-primary/50 bg-primary/5 p-5 text-left">
-          <p className="font-medium text-foreground">{canEdit ? "Set up your accounts" : "No accounts yet"}</p>
-          <p className="text-sm text-muted-foreground mt-1">DTS bank, Cash, a personal account … type what each holds today, and every sale, salary and entry moves it from then on.</p>
-        </button>
-      ) : (
-        <AccountStrip accounts={live} figures={figures} selected={selected} onSelect={setSelected} hasUnassigned={hasUnassigned} total={total} loading={loading} />
-      )}
-
-      <PeriodFilterBar value={period} onChange={setPeriod} />
-
-      <div className="flex border-b border-border" role="tablist" aria-label="View">
-        {([["activity", "Activity"], ["insights", "Insights"]] as const).map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`h-11 px-5 text-sm font-medium border-b-2 -mb-px transition-colors ${tab === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{label}</button>
-        ))}
-      </div>
-
-      {tab === "activity" ? (
-        <ActivityList lines={shown} loading={loading} today={today} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit}
-          kind={kind} onKind={setKind} search={search} onSearch={setSearch}
-          onEdit={(l) => setSheet(l.transfer ? { mode: "transfer", transfer: l.transfer } : l.entry ? { mode: l.entry.kind, entry: l.entry } : null)}
-          onDelete={remove}
-          emptyNote={ledger.length === 0 ? "Nothing recorded yet. Tap + to add the first income or expense." : `Nothing for ${periodLabel(period)}`} />
-      ) : (
-        <Insights accounts={selectedAccount ? [selectedAccount] : live} figures={figures} periodLines={scopedPeriod} allLines={scopedAll} basis={basis} chartEnd={chartEnd} nameOfUser={userName} />
       )}
 
       {canEdit && (
-        <>
-          {/* Phone: one round button, always under the thumb. Desktop: the three actions in the open. */}
-          <div className="hidden sm:flex fixed bottom-6 right-6 z-40 gap-2">
-            <button onClick={() => setSheet({ mode: "transfer" })} className="h-12 px-4 rounded-full border border-border bg-card shadow-lg text-sm font-medium text-foreground flex items-center gap-2 hover:bg-accent" data-test="add-transfer">
-              <ArrowLeftRight size={16} /> Move money
-            </button>
-            <button onClick={() => setSheet({ mode: "income" })} className="h-12 px-5 rounded-full bg-success text-white shadow-lg text-sm font-semibold flex items-center gap-2 hover:bg-success/90" data-test="add-income" aria-label="Add income">
-              <Plus size={16} /> Income
-            </button>
-            <button onClick={() => setSheet({ mode: "expense" })} className="h-12 px-5 rounded-full bg-primary text-primary-foreground shadow-lg text-sm font-semibold flex items-center gap-2 hover:bg-primary/90" data-test="add-expense" aria-label="Add expense">
-              <Plus size={16} /> Expense
-            </button>
+        <div className="mn-dock" data-test="add-bar">
+          <div>
+            <button type="button" className="mn-btn" onClick={() => add("income")} data-test="add-income-bar"><Plus size={18} strokeWidth={2.6} aria-hidden="true" /> Income</button>
+            <button type="button" className="mn-btn is-solid" onClick={() => add("expense")} data-test="add-expense-bar"><Plus size={18} strokeWidth={2.6} aria-hidden="true" /> Expense</button>
+            <button type="button" className="mn-btn" onClick={() => add("transfer")} data-test="add-transfer-bar"><ArrowLeftRight size={17} strokeWidth={2.3} aria-hidden="true" /> Transfer</button>
           </div>
-          {/* Phone: a bar of three named buttons. A lone "+" hid the income button and sat on top of the amounts. */}
-          <div className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 backdrop-blur px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex gap-2" data-test="add-bar">
-            <button onClick={() => setSheet({ mode: "income" })} data-test="add-income-bar" className="flex-1 h-12 rounded-xl bg-success text-white text-sm font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"><Plus size={16} /> Income</button>
-            <button onClick={() => setSheet({ mode: "expense" })} data-test="add-expense-bar" className="flex-1 h-12 rounded-xl bg-primary text-primary-foreground text-sm font-semibold flex items-center justify-center gap-1.5 active:scale-95 transition-transform"><Plus size={16} /> Expense</button>
-            <button onClick={() => setSheet({ mode: "transfer" })} data-test="add-transfer-bar" aria-label="Move money between accounts" className="h-12 px-4 rounded-xl border border-border bg-card text-foreground text-sm font-medium flex items-center justify-center gap-1.5 active:scale-95 transition-transform"><ArrowLeftRight size={16} /> Move</button>
-          </div>
-        </>
+        </div>
       )}
 
-      {canEdit && sheet && (
-        <AddMoneySheet
-          mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} accounts={live} today={today}
-          usedCategories={knownCategories(entries, sheet.mode === "transfer" ? "all" : sheet.mode)}
-          defaultAccountId={defaultAccountId}
-          onManageAccounts={() => { setSheet(null); setManaging({}); }}
-          onClose={() => setSheet(null)} onSave={save}
-        />
-      )}
-
-      {canEdit && managing && (
-        <AccountsSheet
-          accounts={sortAccounts(accounts)} balances={accountBalances} startEditId={managing.editId} today={today} onClose={() => setManaging(false)}
-          onSave={async (input, existing) => {
-            if (existing) await updateAccount(existing, input, uid, today, accounts);
-            else await addAccount(input, uid, today, accounts);
-            toast({ title: existing ? "Account saved" : "Account added", description: input.name });
-          }}
-          onArchive={async (a, archived) => {
-            try { await setAccountArchived(a, archived); toast({ title: archived ? "Archived" : "Restored", description: a.name }); }
-            catch { toast({ title: "Could not change the account", variant: "destructive" }); }
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {line && (
+          <EntrySheet key="detail" line={line} accountId={account?.id} skins={skins} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onEdit={() => edit(line)} onDelete={() => remove(line)} onClose={() => setDetail(null)} />
+        )}
+        {canEdit && sheet && (
+          <AddMoneySheet key={`add-${sheet.id}`} mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} accounts={live} skins={skins} balances={balances} loading={loading} today={today} categories={categories} defaultAccountId={defaultAccountId}
+            onManageAccounts={() => { setSheet(null); manage(); }} onClose={() => setSheet(null)} onSave={save} />
+        )}
+        {canEdit && managing && (
+          <AccountsSheet key={`accounts-${managing.id}`} accounts={sortAccounts(accounts)} balances={balances} startEditId={managing.editId} today={today} onClose={() => setManaging(null)}
+            onSave={async (input, existing) => {
+              if (!existing) return addAccount(input, uid, today, accounts);
+              await updateAccount(existing, input, uid, today, accounts);
+              return existing.id;
+            }}
+            onArchive={async (a, archived) => {
+              try { await setAccountArchived(a, archived); }
+              catch { say("Could not change the account", "Check the connection and try again.", true); }
+            }} />
+        )}
+      </AnimatePresence>
+      <MoneyAlert question={question} />
     </div>
   );
+}
+
+/** Has the page moved at all (the bar turns to glass), and has the big balance gone under the bar (the bar then says it)? */
+function useScrolled(page: React.RefObject<HTMLElement>, total: React.RefObject<HTMLElement>) {
+  const [state, setState] = useState({ scrolled: false, past: false });
+  useEffect(() => {
+    const pane = page.current?.closest("main");
+    if (!pane) return;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const box = total.current?.getBoundingClientRect();
+      const scrolled = pane.scrollTop > 4, past = scrolled && !!box && box.bottom < pane.getBoundingClientRect().top + 64;
+      setState((s) => (s.scrolled === scrolled && s.past === past ? s : { scrolled, past }));
+    };
+    const onScroll = () => { frame ||= requestAnimationFrame(check); };
+    pane.addEventListener("scroll", onScroll, { passive: true });
+    return () => { pane.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
+  }, [page, total]);
+  return state;
+}
+
+/** A side column taller than the window scrolls until its end shows, then stays: a long activity never leaves an empty space beside it. */
+function useStayInView(column: React.RefObject<HTMLElement>, on: boolean) {
+  useLayoutEffect(() => {
+    const el = column.current, pane = el?.closest("main");
+    if (!on || !el || !pane || typeof ResizeObserver === "undefined") return;
+    // Both numbers are from main's padding (24px), where a sticky box is measured from.
+    const place = () => { el.style.top = `${Math.min(60, pane.clientHeight - el.offsetHeight - 48)}px`; };
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    watch.observe(pane);
+    return () => watch.disconnect();
+  }, [column, on]);
 }
