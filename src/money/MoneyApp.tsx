@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { BellRing } from "lucide-react";
 import "@/components/money/money.css";
 import MoneyAlert from "@/components/money/MoneyAlert";
@@ -9,7 +9,7 @@ import { useMoneyTheme } from "@/components/money/theme";
 import { Toaster } from "@/components/ui/toaster";
 import { useAuth } from "@/hooks/useAuth";
 import IncomeExpenses from "@/pages/shared/IncomeExpenses";
-import { applyUpdate, onUpdateAvailable, safeToAutoApply, startUpdateWatch } from "@/services/appUpdate";
+import { onUpdateAvailable, openNewVersion, safeToAutoApply, startUpdateWatch } from "@/services/appUpdate";
 import { isMoneyRole, MONEY_APP_NAME } from "@/utils/moneyApp";
 import type { AppUser } from "@/types";
 import Bell from "@/money/Bell";
@@ -21,7 +21,7 @@ import SignIn from "@/money/SignIn";
 import { isInstalled, isPhone, kept, passing } from "@/money/device";
 import { leave } from "@/money/leave";
 import { isAsking } from "@/money/lock";
-import { pushState, refreshPhone, startWorker, turnOnPush } from "@/money/push";
+import { pushState, refreshPhone, startWorker, stopRinging, turnOnPush } from "@/money/push";
 import { takeSharedPicture } from "@/money/shared";
 import { useAppLock } from "@/money/useAppLock";
 
@@ -31,15 +31,21 @@ import { useAppLock } from "@/money/useAppLock";
  * phone's own lock, and told by the phone when money moves. One screen after the other asks for each of these, once.
  */
 const IN_BROWSER = "dts.money.inBrowser";
+/** The install screen has its own address: a notification that is tapped looks for the app by it (`public/money-sw.js`), and must not find this page left open in the browser. */
+const BOOK = "/money", INSTALL = "/money/install";
 
 export default function MoneyApp() {
   const { user, loading } = useAuth();
   const [inBrowser, setInBrowser] = useState(() => !!passing.get(IN_BROWSER));
+  const installing = isPhone && !isInstalled() && !inBrowser;
   useKeyboardRoom();
   useStatusBar();
+  useAddress(installing ? INSTALL : BOOK);
   useEffect(() => { void startWorker(); }, []);
+  // Nobody is signed in: by hand, or because the password was changed elsewhere. Then nobody's news comes to this phone either.
+  useEffect(() => { if (!loading && !user) void stopRinging(); }, [loading, user]);
 
-  if (isPhone && !isInstalled() && !inBrowser) return <Install onSkip={() => { passing.set(IN_BROWSER, "1"); setInBrowser(true); }} />;
+  if (installing) return <Install onSkip={() => { passing.set(IN_BROWSER, "1"); setInBrowser(true); }} />;
   if (loading) return <Splash />;
   if (!user) return <SignIn />;
   if (!isMoneyRole(user.role)) return <NotForYou user={user} />;
@@ -68,7 +74,12 @@ function Inside({ user }: { user: AppUser }) {
   const signOut = useCallback(() => void leave(user.uid, ask), [user.uid, ask]);
   useUpdates(locked);
   useLinks();
-  useEffect(() => { void refreshPhone(user.uid); }, [user.uid]);
+  // Open, not only started: whoever finds the phone can start the app, and must not put it back on the list of those that ring.
+  useEffect(() => { if (!locked) void refreshPhone(user.uid); }, [user.uid, locked]);
+  // Locked while something was being asked here: the answer is no. What the page was asking waits under the lock.
+  const asked = useRef(question);
+  asked.current = question;
+  useEffect(() => { if (locked) asked.current?.answer(false); }, [locked]);
   useEffect(() => { holdBack(locked); return () => holdBack(false); }, [locked]);
 
   if (!lock) return <LockSetup who={who} onPhone={again} onChoose={change} />;
@@ -84,7 +95,7 @@ function Inside({ user }: { user: AppUser }) {
         </main>
       </div>
       <Lock open={locked} lock={lock} who={who} onOpen={open} onAgain={again} onSignOut={signOut} />
-      <MoneyAlert question={question} />
+      <MoneyAlert question={question} overLock />
       <Toaster />
     </>
   );
@@ -99,8 +110,14 @@ function AskPush({ uid, onDone }: { uid: string; onDone: () => void }) {
     <Gate icon={<span className="mn-gate-sign" aria-hidden="true"><BellRing size={40} strokeWidth={1.8} /></span>} title="Know when money moves" test="ask-push"
       text="When somebody adds an expense, it comes to the top of your screen like a message. Every evening you get the day in one line, and a reminder before a usual bill is forgotten."
       foot={<><BigButton busy={busy} data-test="ask-push-yes" onClick={async () => { setBusy(true); await turnOnPush(uid).catch(() => undefined); onDone(); }}>Turn on notifications</BigButton>
-        <button type="button" className="mn-link" onClick={onDone} disabled={busy} data-test="ask-push-no">Not now</button></>} />
+        <button type="button" className="mn-link" onClick={onDone} data-test="ask-push-no">Not now</button></>} />
   );
+}
+
+/** Whatever way it was opened: each screen stands at its own address. */
+function useAddress(path: string): void {
+  const at = useLocation(), go = useNavigate();
+  useEffect(() => { if (at.pathname !== path) go(path + at.search + at.hash, { replace: true }); }, [at, path, go]);
 }
 
 /** The phone's own bar above the app takes the colour of the page under it. */
@@ -121,14 +138,25 @@ function useLinks(): void {
   }, [go]);
 }
 
-/** A new version is taken by itself when nobody is looking: the app is in the background, or locked with nothing open behind the lock. */
+const TAKEN = "dts.money.taken";
+/** A password half typed at the lock. (React keeps `defaultValue` level with what is typed, so the general check does not see it.) */
+const isTyping = (): boolean => [...document.querySelectorAll<HTMLInputElement>("[data-lock] input[type=password]")].some((field) => !!field.value);
+
+/**
+ * A new version is taken by itself when nobody is looking: the app is in the background, or locked with nothing open behind the lock and nobody
+ * at it. Each version once: where the internet is slow the kept page opens again (`public/money-sw.js`), and it would go round and round.
+ */
 function useUpdates(locked: boolean): void {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<string | null>(null);
   useEffect(() => startUpdateWatch(), []);
-  useEffect(() => onUpdateAvailable(() => setReady(true)), []);
+  useEffect(() => onUpdateAvailable(setReady), []);
   useEffect(() => {
     if (!ready) return;
-    const take = () => { if ((document.visibilityState === "hidden" || locked) && !isAsking() && safeToAutoApply()) void applyUpdate({ keepCaches: true }); };
+    const take = () => {
+      if (passing.get(TAKEN) === ready || (document.visibilityState !== "hidden" && !locked) || isAsking() || isTyping() || !safeToAutoApply()) return;
+      passing.set(TAKEN, ready);
+      openNewVersion();
+    };
     take();
     document.addEventListener("visibilitychange", take);
     return () => document.removeEventListener("visibilitychange", take);

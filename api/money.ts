@@ -64,11 +64,30 @@ const personOf = (uid: string, u: admin.firestore.DocumentData): Person => ({
 const bellOf = (db: admin.firestore.Firestore, uid: string) => db.collection(BELL).doc(uid);
 const phonesOf = async (db: admin.firestore.Firestore, uid: string): Promise<ListedPhone[]> => phonesIn((await bellOf(db, uid).get()).data() as MoneyBell | undefined);
 
+/** A phone's clock may be this far behind the server's. */
+const CLOCKS = 5 * 60_000;
+
+/**
+ * Since when each person's sign-ins count, in ms: changing the password ends the older ones everywhere. A phone that was lost must not go on
+ * showing the amounts on its lock screen, so one its owner has not opened the app on since then is not rung.
+ */
+async function signedInSince(uids: string[]): Promise<Map<string, number>> {
+  try {
+    const { users } = await admin.auth().getUsers(uids.map((uid) => ({ uid })));
+    return new Map(users.map((u) => [u.uid, Date.parse(u.tokensValidAfterTime ?? "") || 0]));
+  } catch (e) {
+    console.error("[money] sign-ins:", e instanceof Error ? e.message : e);
+    return new Map();
+  }
+}
+
 /** The four admins who keep the book, each with the phones the app is on. */
 async function bookKeepers(db: admin.firestore.Firestore): Promise<Person[]> {
   const snap = await db.collection("users").where("role", "in", [...MONEY_ROLES]).get();
   const people = snap.docs.filter((d) => d.data().isActive !== false).map((d) => personOf(d.id, d.data()));
-  await Promise.all(people.map(async (p) => { p.phones = await phonesOf(db, p.uid); }));
+  if (people.length === 0) return people;
+  const [since] = await Promise.all([signedInSince(people.map((p) => p.uid)), ...people.map(async (p) => { p.phones = await phonesOf(db, p.uid); })]);
+  for (const p of people) p.phones = p.phones.filter((f) => f.seenAt >= (since.get(p.uid) ?? 0) - CLOCKS);
   // Signed out without the internet, a phone stays on the list of the one before: it rings once, for the last who opened the app on it.
   const last = new Map<string, ListedPhone>();
   for (const f of people.flatMap((p) => p.phones)) if (f.seenAt >= (last.get(f.token)?.seenAt ?? -1)) last.set(f.token, f);

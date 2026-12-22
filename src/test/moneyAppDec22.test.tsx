@@ -2,7 +2,7 @@ process.env.TZ = "Asia/Kolkata";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { toText } from "@/utils/appLock";
 import type { KeptNews, MoneyBell } from "@/utils/moneyNews";
 
@@ -14,8 +14,10 @@ const login = vi.hoisted(() => ({
   user: null as { uid: string; email: string; getIdToken: () => Promise<string> } | null, watchers: new Set<(u: unknown) => void>(),
   passwords: {} as Record<string, string>, uids: {} as Record<string, string>, trouble: null as string | null,
 }));
-const phone = vi.hoisted(() => ({ can: false, knows: true, made: [] as string[], asked: 0 }));
+/** `silent`: it was asked and never answers (seen on iPhones). `first`: what happens on the phone before its answer. */
+const phone = vi.hoisted(() => ({ can: false, knows: true, made: [] as string[], asked: 0, silent: false, first: null as (() => void) | null, stopped: 0 }));
 const leaving = vi.hoisted(() => vi.fn());
+const renew = vi.hoisted(() => vi.fn());
 
 vi.mock("firebase/firestore", () => import("./memoryFirestore"));
 vi.mock("firebase/auth", () => {
@@ -38,6 +40,7 @@ vi.mock("firebase/auth", () => {
 vi.mock("firebase/messaging", () => ({ getMessaging: () => ({}), getToken: async () => "phone-token", onMessage: () => () => {}, isSupported: async () => false, deleteToken: async () => true }));
 vi.mock("@/services/firebase", () => ({ default: {}, db: {}, auth: { get currentUser() { return login.user; } } }));
 vi.mock("@/services/moneyReceipt", () => ({ attachReceipt: vi.fn() }));
+vi.mock("@/services/appUpdate", async (load) => ({ ...(await load<typeof import("@/services/appUpdate")>()), openNewVersion: renew }));
 vi.stubEnv("VITE_FIREBASE_VAPID_KEY", "a-key");
 
 // What a browser has and jsdom does not.
@@ -58,6 +61,7 @@ Object.defineProperty(window, "Notification", { configurable: true, value: alert
 /** The phone's answer to a question, as WebAuthn gives it. */
 async function says(type: string, challenge: Uint8Array) {
   phone.asked += 1;
+  phone.first?.();
   if (!phone.knows) throw new DOMException("no", "NotAllowedError");
   const data = new Uint8Array(37);
   data.set(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(location.hostname))));
@@ -67,7 +71,11 @@ async function says(type: string, challenge: Uint8Array) {
 }
 Object.defineProperty(navigator, "credentials", { configurable: true, value: {
   create: async ({ publicKey }: { publicKey: { challenge: Uint8Array } }) => { const response = await says("webauthn.create", publicKey.challenge); const rawId = new Uint8Array([1, 2, 3, phone.made.length]); phone.made.push(toText(rawId)); return { id: toText(rawId), rawId: rawId.buffer, response }; },
-  get: async ({ publicKey }: { publicKey: { challenge: Uint8Array; allowCredentials: { id: Uint8Array }[] } }) => ({ id: toText(publicKey.allowCredentials[0].id), response: await says("webauthn.get", publicKey.challenge) }),
+  get: async ({ publicKey, signal }: { publicKey: { challenge: Uint8Array; allowCredentials: { id: Uint8Array }[] }; signal: AbortSignal }) => {
+    signal.addEventListener("abort", () => { phone.stopped += 1; });
+    if (phone.silent) { phone.asked += 1; await new Promise(() => {}); }
+    return { id: toText(publicKey.allowCredentials[0].id), response: await says("webauthn.get", publicKey.challenge) };
+  },
 } });
 
 const mem = await import("./memoryFirestore");
@@ -86,7 +94,13 @@ const choose = (words: string) => { const b = [...document.querySelectorAll<HTML
 
 const LOCK = "dts.money.lock.boss", ASKED = "dts.money.askedPush";
 const NOW = Date.parse("2026-12-22T06:00:00.000Z");
-const start = () => render(<MemoryRouter initialEntries={["/money"]}><MoneyApp /></MemoryRouter>);
+let address = "";
+const Where = () => { const at = useLocation(); address = at.pathname + at.search; return null; };
+const start = (to = "/money") => render(<MemoryRouter initialEntries={[to]}><Where /><MoneyApp /></MemoryRouter>);
+/** Out of sight and back again, as the phone tells it. */
+const sight = (state: "hidden" | "visible") => { Object.defineProperty(document, "visibilityState", { configurable: true, value: state }); act(() => { document.dispatchEvent(new Event("visibilitychange")); }); };
+/** What the server says is the newest version. */
+const deployed = (buildId: string) => vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(String(url).startsWith("/version.json") ? JSON.stringify({ buildId }) : "{}", { status: 200 })));
 const signedIn = (uid = "boss", email = "boss@dts.in") => { login.user = { uid, email, getIdToken: async () => "t" }; };
 /** Past the questions of the first day. */
 const settled = (lock: object = { way: "off" }) => { signedIn(); localStorage.setItem(LOCK, JSON.stringify(lock)); localStorage.setItem(ASKED, "1"); };
@@ -106,7 +120,7 @@ beforeEach(() => {
   localStorage.clear(); sessionStorage.clear(); mem.__reset(); heard.clear(); vi.clearAllMocks(); __resetUpdateStateForTests();
   Object.assign(login, { user: null, trouble: null, passwords: { "boss@dts.in": "right", "ravi@dts.in": "right", "off@dts.in": "right", "ghost@dts.in": "right" }, uids: { "boss@dts.in": "boss", "ravi@dts.in": "ravi", "off@dts.in": "off", "ghost@dts.in": "ghost" } });
   login.watchers.clear();
-  Object.assign(phone, { can: false, knows: true, made: [], asked: 0 });
+  Object.assign(phone, { can: false, knows: true, made: [], asked: 0, silent: false, first: null, stopped: 0 });
   alerts.permission = "default";
   useAuthStore.setState({ user: null, loading: true });
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
@@ -116,7 +130,7 @@ beforeEach(() => {
   mem.__seed("money_accounts/dts", { name: "DTS", kind: "bank", openingBalance: 50000, openingDate: "2026-12-20", salesLand: true, archived: false, order: 1 });
   mem.__seed("expenses/e1", { date: "2026-12-22", category: "Travel", description: "Petrol", amount: 500, accountId: "dts", addedBy: "gov" });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); delete (document as { visibilityState?: string }).visibilityState; });
 
 describe("signing in", () => {
   const go = (email: string, password: string) => { type("email", email); type("password", password); tap("sign-in-go"); };
@@ -222,7 +236,7 @@ describe("the lock", () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     start();
     await come("lock");
-    await waitFor(() => { expect(phone.asked).toBe(1); expect(tid("unlock")).not.toBeDisabled(); });
+    await waitFor(() => { expect(phone.asked).toBe(1); expect(tid("unlock").textContent).toBe("Unlock"); });
     expect(find("gate-error")).toBeNull(); // the first no is most often somebody who touched beside it
     tap("unlock");
     await waitFor(() => expect(problem()).toContain("Not opened"));
@@ -241,14 +255,159 @@ describe("the lock", () => {
     expect(find("banner")).toBeNull();
     type("unlock-password", "right"); tap("unlock-go");
     await gone("lock");
-    const sight = (state: string) => { Object.defineProperty(document, "visibilityState", { configurable: true, value: state }); act(() => { document.dispatchEvent(new Event("visibilitychange")); }); };
-    try {
-      sight("hidden"); vi.setSystemTime(Date.now() + 30_000); sight("visible");
-      expect(find("lock")).toBeNull();
-      sight("hidden"); vi.setSystemTime(Date.now() + 61_000); sight("visible");
-      await come("lock");
-    } finally { delete (document as { visibilityState?: string }).visibilityState; }
+    sight("hidden"); vi.setSystemTime(Date.now() + 30_000); sight("visible");
+    expect(find("lock")).toBeNull();
+    sight("hidden"); vi.setSystemTime(Date.now() + 61_000); sight("visible");
+    await come("lock");
   });
+  it("a phone that never answers holds nothing up: it can be asked again, and the password opens", async () => {
+    settled({ way: "phone", key: "AQIDCQ" }); phone.can = true; phone.silent = true;
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    start();
+    await come("lock");
+    await waitFor(() => expect(phone.asked).toBe(1));
+    expect(tid("unlock").textContent).toContain("Waiting");
+    tap("unlock"); // the same tap twice is one question
+    expect(phone.asked).toBe(1);
+    vi.setSystemTime(Date.now() + 5000);
+    tap("unlock");
+    await waitFor(() => expect(phone.asked).toBe(2));
+    expect(phone.stopped).toBe(1);
+    tap("unlock-other");
+    expect(phone.stopped).toBe(2);
+    expect(tid("unlock-go")).not.toBeDisabled();
+    type("unlock-password", "right"); tap("unlock-go");
+    await gone("lock");
+  });
+  it("from the password back to the phone: asked in the same tap", async () => {
+    settled({ way: "phone", key: "AQIDCQ" }); phone.can = true; phone.silent = true;
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    start();
+    await come("lock");
+    await waitFor(() => expect(phone.asked).toBe(1));
+    tap("unlock-other");
+    phone.silent = false;
+    tap("unlock-other");
+    await gone("lock");
+    expect(phone.asked).toBe(2);
+  });
+  it("the phone's PIN screen takes the app out of sight for a moment: that is not leaving it", async () => {
+    settled({ way: "phone", key: "AQIDCQ" }); localStorage.setItem("dts.money.lockAfter", "0"); // "At once"
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    phone.first = () => sight("hidden");
+    start();
+    await gone("lock");
+    vi.setSystemTime(Date.now() + 400); sight("visible");
+    expect(find("lock")).toBeNull();
+    phone.first = null; phone.silent = true;
+    vi.setSystemTime(Date.now() + 60_000); sight("hidden"); sight("visible");
+    await come("lock");
+  });
+  it("opened over the PIN screen and never looked at: hours later it is locked", async () => {
+    settled({ way: "phone", key: "AQIDCQ" });
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    phone.first = () => sight("hidden");
+    start();
+    await gone("lock");
+    phone.first = null; phone.silent = true;
+    vi.setSystemTime(Date.now() + 3 * 3_600_000); sight("visible");
+    await come("lock");
+  });
+  it("what the app was asking is answered no when it locks; what the page was asking waits under the lock", async () => {
+    settled({ way: "password" });
+    const unlock = async () => { type("unlock-password", "right"); tap("unlock-go"); await gone("lock"); };
+    const awayLong = async () => { sight("hidden"); vi.setSystemTime(Date.now() + 120_000); sight("visible"); await come("lock"); };
+    start("/money?entry=expense%23e1");
+    await come("lock");
+    await unlock();
+    await book();
+    fireEvent.click(await come("detail-delete"));
+    await waitFor(() => expect(document.querySelector(".mn-alert")?.textContent).toContain("Delete this expense?"));
+    await awayLong();
+    expect(Number(document.querySelector<HTMLElement>(".mn-alert-wrap")!.style.zIndex)).toBeLessThan(200); // the lock's own (money/app.css)
+    await unlock();
+    choose("Cancel");
+    await waitFor(() => expect(document.querySelector(".mn-alert")).toBeNull());
+    expect(mem.__read("expenses/e1")).toBeTruthy();
+    fireEvent.click([...document.querySelectorAll<HTMLElement>(".mn-sheet button")].find((x) => x.getAttribute("aria-label") === "Close")!);
+
+    tap("me");
+    fireEvent.click(await come("sign-out"));
+    await waitFor(() => expect(document.querySelector(".mn-alert")?.textContent).toContain("Sign out?"));
+    await awayLong();
+    await waitFor(() => expect(document.querySelector(".mn-alert")).toBeNull());
+    expect(leaving).not.toHaveBeenCalled();
+    // From the lock itself it can be asked, and lies over it.
+    tap("lock-sign-out");
+    await waitFor(() => expect(Number(document.querySelector<HTMLElement>(".mn-alert-wrap")!.style.zIndex)).toBeGreaterThan(200));
+  });
+});
+
+describe("whom the phone rings for", () => {
+  it("goes on the list when its owner opens the app, not when somebody who found it starts it", async () => {
+    settled({ way: "password" }); alerts.permission = "granted";
+    start();
+    await come("lock");
+    await act(async () => {});
+    expect(mine()?.moneyPhones).toBeUndefined();
+    type("unlock-password", "right"); tap("unlock-go");
+    await gone("lock");
+    await waitFor(() => expect(Object.keys(mine()?.moneyPhones ?? {})).toHaveLength(1));
+  });
+  it("signed out elsewhere (a new password), it stops listening by itself", async () => {
+    settled(); alerts.permission = "granted";
+    start();
+    await book();
+    expect(deaf).not.toHaveBeenCalled();
+    act(() => { login.user = null; login.watchers.forEach((w) => w(null)); });
+    await come("sign-in");
+    await waitFor(() => expect(deaf).toHaveBeenCalled());
+  });
+  it("“Not now” works while the phone's own question is still open", async () => {
+    signedIn(); localStorage.setItem(LOCK, JSON.stringify({ way: "off" }));
+    alerts.requestPermission.mockImplementationOnce(() => new Promise(() => {}));
+    start();
+    await come("ask-push");
+    tap("ask-push-yes");
+    await waitFor(() => expect(tid("ask-push-yes")).toBeDisabled());
+    tap("ask-push-no");
+    await book();
+  });
+});
+
+describe("a new version", () => {
+  it("is taken behind the lock or in the background, once, and never under somebody's fingers", async () => {
+    settled({ way: "password" });
+    start();
+    await come("lock");
+    type("unlock-password", "rig"); // half a password
+    deployed("next");
+    sight("visible"); // looks for a new version
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(renew).not.toHaveBeenCalled();
+    type("unlock-password", "right"); tap("unlock-go");
+    await gone("lock");
+    await act(async () => {});
+    expect(renew).not.toHaveBeenCalled(); // somebody is at it
+    tap("add-expense");
+    await come("amount");
+    sight("hidden");
+    expect(renew).not.toHaveBeenCalled(); // a form is open
+    sight("visible");
+    fireEvent.click([...document.querySelectorAll<HTMLElement>(".mn-sheet button")].find((x) => x.getAttribute("aria-label") === "Close")!);
+    await waitFor(() => expect(document.querySelector(".mn-sheet")).toBeNull());
+    sight("hidden");
+    expect(renew).toHaveBeenCalledTimes(1);
+    sight("visible"); sight("hidden"); // the old page came back, because the internet was slow: not round and round
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("stands at its own address, whatever way it was opened, and keeps what a link asked for", async () => {
+  settled();
+  start("/money/install?keep=1");
+  await book();
+  expect(address).toBe("/money?keep=1");
 });
 
 describe("the bell", () => {
@@ -294,6 +453,21 @@ describe("the bell", () => {
     act(() => { row({}, 1000); });
     await come("banner");
     expect(tid("banner").textContent).toContain("added by Govardhan");
+  });
+  it("a tap on it does not close a form that is being filled in: the entry opens after it", async () => {
+    settled();
+    start();
+    await book();
+    tap("add-expense");
+    fireEvent.change(await come("amount"), { target: { value: "75" } });
+    act(() => { row({}, 1000); });
+    const banner = await come("banner");
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); // the sheet listens for taps beside it a moment after it opened
+    fireEvent.pointerDown(banner); fireEvent.click(banner);
+    await waitFor(() => expect(find("banner")).toBeNull());
+    expect((tid("amount") as HTMLInputElement).value).toBe("75");
+    fireEvent.click([...document.querySelectorAll<HTMLElement>(".mn-sheet button")].find((x) => x.getAttribute("aria-label") === "Close")!);
+    await waitFor(() => expect(document.querySelector(".mn-sheet")?.textContent).toContain("Petrol"));
   });
   it("answers the worker, so the phone does not ring for what is on the screen", async () => {
     settled();
@@ -364,7 +538,7 @@ describe("the settings", () => {
     await waitFor(() => choose("Sign out"));
     await waitFor(() => expect(leaving).toHaveBeenCalled());
     expect(mine()!.moneyPhones).toEqual({});
-    expect(deaf).toHaveBeenCalledTimes(1); // the phone itself, which needs no internet
+    expect(deaf).toHaveBeenCalled(); // the phone itself, which needs no internet
     expect(localStorage.getItem(LOCK)).toBeNull();
   });
 });

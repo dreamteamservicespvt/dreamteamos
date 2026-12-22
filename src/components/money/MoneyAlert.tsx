@@ -4,11 +4,12 @@ import { onEscape, useBackCloses, useGiveFocusBack, type OpenQuestion } from "@/
 
 /** The "are you sure" of the money screen, drawn like its sheets. Used only for what cannot be taken back, or is not what it looks like. */
 
-export default function MoneyAlert({ question }: { question: OpenQuestion | null }) {
-  return <AnimatePresence>{question && <AlertCard key="alert" {...question} />}</AnimatePresence>;
+/** `overLock`: asked by the DTS Money app itself, also from its lock ("Sign out?"). What the page asks stays under the lock, with its figures. */
+export default function MoneyAlert({ question, overLock }: { question: OpenQuestion | null; overLock?: boolean }) {
+  return <AnimatePresence>{question && <AlertCard key="alert" {...question} level={overLock ? 210 : 60} />}</AnimatePresence>;
 }
 
-function AlertCard({ title, text, action, calm, answer }: OpenQuestion) {
+function AlertCard({ title, text, action, calm, answer, level }: OpenQuestion & { level: number }) {
   const present = useIsPresent();
   const giveFocusBack = useGiveFocusBack();
   useBackCloses(() => answer(false), present);
@@ -17,9 +18,9 @@ function AlertCard({ title, text, action, calm, answer }: OpenQuestion) {
       <Alert.Root open={present} onOpenChange={(o) => { if (!o) answer(false); }}>
         <Alert.Portal forceMount>
           <Alert.Overlay forceMount asChild>
-            <motion.div className="mn mn-scrim" style={{ zIndex: 60 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
+            <motion.div className="mn mn-scrim" style={{ zIndex: level }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
           </Alert.Overlay>
-          <div className="mn mn-alert-wrap">
+          <div className="mn mn-alert-wrap" style={{ zIndex: level }}>
             {/* Not `asChild`: the installed Alert.Content puts a second child beside ours, and `asChild` takes only one. */}
             <Alert.Content forceMount className="mn-alert-box" onCloseAutoFocus={giveFocusBack} onKeyDown={onEscape(() => answer(false))}>
               <motion.div className="mn-alert" initial={{ opacity: 0, scale: 1.08 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.14 } }}

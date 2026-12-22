@@ -9,6 +9,8 @@ import { NEWS_KEPT, newsIn, type KeptNews, type MoneyBell } from "../utils/money
 const h = vi.hoisted(() => ({
   tokens: new Map<string, string>(), pushed: [] as { token: string; data: Record<string, string>; webpush: { headers: Record<string, string> } }[],
   dead: new Set<string>(), broken: new Set<string>(),
+  /** When a person's password was changed last; "down" = the server cannot say. */
+  changed: new Map<string, string>(), signIns: "up" as "up" | "down",
 }));
 
 vi.mock("firebase-admin", async () => {
@@ -46,7 +48,13 @@ vi.mock("firebase-admin", async () => {
   };
   const admin = {
     apps: [{}], initializeApp: () => undefined, credential: { cert: () => ({}) },
-    auth: () => ({ verifyIdToken: async (t: string) => { const uid = h.tokens.get(t); if (!uid) throw new Error("bad token"); return { uid }; } }),
+    auth: () => ({
+      verifyIdToken: async (t: string) => { const uid = h.tokens.get(t); if (!uid) throw new Error("bad token"); return { uid }; },
+      getUsers: async (who: { uid: string }[]) => {
+        if (h.signIns === "down") throw new Error("14 UNAVAILABLE");
+        return { users: who.filter(({ uid }) => uid !== "acc").map(({ uid }) => ({ uid, tokensValidAfterTime: h.changed.get(uid) })), notFound: [] };
+      },
+    }),
     firestore: Object.assign(() => db, { FieldValue: { serverTimestamp: mem.serverTimestamp, delete: mem.deleteField }, Timestamp: { fromMillis: (ms: number) => mem.Timestamp.fromMillis(ms) } }),
     messaging: () => ({
       sendEach: async (all: (typeof h.pushed)[number][]) => {
@@ -86,7 +94,7 @@ const expense = { id: "ev1", at: 0, act: "added", what: "expense", key: "expense
 const tell = (token: string, over: Record<string, unknown> = {}) => call("POST", token, { action: "tell", event: { ...expense, at: Date.now(), ...over } });
 
 beforeEach(() => {
-  __reset(); h.tokens.clear(); h.pushed.length = 0; h.dead.clear(); h.broken.clear(); delete process.env.CRON_SECRET;
+  __reset(); h.tokens.clear(); h.pushed.length = 0; h.dead.clear(); h.broken.clear(); h.changed.clear(); h.signIns = "up"; delete process.env.CRON_SECRET;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(at("2026-12-23T11:00:00"));
   for (const [uid, name, role] of [["srinu", "Srinu", "tech_admin"], ["gov", "Govardhan", "sales_admin"], ["boss", "Boss", "main_admin"], ["acc", "Accounts", "accounts_admin"], ["mem", "Member", "tech_member"]]) {
@@ -188,6 +196,24 @@ describe("an expense was added", () => {
     __seed("notification_state/gov", { moneyPhones: { x: { token: "phoneS", platform: "android", seenAt: 99 }, y: { token: "phoneG", platform: "android", seenAt: 100 } } });
     expect((await tell("t_gov")).body).toMatchObject({ told: 4, rang: 2 });
     expect(h.pushed.map((p) => [p.token, p.data.own])).toEqual(expect.arrayContaining([["phoneS", undefined], ["phoneG", "1"]]));
+  });
+  it("a phone from before the password was changed stays silent until its owner opens the app on it again", async () => {
+    const changed = at("2026-12-22T18:00:00");
+    h.changed.set("gov", new Date(changed).toUTCString());
+    const phone = (token: string, seenAt: number) => ({ token, platform: "android", seenAt });
+    // Lost at noon; the new phone's clock is two minutes behind the server's.
+    __seed("notification_state/gov", { moneyPhones: { lost: phone("lost", changed - 6 * 3_600_000), mine: phone("mine", changed - 2 * 60_000) } });
+    expect((await tell("t_srinu")).body).toMatchObject({ told: 4, rang: 2 });
+    expect(h.pushed.map((p) => p.token).sort()).toEqual(["mine", "phoneS"]);
+    expect(bell("gov")).toHaveLength(1);
+    // Found again, and opened with the new password.
+    __seed("notification_state/gov", { moneyPhones: { lost: phone("lost", changed + 60_000) } });
+    expect((await tell("t_srinu", { id: "ev2" })).body).toMatchObject({ rang: 2 });
+  });
+  it("when the server cannot say since when a sign-in counts, everybody is still told", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    h.signIns = "down";
+    expect((await tell("t_srinu")).body).toMatchObject({ told: 4, rang: 3 });
   });
   it("a deleted entry opens the book, not an entry that is gone", async () => {
     await tell("t_gov", { act: "deleted" });

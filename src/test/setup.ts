@@ -5,7 +5,7 @@ import { configure } from "@testing-library/dom";
  * A page that needs more than a second to draw because the computer is busy with other work is not a fault (a whole run failed on that,
  * 2026-12-23). `findBy…` and `waitFor` still answer the moment the thing is there; what never comes still fails, only later.
  */
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 /**
  * jsdom ships no object URLs, and anything that previews a picked file before uploading it needs

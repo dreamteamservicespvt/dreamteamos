@@ -14,7 +14,7 @@ const told = vi.hoisted(() => vi.fn(() => "id1"));
 vi.mock("firebase/firestore", () => import("./memoryFirestore"));
 vi.mock("@/services/firebase", () => ({ db: {}, auth: {} }));
 vi.mock("@/services/moneyReceipt", () => ({ attachReceipt: vi.fn(async () => ({ url: "https://pictures/1.jpg", found: null })) }));
-vi.mock("@/services/moneyNews", () => ({ tellMoney: told, forgetMoneyNews: vi.fn(), startMoneyNews: () => () => {} }));
+vi.mock("@/services/moneyNews", () => ({ tellMoney: told, holdMoneyNews: told, sendMoneyNews: vi.fn(), forgetMoneyNews: vi.fn(), startMoneyNews: () => () => {} }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }), toast }));
 
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };

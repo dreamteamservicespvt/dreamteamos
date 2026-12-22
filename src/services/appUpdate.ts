@@ -145,11 +145,8 @@ export async function checkForUpdate(): Promise<string | null> {
  * telling it to step aside means the reload is served by the newest one. The reload itself goes to
  * a cache-busted URL so no intermediate cache can hand back the old index.html — the exact failure
  * that made reinstalling the app the only cure.
- *
- * `keepCaches`: DTS Money, whose worker always asks the server for the page first and keeps its files for the times without internet
- * (`public/money-sw.js`). Emptied here, it could not be opened offline until it had been opened online once more.
  */
-export async function applyUpdate({ keepCaches = false }: { keepCaches?: boolean } = {}): Promise<void> {
+export async function applyUpdate(): Promise<void> {
   try {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -162,13 +159,24 @@ export async function applyUpdate({ keepCaches = false }: { keepCaches?: boolean
 
   try {
     // Any Cache Storage entry from an older worker would otherwise outlive the update.
-    if (!keepCaches && "caches" in window) {
+    if ("caches" in window) {
       const keys = await caches.keys();
       await Promise.all(keys.map((k) => caches.delete(k)));
     }
   } catch { /* best effort */ }
 
   window.location.replace(`${window.location.pathname}?v=${Date.now()}${window.location.hash}`);
+}
+
+/**
+ * The same for DTS Money, whose worker (`public/money-sw.js`) always asks the server for the page first and keeps its files for the times
+ * without internet. So nothing is emptied (it could not be opened offline until it had been opened online once more), and nothing is waited
+ * for: what was true when this was called, that nobody is at work, is still true. What a notification asked for (`?entry=…`) stays.
+ */
+export function openNewVersion(): void {
+  const query = new URLSearchParams(window.location.search);
+  query.set("v", String(Date.now()));
+  window.location.replace(`${window.location.pathname}?${query}${window.location.hash}`);
 }
 
 /**

@@ -32,7 +32,7 @@ import { addMoneyEntry, deleteMoneyEntry, newMoneyId, sendOrKeep, updateMoneyEnt
 import {
   addTransfer, deleteTransfer, moveAutoLine, newAccountId, newTransferId, saveAccounts, saveCheck, setAccountArchived, setInside, updateTransfer,
 } from "@/services/moneyAccounts";
-import { forgetMoneyNews, startMoneyNews, tellMoney } from "@/services/moneyNews";
+import { forgetMoneyNews, holdMoneyNews, sendMoneyNews, startMoneyNews, tellMoney } from "@/services/moneyNews";
 import { formatMoney } from "@/utils/formatters";
 import { isMoneyRole } from "@/utils/moneyApp";
 import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodBounds, periodLabel, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
@@ -238,13 +238,18 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
    * it is kept and goes up later, and so does the news of it. Refused later on, it is said here and nobody else hears of it. True = kept.
    */
   const write = useCallback(async (job: Promise<unknown>, event: Omit<MoneyEvent, "id" | "at"> | null): Promise<boolean> => {
-    let told = "";
-    const how = await sendOrKeep(job, () => {
-      if (told) forgetMoneyNews(told);
-      say("It was not saved after all", `${event ? `${formatMoney(event.amount)}${event.category ? ` · ${shortCategory(event.category)}` : ""}. ` : ""}The server refused it. Do it once more.`, true);
-    });
-    if (event) told = tellMoney(event);
-    return how === "kept";
+    const news = event ? holdMoneyNews(event) : "";
+    try {
+      const how = await sendOrKeep(job, () => {
+        forgetMoneyNews(news);
+        say("It was not saved after all", `${event ? `${formatMoney(event.amount)}${event.category ? ` · ${shortCategory(event.category)}` : ""}. ` : ""}The server refused it. Do it once more.`, true);
+      });
+      sendMoneyNews(news);
+      return how === "kept";
+    } catch (e) {
+      forgetMoneyNews(news);
+      throw e;
+    }
   }, [say]);
 
   /** Accounts, new or changed, all at once. A balance typed for now is told to the others. */

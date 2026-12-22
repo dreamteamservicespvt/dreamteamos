@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Fingerprint, KeyRound, LockKeyhole, ScanFace } from "lucide-react";
+import { Fingerprint, KeyRound, LoaderCircle, LockKeyhole, ScanFace } from "lucide-react";
 import { buzz } from "@/components/money/screen";
 import { MONEY_APP_NAME } from "@/utils/moneyApp";
 import Gate, { AppIcon, BigButton, Problem } from "@/money/Gate";
 import { isApple, isPhone, ownCheck } from "@/money/device";
-import { openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, type LockKept } from "@/money/lock";
+import { openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
 
 const Sign = isApple ? ScanFace : Fingerprint;
 const Badge = () => <span className="mn-gate-sign" aria-hidden="true"><Sign size={42} strokeWidth={1.7} /></span>;
@@ -28,7 +28,7 @@ export function LockSetup({ who, onPhone, onChoose }: { who: Who; onPhone: () =>
     setBusy(true); setFailed(false);
     if (await setPhoneLock(who)) { buzz(); onPhone(); } else { setFailed(true); setBusy(false); }
   };
-  const password = <button type="button" className="mn-link" onClick={() => onChoose({ way: "password" })} data-test="lock-password">{can ? "Use the DTS password instead" : "Open it with the DTS password"}</button>;
+  const password = <button type="button" className="mn-link" onClick={() => { stopAsking(); onChoose({ way: "password" }); }} data-test="lock-password">{can ? "Use the DTS password instead" : "Open it with the DTS password"}</button>;
   const none = !isPhone && <button type="button" className="mn-link" onClick={() => onChoose({ way: "off" })} data-test="lock-off">No lock on this computer</button>;
   return can ? (
     <Gate icon={<Badge />} title={`Open it with ${ownCheck}`} test="lock-setup"
@@ -60,22 +60,41 @@ export function Lock({ open, lock, who, onOpen, onAgain, onSignOut }: { open: bo
   );
 }
 
+/** Two taps in one moment are one question to the phone; later than this it is asked anew. */
+const ONE_TAP_MS = 1200;
+
 function Inside({ lock, who, onOpen, onAgain, onSignOut }: Omit<Parameters<typeof Lock>[0], "open">) {
   const [typing, setTyping] = useState(lock.way !== "phone");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** The password is being checked. */
   const [busy, setBusy] = useState(false);
+  /** The phone was asked and has not answered. An iPhone can forget a question altogether, so meanwhile it can be asked again, and the password is never held up. */
+  const [waiting, setWaiting] = useState(false);
+  /** The question the phone has now: which one it is, and since when (0 = none). */
+  const last = useRef({ turn: 0, at: 0 });
   /** The phone said no this many times: perhaps its key is gone (a reset, a new screen lock). The password then makes a new one. */
   const [refused, setRefused] = useState(0);
   const field = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
 
   const withPhone = async () => {
-    setBusy(true); setError(null);
+    if (Date.now() - last.current.at < ONE_TAP_MS) return;
+    const turn = last.current.turn + 1;
+    last.current = { turn, at: Date.now() };
+    setWaiting(true); setError(null);
     const yes = await openWithPhone(lock.key!);
-    if (!alive.current) return;
-    setBusy(false);
+    if (!alive.current || turn !== last.current.turn) return; // asked again since, or the password was chosen
+    last.current.at = 0;
+    setWaiting(false);
     if (yes) { buzz(); onOpen(); } else setRefused((n) => n + 1);
+  };
+  const otherWay = () => {
+    setTyping(!typing); setError(null);
+    if (typing) { void withPhone(); return; }
+    last.current = { turn: last.current.turn + 1, at: 0 };
+    stopAsking();
+    setWaiting(false);
   };
   // Ask at once, as the phone's own lock does. Safari wants a tap first; then the button is there.
   const start = useRef(withPhone);
@@ -85,7 +104,12 @@ function Inside({ lock, who, onOpen, onAgain, onSignOut }: Omit<Parameters<typeo
     const go = () => { if (document.hasFocus() && document.visibilityState === "visible") { window.removeEventListener("focus", go); void start.current(); } };
     go();
     if (!document.hasFocus()) window.addEventListener("focus", go);
-    return () => { alive.current = false; window.removeEventListener("focus", go); };
+    return () => {
+      alive.current = false;
+      window.removeEventListener("focus", go);
+      if (last.current.at) stopAsking(); // signed out meanwhile: nobody waits for the phone's answer any more
+      last.current.at = 0;
+    };
   }, [lock.way]);
 
   const submit = async (e: React.FormEvent) => {
@@ -117,9 +141,9 @@ function Inside({ lock, who, onOpen, onAgain, onSignOut }: Omit<Parameters<typeo
       <div className="mn-gate-foot">
         {error ? <Problem>{error}</Problem> : !typing && refused > 1 && <Problem>Not opened. Try again, or use the DTS password.</Problem>}
         {typing ? <BigButton type="submit" busy={busy} data-test="unlock-go">{busy ? "Opening…" : "Open"}</BigButton>
-          : <BigButton onClick={withPhone} busy={busy} data-test="unlock">{!busy && <Sign size={20} strokeWidth={2} aria-hidden="true" />}{busy ? "Waiting for the phone…" : "Unlock"}</BigButton>}
+          : <BigButton onClick={withPhone} aria-busy={waiting} data-test="unlock">{waiting ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Sign size={20} strokeWidth={2} aria-hidden="true" />}{waiting ? "Waiting for the phone…" : "Unlock"}</BigButton>}
         <div className="mn-gate-links">
-          {lock.way === "phone" && <button type="button" className="mn-link" onClick={() => { setTyping(!typing); setError(null); }} data-test="unlock-other">{typing ? <><Sign size={16} aria-hidden="true" />Use {ownCheck}</> : <><KeyRound size={15} aria-hidden="true" />Use the DTS password</>}</button>}
+          {lock.way === "phone" && <button type="button" className="mn-link" onClick={otherWay} data-test="unlock-other">{typing ? <><Sign size={16} aria-hidden="true" />Use {ownCheck}</> : <><KeyRound size={15} aria-hidden="true" />Use the DTS password</>}</button>}
           <button type="button" className="mn-link" onClick={onSignOut} data-test="lock-sign-out">Sign out</button>
         </div>
       </div>

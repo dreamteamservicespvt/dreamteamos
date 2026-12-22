@@ -9,6 +9,8 @@ import { isPhone, passing } from "@/money/device";
  * why the moment it was last seen is kept until the app is closed, and forgotten the moment it locks.
  */
 const SEEN = "dts.money.seen";
+/** The phone's own PIN screen lies over the app, and its answer can come before the app is in sight again. Coming back from it is not coming back to the app. */
+const JUST_OPENED_MS = 3000;
 const lastSeen = (): number | null => { const at = passing.get(SEEN); return at ? Number(at) : null; };
 
 export function useAppLock(uid: string) {
@@ -16,11 +18,16 @@ export function useAppLock(uid: string) {
   const armed = !!lock && lock.way !== "off";
   const [locked, setLocked] = useState(() => armed && isLockedAfter(lastSeen(), Date.now(), lockAfter()));
   // `left` starts from what was kept: the page may be loading itself again while nobody is looking.
-  const now = useRef({ locked, left: lastSeen(), touched: Date.now() });
+  const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0 });
   now.current.locked = locked;
 
   const shut = useCallback(() => { passing.set(SEEN, null); setLocked(true); }, []);
-  const open = useCallback(() => { now.current.touched = Date.now(); passing.set(SEEN, String(Date.now())); setLocked(false); }, []);
+  const open = useCallback(() => {
+    const at = Date.now();
+    Object.assign(now.current, { left: at, touched: at, opened: at });
+    passing.set(SEEN, String(at));
+    setLocked(false);
+  }, []);
   /** Chosen, or set up again: the person has just shown who they are. */
   const change = useCallback((next: LockKept) => { keepLock(uid, next); setLock(next); open(); }, [uid, open]);
   /** The phone made a new key, and `lock.ts` kept it. */
@@ -37,7 +44,7 @@ export function useAppLock(uid: string) {
         if (!state.locked) seen();
         return;
       }
-      if (!state.locked && isLockedAfter(state.left, Date.now(), lockAfter())) flushSync(shut); // before the cover goes, or the figures would flash
+      if (!state.locked && Math.abs(Date.now() - state.opened) > JUST_OPENED_MS && isLockedAfter(state.left, Date.now(), lockAfter())) flushSync(shut); // before the cover goes, or the figures would flash
       state.touched = Date.now();
       delete root.dataset.cover;
     };

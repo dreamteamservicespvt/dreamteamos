@@ -42,7 +42,7 @@ const PROBLEMS: Record<Exclude<StatementProblem, "password" | "wrong-password">,
   unread: "No list of payments was found in this file. Choose the account statement (PDF, Excel or CSV), or type the balance.",
   "locked-sheet": "This Excel file has a password. Choose the PDF instead, or save a copy without the password.",
   big: "This file is over 25 MB. Download a shorter period.",
-  offline: "The reader could not be loaded. Check the connection and try again.",
+  offline: "The reader could not be loaded. Check the connection and try again. Still the same? Close the app and open it again.",
 };
 const FILES = ".pdf,.xls,.xlsx,.csv,.txt,.tsv,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 /** A first statement can hold a hundred lines nobody has entered yet. */

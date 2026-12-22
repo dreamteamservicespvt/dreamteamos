@@ -44,17 +44,34 @@ const newId = (): string => {
   try { return crypto.randomUUID(); } catch { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`; }
 };
 
-/** Say what happened. Gives back its id, to take it back (`forgetMoneyNews`) should the entry be refused after all. */
-export function tellMoney(event: Omit<MoneyEvent, "id" | "at">): string {
+/** Its entry has not been answered yet, so this page does not send it. Known to this page only: after a new start it goes out. */
+const held = new Set<string>();
+
+/**
+ * Say what is being saved this moment, before it is answered: somebody who saves and closes the app at once has still told the others. It waits
+ * here until `sendMoneyNews` (it is saved, or kept to go up later) or `forgetMoneyNews` (refused). Gives back its id; empty = nobody is signed in.
+ */
+export function holdMoneyNews(event: Omit<MoneyEvent, "id" | "at">): string {
   const uid = auth.currentUser?.uid;
   if (!uid) return "";
   const id = newId();
+  held.add(id);
   keep([...waiting(), { uid, event: { ...event, id, at: Date.now() } }].slice(-MOST));
-  void flushMoneyNews();
   return id;
 }
-
-export const forgetMoneyNews = (id: string): void => keep(waiting().filter((w) => w.event.id !== id));
+export function sendMoneyNews(id: string): void {
+  if (held.delete(id)) void flushMoneyNews();
+}
+export function forgetMoneyNews(id: string): void {
+  held.delete(id);
+  keep(waiting().filter((w) => w.event.id !== id));
+}
+/** Something that is done already. */
+export function tellMoney(event: Omit<MoneyEvent, "id" | "at">): string {
+  const id = holdMoneyNews(event);
+  sendMoneyNews(id);
+  return id;
+}
 
 /** One at a time, in the order things happened. */
 let queue: Promise<void> = Promise.resolve();
@@ -63,7 +80,7 @@ export const flushMoneyNews = (): Promise<void> => (queue = queue.then(send, sen
 async function send(): Promise<void> {
   for (;;) {
     const uid = auth.currentUser?.uid;
-    const next = uid ? waiting().find((w) => w.uid === uid) : undefined;
+    const next = uid ? waiting().find((w) => w.uid === uid && !held.has(w.event.id)) : undefined;
     if (!next) return;
     let status: number;
     try { status = (await ask({ action: "tell", event: next.event })).status; } catch { return; } // no connection: later

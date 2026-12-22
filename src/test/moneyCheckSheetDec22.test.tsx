@@ -240,7 +240,7 @@ describe("the bank's statement", () => {
     // Cash taken out of the bank is not spent: it is in the cash box now.
     fireEvent.click(lines("check-missing")[1]);
     await see("amount");
-    expect(tid("mode-transfer").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(tid("mode-transfer").getAttribute("aria-pressed")).toBe("true"));
     await press("save-money");
     await waitFor(() => expect(mem.__all("money_transfers")).toEqual([expect.objectContaining({ amount: 2000, fromId: "dts", toId: "cash", date: "2026-12-15" })]));
 

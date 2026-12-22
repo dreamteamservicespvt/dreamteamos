@@ -198,7 +198,7 @@ export interface KeptNews extends MoneyNews {
   what?: MoneyWhat;
   category?: string;
 }
-export interface MoneyPhone { token: string; platform: string; /** The last start of the app on it, in ms. */ seenAt: number }
+export interface MoneyPhone { token: string; platform: string; /** The last time its owner opened the app on it, in ms. */ seenAt: number }
 /** Our part of that document: the news by its event, the phones by the device. */
 export interface MoneyBell { moneyNews?: Record<string, KeptNews>; moneyPhones?: Record<string, MoneyPhone> }
 

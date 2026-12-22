@@ -24,8 +24,6 @@ body { touch-action: pan-x pan-y; overscroll-behavior: none; }
 .mn-gate { animation: mn-gate .4s var(--mn-ease); }
 .mn-lock { z-index: 200; }
 .mn-lock[data-state="closed"] { animation: mn-unlock .3s ease-out forwards; pointer-events: none; }
-/* "Sign out?" can be asked from the lock too. */
-:root:has(.mn-lock) .mn-alert-wrap, :root:has(.mn-lock) .mn-scrim[style*="z-index: 60"] { z-index: 210 !important; }
 .mn-gate-in { display: flex; flex-direction: column; min-height: 100%; max-width: 420px; margin-inline: auto; padding: calc(env(safe-area-inset-top) + 28px) 24px max(20px, env(safe-area-inset-bottom)); }
 /* The sign stands at the same height on every one of these screens: from one to the next only the words change. */
 .mn-gate-top { flex: 1; display: flex; flex-direction: column; align-items: center; padding-block: 13cqh 28px; text-align: center; }

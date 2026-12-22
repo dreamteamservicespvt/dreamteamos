@@ -88,6 +88,36 @@ describe("the news of an entry", () => {
     await flushMoneyNews();
     expect(fetched).not.toHaveBeenCalled();
   });
+  it("waits on the phone from the moment of saving, and goes out when the entry is answered", async () => {
+    const { holdMoneyNews, sendMoneyNews, tellMoney, flushMoneyNews } = await open();
+    const id = holdMoneyNews(spend(1));
+    tellMoney(spend(2));
+    await flushMoneyNews();
+    expect(sent().map((e) => e.amount)).toEqual([2]); // the first is still being saved: it might be refused
+    sendMoneyNews(id);
+    await flushMoneyNews();
+    expect(sent().map((e) => e.amount)).toEqual([2, 1]);
+    sendMoneyNews(id); // once more changes nothing
+    await flushMoneyNews();
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+  it("saved, and the app closed before the answer: the next start tells it", async () => {
+    const first = await open();
+    first.holdMoneyNews(spend(7));
+    await first.flushMoneyNews();
+    expect(fetched).not.toHaveBeenCalled();
+    const again = await open();
+    await again.flushMoneyNews();
+    expect(sent().map((e) => e.amount)).toEqual([7]);
+  });
+  it("refused at once: nobody hears of it, not at the next start either", async () => {
+    const first = await open();
+    first.forgetMoneyNews(first.holdMoneyNews(spend(7)));
+    await first.flushMoneyNews();
+    const again = await open();
+    await again.flushMoneyNews();
+    expect(fetched).not.toHaveBeenCalled();
+  });
   it("a browser that keeps nothing still tells it while the page is open", async () => {
     const { tellMoney, flushMoneyNews } = await open();
     const shut = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("no", "QuotaExceededError"); });

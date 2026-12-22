@@ -750,7 +750,7 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-pop-dates { display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px; border-top: .5px solid var(--mn-sep); font-size: 14px; color: var(--mn-ink2); }
 .mn-pop-dates .mn-date { flex: 1; display: grid; place-items: center; height: 40px; border-radius: 12px; background: var(--mn-fill); font-weight: 600; color: var(--mn-ink); white-space: nowrap; }
 
-.mn-alert-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; pointer-events: none; }
+.mn-alert-wrap { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; pointer-events: none; }
 .mn-alert-box { width: 100%; max-width: 312px; pointer-events: auto; }
 .mn-alert { padding: 22px 16px 16px; border-radius: 28px; text-align: center; background: var(--mn-sheet); box-shadow: 0 0 0 .5px var(--mn-sep), 0 30px 80px rgba(0, 0, 0, .34); }
 :root[data-mn="dark"] .mn-alert { background: #272729; } /* lighter is nearer in the dark: it lies on top of a sheet */

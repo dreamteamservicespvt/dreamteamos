@@ -1,3 +1,5 @@
+import { safeToAutoApply } from "@/services/appUpdate";
+
 /**
  * Deployment chunk recovery: when a new version is deployed to production, previously loaded tabs request outdated JavaScript chunks that no
  * longer exist on the server. Vite emits `vite:preloadError`, while dynamic imports reject with module fetch / MIME failures. The page then
@@ -18,14 +20,21 @@ function triggerDeploymentReload(reason: string) {
 /**
  * `onAnyFailedFetch`: DTS-OS also reloads on a bare "Failed to fetch". DTS Money must not: it is made to be used without internet, where
  * that is an ordinary answer and a reload would throw away what is being typed.
+ *
+ * For the same reason it does not reload for a part of itself that did not come while there is no internet or a form is open: whoever asked for
+ * that part (the reader of a payment screenshot or of a statement) hears of it and says so, and what was typed stays.
  */
 export function reloadWhenDeployed({ onAnyFailedFetch }: { onAnyFailedFetch: boolean }): void {
+  const mayReload = () => onAnyFailedFetch || (navigator.onLine !== false && safeToAutoApply());
+
   window.addEventListener("vite:preloadError", (event) => {
+    if (!mayReload()) return;
     event.preventDefault();
     triggerDeploymentReload("vite:preloadError");
   });
 
   window.addEventListener("unhandledrejection", (event) => {
+    if (!mayReload()) return;
     const msg = String(event.reason?.message || event.reason || "");
     if (
       msg.includes("dynamically imported module") ||

@@ -22,15 +22,22 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 // ── Opening without internet ───────────────────────────────────────────────────────────────────────────────────────
 
+/** A file that is not on the server (any more, or not yet) is answered with the page: that must never be kept under the file's name. */
+const isPage = (answer) => /text\/html/.test(answer.headers.get("content-type") || "");
 const filesOf = (html) => [...new Set([...html.matchAll(/(?:src|href)="(\/(?:assets|dts-money)\/[^"]+)"/g)].map((m) => m[1]))];
 
 /** The page is kept only once every file it starts with is here: half of a new version would open to nothing. */
 async function keepPage(answer) {
-  if (!answer.ok || answer.redirected || !/text\/html/.test(answer.headers.get("content-type") || "")) return;
+  if (!answer.ok || answer.redirected || !isPage(answer)) return;
   const html = await answer.clone().text(), files = filesOf(html);
   const cache = await caches.open(KEPT), had = await cache.match(PAGE), before = had ? await had.text() : "";
   if (before === html) return;
-  await Promise.all(files.map(async (file) => { if (!await cache.match(file)) await cache.add(file); }));
+  await Promise.all(files.map(async (file) => {
+    if (await cache.match(file)) return;
+    const got = await fetch(file);
+    if (!got.ok || isPage(got)) throw new Error(`${file} is not there`);
+    await cache.put(file, got);
+  }));
   await cache.put(PAGE, answer);
   // What neither this version nor the last one starts with goes; the last one may still be on the screen somewhere.
   const wanted = new Set([PAGE, ...files, ...filesOf(before)]);
@@ -51,8 +58,7 @@ async function openFile(request, name) {
   const cache = await caches.open(name), had = await cache.match(request);
   if (had) return had;
   const answer = await fetch(request);
-  // A file of an older version is answered with a page: that must not be kept in its place.
-  if (answer.ok && !/text\/html/.test(answer.headers.get("content-type") || "")) await cache.put(request, answer.clone()).catch(() => undefined);
+  if (answer.ok && !isPage(answer)) await cache.put(request, answer.clone()).catch(() => undefined);
   return answer;
 }
 
@@ -113,7 +119,8 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const to = event.notification.data?.open || PAGE;
   event.waitUntil((async () => {
-    const open = (await self.clients.matchAll({ type: "window" })).find((c) => new URL(c.url).pathname.startsWith(PAGE));
+    // Not its install screen, left open in the browser (`src/money/MoneyApp.tsx`).
+    const open = (await self.clients.matchAll({ type: "window" })).find((c) => new URL(c.url).pathname === PAGE);
     if (!open) return self.clients.openWindow(to);
     // Told where to go instead of loading it again: a half-typed entry stays.
     open.postMessage({ open: to });

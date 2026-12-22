@@ -7,7 +7,7 @@ import { GetAppSheet } from "@/components/money/GetApp";
 import { Segmented } from "@/components/money/parts";
 import { useMoneyTheme, type MoneyTheme } from "@/components/money/theme";
 import { db } from "@/services/firebase";
-import { applyUpdate, checkForUpdate, pendingBuildId, RUNNING_BUILD_ID } from "@/services/appUpdate";
+import { checkForUpdate, openNewVersion, pendingBuildId, RUNNING_BUILD_ID } from "@/services/appUpdate";
 import { testMoneyNews } from "@/services/moneyNews";
 import { LOCK_AFTER, lockAfterWords, readLockAfter } from "@/utils/appLock";
 import { MONEY_APP_NAME, moneyRouteOf } from "@/utils/moneyApp";
@@ -168,7 +168,7 @@ function NewsBlock({ user }: { user: AppUser }) {
 function Version() {
   const [state, setState] = useState<"" | "looking" | "latest" | "new">(() => (pendingBuildId() ? "new" : ""));
   const look = async () => {
-    if (state === "new") { void applyUpdate({ keepCaches: true }); return; }
+    if (state === "new") { openNewVersion(); return; }
     setState("looking");
     setState(await checkForUpdate() ? "new" : "latest");
   };

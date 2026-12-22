@@ -64,9 +64,14 @@ export async function turnOnPush(uid: string): Promise<{ state: PushState; liste
 
 export const thisToken = (): string | null => kept.get(TOKEN);
 
-/** Signing out: nobody rings here any more. The phone itself stops listening, which needs no internet, and it comes off the list. */
-export async function unlistPhone(uid: string): Promise<void> {
+/** Nobody's news comes to this phone any more: it stops listening, which needs no internet. */
+export async function stopRinging(): Promise<void> {
   kept.set(TOKEN, null);
-  const deaf = async () => { await (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription())?.unsubscribe(); };
-  await Promise.all([deaf().catch(() => undefined), setDoc(doc(db, BELL, uid), { moneyPhones: { [deviceId()]: deleteField() } }, { merge: true })]);
+  if (!hasWorker) return; // at another address the worker is DTS-OS's
+  try { await (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* it was not listening */ }
+}
+
+/** Signing out: that, and the phone comes off the person's list. */
+export async function unlistPhone(uid: string): Promise<void> {
+  await Promise.all([stopRinging(), setDoc(doc(db, BELL, uid), { moneyPhones: { [deviceId()]: deleteField() } }, { merge: true })]);
 }

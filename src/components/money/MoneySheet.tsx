@@ -81,6 +81,8 @@ export default function MoneySheet({ title, onClose, onBack, locked = false, onS
           <div className="mn mn-sheet-wrap" {...(!present && { inert: "" })}>
             <Dialog.Content forceMount asChild aria-describedby={undefined}
               onEscapeKeyDown={(e) => { if (onBack && !locked) { e.preventDefault(); onBack(); } }}
+              // The news that drops in from above lies outside the sheet: a tap on it, or pushing it away, is no wish to close what is being typed.
+              onInteractOutside={(e) => { if ((e.target as Element | null)?.closest?.(".mn-banner-wrap")) e.preventDefault(); }}
               onKeyDown={onEscape(onBack && !locked ? onBack : close)}
               onCloseAutoFocus={giveFocusBack}
               onOpenAutoFocus={(e) => { e.preventDefault(); (desktop && focusRef?.current ? focusRef.current : sheet.current)?.focus({ preventScroll: true }); }}>

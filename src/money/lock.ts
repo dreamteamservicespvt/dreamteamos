@@ -31,53 +31,58 @@ export async function phoneCanCheck(): Promise<boolean> {
   try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; }
 }
 
-const ask = async (type: Asked["type"]): Promise<Asked> => ({
-  type, origin: location.origin, challenge: crypto.getRandomValues(new Uint8Array(32)),
-  hostHash: new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(location.hostname))),
-});
+/** The page's host as the phone signs it. Worked out at the start: an older iPhone asks only inside the tap itself, and waiting for this first would be after it. */
+let hostHash: Uint8Array | undefined;
+const hashing = (async () => (hostHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(location.hostname)))))();
+hashing.catch(() => undefined); // said where it is asked for
 
-/** Asks the phone to know this person from now on. False = they said no, or the phone could not. */
-export async function setPhoneLock(who: { uid: string; name: string; email: string }): Promise<boolean> {
-  try {
-    const asked = await ask("webauthn.create");
-    const made = await navigator.credentials.create({
-      publicKey: {
-        rp: { name: MONEY_APP_NAME },
-        user: { id: new TextEncoder().encode(who.uid).slice(0, 64), name: who.email || who.name, displayName: who.name },
-        challenge: asked.challenge,
-        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-        // A key that lives on this phone alone, asked for by its name: nothing to choose from a list, nothing on other devices.
-        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
-        attestation: "none", timeout: 90_000,
-      },
-    }) as PublicKeyCredential | null;
-    if (!made) return false;
-    const answer = made.response as AuthenticatorAttestationResponse;
-    if (!recognised({ clientData: answer.clientDataJSON, authData: answer.getAuthenticatorData?.() }, asked)) return false;
-    keepLock(who.uid, { way: "phone", key: toText(made.rawId) });
-    return true;
-  } catch { return false; }
-}
+const question = (type: Asked["type"], host: Uint8Array): Asked => ({ type, origin: location.origin, challenge: crypto.getRandomValues(new Uint8Array(32)), hostHash: host });
 
-/** One question to the phone at a time: a second one would cancel the first. */
 let asking: AbortController | null = null;
 export const isAsking = (): boolean => asking !== null;
+/** Another way was chosen: the phone's own window closes, and what it still answers counts for nothing. */
+export const stopAsking = (): void => { asking?.abort(); asking = null; };
+
+/** One question to the phone at a time. False = nobody was recognised, the phone could not, or something else was asked since. */
+async function put(run: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> {
+  stopAsking();
+  const mine = asking = new AbortController();
+  try { return await run(mine.signal) && !mine.signal.aborted; } catch { return false; } finally { if (asking === mine) asking = null; }
+}
+
+/** Asks the phone to know this person from now on. */
+export const setPhoneLock = (who: { uid: string; name: string; email: string }): Promise<boolean> => put(async (signal) => {
+  const asked = question("webauthn.create", hostHash ?? await hashing);
+  const made = await navigator.credentials.create({
+    signal,
+    publicKey: {
+      rp: { name: MONEY_APP_NAME },
+      user: { id: new TextEncoder().encode(who.uid).slice(0, 64), name: who.email || who.name, displayName: who.name },
+      challenge: asked.challenge,
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      // A key that lives on this phone alone, asked for by its name: nothing to choose from a list, nothing on other devices.
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+      attestation: "none", timeout: 90_000,
+    },
+  }) as PublicKeyCredential | null;
+  if (!made || signal.aborted) return false;
+  const answer = made.response as AuthenticatorAttestationResponse;
+  if (!recognised({ clientData: answer.clientDataJSON, authData: answer.getAuthenticatorData?.() }, asked)) return false;
+  keepLock(who.uid, { way: "phone", key: toText(made.rawId) });
+  return true;
+});
 
 /** Asks the phone who is holding it. */
-export async function openWithPhone(key: string): Promise<boolean> {
-  asking?.abort();
-  const mine = asking = new AbortController();
-  try {
-    const asked = await ask("webauthn.get");
-    const got = await navigator.credentials.get({
-      signal: mine.signal,
-      publicKey: { challenge: asked.challenge, allowCredentials: [{ type: "public-key", id: toBytes(key), transports: ["internal"] }], userVerification: "required", timeout: 90_000 },
-    }) as PublicKeyCredential | null;
-    if (!got || got.id !== key) return false;
-    const answer = got.response as AuthenticatorAssertionResponse;
-    return recognised({ clientData: answer.clientDataJSON, authData: answer.authenticatorData }, asked);
-  } catch { return false; } finally { if (asking === mine) asking = null; }
-}
+export const openWithPhone = (key: string): Promise<boolean> => put(async (signal) => {
+  const asked = question("webauthn.get", hostHash ?? await hashing);
+  const got = await navigator.credentials.get({
+    signal,
+    publicKey: { challenge: asked.challenge, allowCredentials: [{ type: "public-key", id: toBytes(key), transports: ["internal"] }], userVerification: "required", timeout: 90_000 },
+  }) as PublicKeyCredential | null;
+  if (!got || got.id !== key) return false;
+  const answer = got.response as AuthenticatorAssertionResponse;
+  return recognised({ clientData: answer.clientDataJSON, authData: answer.authenticatorData }, asked);
+});
 
 /** Why the DTS password did not open it, or null when it did. Needs the internet. */
 export async function openWithPassword(password: string): Promise<string | null> {

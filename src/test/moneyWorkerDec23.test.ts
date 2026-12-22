@@ -1,0 +1,147 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { compileFunction } from "node:vm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * The worker of DTS Money (`public/money-sw.js`), run here with a stand-in for what a browser gives it: the app opens without internet and never
+ * from half a version, a tapped notification finds the app, and the phone rings once.
+ */
+const source = readFileSync(path.resolve(__dirname, "../../public/money-sw.js"), "utf8");
+const HOST = "https://dtsmoney.vercel.app";
+const HTML = { "content-type": "text/html; charset=utf-8" }, JS = { "content-type": "text/javascript" };
+
+type Handler = (event: Record<string, unknown>) => unknown;
+interface Window { url: string; visibilityState: string; posted: unknown[]; focused: number; answers?: string }
+
+/** Everything the server has, by path; what is missing is answered with the page, as Vercel does. */
+let server: Record<string, { body: string; headers?: Record<string, string> }>, online: boolean;
+let stores: Map<string, Map<string, Response>>, handlers: Record<string, Handler>, windows: Window[], shown: { title: string; options: Record<string, unknown> }[], opened: string[];
+
+const keyOf = (r: string | Request) => new URL(typeof r === "string" ? r : r.url, HOST).href.replace(HOST, "");
+const page = (script: string) => ({ body: `<!doctype html><script type="module" src="/assets/${script}"></script><link rel="icon" href="/dts-money/icon-192.png">`, headers: HTML });
+const has = (file: string) => stores.get("dts-money")?.has(file) ?? false;
+
+function start(agent = "Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile Safari/537.36") {
+  handlers = {};
+  const cacheOf = (name: string) => {
+    const store = stores.get(name) ?? stores.set(name, new Map()).get(name)!;
+    return {
+      match: async (r: string | Request) => store.get(keyOf(r))?.clone(),
+      put: async (r: string | Request, a: Response) => { store.set(keyOf(r), a.clone()); },
+      delete: async (r: string | Request) => store.delete(keyOf(r)),
+      keys: async () => [...store.keys()].map((k) => ({ url: HOST + k })),
+    };
+  };
+  const client = (w: Window) => ({
+    url: HOST + w.url, visibilityState: w.visibilityState, focus: async () => { w.focused += 1; },
+    postMessage: (message: unknown, ports?: MessagePort[]) => { w.posted.push(message); if (w.answers) ports?.[0].postMessage(w.answers); },
+  });
+  const self = {
+    navigator: { userAgent: agent, setAppBadge: async () => undefined }, location: { origin: HOST },
+    addEventListener: (type: string, run: Handler) => { handlers[type] = run; }, skipWaiting: vi.fn(),
+    clients: { claim: async () => undefined, matchAll: async () => windows.map(client), openWindow: async (to: string) => { opened.push(to); } },
+    registration: { showNotification: async (title: string, options: Record<string, unknown>) => { shown.push({ title, options }); }, getNotifications: async () => shown },
+  };
+  const fetched = async (r: string | Request) => {
+    if (!online) throw new TypeError("Failed to fetch");
+    const file = server[new URL(keyOf(r), HOST).pathname] ?? server["/money"];
+    return new Response(file.body, { status: 200, headers: file.headers ?? JS });
+  };
+  compileFunction(source, ["self", "caches", "fetch"])(self, { open: async (name: string) => cacheOf(name) }, fetched);
+}
+/** Runs one event to its end, also what it keeps doing after its answer. */
+async function run(type: string, event: Record<string, unknown> = {}): Promise<unknown> {
+  const later: Promise<unknown>[] = [];
+  let answer: unknown;
+  handlers[type]({ ...event, waitUntil: (p: Promise<unknown>) => { later.push(p); }, respondWith: (p: unknown) => { answer = p; } });
+  const got = await answer;
+  await Promise.all(later);
+  return got;
+}
+const visit = async (to: string, mode = "navigate") => (await run("fetch", { request: { url: HOST + to, method: "GET", mode, clone() { return this; } } })) as Response | undefined;
+const push = (data: Record<string, string>) => run("push", { data: { json: () => ({ data }) } });
+const tapped = (open: string) => run("notificationclick", { notification: { close: () => undefined, data: { open } } });
+
+beforeEach(() => {
+  stores = new Map(); windows = []; shown = []; opened = []; online = true;
+  server = { "/money": page("money-1.js"), "/assets/money-1.js": { body: "one" }, "/dts-money/icon-192.png": { body: "icon", headers: { "content-type": "image/png" } } };
+  start();
+});
+
+describe("without internet", () => {
+  it("opens from the moment it was installed, with every file the page starts with", async () => {
+    await run("install");
+    online = false;
+    expect(await (await visit("/money?entry=expense%23e1"))!.text()).toContain("money-1.js");
+    expect(await (await visit("/assets/money-1.js", "cors"))!.text()).toBe("one");
+  });
+  it("a new version takes the old one's place only once all of it is here", async () => {
+    await run("install");
+    server["/money"] = page("money-2.js"); // deployed this moment: its script is not everywhere yet, and is answered with the page
+    expect(await (await visit("/money"))!.text()).toContain("money-2.js"); // with internet the server's page always wins
+    expect(has("/assets/money-2.js")).toBe(false);
+    online = false;
+    expect(await (await visit("/money"))!.text()).toContain("money-1.js");
+    online = true;
+    server["/assets/money-2.js"] = { body: "two" };
+    await visit("/money");
+    online = false;
+    expect(await (await visit("/money"))!.text()).toContain("money-2.js");
+    expect(await (await visit("/assets/money-2.js", "cors"))!.text()).toBe("two");
+  });
+  it("a page is never kept under the name of a file that is gone", async () => {
+    await visit("/assets/old-part.js", "cors");
+    expect(has("/assets/old-part.js")).toBe(false);
+    server["/assets/part.js"] = { body: "part" };
+    await visit("/assets/part.js", "cors");
+    expect(has("/assets/part.js")).toBe(true);
+  });
+  it("the version file, the server and the install screen always come from the internet", async () => {
+    for (const to of ["/version.json?t=1", "/api/money"]) expect(await visit(to, "cors")).toBeUndefined();
+    expect(await visit("/money/install")).toBeUndefined();
+  });
+});
+
+describe("a notification that is tapped", () => {
+  const at = (url: string, over: Partial<Window> = {}): Window => ({ url, visibilityState: "visible", posted: [], focused: 0, ...over });
+  it("goes to the app that is open, which is told where to go", async () => {
+    windows = [at("/money?v=1")];
+    await tapped("/money?entry=expense%23e1");
+    expect(windows[0].posted).toEqual([{ open: "/money?entry=expense%23e1" }]);
+    expect(windows[0].focused).toBe(1);
+    expect(opened).toEqual([]);
+  });
+  it("opens the app when only its install screen was left open in the browser", async () => {
+    windows = [at("/money/install")];
+    await tapped("/money?entry=expense%23e1");
+    expect(windows[0].focused).toBe(0);
+    expect(opened).toEqual(["/money?entry=expense%23e1"]);
+  });
+});
+
+describe("news that is pushed", () => {
+  const news = { id: "n1", type: "money_added", title: "₹500 spent", body: "Petrol", link: "/money?entry=expense%23e1" };
+  it("is shown by the app itself when that is in front of somebody, else by the phone", async () => {
+    windows = [{ url: "/money", visibilityState: "visible", posted: [], focused: 0, answers: "shown" }];
+    await push(news);
+    expect(shown).toHaveLength(0);
+    windows[0].answers = "no"; // locked
+    await push(news);
+    expect(shown.map((n) => n.title)).toEqual(["₹500 spent"]);
+    windows = [];
+    await push({ ...news, id: "n2" });
+    expect(shown.map((n) => n.options.tag)).toEqual(["n1", "n2"]);
+    expect(shown[1].options).toMatchObject({ body: "Petrol", silent: false, data: { open: news.link } });
+  });
+  it("an iPhone draws every one of them, or it would take the permission away", async () => {
+    start("Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) Version/18.2 Mobile/15E148 Safari/604.1");
+    windows = [{ url: "/money", visibilityState: "visible", posted: [], focused: 0, answers: "shown" }];
+    await push(news);
+    expect(shown).toHaveLength(1);
+  });
+  it("one's own is quiet and takes the last one's place", async () => {
+    await push({ ...news, own: "1" });
+    expect(shown[0].options).toMatchObject({ tag: "mine", silent: true });
+  });
+});

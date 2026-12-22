@@ -157,6 +157,17 @@ describe("a sale paid before the balance was typed and approved after it", () =>
     expect(never.opening).toBeUndefined();
   });
 
+  it("the bank's own charge of that morning, which nobody had entered, was in the typed balance as well", async () => {
+    // 48,500 at the start of the day, the sale's 1,500, a charge of 500: 49,500 is typed. The rent is paid and entered after it.
+    await add({ openingBalance: 49500 }, morning);
+    const records = approved(book({ leads: [morning.leads[0]], entries: [spent("rent", TODAY, 2000, the("DTS").id)] }));
+    const account = the("DTS"), ledger = buildLedger({ ...records, accounts: [account] }).filter((l) => isCounted(l, [account]));
+    const statement: BankStatement = { lines: [1500, -500, -2000].map((amount) => ({ date: TODAY, amount, text: "UPI" })), from: TODAY, to: TODAY, closing: 47500, gaps: 0 };
+    const found = matchStatement({ account, ledger, awaiting: [], statement, today: TODAY });
+    expect(found).toMatchObject({ off: 0, found: 2, missing: [], extra: [], before: 0 });
+    expect(found.opening).toBeUndefined();
+  });
+
   it("“start from … instead” still means what the day began with", async () => {
     // One sale waited when the balance was typed. Another was paid before it as well, and nobody had written it down yet.
     await add({}, book({ leads: [morning.leads[0]] }));
