@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { periodBounds, periodLabel, withinPeriod, type MonthBasis, type PeriodFilter } from "./periodFilter";
+import { periodBounds, periodLabel, withinPeriod, type MonthBasis, type PeriodFilter } from "./periodFilter.js";
 
 /**
  * ── The money book: every rupee in and out that is not a sale or a salary (2026-12-19) ──
@@ -295,6 +295,21 @@ export function categoriesByUse(entries: MoneyEntry[], kind: MoneyKind): string[
   for (const e of entries) if (e.kind === kind) count.set(e.category, (count.get(e.category) ?? 0) + 1);
   const all = knownCategories(entries, kind);
   return [...all].sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || all.indexOf(a) - all.indexOf(b));
+}
+
+/** "Jio Fiber", "JIO FIBER." and "jio-fiber" are one shop. */
+const nameKey = (name: string | null | undefined) => (name ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * What this shop or person was filed under the last time: a payment that fills the form in by itself (a screenshot, a line of the bank
+ * statement) then opens on the right category. Nothing for a new name; "Salary" is not offered, those come from Payroll.
+ */
+export function categoryOfParty(entries: MoneyEntry[], kind: MoneyKind, party: string | null | undefined): string | undefined {
+  const key = nameKey(party);
+  if (!key) return undefined;
+  let last: MoneyEntry | undefined;
+  for (const e of entries) if (e.kind === kind && nameKey(e.party) === key && (!last || e.date > last.date) && !/^salar(y|ies)$/i.test(e.category)) last = e;
+  return last?.category;
 }
 
 /**

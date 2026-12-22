@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import {
   MONEY_COLLECTION, moneyEntryFields, toMoneyEntry, validateMoneyEntry,
@@ -12,13 +12,13 @@ import {
  * store a future date, a ₹0 entry or a "Salary" expense (Payroll's).
  */
 
-/** Listen to both collections; `onChange` gets the whole book each time either changes. */
-export function listenMoneyBook(onChange: (entries: MoneyEntry[], loaded: boolean) => void, onError?: (e: Error) => void): () => void {
+/** Listen to both collections; `onChange` gets all of it each time either changes. `since`: only entries dated from that day on ("" = everything). */
+export function listenMoneyBook(onChange: (entries: MoneyEntry[], loaded: boolean) => void, onError?: (e: Error) => void, since = ""): () => void {
   const parts: Record<MoneyKind, MoneyEntry[] | null> = { expense: null, income: null };
   const emit = () => onChange([...(parts.expense ?? []), ...(parts.income ?? [])], parts.expense !== null && parts.income !== null);
   const unsubs = (Object.keys(MONEY_COLLECTION) as MoneyKind[]).map((kind) =>
     onSnapshot(
-      collection(db, MONEY_COLLECTION[kind]),
+      since ? query(collection(db, MONEY_COLLECTION[kind]), where("date", ">=", since)) : collection(db, MONEY_COLLECTION[kind]),
       (snap) => {
         parts[kind] = snap.docs.map((d) => toMoneyEntry(kind, d.id, d.data()));
         emit();
@@ -34,15 +34,18 @@ export function listenMoneyBook(onChange: (entries: MoneyEntry[], loaded: boolea
   return () => unsubs.forEach((u) => u());
 }
 
-export async function addMoneyEntry(input: MoneyEntryInput, uid: string, today: string): Promise<string> {
+/** A new entry's id, known before it is saved: without internet the saving is answered much later (`sendOrKeep`). */
+export const newMoneyId = (kind: MoneyKind): string => doc(collection(db, MONEY_COLLECTION[kind])).id;
+
+export async function addMoneyEntry(input: MoneyEntryInput, uid: string, today: string, id = newMoneyId(input.kind)): Promise<string> {
   const problem = validateMoneyEntry(input, today);
   if (problem) throw new Error(problem);
-  const ref = await addDoc(collection(db, MONEY_COLLECTION[input.kind]), {
+  await setDoc(doc(db, MONEY_COLLECTION[input.kind], id), {
     ...moneyEntryFields(input),
     addedBy: uid,
     createdAt: serverTimestamp(),
   });
-  return ref.id;
+  return id;
 }
 
 /**
@@ -62,4 +65,27 @@ export async function updateMoneyEntry(existing: MoneyEntry, input: MoneyEntryIn
 
 export async function deleteMoneyEntry(entry: MoneyEntry): Promise<void> {
   await deleteDoc(doc(db, MONEY_COLLECTION[entry.kind], entry.id));
+}
+
+/** A server that has not answered by then is out of reach. */
+const PATIENCE = 4000;
+
+/**
+ * Wait for a write as long as it makes sense to. Firestore puts it in the book on this device at once and sends it up by itself when there is
+ * internet, but its promise answers only then: in a lift the form would say "Saving…" for ever. So after a while it counts as kept. A
+ * refusal that comes later still has to be said (`onRefused`); one that comes in time is thrown, as from any write.
+ */
+export async function sendOrKeep(write: Promise<unknown>, onRefused: () => void): Promise<"sent" | "kept"> {
+  let kept = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const sent = write.then(() => "sent" as const, (e) => {
+    if (!kept) throw e;
+    onRefused();
+    return "sent" as const;
+  });
+  const enough = new Promise<"kept">((done) => {
+    timer = setTimeout(() => { kept = true; done("kept"); }, typeof navigator !== "undefined" && navigator.onLine === false ? 0 : PATIENCE);
+  });
+  try { return await Promise.race([sent, enough]); }
+  finally { clearTimeout(timer); }
 }

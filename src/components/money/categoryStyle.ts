@@ -1,6 +1,6 @@
 import {
   ArrowLeftRight, BadgeIndianRupee, Briefcase, Camera, Coins, Ellipsis, HandCoins, House, KeyRound, AppWindow, Megaphone, Paperclip, Percent, Plane,
-  ReceiptText, RotateCcw, Server, Tag, TrendingUp, Users, UtensilsCrossed, Wifi, Wrench, Zap, type LucideIcon,
+  ReceiptText, RotateCcw, Server, Tag, TrendingUp, Trophy, Users, UtensilsCrossed, Wifi, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 
 /**
@@ -27,6 +27,7 @@ const LOOKS: Record<string, CategoryLook> = {
   "Infrastructure": { icon: Server, hue: "#1E8C80" },
   "Miscellaneous": { icon: Ellipsis, hue: "#85858C" },
   "Salary": { icon: Users, hue: "#3D61D9" },
+  "Incentives": { icon: Trophy, hue: "#9747B8" },
   // Money in
   "Sales": { icon: BadgeIndianRupee, hue: "#1C9446" },
   "Service income (not a sale in the app)": { icon: Briefcase, hue: "#1C9446" },

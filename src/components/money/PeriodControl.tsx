@@ -3,7 +3,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { format } from "date-fns";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { DateField } from "@/components/money/parts";
-import { onEscape, periodTitle } from "@/components/money/screen";
+import { onEscape, periodTitle, useBackCloses } from "@/components/money/screen";
 import { currentCycleMonth, currentMonth, periodBounds, reachesToday, stepPeriod, type PeriodFilter, type PeriodMode } from "@/utils/periodFilter";
 
 /**
@@ -15,6 +15,7 @@ const asDate = (day: string) => new Date(`${day}T00:00:00`);
 
 export default function PeriodControl({ value, onChange, today }: { value: PeriodFilter; onChange: (next: PeriodFilter) => void; today: string }) {
   const [open, setOpen] = useState(false);
+  useBackCloses(() => setOpen(false), open);
   const steps = value.mode === "month" || value.mode === "day";
   const cycle = value.monthBasis === "cycle";
   const month = periodBounds({ ...value, mode: "month" })!;

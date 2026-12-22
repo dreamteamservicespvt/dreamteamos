@@ -1,0 +1,122 @@
+/**
+ * The worker of the DTS Money app (2026-12-23): it draws the notifications, lets the app open without internet, and takes a payment screenshot
+ * shared from another app. It is registered only at the app's own address (`src/money/push.ts`): at DTS-OS's it would take the place of
+ * `firebase-messaging-sw.js`, which rings for calls.
+ *
+ * It keeps the page together with the exact files that page asks for, read from the page itself, so nothing here changes with a deployment.
+ * With internet the server's page always wins; a kept one only fills in when there is none, or when it is too slow.
+ */
+const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts";
+const PAGE = "/money", PICTURE = "/money/shared-picture";
+/** Longer than this for the page, and the kept one opens; the new one is ready for the next time. */
+const PATIENCE = 2500;
+/** An iPhone takes the permission away from an app that stays silent on a push, so there each one is drawn, also over the open app. */
+const APPLE = /iPhone|iPad|iPod|Macintosh/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg/.test(self.navigator.userAgent);
+
+self.addEventListener("install", (event) => {
+  self.skipWaiting();
+  // Never a reason not to install: without it the app still works, only not offline yet.
+  event.waitUntil(fetch(PAGE, { cache: "no-store" }).then(keepPage).catch(() => undefined));
+});
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+// ── Opening without internet ───────────────────────────────────────────────────────────────────────────────────────
+
+const filesOf = (html) => [...new Set([...html.matchAll(/(?:src|href)="(\/(?:assets|dts-money)\/[^"]+)"/g)].map((m) => m[1]))];
+
+/** The page is kept only once every file it starts with is here: half of a new version would open to nothing. */
+async function keepPage(answer) {
+  if (!answer.ok || answer.redirected || !/text\/html/.test(answer.headers.get("content-type") || "")) return;
+  const html = await answer.clone().text(), files = filesOf(html);
+  const cache = await caches.open(KEPT), had = await cache.match(PAGE), before = had ? await had.text() : "";
+  if (before === html) return;
+  await Promise.all(files.map(async (file) => { if (!await cache.match(file)) await cache.add(file); }));
+  await cache.put(PAGE, answer);
+  // What neither this version nor the last one starts with goes; the last one may still be on the screen somewhere.
+  const wanted = new Set([PAGE, ...files, ...filesOf(before)]);
+  await Promise.all((await cache.keys()).map((r) => (wanted.has(new URL(r.url).pathname) ? undefined : cache.delete(r))));
+}
+
+async function openPage(event) {
+  const had = await caches.open(KEPT).then((c) => c.match(PAGE)).catch(() => undefined);
+  const live = fetch(event.request);
+  event.waitUntil(live.then((r) => keepPage(r.clone())).catch(() => undefined));
+  if (!had) return live;
+  const answer = await Promise.race([live.catch(() => null), new Promise((late) => setTimeout(() => late(null), PATIENCE))]);
+  return answer && (answer.ok || answer.type === "opaqueredirect") ? answer : had;
+}
+
+/** Files with their version in the name never change: the kept copy is as good as the server's. */
+async function openFile(request, name) {
+  const cache = await caches.open(name), had = await cache.match(request);
+  if (had) return had;
+  const answer = await fetch(request);
+  // A file of an older version is answered with a page: that must not be kept in its place.
+  if (answer.ok && !/text\/html/.test(answer.headers.get("content-type") || "")) await cache.put(request, answer.clone()).catch(() => undefined);
+  return answer;
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event, url = new URL(request.url), here = url.origin === self.location.origin;
+  if (here && request.method === "POST" && url.pathname === "/money/share") return event.respondWith(takePicture(request));
+  if (request.method !== "GET") return undefined;
+  if (here && request.mode === "navigate" && url.pathname === PAGE) return event.respondWith(openPage(event));
+  if (here && /^\/(assets|dts-money)\//.test(url.pathname)) return event.respondWith(openFile(request, KEPT));
+  if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return event.respondWith(openFile(request, FONTS));
+  return undefined; // the version file, /api and Firebase: always the network itself
+});
+
+/** "Share" in another app → DTS Money: the picture waits here, and the page opens with the form it belongs in (`src/money/shared.ts`). */
+async function takePicture(request) {
+  try {
+    const picture = (await request.formData()).get("picture");
+    if (picture && picture.size) {
+      const cache = await caches.open(SHARED);
+      await cache.put(PICTURE, new Response(picture, { headers: { "content-type": picture.type || "image/jpeg" } }));
+    }
+  } catch { /* the form opens empty */ }
+  return Response.redirect("/money?add=expense&shared=1", 303);
+}
+
+// ── Notifications ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+self.addEventListener("push", (event) => {
+  let news = {};
+  try { news = event.data.json().data || {}; } catch { /* not ours */ }
+  event.waitUntil(tell(news));
+});
+
+async function tell(news) {
+  const test = news.type === "money_test";
+  if (!APPLE && !test) {
+    // The app is open in front of somebody: it says it itself. Locked, or not answering, it does not count.
+    const open = (await self.clients.matchAll({ type: "window" })).filter((c) => c.visibilityState === "visible");
+    if ((await Promise.all(open.map((c) => shownBy(c, news)))).some(Boolean)) return;
+  }
+  const own = news.own === "1";
+  await self.registration.showNotification(news.title || "DTS Money", {
+    body: news.body || "", icon: "/dts-money/icon-192.png", badge: "/dts-money/badge-96.png", data: { open: news.link || PAGE },
+    // Their own entries come without a sound and take each other's place; everybody else's stay side by side.
+    tag: own ? "mine" : news.id || "news", silent: own, timestamp: Date.now(),
+  });
+  const waiting = (await self.registration.getNotifications()).length;
+  await self.navigator.setAppBadge?.(waiting).catch(() => undefined);
+}
+
+const shownBy = (client, news) => new Promise((done) => {
+  const line = new MessageChannel(), late = setTimeout(() => done(false), 800);
+  line.port1.onmessage = (e) => { clearTimeout(late); done(e.data === "shown"); };
+  client.postMessage({ news }, [line.port2]);
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const to = event.notification.data?.open || PAGE;
+  event.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: "window" })).find((c) => new URL(c.url).pathname.startsWith(PAGE));
+    if (!open) return self.clients.openWindow(to);
+    // Told where to go instead of loading it again: a half-typed entry stays.
+    open.postMessage({ open: to });
+    return open.focus().catch(() => self.clients.openWindow(to));
+  })());
+});

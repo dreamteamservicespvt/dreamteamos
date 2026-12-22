@@ -23,6 +23,7 @@ import ViewToggle from "@/components/common/ViewToggle";
 import ImageLightbox from "@/components/common/ImageLightbox";
 import { useViewMode, type ViewMode } from "@/hooks/useViewMode";
 import { bulkCategoryLabel } from "@/utils/serviceCatalog";
+import { CashChip } from "@/components/sales/PaidByChoice";
 
 /**
  * Extract 10-digit Indian phone numbers from raw input.
@@ -1186,6 +1187,7 @@ function SaleLines({ lead, onView }: {
                 <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium capitalize ${chip}`}>
                   {status}
                 </span>
+                <CashChip item={item} lead={lead} />
               </div>
               <p className="truncate text-[10px] text-muted-foreground">
                 {item.packageKey && item.packageKey !== "custom" ? item.packageKey : item.customDescription || "—"}

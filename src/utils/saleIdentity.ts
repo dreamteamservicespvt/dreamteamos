@@ -24,7 +24,7 @@
  *
  * Pure: no Firestore, no React. Tested in `src/test/saleIdentity.test.ts`.
  */
-import type { Lead, SaleDetail } from "@/types";
+import type { Lead, SaleDetail } from "../types/index.js";
 
 /**
  * Epoch milliseconds of any timestamp shape this data has carried, exactly.

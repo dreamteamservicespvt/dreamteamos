@@ -1,16 +1,17 @@
 import * as Alert from "@radix-ui/react-alert-dialog";
 import { AnimatePresence, MotionConfig, motion, useIsPresent } from "framer-motion";
-import { onEscape, useGiveFocusBack, type OpenQuestion } from "@/components/money/screen";
+import { onEscape, useBackCloses, useGiveFocusBack, type OpenQuestion } from "@/components/money/screen";
 
-/** The "are you sure" of the money screen, drawn like its sheets. Used only for what cannot be taken back. */
+/** The "are you sure" of the money screen, drawn like its sheets. Used only for what cannot be taken back, or is not what it looks like. */
 
 export default function MoneyAlert({ question }: { question: OpenQuestion | null }) {
   return <AnimatePresence>{question && <AlertCard key="alert" {...question} />}</AnimatePresence>;
 }
 
-function AlertCard({ title, text, action, answer }: OpenQuestion) {
+function AlertCard({ title, text, action, calm, answer }: OpenQuestion) {
   const present = useIsPresent();
   const giveFocusBack = useGiveFocusBack();
+  useBackCloses(() => answer(false), present);
   return (
     <MotionConfig reducedMotion="user">
       <Alert.Root open={present} onOpenChange={(o) => { if (!o) answer(false); }}>
@@ -28,7 +29,7 @@ function AlertCard({ title, text, action, answer }: OpenQuestion) {
                 <div className="mn-two">
                   <Alert.Cancel asChild><button type="button" className="mn-btn">Cancel</button></Alert.Cancel>
                   {/* A plain button: Radix's Action also closes the dialog, which would answer "no" after this "yes". */}
-                  <button type="button" className="mn-btn is-danger" onClick={() => answer(true)}>{action}</button>
+                  <button type="button" className={`mn-btn ${calm ? "is-solid" : "is-danger"}`} onClick={() => answer(true)}>{action}</button>
                 </div>
               </motion.div>
             </Alert.Content>

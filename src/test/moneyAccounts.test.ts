@@ -76,22 +76,22 @@ describe("automatic lines", () => {
       lead("l1", "2026-12-04", 999, "verified"),
       lead("l2", "2026-12-04", 500, "pending"),
       lead("l3", "2026-12-04", 700, "rejected"),
-    ], dts);
+    ], [dts]);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ source: "sale", kind: "income", amount: 999, accountId: "dts", date: "2026-12-04", auto: true });
     expect(lines[0].description).toContain("Shree Stores");
   });
   it("a part-paid sale lands each payment on its own day", () => {
     const l = lead("l4", "2026-12-04", 1000, "verified", { partialPayment: true, payments: [{ id: "pay_opening", amount: 400, collectedAt: ts("2026-12-04") }, { id: "p1", amount: 600, collectedAt: ts("2026-12-12") }] });
-    const lines = saleLines([l], dts);
+    const lines = saleLines([l], [dts]);
     expect(lines.map((x) => [x.date, x.amount])).toEqual([["2026-12-04", 400], ["2026-12-12", 600]]);
   });
   it("no sales account = sales are in no balance", () => {
-    expect(saleLines([lead("l1", "2026-12-04", 999, "verified")], null)).toEqual([]);
-    expect(salaryLines([paid("s1", "2026-12-10", 20000)], null)).toEqual([]);
+    expect(saleLines([lead("l1", "2026-12-04", 999, "verified")], [acc("cash", { kind: "cash" })])).toEqual([]);
+    expect(salaryLines([paid("s1", "2026-12-10", 20000)], [acc("cash", { kind: "cash" })])).toEqual([]);
   });
   it("paid salaries leave the sales account; unpaid ones do not", () => {
-    const lines = salaryLines([paid("s1", "2026-12-10", 20000), paid("s2", "2026-12-10", 9000, "transferred"), paid("s3", "2026-12-10", 5000, "pending")], dts);
+    const lines = salaryLines([paid("s1", "2026-12-10", 20000), paid("s2", "2026-12-10", 9000, "transferred"), paid("s3", "2026-12-10", 5000, "pending")], [dts]);
     expect(lines.map((l) => l.amount)).toEqual([20000, 9000]);
     expect(lines[0]).toMatchObject({ kind: "expense", source: "salary", accountId: "dts", auto: true });
   });

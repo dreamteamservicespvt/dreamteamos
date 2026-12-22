@@ -1,10 +1,11 @@
 import { addDays, differenceInCalendarDays, format } from "date-fns";
-import { categoryLabel } from "@/utils/serviceCatalog";
-import { paymentEvents, saleItemsOf } from "@/utils/salePayments";
-import { isApprovedSale } from "@/utils/salesRevenue";
-import type { MoneyEntry } from "@/utils/moneyBook";
-import type { Lead } from "@/types";
-import type { PayrollLine } from "@/types/payroll";
+import { categoryLabel } from "./serviceCatalog.js";
+import { collectionKey, paymentEvents, saleItemsOf } from "./salePayments.js";
+import { saleIdOf } from "./saleIdentity.js";
+import { isApprovedSale, isAwaitingApproval } from "./salesRevenue.js";
+import type { MoneyEntry } from "./moneyBook.js";
+import type { CommissionSettlement, Lead, PaidBy, SaleDetail } from "../types/index.js";
+import type { PayrollLine } from "../types/payroll.js";
 
 /**
  * ── Money accounts: WHERE the company's money is (2026-12-21) ──
@@ -13,15 +14,17 @@ import type { PayrollLine } from "@/types/payroll";
  * holds today (the opening balance), and from then on every rupee has an account:
  *   - an expense / other income says which account it went through (`accountId`);
  *   - a TRANSFER moves money between two accounts (cash taken out of the bank, a personal account repaid);
- *   - an approved sale's money lands, by itself, in the account marked "sales land here";
- *   - a salary paid through Payroll leaves that same account.
- * The last two are computed here from the leads and the payroll records, never stored: a stored copy could drift from
- * the sale or the payment it came from.
+ *   - an approved sale's money lands, by itself, in the account marked "sales land here" — or, when the client paid in
+ *     cash, in the Cash account (2026-12-22);
+ *   - a salary paid through Payroll, and an incentive paid through Settlements, leave that same sales account.
+ * The last two are computed here from the leads and the payment records, never stored: a stored copy could drift from
+ * the sale or the payment it came from. The one thing stored about them is an admin's correction of WHERE one of them went
+ * (`holds`): a salary handed over in cash, a sale the client paid into the owner's own account.
  *
  * An account counts only what is dated on or after its OPENING DATE: the balance typed in already includes everything
  * before it, so counting an old sale again would add it twice.
  *
- * Pure: no React, no Firestore.
+ * Pure: no React, no Firestore. The server reads it too (`api/money`), so what it imports is written with a relative path ending in `.js`.
  */
 
 export type AccountKind = "bank" | "personal" | "cash";
@@ -44,6 +47,32 @@ export interface MoneyAccount {
   salesLand: boolean;
   archived: boolean;
   order: number;
+  /** Automatic lines an admin moved INTO this account by hand, by line key (2026-12-22). A key is held by one account at most. */
+  holds?: string[];
+  /**
+   * Automatic lines whose money the typed balance held already, though the app did not count them yet: a client pays at nine, the
+   * balance is typed at ten, the sale is approved at eleven. Counted then, it would be in the balance twice (2026-12-22). By line key;
+   * `accountsChange` writes them, and they are left out like everything older than the balance.
+   */
+  inside?: string[];
+  /** The balances somebody read off the bank (or counted in the cash box) and typed in, newest first (2026-12-22, `utils/moneyCheck`). */
+  checks?: BalanceCheck[];
+}
+
+/**
+ * What the bank, or the cash box, really held at the END of one day. Whether the app agrees is worked out from the ledger each
+ * time it is shown and never stored: an entry corrected later settles the check by itself, and one broken later shows again.
+ */
+export interface BalanceCheck {
+  /** `yyyy-MM-dd`. */
+  date: string;
+  balance: number;
+  /** What the app held when it was typed in. A check made on its own day is judged by this: what is entered later that day must not break it. */
+  app?: number;
+  /** When it was typed in (ms). */
+  at: number;
+  byUid?: string;
+  byName?: string;
 }
 
 export interface Transfer {
@@ -61,6 +90,25 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = new Set<string>(ACCOUNT_KINDS.map((k) => k.key));
 export const MAX_BALANCE = 10_00_00_00_000; // a thousand crore: anything above is a typo
 
+/** The checks on an account's document, newest day first, one per day (a day checked again keeps the later answer). */
+function readChecks(raw: unknown): BalanceCheck[] {
+  const byDay = new Map<string, BalanceCheck>();
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const c = item as Record<string, unknown> | null;
+    const balance = Number(c?.balance), at = Number(c?.at), app = Number(c?.app ?? NaN);
+    if (!c || typeof c.date !== "string" || !DATE_RE.test(c.date) || !Number.isFinite(balance)) continue;
+    const check: BalanceCheck = {
+      date: c.date, balance, at: Number.isFinite(at) ? at : 0, ...(Number.isFinite(app) ? { app } : {}),
+      ...(typeof c.byUid === "string" ? { byUid: c.byUid } : {}), ...(typeof c.byName === "string" ? { byName: c.byName } : {}),
+    };
+    const had = byDay.get(check.date);
+    if (!had || check.at >= had.at) byDay.set(check.date, check);
+  }
+  return [...byDay.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+const readKeys = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((k): k is string => typeof k === "string" && k !== "") : []);
+
 export function toMoneyAccount(id: string, raw: Record<string, unknown>): MoneyAccount {
   const opening = Number(raw.openingBalance);
   const order = Number(raw.order);
@@ -73,6 +121,9 @@ export function toMoneyAccount(id: string, raw: Record<string, unknown>): MoneyA
     salesLand: raw.salesLand === true,
     archived: raw.archived === true,
     order: Number.isFinite(order) ? order : 0,
+    holds: readKeys(raw.holds),
+    inside: readKeys(raw.inside),
+    checks: readChecks(raw.checks),
   };
 }
 
@@ -82,6 +133,10 @@ export interface AccountInput {
   openingBalance: number;
   openingDate: string;
   salesLand: boolean;
+  /** The balance was read off the bank (or counted) this moment, so it already holds what moved earlier today: `accountsChange`. */
+  asOfNow?: boolean;
+  /** `MoneyAccount.inside`, worked out by `accountsChange`. Absent = as it is. */
+  inside?: string[];
 }
 
 /** Why an account cannot be saved, in plain words, or null. `others` = the other accounts (for the name check). */
@@ -106,6 +161,7 @@ export function accountFields(input: AccountInput): Record<string, unknown> {
     openingBalance: Math.round(input.openingBalance * 100) / 100,
     openingDate: input.openingDate,
     salesLand: input.salesLand,
+    ...(input.inside ? { inside: input.inside } : {}),
   };
 }
 
@@ -149,15 +205,20 @@ export function salesAccountOf(accounts: MoneyAccount[]): MoneyAccount | null {
   return [...accounts].filter((a) => !a.archived && a.salesLand).sort((a, b) => a.order - b.order)[0] ?? null;
 }
 
+/** Where money a client hands over in CASH goes: the first live Cash account, else null (then the sales account takes it, so it is never lost). */
+export function cashAccountOf(accounts: MoneyAccount[]): MoneyAccount | null {
+  return [...accounts].filter((a) => !a.archived && a.kind === "cash").sort((a, b) => a.order - b.order)[0] ?? null;
+}
+
 export const sortAccounts = (accounts: MoneyAccount[]): MoneyAccount[] =>
   [...accounts].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 
 // ── The ledger: one list of every movement ─────────────────────────────────────────────────────────────────────────
 
-export type LineSource = "entry" | "sale" | "salary" | "transfer";
+export type LineSource = "entry" | "sale" | "salary" | "incentive" | "transfer";
 
 export interface LedgerLine {
-  /** Unique and stable (a sale's line is `<saleId>#<payment id>`). */
+  /** Unique and stable (a sale's line is `<saleId>#<payment id>`, the key incentives use too): `holds` keeps these. */
   key: string;
   source: LineSource;
   /** `transfer` moves money between two of the company's accounts: it is neither income nor expense. */
@@ -172,8 +233,15 @@ export interface LedgerLine {
   description: string;
   party?: string;
   addedBy?: string;
-  /** A sale or a salary: computed from the sale / Payroll, so it cannot be edited or deleted here. */
+  /** A sale, a salary or an incentive: computed from the sale / Payroll / Settlements, so it cannot be edited or deleted here. */
   auto: boolean;
+  /** Automatic lines moved by hand only: the account it would be in by itself. */
+  homeAccountId?: string;
+  /** Sales only: how the client paid. */
+  paidBy?: PaidBy;
+  /** Automatic lines: the picture (or PDF) that proves the payment, and who took or made it. */
+  proofUrl?: string;
+  byUid?: string;
   entry?: MoneyEntry;
   transfer?: Transfer;
   createdAtSec: number;
@@ -184,25 +252,40 @@ const dayOf = (ts: unknown): string | null => {
   return seconds ? format(new Date(seconds * 1000), "yyyy-MM-dd") : null;
 };
 
-/** Every approved sale's money, one line per payment, into the sales account. Rejected and awaiting-approval sales are not money yet. */
-export function saleLines(leads: Lead[], account: MoneyAccount | null): LedgerLine[] {
-  if (!account) return [];
+/** An automatic line before it has a place: null when no account is marked for sales. */
+const inBooks = (lines: LedgerLine[]) => lines.filter((l) => l.accountId);
+
+/**
+ * Every approved sale's money, one line per payment: a UPI or bank payment into the sales account, cash into the Cash account.
+ * Rejected and awaiting-approval sales are not money yet. With no account marked for sales the team keeps them out of the
+ * books on purpose, cash ones too. `counts`: another choice of sales, for the balance check, which asks about the ones still waiting.
+ */
+export const saleLines = (leads: Lead[], accounts: MoneyAccount[], counts?: (item: SaleDetail) => boolean): LedgerLine[] => inBooks(saleMoney(leads, accounts, counts));
+
+function saleMoney(leads: Lead[], accounts: MoneyAccount[], counts: (item: SaleDetail) => boolean = isApprovedSale): LedgerLine[] {
+  const bank = salesAccountOf(accounts);
+  const cash = bank && (cashAccountOf(accounts) ?? bank);
   const lines: LedgerLine[] = [];
   for (const lead of leads) {
     const client = (lead.realName || lead.displayName || "").trim() || "Client";
-    for (const item of saleItemsOf(lead)) {
-      if (!isApprovedSale(item)) continue;
-      const saleId = item.saleId ?? `${lead.id}_${item.packageKey}`;
+    saleItemsOf(lead).forEach((item, index) => {
+      if (!counts(item)) return;
+      const saleId = saleIdOf(lead.id, item, index);
+      const seen = new Set<string>();
       for (const p of paymentEvents(item, lead)) {
         if (!p.day || !(p.amount > 0)) continue;
+        // Two payments written with the same id (a double tap) stay two, as they do for incentives (utils/salesPay).
+        let key = collectionKey(saleId, p.id);
+        while (seen.has(key)) key += "~";
+        seen.add(key);
         lines.push({
-          key: `${saleId}#${p.id}`,
-          source: "sale", kind: "income", date: p.day, amount: p.amount, accountId: account.id,
+          key, source: "sale", kind: "income", date: p.day, amount: p.amount, accountId: (p.paidBy === "cash" ? cash : bank)?.id ?? null,
           category: "Sales", description: `${client} · ${categoryLabel(item.category)}`,
+          paidBy: p.paidBy, proofUrl: p.proofUrl ?? undefined, byUid: p.byId ?? lead.assignedTo ?? undefined,
           auto: true, createdAtSec: 0,
         });
       }
-    }
+    });
   }
   return lines;
 }
@@ -210,8 +293,10 @@ export function saleLines(leads: Lead[], account: MoneyAccount | null): LedgerLi
 const isPaidLine = (l: PayrollLine) => l.paymentStatus === "completed" || l.paymentStatus === "transferred";
 
 /** Every salary Payroll paid, out of the sales account (the company's main bank). */
-export function salaryLines(payroll: PayrollLine[], account: MoneyAccount | null): LedgerLine[] {
-  if (!account) return [];
+export const salaryLines = (payroll: PayrollLine[], accounts: MoneyAccount[]): LedgerLine[] => inBooks(salaryMoney(payroll, accounts));
+
+function salaryMoney(payroll: PayrollLine[], accounts: MoneyAccount[]): LedgerLine[] {
+  const accountId = salesAccountOf(accounts)?.id ?? null;
   const lines: LedgerLine[] = [];
   for (const l of payroll) {
     if (!isPaidLine(l) || !(l.netSalary > 0)) continue;
@@ -219,12 +304,48 @@ export function salaryLines(payroll: PayrollLine[], account: MoneyAccount | null
     if (!date) continue;
     lines.push({
       key: `salary#${l.id}`,
-      source: "salary", kind: "expense", date, amount: l.netSalary, accountId: account.id,
+      source: "salary", kind: "expense", date, amount: l.netSalary, accountId,
       category: "Salary", description: `${l.memberName || "Team member"} · ${l.month}`,
+      proofUrl: l.receiptUrl || undefined, byUid: l.paidBy || undefined,
       auto: true, createdAtSec: 0,
     });
   }
   return lines;
+}
+
+/**
+ * Every incentive Settlements paid, out of the sales account (2026-12-22). Sales Payroll pays the same incentives with the
+ * salary, inside `netSalary`, and leaves out what Settlements paid (`utils/salesPay`), so no rupee is counted twice.
+ */
+export const incentiveLines = (settlements: CommissionSettlement[], accounts: MoneyAccount[]): LedgerLine[] => inBooks(incentiveMoney(settlements, accounts));
+
+function incentiveMoney(settlements: CommissionSettlement[], accounts: MoneyAccount[]): LedgerLine[] {
+  const accountId = salesAccountOf(accounts)?.id ?? null;
+  const lines: LedgerLine[] = [];
+  for (const s of settlements) {
+    const date = dayOf(s.paidAt);
+    if (!date || !(s.amount > 0)) continue;
+    const periods = [...(s.periods ?? [])].sort();
+    const months = periods.length > 1 ? `${periods[0]} to ${periods[periods.length - 1]}` : periods[0] ?? "";
+    lines.push({
+      key: `incentive#${s.id}`,
+      source: "incentive", kind: "expense", date, amount: s.amount, accountId,
+      category: "Incentives", description: `${s.memberName || "Team member"} · ${months}`,
+      byUid: s.adminId || undefined,
+      auto: true, createdAtSec: 0,
+    });
+  }
+  return lines;
+}
+
+/** Automatic lines in the account that keeps them (`holds`), else where they go by themselves. */
+function placed(lines: LedgerLine[], accounts: MoneyAccount[]): LedgerLine[] {
+  const heldBy = new Map<string, string>();
+  for (const a of accounts) for (const key of a.holds ?? []) heldBy.set(key, a.id);
+  return inBooks(lines.map((l) => {
+    const to = heldBy.get(l.key);
+    return to && to !== l.accountId ? { ...l, accountId: to, homeAccountId: l.accountId ?? undefined } : l;
+  }));
 }
 
 export function entryLine(e: MoneyEntry): LedgerLine {
@@ -241,18 +362,20 @@ export function transferLine(t: Transfer): LedgerLine {
   };
 }
 
-export interface LedgerInput {
+/** Everything money is counted from, besides the accounts themselves. */
+export interface MoneyRecords {
   entries: MoneyEntry[];
   transfers: Transfer[];
   leads: Lead[];
   payroll: PayrollLine[];
-  accounts: MoneyAccount[];
+  settlements?: CommissionSettlement[];
 }
+export interface LedgerInput extends MoneyRecords { accounts: MoneyAccount[] }
 
 /** Every movement, newest day first; inside a day the one written last first. */
-export function buildLedger({ entries, transfers, leads, payroll, accounts }: LedgerInput): LedgerLine[] {
-  const sales = salesAccountOf(accounts);
-  const lines = [...entries.map(entryLine), ...transfers.map(transferLine), ...saleLines(leads, sales), ...salaryLines(payroll, sales)];
+export function buildLedger({ entries, transfers, leads, payroll, accounts, settlements = [] }: LedgerInput): LedgerLine[] {
+  const auto = [...saleMoney(leads, accounts), ...salaryMoney(payroll, accounts), ...incentiveMoney(settlements, accounts)];
+  const lines = [...entries.map(entryLine), ...transfers.map(transferLine), ...placed(auto, accounts)];
   return lines.sort((a, b) => (a.date === b.date ? b.createdAtSec - a.createdAtSec || (a.key < b.key ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
 
@@ -269,11 +392,14 @@ export interface AccountFigures {
 const paise = (n: number) => Math.round(n * 100);
 
 /** The part of a line that moves a balance — what a form can say before anything is saved. */
-export type Movement = Pick<LedgerLine, "kind" | "date" | "amount" | "accountId" | "toAccountId">;
+export type Movement = Pick<LedgerLine, "kind" | "date" | "amount" | "accountId" | "toAccountId"> & { key?: string };
+
+/** The balance typed for this account held the line's money already. */
+const isInside = (line: Movement, account: MoneyAccount): boolean => !!line.key && !!account.inside?.length && account.inside.includes(line.key);
 
 /** The signed effect of a line on one account, in paise; 0 when it does not touch it or predates its opening date. */
-function effectOn(line: Movement, account: MoneyAccount): number {
-  if (!account.openingDate || line.date < account.openingDate) return 0;
+export function effectOn(line: Movement, account: MoneyAccount): number {
+  if (!account.openingDate || line.date < account.openingDate || isInside(line, account)) return 0;
   if (line.kind === "transfer") {
     if (line.accountId === account.id) return -paise(line.amount);
     if (line.toAccountId === account.id) return paise(line.amount);
@@ -281,6 +407,68 @@ function effectOn(line: Movement, account: MoneyAccount): number {
   }
   if (line.accountId !== account.id) return 0;
   return line.kind === "income" ? paise(line.amount) : -paise(line.amount);
+}
+
+// ── Changing the accounts must not change the past (2026-12-22) ─────────────────────────────────────────────────────
+
+/** One account as it was typed. A new one comes with the id it is going to have. */
+export interface AccountEdit { id: string; existing?: MoneyAccount; input: AccountInput }
+
+/** The accounts as they will be with all of it saved. One account at most takes the sales. */
+function accountsWith(edits: AccountEdit[], accounts: MoneyAccount[]): MoneyAccount[] {
+  return edits.reduce((all, { id, existing, input }) => {
+    const last = all.reduce((m, a) => Math.max(m, a.order), 0);
+    const saved: MoneyAccount = { id, archived: false, order: last + 1, ...existing, ...input };
+    return [...all.filter((a) => a.id !== id).map((a) => (input.salesLand && a.salesLand ? { ...a, salesLand: false } : a)), saved];
+  }, accounts);
+}
+
+/**
+ * The automatic lines each account must keep, by id, so that a change of the accounts moves none of them. Where a sale or a salary
+ * goes is worked out from the accounts as they are now: with another account taking the sales from today, or the Cash account archived,
+ * all the old money would jump over as well, and both balances would be wrong at once. What is known at the change stays where it was
+ * (`holds`); what comes after it goes the new way.
+ * Between two accounts whose balance was `typed` for now it may go: each of them holds what is its own already.
+ */
+export function linesToKeep(records: MoneyRecords, before: MoneyAccount[], after: MoneyAccount[], typed: ReadonlySet<string> = new Set()): Map<string, string[]> {
+  const keep = new Map<string, string[]>();
+  const then = new Map(buildLedger({ ...records, accounts: after }).map((l) => [l.key, l]));
+  const counts = (l: LedgerLine | undefined, accounts: MoneyAccount[]) => {
+    const account = l && accounts.find((a) => a.id === l.accountId);
+    return !!account && effectOn(l, account) !== 0;
+  };
+  for (const l of buildLedger({ ...records, accounts: before })) {
+    const next = then.get(l.key);
+    // A line neither of them counts is older than both: it is inside the balances that were typed in.
+    if (!l.auto || next?.accountId === l.accountId || !(counts(l, before) || counts(next, after))) continue;
+    if (typed.has(l.accountId!) && typed.has(next?.accountId ?? "")) continue;
+    keep.set(l.accountId!, [...(keep.get(l.accountId!) ?? []), l.key]);
+  }
+  return keep;
+}
+
+/**
+ * What to store when accounts are added or changed: `keep` for the others (`linesToKeep`), and the balance of THESE. A balance typed
+ * for now already holds the sale that came in this morning, and counting starts with the whole of today, so what has moved so far
+ * is taken off what is stored: right after saving, the account holds exactly what was typed. A sale of today that still waits for its approval
+ * is in the bank as well but not in the app; it is written down as `inside`, so the approval does not add it a second time.
+ */
+export function accountsChange(records: MoneyRecords, accounts: MoneyAccount[], edits: AccountEdit[]): { inputs: AccountInput[]; keep: Map<string, string[]> } {
+  const sameDay = (e: AccountEdit) => e.existing?.openingDate === e.input.openingDate;
+  // Typed again on the same day, what was inside the balance this morning still is. Another day starts a new count.
+  const before = (e: AccountEdit) => (sameDay(e) ? e.existing?.inside ?? [] : []);
+  const after = accountsWith(edits.map((e) => ({ ...e, input: { ...e.input, inside: e.input.inside ?? before(e) } })), accounts);
+  const keep = linesToKeep(records, accounts, after, new Set(edits.filter((e) => e.input.asOfNow).map((e) => e.id)));
+  const ledger = buildLedger({ ...records, accounts: after.map((a) => (keep.has(a.id) ? { ...a, holds: [...(a.holds ?? []), ...keep.get(a.id)!] } : a)) });
+  // Cash is another matter: it is approved when it is handed over, so until then it is not in the box that was counted.
+  const waiting = saleLines(records.leads, after, isAwaitingApproval).filter((l) => l.paidBy !== "cash");
+  const inputs = edits.map((e) => {
+    if (!e.input.asOfNow) return sameDay(e) || !e.existing ? e.input : { ...e.input, inside: [] };
+    const saved = after.find((a) => a.id === e.id)!;
+    const moved = ledger.reduce((sum, l) => sum + effectOn(l, saved), 0);
+    return { ...e.input, openingBalance: (paise(e.input.openingBalance) - moved) / 100, inside: [...before(e), ...waiting.filter((l) => effectOn(l, saved) !== 0).map((l) => l.key)] };
+  });
+  return { inputs, keep };
 }
 
 /**
@@ -317,7 +505,7 @@ export function accountFigures(
 export function isCounted(line: Movement, accounts: MoneyAccount[]): boolean {
   if (accounts.length === 0) return true;
   const find = (id: string | null | undefined) => (id ? accounts.find((a) => a.id === id) : undefined);
-  const from = (a: MoneyAccount | undefined) => !!a && !!a.openingDate && line.date >= a.openingDate;
+  const from = (a: MoneyAccount | undefined) => !!a && !!a.openingDate && line.date >= a.openingDate && !isInside(line, a);
   if (line.kind === "transfer") return from(find(line.accountId)) || from(find(line.toAccountId));
   return from(find(line.accountId));
 }

@@ -28,6 +28,22 @@ function buildVersionFile(): Plugin {
   };
 }
 
+/**
+ * The DTS Money app (`money.html`, `src/money/`) lives at /money of its own address. On the server `vercel.json` leads there; this does the
+ * same for `npm run dev` and `npm run preview`.
+ */
+function moneyAddress(): Plugin {
+  const lead = (req: { url?: string }, _res: unknown, next: () => void) => {
+    if (/^\/money(\?|$)/.test(req.url ?? "")) req.url = req.url!.replace("/money", "/money.html");
+    next();
+  };
+  return {
+    name: "dts-money-address",
+    configureServer: (server) => { server.middlewares.use(lead); },
+    configurePreviewServer: (server) => { server.middlewares.use(lead); },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   envPrefix: ['VITE_', 'API_KEY_', 'GEMINI_'],
@@ -41,7 +57,7 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), buildVersionFile()].filter(Boolean),
+  plugins: [react(), buildVersionFile(), moneyAddress()].filter(Boolean),
   build: {
     /**
      * Split the big third-party libraries out of the app's own code.
@@ -61,6 +77,8 @@ export default defineConfig(({ mode }) => ({
      * round-trips on a phone than they save in bytes.
      */
     rollupOptions: {
+      // Two apps from one project: DTS-OS, and DTS Money beside it (its own address, its own start file).
+      input: { index: path.resolve(__dirname, "index.html"), money: path.resolve(__dirname, "money.html") },
       output: {
         manualChunks: {
           // Only the two libraries every single screen needs are named here.

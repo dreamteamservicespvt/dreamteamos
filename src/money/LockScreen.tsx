@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Fingerprint, KeyRound, LockKeyhole, ScanFace } from "lucide-react";
+import { buzz } from "@/components/money/screen";
+import { MONEY_APP_NAME } from "@/utils/moneyApp";
+import Gate, { AppIcon, BigButton, Problem } from "@/money/Gate";
+import { isApple, isPhone, ownCheck } from "@/money/device";
+import { openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, type LockKept } from "@/money/lock";
+
+const Sign = isApple ? ScanFace : Fingerprint;
+const Badge = () => <span className="mn-gate-sign" aria-hidden="true"><Sign size={42} strokeWidth={1.7} /></span>;
+export interface Who { uid: string; name: string; email: string }
+
+/** The first time on this phone: how it will open from now on. */
+export function LockSetup({ who, onPhone, onChoose }: { who: Who; onPhone: () => void; onChoose: (lock: LockKept) => void }) {
+  const [can, setCan] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // A screen lock made in the phone's settings just now counts as soon as the person is back.
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === "visible") void phoneCanCheck().then(setCan); };
+    look();
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
+  if (can === null) return <Gate title={`Lock ${MONEY_APP_NAME}`} />;
+  const turnOn = async () => {
+    setBusy(true); setFailed(false);
+    if (await setPhoneLock(who)) { buzz(); onPhone(); } else { setFailed(true); setBusy(false); }
+  };
+  const password = <button type="button" className="mn-link" onClick={() => onChoose({ way: "password" })} data-test="lock-password">{can ? "Use the DTS password instead" : "Open it with the DTS password"}</button>;
+  const none = !isPhone && <button type="button" className="mn-link" onClick={() => onChoose({ way: "off" })} data-test="lock-off">No lock on this computer</button>;
+  return can ? (
+    <Gate icon={<Badge />} title={`Open it with ${ownCheck}`} test="lock-setup"
+      text={!isPhone ? "The same check this computer uses when you sign in to it." : `${isApple ? "" : "Your finger, your face or the PIN: whatever opens the phone also opens this app. "}Somebody else who holds your phone cannot see the money. Your face and finger never leave the phone.`}
+      foot={<>{failed && <Problem>That did not work. Try again, or use the DTS password.</Problem>}<BigButton busy={busy} onClick={turnOn} data-test="lock-phone">{busy ? "Waiting for the phone…" : "Turn it on"}</BigButton>{password}{none}</>} />
+  ) : (
+    <Gate icon={<span className="mn-gate-sign" aria-hidden="true"><LockKeyhole size={38} strokeWidth={1.8} /></span>} title={isPhone ? "This phone has no screen lock" : "Lock it on this computer?"} test="lock-setup"
+      text={isPhone ? "Set a face, a finger or a PIN in the phone's settings and come back: then the app opens with it. Until then it asks for your DTS password every time, which needs the internet." : "This computer has no check of its own for this. The app can ask for your DTS password each time."}
+      foot={<>{password}{none}</>} />
+  );
+}
+
+/**
+ * The lock itself. A dialog of the same kind as the sheets, opened after them: so it lies over whatever was open, takes the keyboard from
+ * it, and gives everything back as it was left.
+ */
+export function Lock({ open, lock, who, onOpen, onAgain, onSignOut }: { open: boolean; lock: LockKept; who: Who; onOpen: () => void; onAgain: () => void; onSignOut: () => void }) {
+  return (
+    <Dialog.Root open={open}>
+      <Dialog.Portal>
+        <Dialog.Content className="mn mn-lock" data-lock="" aria-describedby={undefined} data-test="lock"
+          onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}
+          // The keyboard leaves whatever is behind the lock. On a phone it does not open by itself: first the person sees what is asked.
+          onOpenAutoFocus={(e) => { e.preventDefault(); const box = e.currentTarget as HTMLElement; ((!isPhone && box.querySelector<HTMLElement>("input[type=password]")) || box).focus({ preventScroll: true }); }}>
+          <Inside lock={lock} who={who} onOpen={onOpen} onAgain={onAgain} onSignOut={onSignOut} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Inside({ lock, who, onOpen, onAgain, onSignOut }: Omit<Parameters<typeof Lock>[0], "open">) {
+  const [typing, setTyping] = useState(lock.way !== "phone");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** The phone said no this many times: perhaps its key is gone (a reset, a new screen lock). The password then makes a new one. */
+  const [refused, setRefused] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  const alive = useRef(true);
+
+  const withPhone = async () => {
+    setBusy(true); setError(null);
+    const yes = await openWithPhone(lock.key!);
+    if (!alive.current) return;
+    setBusy(false);
+    if (yes) { buzz(); onOpen(); } else setRefused((n) => n + 1);
+  };
+  // Ask at once, as the phone's own lock does. Safari wants a tap first; then the button is there.
+  const start = useRef(withPhone);
+  useEffect(() => {
+    alive.current = true;
+    if (lock.way !== "phone") return () => { alive.current = false; };
+    const go = () => { if (document.hasFocus() && document.visibilityState === "visible") { window.removeEventListener("focus", go); void start.current(); } };
+    go();
+    if (!document.hasFocus()) window.addEventListener("focus", go);
+    return () => { alive.current = false; window.removeEventListener("focus", go); };
+  }, [lock.way]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!password) { setError("Type the password."); field.current?.focus(); return; }
+    setBusy(true); setError(null);
+    const problem = await openWithPassword(password);
+    if (!alive.current) return;
+    if (problem) { setBusy(false); setError(problem); field.current?.select(); return; }
+    // Its owner is here and the phone's key does not open: make a new one now, or it would be the password for ever.
+    if (lock.way === "phone" && refused > 1 && await phoneCanCheck() && await setPhoneLock(who)) { onAgain(); return; }
+    onOpen();
+  };
+
+  return (
+    <form className="mn-gate-in" noValidate onSubmit={submit}>
+      <div className="mn-gate-top">
+        <AppIcon size={76} />
+        <Dialog.Title asChild><h1>{MONEY_APP_NAME}</h1></Dialog.Title>
+        <p className="mn-gate-text">Locked for {who.name.split(" ")[0] || "you"}</p>
+        {typing && (
+          <div className="mn-group mn-gate-form">
+            <input type="email" value={who.email} readOnly hidden autoComplete="username" aria-hidden="true" tabIndex={-1} />
+            <label className="mn-field"><span className="mn-sr">DTS password</span><input ref={field} type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(null); }} placeholder="DTS password" autoComplete="current-password" enterKeyHint="go" data-test="unlock-password" autoFocus={lock.way === "phone"} /></label>
+          </div>
+        )}
+      </div>
+      <div className="mn-gate-foot">
+        {error ? <Problem>{error}</Problem> : !typing && refused > 1 && <Problem>Not opened. Try again, or use the DTS password.</Problem>}
+        {typing ? <BigButton type="submit" busy={busy} data-test="unlock-go">{busy ? "Opening…" : "Open"}</BigButton>
+          : <BigButton onClick={withPhone} busy={busy} data-test="unlock">{!busy && <Sign size={20} strokeWidth={2} aria-hidden="true" />}{busy ? "Waiting for the phone…" : "Unlock"}</BigButton>}
+        <div className="mn-gate-links">
+          {lock.way === "phone" && <button type="button" className="mn-link" onClick={() => { setTyping(!typing); setError(null); }} data-test="unlock-other">{typing ? <><Sign size={16} aria-hidden="true" />Use {ownCheck}</> : <><KeyRound size={15} aria-hidden="true" />Use the DTS password</>}</button>}
+          <button type="button" className="mn-link" onClick={onSignOut} data-test="lock-sign-out">Sign out</button>
+        </div>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+
+/**
+ * Light or dark for the money pages only (owner, 2026-12-22): the switch at their top must never touch DTS-OS's own theme, and until it is
+ * used they go with DTS-OS, or with the phone in the DTS Money app.
+ */
+const os = vi.hoisted(() => ({ theme: "light" as string | undefined, setTheme: vi.fn() }));
+vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: os.theme, theme: os.theme, setTheme: os.setTheme }) }));
+
+const KEY = "dts.money.theme";
+const look = () => document.documentElement.dataset.mn;
+const usualMedia = window.matchMedia;
+const phoneIs = (dark: boolean) => { window.matchMedia = ((q: string) => ({ ...usualMedia(q), matches: dark && q.includes("prefers-color-scheme: dark") })) as typeof window.matchMedia; };
+
+async function open() {
+  vi.resetModules();
+  const { default: ThemeSwitch } = await import("@/components/money/ThemeSwitch");
+  const { useMoneyTheme } = await import("@/components/money/theme");
+  const Auto = () => { const { own, setTheme } = useMoneyTheme(); return <button data-test="auto" onClick={() => setTheme(null)}>{own ?? "auto"}</button>; };
+  const page = render(<><ThemeSwitch /><Auto /></>);
+  const at = (name: string) => page.container.querySelector<HTMLElement>(`[data-test="${name}"]`)!;
+  return { ...page, at, tap: (name: string) => fireEvent.click(at(name)) };
+}
+
+beforeEach(() => { localStorage.clear(); os.theme = "light"; os.setTheme.mockReset(); document.documentElement.className = "light"; delete document.documentElement.dataset.mn; });
+afterEach(() => { cleanup(); window.matchMedia = usualMedia; });
+
+describe("the look of the money pages", () => {
+  it("goes with DTS-OS until somebody chooses", async () => {
+    os.theme = "dark";
+    const { at } = await open();
+    expect(look()).toBe("dark");
+    expect(at("money-theme")).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+  it("goes with the phone where there is no DTS-OS around it", async () => {
+    os.theme = undefined; phoneIs(true);
+    await open();
+    expect(look()).toBe("dark");
+  });
+  it("changes these pages alone: DTS-OS's own theme is not touched", async () => {
+    const { tap, at } = await open();
+    expect(look()).toBe("light");
+    tap("money-theme");
+    expect(look()).toBe("dark");
+    expect(at("money-theme")).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem(KEY)).toBe("dark");
+    expect(os.setTheme).not.toHaveBeenCalled();
+    expect(document.documentElement).toHaveClass("light");
+    tap("money-theme");
+    expect(look()).toBe("light");
+  });
+  it("is remembered on this device, also when DTS-OS is changed later", async () => {
+    const first = await open();
+    first.tap("money-theme");
+    first.unmount();
+    os.theme = "light";
+    await open();
+    expect(look()).toBe("dark");
+  });
+  it("can be given back to DTS-OS", async () => {
+    localStorage.setItem(KEY, "dark");
+    const { tap } = await open();
+    expect(look()).toBe("dark");
+    tap("auto");
+    expect(look()).toBe("light");
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+  it("follows a choice made in another tab", async () => {
+    await open();
+    localStorage.setItem(KEY, "dark");
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: KEY })); });
+    expect(look()).toBe("dark");
+  });
+  it("takes no notice of something odd in the storage", async () => {
+    localStorage.setItem(KEY, "purple");
+    await open();
+    expect(look()).toBe("light");
+  });
+  it("stays on when the page is left: a message can still be on the screen", async () => {
+    const { tap, unmount } = await open();
+    tap("money-theme");
+    unmount();
+    expect(look()).toBe("dark");
+  });
+});

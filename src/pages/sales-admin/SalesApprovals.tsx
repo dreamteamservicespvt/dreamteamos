@@ -21,6 +21,8 @@ import { CheckCircle, XCircle, ShoppingBag, ExternalLink, RotateCcw, Trash2, Che
 import { formatPhoneDisplay, getCallUrl, getWhatsAppUrl, normalizePhone } from "@/utils/phone";
 import { useToast } from "@/hooks/use-toast";
 import DashboardDayPicker from "@/components/dashboard/DayPicker";
+import { CashChip } from "@/components/sales/PaidByChoice";
+import { cashNote } from "@/utils/salePayments";
 
 type TimestampLike = { toMillis?: () => number; seconds?: number } | null | undefined;
 function tsToMs(ts: TimestampLike): number {
@@ -1310,6 +1312,13 @@ export default function SalesApprovals() {
                     <ExternalLink size={12} /> View Payment Screenshot
                   </a>
                 )}
+                {/* No bank message will ever show this money, so the approver is told to look for the notes (2026-12-22). */}
+                {cashNote(li.item, li.lead) && (
+                  <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <CashChip item={li.item} lead={li.lead} />
+                    {tab === "pending" && "Verify it once the cash is at the office."}
+                  </p>
+                )}
 
                 {tab === "pending" && (
                   <div className="flex gap-1.5 md:gap-2 pt-1">
@@ -1627,6 +1636,7 @@ function DuplicateGroupCard({
                       <ExternalLink size={11} /> Payment screenshot
                     </a>
                   )}
+                  <CashChip item={li.item} lead={li.lead} />
                   {li.item.proofImageUrl && (
                     <a href={li.item.proofImageUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] text-info flex items-center gap-1 hover:underline">
                       <ExternalLink size={11} /> Call-record / proof image

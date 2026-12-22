@@ -25,6 +25,7 @@ import { getClipCount } from "@/utils/assignmentDuration";
 import { isPosterCategory } from "@/utils/posterSpec";
 import { normalizePhone } from "@/utils/phone";
 import { timestampMs } from "@/utils/saleIdentity";
+import { PAID_BY_LABEL, openingPaidBy } from "@/utils/salePayments";
 import { getCharacterPack } from "@/services/characterPacks";
 import type { Order, SaleDetail, WorkAssignment } from "@/types";
 
@@ -88,6 +89,9 @@ export function saleChangeList(prev: SaleDetail, next: SaleDetail): SaleChange[]
     const said = (v: number | null) => (v == null ? "paid in full" : `${formatCurrency(v)} advance`);
     add(`Payment: ${said(advance(prev))} → ${said(advance(next))}`, true);
   }
+  // Cash or UPI decides which account the money is counted in, so a correction has to be saved (2026-12-22): unnamed, the
+  // edit would read as "nothing changed" and be dropped.
+  if (openingPaidBy(prev) !== openingPaidBy(next)) add(`Paid by: ${PAID_BY_LABEL[openingPaidBy(prev)]} → ${PAID_BY_LABEL[openingPaidBy(next)]}`, true);
   if ((prev.paymentScreenshotUrl || "") !== (next.paymentScreenshotUrl || "")) add("Payment screenshot replaced", true);
   // A month's committed content IS the promise — changing it changes what the tech team owes, so
   // it is named in the log rather than folded into a price change nobody can interpret later.

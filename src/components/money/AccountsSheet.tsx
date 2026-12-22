@@ -1,23 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, CircleAlert, LoaderCircle, Plus } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
-import { AmountField, DateField, Rupees, Segmented } from "@/components/money/parts";
+import { AccountBadge, AmountField, DateField, Rupees, Segmented } from "@/components/money/parts";
 import { emsOf, fitVars, shortDay } from "@/components/money/screen";
 import { accountIcon, accountSkins, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { formatMoney } from "@/utils/formatters";
-import { ACCOUNT_KINDS, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
+import { ACCOUNT_KINDS, cashAccountOf, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
 
 /**
- * The accounts and what each holds. The first time it suggests the three the owner sketched (a company bank, Cash, a personal
- * account), so setting up is three taps and three numbers. Editing one is a step inside the same sheet, with the card itself on
- * top changing as it is typed. An account is archived, never deleted: its name sits on every entry that went through it.
+ * The accounts and what each holds (the first ones are typed together, on `StartSheet`). Editing one is a step inside the same sheet,
+ * with the card itself on top changing as it is typed. An account is archived, never deleted: its name sits on every entry that went
+ * through it.
  */
-
-const SUGGESTIONS: { name: string; kind: AccountKind; salesLand: boolean }[] = [
-  { name: "DTS", kind: "bank", salesLand: true },
-  { name: "Cash", kind: "cash", salesLand: false },
-  { name: "Personal", kind: "personal", salesLand: false },
-];
 
 const NEW = "new";
 interface Draft { existing?: MoneyAccount; initial: AccountInput; name: string; kind: AccountKind; opening: string; openingDate: string; salesLand: boolean }
@@ -28,24 +22,30 @@ interface Draft { existing?: MoneyAccount; initial: AccountInput; name: string; 
  */
 const typedBalance = (d: Draft) => (d.opening.trim() === "" ? 0 : Number(d.opening));
 const countsFrom = (d: Draft, today: string) => (d.existing && typedBalance(d) !== d.initial.openingBalance && d.openingDate === d.initial.openingDate ? today : d.openingDate);
+/** Only the name, the type or the sales mark was changed: the balance stays what it is, also when money moves while the form is open. */
+const sameBalance = (d: Draft) => !!d.existing && typedBalance(d) === d.initial.openingBalance && d.openingDate === d.initial.openingDate;
 
 const draftOf = (initial: AccountInput, existing?: MoneyAccount): Draft => ({
   existing, initial, name: initial.name, kind: initial.kind, opening: initial.openingBalance ? String(initial.openingBalance) : "", openingDate: initial.openingDate, salesLand: initial.salesLand,
 });
-const draftOfAccount = (a: MoneyAccount) => draftOf({ name: a.name, kind: a.kind, openingBalance: a.openingBalance, openingDate: a.openingDate, salesLand: a.salesLand }, a);
 
-export default function AccountsSheet({ accounts, balances, startEditId, today, onSave, onArchive, onClose }: {
+export default function AccountsSheet({ accounts, balances, startEditId, today, onTypeAll, onSave, onArchive, onClose }: {
   /** Every account, archived ones too. */
   accounts: MoneyAccount[];
   balances: Map<string, number>;
   /** Open straight on this account's edit form (from the page's "set the balance" hint). */
   startEditId?: string;
   today: string;
+  /** Every balance at once, on its own sheet. */
+  onTypeAll: () => void;
   /** Gives back the id of the account it saved. */
   onSave: (input: AccountInput, existing?: MoneyAccount) => Promise<string>;
   onArchive: (account: MoneyAccount, archived: boolean) => Promise<void>;
   onClose: () => void;
 }) {
+  // On the day it was typed a balance is what the account holds NOW; any later day it is what it held as that day began.
+  const draftOfAccount = (a: MoneyAccount) =>
+    draftOf({ name: a.name, kind: a.kind, openingBalance: a.openingDate === today ? balances.get(a.id) ?? a.openingBalance : a.openingBalance, openingDate: a.openingDate, salesLand: a.salesLand }, a);
   const [draft, setDraft] = useState<Draft | null>(() => { const a = accounts.find((x) => x.id === startEditId); return a ? draftOfAccount(a) : null; });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -69,7 +69,13 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
     ev.preventDefault();
     if (!draft || busy.current) return;
     const { existing } = draft;
-    const input: AccountInput = { name: draft.name, kind: draft.kind, openingBalance: typedBalance(draft), openingDate: countsFrom(draft, today), salesLand: draft.salesLand };
+    const openingDate = countsFrom(draft, today);
+    const input: AccountInput = {
+      name: draft.name, kind: draft.kind, salesLand: draft.salesLand,
+      ...(existing && sameBalance(draft)
+        ? { openingBalance: existing.openingBalance, openingDate: existing.openingDate }
+        : { openingBalance: typedBalance(draft), openingDate, asOfNow: openingDate === today && draft.opening.trim() !== "" }),
+    };
     const problem = validateAccount(input, today, accounts, existing?.id);
     if (problem) { setError(problem); return; }
     busy.current = true; setSaving(true); setError(null);
@@ -90,37 +96,23 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
         </>
       )}>
       {draft ? (
-        <AccountForm key={draft.existing?.id ?? NEW} slide={stepped.current} draft={draft} change={change} today={today} skin={skinFor(draft, accounts, today)} now={draft.existing && balances.get(draft.existing.id)} nameRef={nameRef} balanceRef={balanceRef}
+        <AccountForm key={draft.existing?.id ?? NEW} slide={stepped.current} draft={draft} change={change} today={today} cash={cashAccountOf(accounts.filter((a) => a.id !== draft.existing?.id))} skin={skinFor(draft, accounts, today)} now={draft.existing && balances.get(draft.existing.id)} nameRef={nameRef} balanceRef={balanceRef}
           onArchive={draft.existing && (async () => { await onArchive(draft.existing!, true); open(null); })} />
       ) : (
         <div className="mn-step" data-from={stepped.current ? "left" : undefined}>
           <p className="mn-tip is-lead">Type what each account holds today. From then on every sale, salary and entry moves it.</p>
-          {live.length === 0 ? (
-            <div className="mn-block">
-              <p className="mn-cap">Start with these</p>
-              <div className="mn-group">
-                {SUGGESTIONS.map((s) => (
-                  <button type="button" key={s.name} className="mn-acct" onClick={() => open(draftOf(blank(s)))} data-test={`suggest-${s.name}`}>
-                    <AccountBadge kind={s.kind} skin={skinFor(draftOf(blank(s)), accounts, today)} />
-                    <div><b>{s.name}</b><small>{ACCOUNT_KINDS.find((k) => k.key === s.kind)?.label}{s.salesLand && " · sales come here"}</small></div>
-                    <Plus size={19} strokeWidth={2.4} color="var(--mn-tint)" aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="mn-block mn-group" data-long={live.some((a) => formatMoney(balances.get(a.id) ?? a.openingBalance).length > 10) || undefined}>
-              {live.map((a) => (
-                <button type="button" key={a.id} className="mn-acct" data-fresh={a.id === changed || undefined} onClick={() => open(draftOfAccount(a))} aria-label={`Edit ${a.name}`}>
-                  <AccountBadge kind={a.kind} skin={accountSkins(accounts).get(a.id)} />
-                  <div><b><span className="mn-cut">{a.name}</span>{a.salesLand && <span className="mn-auto">Sales</span>}</b><small>Since {shortDay(a.openingDate)}</small></div>
-                  <span className="mn-num"><Rupees value={balances.get(a.id) ?? a.openingBalance} /></span>
-                  <ChevronRight size={16} strokeWidth={2.4} color="var(--mn-ink3)" aria-hidden="true" />
-                </button>
-              ))}
-              <button type="button" className="mn-acct is-add" onClick={() => open(draftOf(blank()))} data-test="add-account"><Plus size={20} strokeWidth={2.3} aria-hidden="true" /> Add an account</button>
-            </div>
-          )}
+          <div className="mn-block mn-group" data-long={live.some((a) => formatMoney(balances.get(a.id) ?? a.openingBalance).length > 10) || undefined}>
+            {live.map((a) => (
+              <button type="button" key={a.id} className="mn-acct" data-fresh={a.id === changed || undefined} onClick={() => open(draftOfAccount(a))} aria-label={`Edit ${a.name}`}>
+                <AccountBadge kind={a.kind} skin={accountSkins(accounts).get(a.id)} />
+                <div><b><span className="mn-cut">{a.name}</span>{a.salesLand && <span className="mn-auto">Sales</span>}</b><small>Since {shortDay(a.openingDate)}</small></div>
+                <span className="mn-num"><Rupees value={balances.get(a.id) ?? a.openingBalance} /></span>
+                <ChevronRight size={16} strokeWidth={2.4} color="var(--mn-ink3)" aria-hidden="true" />
+              </button>
+            ))}
+            <button type="button" className="mn-acct is-add" onClick={() => open(draftOf(blank()))} data-test="add-account"><Plus size={20} strokeWidth={2.3} aria-hidden="true" /> Add an account</button>
+          </div>
+          {live.length > 1 && <p className="mn-tip">Do they hold something else now? <button type="button" className="mn-link" onClick={onTypeAll} data-test="type-all">Type all the balances again</button></p>}
           {archived.length > 0 && (
             <div className="mn-block">
               <p className="mn-cap">Archived</p>
@@ -146,20 +138,17 @@ function skinFor({ existing, kind }: Pick<Draft, "existing" | "kind">, accounts:
   return accountSkins([...accounts.filter((a) => a.id !== id), card]).get(id);
 }
 
-function AccountBadge({ kind, skin }: { kind: AccountKind; skin: AccountSkin | undefined }) {
-  const Icon = accountIcon(kind);
-  return <span className="mn-swatch is-big" style={skinVars(skin)} aria-hidden="true"><Icon size={17} /></span>;
-}
-
-function AccountForm({ slide, draft, change, today, skin, now, nameRef, balanceRef, onArchive }: {
+function AccountForm({ slide, draft, change, today, cash, skin, now, nameRef, balanceRef, onArchive }: {
   slide: boolean; draft: Draft; change: (part: Partial<Draft>) => void; today: string; skin: AccountSkin | undefined;
+  /** The Cash account, when another one is it: sales paid in cash go there. */
+  cash: MoneyAccount | null;
   /** What an existing account holds by the app's count: the card shows it until another balance is typed. */
   now?: number;
   nameRef: React.RefObject<HTMLInputElement>; balanceRef: React.RefObject<HTMLInputElement>; onArchive?: () => void;
 }) {
   const Icon = accountIcon(draft.kind);
   const typed = Number(draft.opening) || 0;
-  const untouched = !!draft.existing && typed === draft.initial.openingBalance && draft.openingDate === draft.initial.openingDate;
+  const untouched = sameBalance(draft);
   const balance = untouched ? now ?? typed : typed;
   const from = countsFrom(draft, today);
   // On a computer only, like the sheet itself: a phone's keyboard would cover the form before it is read.
@@ -176,16 +165,16 @@ function AccountForm({ slide, draft, change, today, skin, now, nameRef, balanceR
 
       <div className="mn-block mn-group">
         <label className="mn-field"><span>Name</span><input ref={nameRef} value={draft.name} onChange={(e) => change({ name: e.target.value })} maxLength={40} placeholder="DTS, Cash, Srinu …" aria-label="Account name" autoComplete="off" /></label>
-        <div className="mn-field"><span>{from === today ? "It holds today" : `It held on ${shortDay(from)}`}</span><AmountField row value={draft.opening} onChange={(opening) => change({ opening })} label="Balance in rupees" inputRef={balanceRef} test="opening-balance" allowMinus /></div>
+        <div className="mn-field"><span>{from === today ? "It holds now" : `Start of ${shortDay(from)}`}</span><AmountField row value={draft.opening} onChange={(opening) => change({ opening })} label="Balance in rupees" inputRef={balanceRef} test="opening-balance" allowMinus /></div>
         <div className="mn-field"><span>Counted from</span>
           <DateField value={from} max={today} label="Balance date" onChange={(openingDate) => change({ openingDate })}>{from === today ? "Today" : shortDay(from)}</DateField>
         </div>
       </div>
-      <p className="mn-tip">{untouched ? "Not what the account really holds? Type today's balance, and the count starts again from today." : "Sales, entries and salaries from this day on move the balance. Anything older is left out."}</p>
+      <p className="mn-tip">{untouched ? "Not what the account really holds? Type what it holds now, and the count starts again from today." : draft.kind === "cash" ? "Sales paid in cash and the entries from this day on move the balance. Anything older is left out." : "Sales, entries and salaries from this day on move the balance. Anything older is left out."}</p>
 
       <div className="mn-block mn-group">
         <label className="mn-field is-tall">
-          <span>Sales come here<small>Approved sales come in by themselves, and the salaries Payroll pays go out.</small></span>
+          <span>Sales come here<small>Approved sales come in by themselves{cash && draft.kind !== "cash" ? ` (cash ones go to ${cash.name})` : ""}, and the salaries and incentives paid go out.</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={draft.salesLand} onChange={(e) => change({ salesLand: e.target.checked })} />
         </label>
       </div>

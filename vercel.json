@@ -1,5 +1,14 @@
 {
+  "redirects": [
+    { "source": "/", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money", "permanent": false },
+    { "source": "/index.html", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money", "permanent": false },
+    { "source": "/money", "has": [{ "type": "host", "value": "dreamteamos.vercel.app" }], "destination": "https://dtsmoney.vercel.app/money", "permanent": false },
+    { "source": "/money.html", "has": [{ "type": "host", "value": "dreamteamos.vercel.app" }], "destination": "https://dtsmoney.vercel.app/money", "permanent": false }
+  ],
   "rewrites": [
+    { "source": "/money", "destination": "/money.html" },
+    { "source": "/money/(.*)", "destination": "/money.html" },
+    { "source": "/((?!api/).*)", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money.html" },
     { "source": "/(.*)", "destination": "/" }
   ],
   "headers": [
@@ -35,6 +44,38 @@
       ]
     },
     {
+      "source": "/money",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/money.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/money.webmanifest",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/money-sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }],
+      "headers": [
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
+    {
       "source": "/version.json",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
@@ -48,6 +89,8 @@
     { "path": "/api/devos", "schedule": "0 8 * * *" },
     { "path": "/api/devos", "schedule": "0 10 * * *" },
     { "path": "/api/devos", "schedule": "0 12 * * *" },
-    { "path": "/api/devos", "schedule": "0 15 * * *" }
+    { "path": "/api/devos", "schedule": "0 15 * * *" },
+    { "path": "/api/money", "schedule": "0 4 * * *" },
+    { "path": "/api/money", "schedule": "0 15 * * *" }
   ]
 }

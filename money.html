@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <!-- DTS Money: Income & Expenses alone, as an app of its own (src/money/). DTS-OS itself starts from index.html. -->
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>DTS Money</title>
+    <meta name="description" content="Income and expenses of Dream Team Services" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="manifest" href="/money.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/dts-money/icon-192.png" />
+    <link rel="apple-touch-icon" href="/dts-money/apple-180.png" />
+    <meta name="theme-color" content="#f2f2f7" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="DTS Money" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <script>
+      // Before anything is drawn: light or dark as this person chose it (`components/money/theme.ts`), else as the phone is. And Android's
+      // offer to install the app, which can come before the app's own code does (`src/money/Install.tsx`).
+      (function () {
+        var look = null;
+        try { look = localStorage.getItem("dts.money.theme"); } catch (e) { /* private mode */ }
+        if (look !== "light" && look !== "dark") look = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.mn = look;
+        document.querySelector('meta[name="theme-color"]').content = look === "dark" ? "#09090b" : "#f2f2f7";
+        addEventListener("beforeinstallprompt", function (e) {
+          e.preventDefault();
+          window.__moneyInstall = e;
+          dispatchEvent(new Event("money-install"));
+        });
+      })();
+    </script>
+    <style>
+      html, body { margin: 0; background: #f2f2f7; }
+      :root[data-mn="dark"], :root[data-mn="dark"] body { background: #09090b; }
+      .mn-splash, #cover { position: fixed; inset: 0; place-items: center; background: #f2f2f7; }
+      :root[data-mn="dark"] :is(.mn-splash, #cover) { background: #09090b; }
+      .mn-splash { display: grid; }
+      .mn-splash img, #cover img { border-radius: 22.5%; }
+      /* Over everything while the app is away (`useAppLock`): the phone's list of open apps shows this and no figures. */
+      #cover { display: none; z-index: 300; }
+      :root[data-cover] #cover { display: grid; }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Not waited for: an iPhone uses its own font, and without internet the app opens all the same. -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" crossorigin="anonymous" media="print" onload="this.media='all'" />
+  </head>
+  <body>
+    <div id="root"><div class="mn-splash"><img src="/dts-money/icon-192.png" width="96" height="96" alt="" /></div></div>
+    <div id="cover" aria-hidden="true"><img src="/dts-money/icon-192.png" width="96" height="96" alt="" /></div>
+    <script type="module" src="/src/money/main.tsx"></script>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 import type { DiscountApproval, EarnedDiscount } from "@/utils/saleDiscount";
 import type { ClientReview } from "@/types/orderChat";
 import type { SmmContentKind, SmmPlatform } from "@/types/smm";
+import type { MoneyNotify } from "@/utils/moneyNews";
 
 export type UserRole =
   | "main_admin"
@@ -117,6 +118,8 @@ export interface AppUser {
   smmLeader?: boolean;
   /** false = never ask this member for their personal details (set when the login is made / in Edit member). Absent = ask. */
   profilePromptEnabled?: boolean;
+  /** DTS Money: what rings this admin's phone (`utils/moneyNews`). Absent = everything. */
+  moneyNotify?: MoneyNotify;
   /**
    * Tech Team Leader only (owner, 2026-12-10): the menu paths the Tech Admin has switched ON for this leader
    * (My Team → Menu). Absent = the whole menu (every leader created before the switch). A new leader starts with
@@ -404,6 +407,13 @@ export interface NumberLock {
   updatedAt: any;
 }
 
+/**
+ * How a sale's money reached us (2026-12-22): "bank" = UPI or a bank transfer, "cash" = notes in hand. Only two, because it
+ * decides one thing: which money account the payment lands in (`utils/moneyAccounts.saleLines`). Absent = bank, which is what
+ * every sale recorded before the question was read as.
+ */
+export type PaidBy = "bank" | "cash";
+
 /** One payment actually received against a sale — the advance, then whatever settles it. */
 export interface SalePayment {
   /** Stable within the sale, so a row can be keyed and a duplicate collection spotted. */
@@ -415,6 +425,8 @@ export interface SalePayment {
   note?: string | null;
   /** Proof of this instalment, kept per payment rather than per sale. */
   screenshotUrl?: string | null;
+  /** How this instalment came in. Absent on the first one = whatever the sale says (`SaleDetail.paidBy`), else bank. */
+  paidBy?: PaidBy;
   byId?: string;
   byName?: string;
 }
@@ -479,6 +491,8 @@ export interface SaleDetail {
    * missing list as one payment of the full amount on the sale date.
    */
   payments?: SalePayment[] | null;
+  /** How the money taken AT THE SALE came in (2026-12-22). A balance collected later says it on its own payment. Absent = bank. */
+  paidBy?: PaidBy;
   // ── Bulk videos (quantity × package, with a volume discount) ───────────────
   /** How many videos were sold on this line. Absent (or 1) for an ordinary single-ad sale. */
   quantity?: number;

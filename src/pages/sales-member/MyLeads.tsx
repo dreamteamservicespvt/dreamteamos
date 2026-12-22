@@ -18,7 +18,7 @@ import { leadActivityDay, leadActivityMs } from "@/utils/leadActivity";
 import { normalizePhone, getCallUrl, getWhatsAppUrl, buildLeadGreeting, phoneMatchesQuery } from "@/utils/phone";
 import { useNow } from "@/hooks/useNow";
 import { format, subDays, startOfDay, parseISO } from "date-fns";
-import type { AppUser, Lead, LeadStatus, Order, SaleDetail, SaleEditEntry, SalePayment } from "@/types";
+import type { AppUser, Lead, LeadStatus, Order, PaidBy, SaleDetail, SaleEditEntry, SalePayment } from "@/types";
 import {
   collectedAtFor, collectedOf, collectedOnProblem, newPayment, pendingOf, pendingSales, saleItemsOf, withPayment, type PendingSale,
 } from "@/utils/salePayments";
@@ -26,6 +26,7 @@ import { payPeriodLabel } from "@/utils/payrollEngine";
 import { periodOfDay } from "@/utils/salesPay";
 import { collectReadiness } from "@/utils/collectReadiness";
 import SaleSection from "@/components/sales/SaleSection";
+import PaidByChoice, { CashChip } from "@/components/sales/PaidByChoice";
 import SaleForm from "@/components/sales/SaleForm";
 import { fetchCampaign } from "@/services/smm";
 import { renewalPrefillOf } from "@/utils/smmPackage";
@@ -894,7 +895,7 @@ export default function MyLeads() {
       <PendingPaymentsPanel
         leads={leads}
         ordersById={ordersById}
-        onCollect={async (row, amount, note, day) => {
+        onCollect={async (row, amount, note, day, paidBy) => {
           const current = saleItemsOf(row.lead)[row.index];
           if (!current) return;
           /*
@@ -909,6 +910,7 @@ export default function MyLeads() {
           const payment = newPayment({
             amount,
             note: note || "Balance collected",
+            paidBy,
             collectedAt: Timestamp.fromDate(collectedAtFor(day)),
             by: user ? { uid: user.uid, name: user.name } : null,
           });
@@ -1243,7 +1245,7 @@ interface LeadCardProps {
 function PendingPaymentsPanel({ leads, ordersById, onCollect }: {
   leads: Lead[];
   ordersById: Map<string, Order>;
-  onCollect: (row: PendingSale, amount: number, note: string, day: string) => Promise<void>;
+  onCollect: (row: PendingSale, amount: number, note: string, day: string, paidBy: PaidBy) => Promise<void>;
 }) {
   const [collecting, setCollecting] = useState<PendingSale | null>(null);
   /**
@@ -1361,7 +1363,7 @@ function PendingPaymentsPanel({ leads, ordersById, onCollect }: {
         <CollectPaymentModal
           row={collecting}
           onClose={() => setCollecting(null)}
-          onSave={async (amount, note, day) => { await onCollect(collecting, amount, note, day); setCollecting(null); }}
+          onSave={async (amount, note, day, paidBy) => { await onCollect(collecting, amount, note, day, paidBy); setCollecting(null); }}
         />
       )}
     </div>
@@ -1371,11 +1373,12 @@ function PendingPaymentsPanel({ leads, ordersById, onCollect }: {
 /** Recording money that has just been handed over. Defaults to the whole balance — the usual case. */
 function CollectPaymentModal({ row, onSave, onClose }: {
   row: PendingSale;
-  onSave: (amount: number, note: string, day: string) => Promise<void>;
+  onSave: (amount: number, note: string, day: string, paidBy: PaidBy) => Promise<void>;
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState(row.pending);
   const [note, setNote] = useState("");
+  const [paidBy, setPaidBy] = useState<PaidBy>("bank");
   const [saving, setSaving] = useState(false);
   const capped = Math.max(0, Math.min(amount, row.pending));
   /*
@@ -1436,13 +1439,15 @@ function CollectPaymentModal({ row, onSave, onClose }: {
           {dayProblem && <p className="mt-1 text-[11px] text-destructive" data-test="collect-day-problem">{dayProblem}</p>}
         </div>
 
+        <PaidByChoice value={paidBy} onChange={setPaidBy} name="collect-paid-by" />
+
         <div>
           <label className="text-[11px] text-muted-foreground">Note (optional)</label>
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Cash / UPI / cheque…"
+            placeholder="Anything to remember"
             className="mt-1 h-10 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
           />
         </div>
@@ -1467,7 +1472,7 @@ function CollectPaymentModal({ row, onSave, onClose }: {
             type="button"
             disabled={saving || capped <= 0 || !!dayProblem}
             data-test="collect-save"
-            onClick={async () => { setSaving(true); try { await onSave(capped, note, day); } finally { setSaving(false); } }}
+            onClick={async () => { setSaving(true); try { await onSave(capped, note, day, paidBy); } finally { setSaving(false); } }}
             className="inline-flex h-10 flex-[1.4] items-center justify-center gap-1.5 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
@@ -2042,6 +2047,7 @@ function LeadCard({ lead, isDuplicate, pastDayLabel, updateLead, onDelete, expan
                 <ExternalLink size={10} /> View Payment Screenshot
               </a>
             )}
+            {" "}<CashChip item={item} lead={lead} />
             {item.proofImageUrl && (
               <a
                 href={item.proofImageUrl}

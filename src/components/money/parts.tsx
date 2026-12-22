@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { CloudOff } from "lucide-react";
 import { formatMoney } from "@/utils/formatters";
 import { categoryLook } from "@/components/money/categoryStyle";
-import { skinVars, type AccountSkin } from "@/components/money/accountStyle";
+import { accountIcon, skinVars, type AccountSkin } from "@/components/money/accountStyle";
+import type { AccountKind } from "@/utils/moneyAccounts";
 import { cleanAmount, emsOf, fitVars, groupDigits, shortDay } from "@/components/money/screen";
 
 /** The small shared pieces of the money screen. Their look is in `money.css`. */
@@ -40,6 +42,18 @@ export function RollingRupees({ value, still }: { value: number; still: boolean 
 /** Holds a figure's place while it loads: as tall as the words around it, so nothing moves when the figure comes. */
 export const Waiting = () => <i className="mn-skel is-word" aria-hidden="true" />;
 
+/** In a page's place when what it stands on could not be read: no figure is better than a wrong one. */
+export function Trouble({ title, text, onRetry, test }: { title: string; text: string; onRetry: () => void; test: string }) {
+  return (
+    <section className="mn-panel mn-empty" role="alert" data-test={test}>
+      <CloudOff size={36} strokeWidth={1.6} aria-hidden="true" />
+      <b>{title}</b>
+      <p>{text}</p>
+      <button type="button" className="mn-btn is-solid" onClick={onRetry}>Try again</button>
+    </section>
+  );
+}
+
 export function CategoryTile({ category, size }: { category: string; size?: "small" | "tiny" | "hero" }) {
   const { icon: Icon, hue } = categoryLook(category);
   const px = size === "hero" ? 30 : size === "small" ? 16 : size === "tiny" ? 12 : 20;
@@ -51,6 +65,12 @@ export function CategoryTile({ category, size }: { category: string; size?: "sma
 }
 
 export const Swatch = ({ skin }: { skin: AccountSkin | undefined }) => <i className="mn-swatch" style={skinVars(skin)} aria-hidden="true" />;
+
+/** The same small card, big enough for its sign: in every list where an account is chosen. */
+export function AccountBadge({ kind, skin }: { kind: AccountKind; skin: AccountSkin | undefined }) {
+  const Icon = accountIcon(kind);
+  return <span className="mn-swatch is-big" style={skinVars(skin)} aria-hidden="true"><Icon size={17} /></span>;
+}
 
 export interface SegmentOption<T extends string> { key: T; label: string; test?: string }
 

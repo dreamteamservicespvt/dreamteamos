@@ -3,10 +3,11 @@ import { addDays, format } from "date-fns";
 import { CircleAlert, LoaderCircle, Plus, ScanLine, X } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { AmountField, CategoryTile, DateField, Segmented, Waiting, type SegmentOption } from "@/components/money/parts";
-import { emsOf, fitVars, shortDay } from "@/components/money/screen";
+import { emsOf, fitVars, inWords, shortDay } from "@/components/money/screen";
 import { accountIcon, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
 import { attachReceipt } from "@/services/moneyReceipt";
+import { bankGuess } from "@/utils/bankStatement";
 import { formatMoney } from "@/utils/formatters";
 import { validateMoneyEntry, type MoneyEntry, type MoneyEntryInput, type MoneyKind } from "@/utils/moneyBook";
 import { balanceAfter, entryLine, isCounted, transferLine, validateTransfer, type MoneyAccount, type Movement, type Transfer, type TransferInput } from "@/utils/moneyAccounts";
@@ -23,6 +24,24 @@ export type SheetSave =
   | { type: "entry"; input: MoneyEntryInput }
   | { type: "transfer"; input: TransferInput };
 
+/** What a new entry opens with: a line of the bank statement, a bill of last month. All of it can still be changed. */
+export interface SheetStart {
+  amount?: number;
+  date?: string;
+  /** The account it belongs to; for a transfer, where the money comes from. */
+  accountId?: string;
+  toId?: string;
+  category?: string;
+  description?: string;
+  party?: string;
+  /** The amount is last month's: a screenshot of this payment knows better. */
+  guess?: boolean;
+  /** Something to know before it is added. */
+  note?: string;
+  /** A payment screenshot another app sent here: read at once, like one that was picked. */
+  picture?: File;
+}
+
 const CUSTOM = "__custom__";
 const MODES: readonly SegmentOption<SheetMode>[] = [
   { key: "income", label: "Income", test: "mode-income" }, { key: "expense", label: "Expense", test: "mode-expense" }, { key: "transfer", label: "Transfer", test: "mode-transfer" },
@@ -30,12 +49,11 @@ const MODES: readonly SegmentOption<SheetMode>[] = [
 /** Three lines of chips on a phone, with "More" and "+ Other"; the rest are one tap away. */
 const FIRST_CHIPS = 5;
 
-const inWords = (list: string[]) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
-
-export default function AddMoneySheet({ mode: startMode, entry, transfer, accounts, skins, balances, loading, today, categories, defaultAccountId, onManageAccounts, onClose, onSave }: {
+export default function AddMoneySheet({ mode: startMode, entry, transfer, start, accounts, skins, balances, loading, today, categories, categoryOf, defaultAccountId, onManageAccounts, onClose, onSave }: {
   mode: SheetMode;
   entry?: MoneyEntry;
   transfer?: Transfer;
+  start?: SheetStart;
   /** Live (not archived) accounts, in display order. */
   accounts: MoneyAccount[];
   skins: Map<string, AccountSkin>;
@@ -45,6 +63,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, accoun
   today: string;
   /** Every category of a kind, the most used first. */
   categories: (kind: MoneyKind) => string[];
+  /** What this name was filed under the last time. */
+  categoryOf: (kind: MoneyKind, party: string | null | undefined) => string | undefined;
   defaultAccountId: (mode: SheetMode) => string;
   onManageAccounts: () => void;
   onClose: () => void;
@@ -54,19 +74,27 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, accoun
   const [mode, setMode] = useState<SheetMode>(startMode);
   const kind: MoneyKind = mode === "income" ? "income" : "expense";
 
-  const [amount, setAmount] = useState(entry ? String(entry.amount) : transfer ? String(transfer.amount) : "");
-  const [date, setDate] = useState(entry?.date || transfer?.date || today);
+  const [amount, setAmount] = useState(String(entry?.amount ?? transfer?.amount ?? start?.amount ?? ""));
+  const [date, setDate] = useState(entry?.date || transfer?.date || start?.date || today);
   // Empty until one is tapped. Until then it is the usual account, also when the accounts come after the sheet has opened.
-  const [chosenId, setChosenId] = useState(entry?.accountId ?? "");
-  const [chosenFromId, setChosenFromId] = useState(transfer?.fromId ?? "");
+  const [chosenId, setChosenId] = useState(entry?.accountId ?? start?.accountId ?? "");
+  const [chosenFromId, setChosenFromId] = useState(transfer?.fromId ?? start?.accountId ?? "");
   const accountId = chosenId || defaultAccountId(kind);
   const fromId = chosenFromId || defaultAccountId("transfer");
-  const [toId, setToId] = useState(transfer?.toId ?? "");
-  const [category, setCategory] = useState(() => entry?.category ?? categories(startMode === "income" ? "income" : "expense")[0]);
+  const [toId, setToId] = useState(transfer?.toId ?? start?.toId ?? "");
+  /**
+   * The usual category stands ready for somebody who types an entry. An amount that filled itself in (a bank line, what a check found
+   * missing, a screenshot) opens on what its name was the last time, or on none: the usual one would be saved without anybody looking.
+   */
+  const suited = (k: MoneyKind, who?: string | null, words = "") => categoryOf(k, who) ?? bankGuess(words, k === "expense").category ?? "";
+  const firstCategory = (k: MoneyKind) => (start?.amount && !start.guess ? suited(k, start.party) : categories(k)[0]);
+  const [category, setCategory] = useState(() => entry?.category ?? start?.category ?? firstCategory(startMode === "income" ? "income" : "expense"));
+  const chose = useRef(editing || !!start?.category);
+  const choose = (c: string) => { chose.current = true; setCategory(c); };
   const [custom, setCustom] = useState("");
   const [allChips, setAllChips] = useState(false);
-  const [description, setDescription] = useState(entry?.description ?? transfer?.note ?? "");
-  const [party, setParty] = useState(entry?.party ?? "");
+  const [description, setDescription] = useState(entry?.description ?? transfer?.note ?? start?.description ?? "");
+  const [party, setParty] = useState(entry?.party ?? start?.party ?? "");
   const [receiptUrl, setReceiptUrl] = useState(entry?.receiptUrl ?? "");
   /** What the app filled in from the screenshot; null when nothing was read (an older entry's picture). */
   const [filled, setFilled] = useState<string[] | null>(null);
@@ -78,24 +106,32 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, accoun
   const amountRef = useRef<HTMLInputElement>(null);
   const customRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const typedAmount = useRef(editing);
+  const typedAmount = useRef(editing || (!!start?.amount && !start.guess));
   // What was wrong is being put right: the red line goes as soon as anything is changed.
   useEffect(() => setError(null), [amount, date, chosenId, chosenFromId, toId, category, custom, description, party]);
 
+  const given = entry?.category ?? (kind === startMode ? start?.category : undefined);
   const options = useMemo(() => {
     const all = categories(kind);
-    return entry && !all.includes(entry.category) ? [entry.category, ...all] : all;
-  }, [categories, kind, entry]);
+    return given && !all.includes(given) ? [given, ...all] : all;
+  }, [categories, kind, given]);
   const first = allChips ? options : options.slice(0, FIRST_CHIPS);
-  const chips = category === CUSTOM || first.includes(category) ? first : [...first, category];
+  const chips = !category || category === CUSTOM || first.includes(category) ? first : [...first, category];
 
   const switchMode = (next: SheetMode) => {
     setMode(next);
     setError(null);
     setAllChips(false);
+    const own = start?.accountId ?? "";
     if (next !== "transfer") {
-      setCategory(categories(next)[0]);
-      setChosenId("");
+      setCategory(firstCategory(next));
+      chose.current = false;
+      setChosenId(own);
+    } else if (own) {
+      // Money that came into its account came from another one; money that left it went to another one.
+      const into = mode === "income";
+      setChosenFromId(into ? accounts.find((a) => a.id !== own)?.id ?? "" : own);
+      setToId(into ? own : "");
     }
   };
 
@@ -107,15 +143,18 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, accoun
     try {
       const { url, reading: r } = await attachReceipt(file, setProgress);
       setReceiptUrl(url);
-      const did: string[] = [];
-      if (!editing && !typedAmount.current) {
-        if (r.direction === "received" && mode !== "income") { switchMode("income"); did.push("type"); }
-        if (r.direction === "paid" && mode !== "expense") { switchMode("expense"); did.push("type"); }
-      }
+      const did: string[] = [], typed = editing || typedAmount.current;
+      const to: MoneyKind = typed || !r.direction ? kind : r.direction === "received" ? "income" : "expense";
+      if (to !== mode) { switchMode(to); did.push("type"); }
       if (r.amount && !typedAmount.current) { setAmount(String(r.amount)); did.push("amount"); }
       if (r.date && r.date <= today && date === today) { setDate(r.date); did.push("day"); }
       if (r.party && !party.trim()) { setParty(r.party); did.push("name"); }
       if (r.note && !description.trim()) { setDescription(r.note); did.push("note"); }
+      if (r.amount && !chose.current) {
+        const known = suited(to, r.party, `${r.party ?? ""} ${r.note ?? ""}`);
+        if (known) did.push("category");
+        if (known || !typed) setCategory(known);
+      }
       setFilled(did);
     } catch {
       setError("Could not upload the picture. Check the connection and try again.");
@@ -124,6 +163,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, accoun
     }
   };
   const pictureIn = (files: FileList) => [...files].find((f) => f.type.startsWith("image/"));
+  const sent = useRef(start?.picture);
+  useEffect(() => { const file = sent.current; sent.current = undefined; if (file) void attach(file); });
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -192,6 +233,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, accoun
       {!editing && <Segmented label="Type" value={mode} onChange={switchMode} options={MODES} />}
 
       <AmountField value={amount} label="Amount in rupees" inputRef={amountRef} test="amount" onChange={(v) => { typedAmount.current = true; setAmount(v); }} />
+      {start?.note && <p className="mn-tip is-start">{start.note}</p>}
 
       {mode !== "transfer" && (
         <>
@@ -247,15 +289,15 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, accoun
 
       {mode !== "transfer" && (
         <div className="mn-block">
-          <p className="mn-cap">Category</p>
+          <p className="mn-cap">Category{!category && <span data-ask>Choose one</span>}</p>
           <div className="mn-chips" role="group" aria-label="Category">
             {chips.map((c) => (
-              <button type="button" key={c} className="mn-chip" onClick={() => setCategory(c)} aria-pressed={category === c} title={c === shortCategory(c) ? undefined : c}>
+              <button type="button" key={c} className="mn-chip" onClick={() => choose(c)} aria-pressed={category === c} title={c === shortCategory(c) ? undefined : c}>
                 <CategoryTile category={c} size="tiny" />{shortCategory(c)}
               </button>
             ))}
             {!allChips && options.length > FIRST_CHIPS && <button type="button" className="mn-chip is-text" onClick={() => setAllChips(true)}>More</button>}
-            <button type="button" className="mn-chip is-text" onClick={() => { setCategory(CUSTOM); requestAnimationFrame(() => customRef.current?.focus()); }} aria-pressed={category === CUSTOM}>+ Other</button>
+            <button type="button" className="mn-chip is-text" onClick={() => { choose(CUSTOM); requestAnimationFrame(() => customRef.current?.focus()); }} aria-pressed={category === CUSTOM}>+ Other</button>
           </div>
           {category === CUSTOM && (
             <div className="mn-group" style={{ marginTop: 10 }}>

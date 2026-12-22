@@ -1,0 +1,170 @@
+import { formatMoney } from "./formatters.js";
+import { moneyRouteOf } from "./moneyApp.js";
+
+/**
+ * ── Telling the others when money moves (2026-12-22) ──
+ *
+ * The owner: "when an expense is added, notifications should go, in the app and also on top of the phone, like Instagram's". An admin's
+ * device reports WHAT happened (`MoneyEvent`, `services/moneyNews`); the server (`api/money`) writes the words, a row in everybody's bell, and
+ * rings the phones that have DTS Money. The words are made here, once, so the bell, the banner and the phone say the same.
+ *
+ * Pure: no React, no Firestore; read by the server, the app and the tests.
+ */
+
+export type MoneyAct = "added" | "changed" | "deleted" | "balance" | "checked";
+export type MoneyWhat = "expense" | "income" | "transfer";
+
+export interface MoneyEvent {
+  /** One per event, made by the device: sent again after a bad connection, it is still told once. */
+  id: string;
+  /** When it happened, in ms. */
+  at: number;
+  act: MoneyAct;
+  what?: MoneyWhat;
+  /** The line's key in the ledger (`expense#<id>`), to open it from the notification. */
+  key?: string;
+  /** The entry's amount; for `balance` and `checked`, what the account really holds. */
+  amount: number;
+  /** `changed`: the amount before. `checked`: what the app held. */
+  before?: number;
+  category?: string;
+  description?: string;
+  party?: string;
+  /** The account's name; for a transfer where it came from. */
+  account?: string;
+  to?: string;
+  /** The entry's own day (`yyyy-MM-dd`) when it is not the day it was typed; `checked`: the day that was checked. */
+  day?: string;
+  /** `balance`: every account typed together. */
+  accounts?: { name: string; amount: number }[];
+}
+
+const ACTS = new Set<string>(["added", "changed", "deleted", "balance", "checked"]);
+const WHATS = new Set<string>(["expense", "income", "transfer"]);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const word = (v: unknown, max: number): string | undefined => {
+  const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  return s ? s.slice(0, max) : undefined;
+};
+const rupees = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined);
+
+/** What a device sent, checked and cut to size; null when it is not an event. */
+export function readMoneyEvent(raw: unknown): MoneyEvent | null {
+  const e = raw as Record<string, unknown> | null;
+  if (!e || typeof e !== "object") return null;
+  const amount = rupees(e.amount), id = word(e.id, 60);
+  if (!id || amount === undefined || typeof e.at !== "number" || !Number.isFinite(e.at) || e.at <= 0 || !ACTS.has(String(e.act))) return null;
+  const act = e.act as MoneyAct;
+  if (act !== "balance" && act !== "checked" && !WHATS.has(String(e.what))) return null;
+  const accounts = (Array.isArray(e.accounts) ? e.accounts : []).slice(0, 12)
+    .map((a) => ({ name: word((a as { name?: unknown } | null)?.name, 40) ?? "", amount: rupees((a as { amount?: unknown } | null)?.amount) ?? 0 })).filter((a) => a.name);
+  const event: MoneyEvent = {
+    id, at: e.at, act, amount,
+    what: WHATS.has(String(e.what)) ? (e.what as MoneyWhat) : undefined,
+    key: word(e.key, 200), before: rupees(e.before), category: word(e.category, 60), description: word(e.description, 200), party: word(e.party, 100),
+    account: word(e.account, 40), to: word(e.to, 40), day: DAY.test(String(e.day)) ? String(e.day) : undefined,
+    accounts: accounts.length ? accounts : undefined,
+  };
+  return event;
+}
+
+export interface MoneyNews { type: string; title: string; body: string }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** `2026-12-22` → "22 Dec". */
+const dayWord = (day: string): string => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
+/** "A", "A and B", "A, B and C". */
+const inWords = (names: string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const list = (...parts: (string | false | undefined)[]): string => parts.filter(Boolean).join(" · ");
+
+/** What the entry is, in two words: its category, or the way a transfer went. */
+const nameOf = (e: MoneyEvent): string => (e.what === "transfer" ? `${e.account ?? "?"} → ${e.to ?? "?"}` : e.category ?? (e.what === "income" ? "Income" : "Expense"));
+/** The rest of it: what for, who with, through which account. */
+const restOf = (e: MoneyEvent): string => list(
+  e.description !== e.category && e.description,
+  e.party && (e.what === "income" ? `from ${e.party}` : `to ${e.party}`),
+  e.what !== "transfer" && e.account,
+  e.day && `dated ${dayWord(e.day)}`,
+);
+
+/** The words of one event, as the others read them. `who` did it. */
+export function eventNews(e: MoneyEvent, who: string): MoneyNews {
+  const amount = formatMoney(e.amount);
+  switch (e.act) {
+    case "added":
+      return {
+        type: "money_added",
+        title: e.what === "transfer" ? `${amount} moved · ${nameOf(e)}` : `${amount} ${e.what === "income" ? "came in" : "spent"} · ${nameOf(e)}`,
+        body: list(restOf(e), `added by ${who}`),
+      };
+    case "changed":
+      return {
+        type: "money_changed",
+        title: e.before !== undefined && e.before !== e.amount ? `${formatMoney(e.before)} is now ${amount} · ${nameOf(e)}` : `Changed: ${amount} · ${nameOf(e)}`,
+        body: list(restOf(e), `changed by ${who}`),
+      };
+    case "deleted":
+      return { type: "money_deleted", title: `Deleted: ${amount} · ${nameOf(e)}`, body: list(restOf(e), `deleted by ${who}`) };
+    case "balance": {
+      const all = e.accounts ?? [];
+      return all.length > 1
+        ? { type: "money_balance", title: `Counting starts from ${amount}`, body: list(...all.map((a) => `${a.name} ${formatMoney(a.amount)}`), `typed by ${who}`) }
+        : { type: "money_balance", title: `${all[0]?.name ?? e.account ?? "The account"} holds ${amount}`, body: `Typed by ${who}. Everything after this moves it.` };
+    }
+    case "checked": {
+      const account = e.account ?? "The account";
+      const apart = e.before === undefined ? 0 : Math.round((e.amount - e.before) * 100) / 100;
+      const when = e.day ? ` for ${dayWord(e.day)}` : "";
+      return apart === 0
+        ? { type: "money_check", title: `${account} matches: ${amount}`, body: `Checked${when} by ${who}.` }
+        : { type: "money_check", title: `${account}: ${formatMoney(Math.abs(apart))} apart`, body: `It really holds ${amount}, the app says ${formatMoney(e.before!)}. Checked${when} by ${who}.` };
+    }
+  }
+}
+
+export interface DaySummary { income: number; expense: number; /** Entries and transfers typed by hand that day. */ byHand: number; total: number }
+
+/** The evening notice: what moved today, or a question when nobody typed anything. */
+export function eveningNews(d: DaySummary): MoneyNews {
+  const holds = `The accounts hold ${formatMoney(d.total)}.`;
+  const moved = [d.income > 0 && `${formatMoney(d.income)} in`, d.expense > 0 && `${formatMoney(d.expense)} out`].filter(Boolean).join(", ");
+  if (d.byHand === 0) {
+    return { type: "money_evening", title: "Spent anything today?", body: `${moved ? `Today: ${moved}, by itself. ` : ""}No expense was added today. ${holds}` };
+  }
+  return { type: "money_evening", title: moved ? `Today: ${moved}` : "Today: money moved between accounts", body: holds };
+}
+
+/** The month is over: does each account still hold what the app says? `day` = the last day of that month. */
+export const checkNews = (day: string, names: string[]): MoneyNews => ({
+  type: "money_check_due",
+  title: `${FULL[Number(day.slice(5, 7)) - 1]} is over: check the balance`,
+  body: `Does ${inWords(names)} hold what the app says? It takes a minute, and no entry stays missing.`,
+});
+
+/** The usual bills that are not in the book yet. */
+export function billNews(bills: { title: string; amount: number }[]): MoneyNews {
+  if (bills.length === 1) {
+    const [b] = bills;
+    return { type: "money_bills", title: `${b.title}: paid this month?`, body: `It was ${formatMoney(b.amount)} last time, and it is not added yet. Tap to add it.` };
+  }
+  return { type: "money_bills", title: `${bills.length} usual bills are not added yet`, body: `${inWords(bills.slice(0, 4).map((b) => b.title))}${bills.length > 4 ? " …" : ""}. Paid already? Add them.` };
+}
+
+// ── Who hears what ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** `users/{uid}.moneyNotify`: what rings this person's phone. Absent = on. The bell in the app keeps everything either way. */
+export interface MoneyNotify {
+  /** Somebody else added, changed or deleted something. */
+  entries?: boolean;
+  /** The same for what the person did themselves (a quiet copy, like a bank's message). */
+  own?: boolean;
+  evening?: boolean;
+  /** The month-end check and the usual bills. */
+  reminders?: boolean;
+}
+export const wantsNews = (prefs: MoneyNotify | null | undefined, what: keyof MoneyNotify): boolean => prefs?.[what] !== false;
+
+/** Where a notification leads inside DTS-OS, for this person: the entry itself when there still is one. */
+export const moneyLink = (role: string | undefined, key?: string): string => `${moneyRouteOf(role)}${key ? `?entry=${encodeURIComponent(key)}` : ""}`;

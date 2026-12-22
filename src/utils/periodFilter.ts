@@ -1,6 +1,6 @@
 import { format, startOfDay } from "date-fns";
 import type { DateRange } from "react-day-picker";
-import { CYCLE_START_DAY, cycleForDate } from "./performanceCycle";
+import { CYCLE_START_DAY, cycleForDate } from "./performanceCycle.js";
 
 /**
  * The one time filter used everywhere money is shown.

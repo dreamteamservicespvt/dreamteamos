@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  categoryBreakdown, csvCell, filterEntries, knownCategories, moneyCsv, moneyEntryFields, moneyTotals,
+  categoryBreakdown, categoryOfParty, csvCell, filterEntries, knownCategories, moneyCsv, moneyEntryFields, moneyTotals,
   monthSeries, sortEntries, toMoneyEntry, validateMoneyEntry, MONEY_COLLECTION,
   type MoneyEntry, type MoneyEntryInput, type MoneyFilter,
 } from "@/utils/moneyBook";
@@ -122,6 +122,18 @@ describe("totals, breakdown, sorting", () => {
     const b = entry("expense", 2, "2026-12-01", { createdAtSec: 9 });
     const c = entry("expense", 3, "2026-12-05");
     expect(sortEntries([a, b, c]).map((e) => e.amount)).toEqual([3, 2, 1]);
+  });
+  it("a name brings the category it had the last time, however it is written", () => {
+    const book = [
+      entry("expense", 1, "2026-12-01", { category: "Rent", party: "Jio Fiber" }),
+      entry("expense", 2, "2026-12-09", { category: "Internet & phone", party: "JIO FIBER." }),
+      entry("income", 3, "2026-12-20", { category: "Refund received", party: "jio-fiber" }),
+      entry("expense", 4, "2026-12-21", { category: "Salary", party: "Asha" }),
+      entry("expense", 5, "2026-12-21", { category: "Travel" }),
+    ];
+    expect(categoryOfParty(book, "expense", " jio fiber")).toBe("Internet & phone");
+    expect(categoryOfParty(book, "income", "Jio Fiber")).toBe("Refund received");
+    expect([categoryOfParty(book, "expense", "Asha"), categoryOfParty(book, "expense", "Airtel"), categoryOfParty(book, "expense", ""), categoryOfParty(book, "expense", null), categoryOfParty(book, "expense", "...")]).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });
   it("lists preset categories first, then the ones the book used", () => {
     const cats = knownCategories([entry("expense", 1, "2026-12-01", { category: "Salary" })], "expense");

@@ -27,7 +27,11 @@
  * backfill has to run over live data to keep the numbers right.
  */
 import { format } from "date-fns";
-import type { Lead, SaleDetail, SalePayment } from "@/types";
+import { formatCurrency } from "./formatters.js";
+import type { Lead, PaidBy, SaleDetail, SalePayment } from "../types/index.js";
+
+/** The two answers to "how did the money come?", in the words every screen uses. */
+export const PAID_BY_LABEL: Record<PaidBy, string> = { bank: "UPI / bank", cash: "Cash" };
 
 /** A payment, reduced to the two things every money reader needs. */
 export interface PaymentEvent {
@@ -45,6 +49,12 @@ export interface PaymentEvent {
    * record (`collectionKey`).
    */
   id: string;
+  /** Cash in hand, or UPI / bank (2026-12-22) — decides which money account it lands in. */
+  paidBy: PaidBy;
+  /** The picture that proves it, when there is one. */
+  proofUrl: string | null;
+  /** Who recorded it; null when nobody is named (a sale paid in full names only its seller). */
+  byId: string | null;
 }
 
 /** The id the money taken at the sale goes by, recorded or not. */
@@ -94,7 +104,10 @@ export function paymentEvents(item: SaleDetail, lead?: Lead | null): PaymentEven
    * honest answer is that none has been received.
    */
   if (!item.partialPayment) {
-    return [{ amount: item.amount || 0, day: saleDay(item, lead), recorded: false, id: OPENING_PAYMENT_ID }];
+    return [{
+      amount: item.amount || 0, day: saleDay(item, lead), recorded: false, id: OPENING_PAYMENT_ID,
+      paidBy: item.paidBy ?? "bank", proofUrl: item.paymentScreenshotUrl || null, byId: null,
+    }];
   }
   const list = Array.isArray(item.payments) ? item.payments : [];
   return list.map((p: SalePayment, index: number) => ({
@@ -105,6 +118,10 @@ export function paymentEvents(item: SaleDetail, lead?: Lead | null): PaymentEven
     note: p.note ?? null,
     recorded: true,
     id: paymentIdOf(p, index),
+    // The first payment is the money taken at the sale, so what the sale itself says covers it.
+    paidBy: p.paidBy ?? (index === 0 ? item.paidBy : undefined) ?? "bank",
+    proofUrl: p.screenshotUrl || (index === 0 ? item.paymentScreenshotUrl : null) || null,
+    byId: p.byId ?? null,
   }));
 }
 
@@ -134,6 +151,22 @@ export function collectedAtFor(day: string, now: Date = new Date()): Date {
   if (day === today) return now;
   const [y, m, d] = day.split("-").map(Number);
   return new Date(y, m - 1, d, 12, 0, 0, 0);
+}
+
+/** How the money taken at the sale came in — what the sale form opens on. */
+export function openingPaidBy(item: SaleDetail): PaidBy {
+  return paymentEvents(item)[0]?.paidBy ?? item.paidBy ?? "bank";
+}
+
+/**
+ * What to say beside a sale the client paid in notes, wholly or in part — "" when nothing was cash, which is most of them.
+ * The approver and the member both need it: that money has to be handed over, no bank message will ever show it.
+ */
+export function cashNote(item: SaleDetail, lead?: Lead | null): string {
+  const paid = paymentEvents(item, lead).filter((p) => p.amount > 0);
+  const cash = paid.filter((p) => p.paidBy === "cash").reduce((sum, p) => sum + p.amount, 0);
+  if (cash <= 0) return "";
+  return paid.every((p) => p.paidBy === "cash") ? "Paid in cash" : `${formatCurrency(cash)} paid in cash`;
 }
 
 /** Money actually in hand for this sale. */
@@ -191,6 +224,7 @@ export function newPayment(input: {
   amount: number;
   note?: string | null;
   screenshotUrl?: string | null;
+  paidBy?: PaidBy;
   by?: { uid: string; name: string } | null;
   /** Firestore rejects serverTimestamp() inside an array element, so the caller passes a real one. */
   collectedAt: unknown;
@@ -201,6 +235,7 @@ export function newPayment(input: {
     collectedAt: input.collectedAt,
     note: input.note?.trim() || null,
     screenshotUrl: input.screenshotUrl || null,
+    ...(input.paidBy ? { paidBy: input.paidBy } : {}),
     ...(input.by ? { byId: input.by.uid, byName: input.by.name } : {}),
   };
 }
@@ -219,7 +254,7 @@ export function withPayment(item: SaleDetail, payment: SalePayment, lead?: Lead 
     const opening = paymentEvents(item, lead)[0];
     if (opening.amount > 0) {
       return [
-        { id: "pay_opening", amount: opening.amount, collectedAt: item.submittedAt, note: "Paid at sale" },
+        { id: "pay_opening", amount: opening.amount, collectedAt: item.submittedAt, note: "Paid at sale", ...(item.paidBy ? { paidBy: item.paidBy } : {}) },
         payment,
       ];
     }

@@ -50,12 +50,18 @@ const clone = <T,>(v: T): T => {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Test helpers. */
-export function __reset() { docs.clear(); listeners.clear(); failing.clear(); autoId = 0; }
+export function __reset() { docs.clear(); listeners.clear(); failing.clear(); unindexed.clear(); unanswered.clear(); autoId = 0; }
 /**
  * Make every listener opened from now on for this collection (or document) path fail, the way a
  * denied or broken read does — its error callback is called and it never delivers.
  */
 export function __failReads(path: string) { failing.add(path); }
+/** The device has nothing of this collection and the server has not answered: "none", out of its own store, as Firestore says it without internet. */
+export function __unanswered(path: string) { unanswered.add(path); }
+/** Now it has. */
+export function __answer(path: string) { unanswered.delete(path); notify(); }
+/** This collection has no composite index: an equality together with a range on another field is refused, as Firestore refuses it. */
+export function __missingIndex(path: string) { unindexed.add(path); }
 export function __seed(path: string, data: Data) { docs.set(path, resolveAll(clone(data))); notify(); }
 export function __read(path: string): Data | undefined { return docs.has(path) ? clone(docs.get(path)!) : undefined; }
 export function __all(collectionPath: string): (Data & { id: string })[] {
@@ -80,6 +86,9 @@ type Constraint =
 interface Query { type: "query"; path: string; constraints: Constraint[] }
 
 export const getFirestore = () => ({});
+export const terminate = async () => undefined;
+export const clearIndexedDbPersistence = async () => undefined;
+export const waitForPendingWrites = async () => undefined;
 export const initializeFirestore = () => ({});
 export const memoryLocalCache = () => ({});
 export const persistentLocalCache = () => ({});
@@ -157,33 +166,57 @@ function run(q: Query): { id: string; path: string; data: Data }[] {
 
 // ── Snapshots ───────────────────────────────────────────────────────────────────────────────────
 
+/** Everything here is the server's own answer. */
+const metadata = { fromCache: false, hasPendingWrites: false };
 const docSnap = (ref: DocRef, data: Data | undefined) => ({
-  id: ref.id, ref, exists: () => data !== undefined, data: () => (data === undefined ? undefined : clone(data)),
+  id: ref.id, ref, metadata, exists: () => data !== undefined, data: () => (data === undefined ? undefined : clone(data)),
   get: (field: string) => (data === undefined ? undefined : clone(valueAt(data, ref.id, field))),
 });
-const querySnap = (q: Query) => {
-  const found = run(q).map((r) => docSnap(doc(null, r.path), r.data));
-  return { docs: found, empty: found.length === 0, size: found.length, forEach: (cb: (d: (typeof found)[number]) => void) => found.forEach(cb) };
+const querySnap = (q: Query, seen: Map<string, string> = new Map(), unknown = false) => {
+  const found = unknown ? [] : run(q).map((r) => docSnap(doc(null, r.path), r.data));
+  const now = new Map(found.map((d) => [d.id, JSON.stringify(d.data())]));
+  /** What is different from the snapshot this listener had before. */
+  const changes = [
+    ...found.filter((d) => seen.get(d.id) !== now.get(d.id)).map((d) => ({ type: seen.has(d.id) ? "modified" : "added", doc: d as { id: string } })),
+    ...[...seen.keys()].filter((id) => !now.has(id)).map((id) => ({ type: "removed", doc: { id } })),
+  ];
+  return { now, docChanges: () => changes, metadata: unknown ? { ...metadata, fromCache: true } : metadata, docs: found, empty: found.length === 0, size: found.length, forEach: (cb: (d: (typeof found)[number]) => void) => found.forEach(cb) };
 };
 
 export const getDoc = async (ref: DocRef) => docSnap(ref, docs.get(ref.path));
 export const getDocFromServer = getDoc;
 export const getDocFromCache = getDoc;
-export const getDocs = async (q: Query | CollectionRef) => querySnap(q.type === "query" ? q : query(q));
+export const getDocs = async (q: Query | CollectionRef) => {
+  if (failing.has(q.path)) throw new Error("permission-denied (memoryFirestore.__failReads)");
+  if (needsIndex(q)) throw noIndexError();
+  return querySnap(q.type === "query" ? q : query(q));
+};
 export const getDocsFromServer = getDocs;
 
-type Listener = { target: DocRef | Query; next: (snap: unknown) => void; last?: string };
+type Listener = { target: DocRef | Query; next: (snap: unknown) => void; last?: string; seen?: Map<string, string>; withMeta: boolean };
 const listeners = new Set<Listener>();
 const failing = new Set<string>();
+const unanswered = new Set<string>();
+const unindexed = new Set<string>();
+const noIndexError = () => Object.assign(new Error("The query requires an index (memoryFirestore.__missingIndex)"), { code: "failed-precondition" });
+function needsIndex(target: DocRef | Query | CollectionRef): boolean {
+  if (target.type !== "query" || !unindexed.has(target.path)) return false;
+  const fields = (ops: string[]) => target.constraints.flatMap((c) => (c.kind === "where" && ops.includes(c.op) ? [segmentsOf(c.field).join(".")] : []));
+  const equal = fields(["==", "in", "array-contains"]), ranged = fields(["<", "<=", ">", ">="]);
+  return equal.length > 0 && ranged.some((f) => !equal.includes(f));
+}
 
 function deliver(l: Listener) {
-  const snap = l.target.type === "document" ? docSnap(l.target, docs.get(l.target.path)) : querySnap(l.target);
+  const unknown = unanswered.has(l.target.path);
+  const snap = l.target.type === "document" ? docSnap(l.target, docs.get(l.target.path)) : querySnap(l.target, l.seen, unknown);
+  // Like Firestore: a listener hears again only when what it sees has changed; one that asked for it (`includeMetadataChanges`) also when
+  // the server has confirmed it.
   const key = l.target.type === "document"
     ? JSON.stringify(docs.get(l.target.path) ?? null)
-    : JSON.stringify((snap as ReturnType<typeof querySnap>).docs.map((d) => [d.id, d.data()]));
-  // Like Firestore: a listener hears again only when what it sees has changed.
+    : JSON.stringify([...(snap as ReturnType<typeof querySnap>).now, l.withMeta && unknown]);
   if (key === l.last) return;
   l.last = key;
+  if (l.target.type !== "document") l.seen = (snap as ReturnType<typeof querySnap>).now;
   l.next(snap);
 }
 function notify() { for (const l of [...listeners]) if (listeners.has(l)) deliver(l); }
@@ -202,7 +235,11 @@ export function onSnapshot(
     queueMicrotask(() => _error?.(new Error("permission-denied (memoryFirestore.__failReads)")));
     return () => undefined;
   }
-  const l: Listener = { target: target.type === "collection" ? query(target) : target, next: next as (snap: unknown) => void };
+  if (needsIndex(target)) {
+    queueMicrotask(() => _error?.(noIndexError()));
+    return () => undefined;
+  }
+  const l: Listener = { target: target.type === "collection" ? query(target) : target, next: next as (snap: unknown) => void, withMeta: withOptions && !!(nextOrOptions as { includeMetadataChanges?: boolean }).includeMetadataChanges };
   listeners.add(l);
   // The first answer arrives asynchronously, as it does from the SDK.
   queueMicrotask(() => { if (listeners.has(l)) deliver(l); });

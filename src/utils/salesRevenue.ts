@@ -1,6 +1,6 @@
-import { categoryLabel } from "@/utils/serviceCatalog";
-import { collectedInDays, saleDay, saleItemsOf } from "@/utils/salePayments";
-import type { Lead, SaleDetail } from "@/types";
+import { categoryLabel } from "./serviceCatalog.js";
+import { collectedInDays, saleDay, saleItemsOf } from "./salePayments.js";
+import type { Lead, SaleDetail } from "../types/index.js";
 
 // Re-exported: these moved to utils/salePayments, which owns the sale-money model, and a dozen
 // screens already import them from here.

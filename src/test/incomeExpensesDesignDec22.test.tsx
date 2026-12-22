@@ -48,7 +48,8 @@ const as = (role: string) => useAuthStore.setState({ user: { uid: "acc", name: "
 
 async function open(ready = "account-DTS") {
   render(<MemoryRouter><IncomeExpenses /></MemoryRouter>);
-  if (ready) await waitFor(() => tid(ready));
+  // The accounts come first, and tell from which day the rest is read: the page is ready when the figures are.
+  if (ready) await waitFor(() => { tid(ready); expect(tid("hero")).not.toHaveAttribute("aria-busy"); });
 }
 async function addExpense(amount?: string) {
   fireEvent.click(tid("add-expense"));
@@ -69,30 +70,67 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("the first visit", () => {
-  it("is one card that says what to do; the first account is three taps, and the page fills itself", async () => {
+  it("is one card that says what to do; the balances are typed on one sheet, and the page fills itself", async () => {
     await open("");
-    await screen.findByText("Set up your accounts");
+    await screen.findByText("Start with what you have");
     expect(find("hero")).toBeNull();
     expect(find("money-list")).toBeNull();
 
-    fireEvent.click(button("Add accounts"));
-    fireEvent.click(await waitFor(() => tid("suggest-DTS")));
-    fireEvent.change(tid("opening-balance"), { target: { value: "50,000" } });
-    fireEvent.click(tid("save-account"));
+    fireEvent.click(tid("start-count"));
+    await waitFor(() => tid("start-amount-0"));
+    // Nothing typed is no answer; one of three is enough.
+    fireEvent.click(tid("save-start"));
+    expect(tid("start-error").textContent).toContain("at least one");
+    fireEvent.change(tid("start-name-0"), { target: { value: "DTS" } });
+    fireEvent.change(tid("start-amount-0"), { target: { value: "50,000" } });
+    fireEvent.change(tid("start-amount-1"), { target: { value: "1,250.50" } });
+    expect(tid("start-total").textContent).toContain("₹51,250.50");
+    fireEvent.click(tid("save-start"));
 
-    // The list itself shows what was done: the new row lights up, and no message lies over it.
-    const row = await screen.findByRole("button", { name: "Edit DTS" });
-    expect(row).toHaveAttribute("data-fresh", "true");
-    expect(row.textContent).toContain("₹50,000");
-    expect(toast).not.toHaveBeenCalled();
-    expect(mem.__all("money_accounts")[0]).toMatchObject({ name: "DTS", kind: "bank", openingBalance: 50000, openingDate: "2026-12-22", salesLand: true });
-    await waitFor(() => expect(tid("hero-total").textContent).toContain("₹50,000"));
+    await waitFor(() => expect(tid("hero-total").textContent).toContain("₹51,250.50"));
+    const saved = mem.__all("money_accounts").sort((a, b) => Number(a.order) - Number(b.order));
+    expect(saved).toHaveLength(2); // the personal account was left empty: it is left out
+    expect(saved[0]).toMatchObject({ name: "DTS", kind: "bank", openingBalance: 50000, openingDate: "2026-12-22", salesLand: true, archived: false });
+    expect(saved[1]).toMatchObject({ name: "Cash", kind: "cash", openingBalance: 1250.5, salesLand: false });
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Counting from now", description: "₹51,250.50 in 2 accounts" }));
+    await gone("save-start");
+  });
+  it("a sale of this morning is in the balance that is typed: it is not added again", async () => {
+    mem.__seed("leads/l1", { displayName: "Ravi Stores", assignedTo: "s1", saleDone: true, lastUpdated: mem.Timestamp.fromDate(new Date("2026-12-22T04:00:00.000Z")), saleItems: [
+      { saleId: "l1_1", category: "promotional", amount: 3000, verificationStatus: "verified", submittedAt: mem.Timestamp.fromDate(new Date("2026-12-22T04:00:00.000Z")) },
+      { saleId: "l1_2", category: "promotional", amount: 2000, paidBy: "cash", verificationStatus: "verified", submittedAt: mem.Timestamp.fromDate(new Date("2026-12-22T04:10:00.000Z")) },
+    ] });
+    await open("");
+    // Money that came in today is on the page already, so it is not the empty first visit: the card stands above it.
+    fireEvent.click(await waitFor(() => tid("start-count")));
+    await waitFor(() => tid("start-amount-0"));
+    fireEvent.change(tid("start-amount-0"), { target: { value: "80000" } });
+    fireEvent.change(tid("start-amount-1"), { target: { value: "2500" } });
+    fireEvent.click(tid("save-start"));
+    await waitFor(() => expect(tid("hero-total").textContent).toContain("₹82,500"));
+    expect(tid("account-DTS bank").textContent).toContain("₹80,000");
+    expect(tid("account-Cash").textContent).toContain("₹2,500");
+    // The sales themselves still show, as today's income.
+    expect(hero()).toContain("₹5,000");
+  });
+  it("later the same sheet types all of them again; what is left empty stays as it is", async () => {
+    account("dts", { salesLand: true, openingDate: "2026-12-22", openingBalance: 100 }); account("cash", { kind: "cash", order: 2, openingBalance: 40, openingDate: "2026-12-10" });
+    await open();
+    fireEvent.click(tid("manage-accounts"));
+    fireEvent.click(await waitFor(() => tid("type-all")));
+    await waitFor(() => tid("start-amount-0"));
+    expect(document.body.textContent).toContain("The app says ₹100");
+    fireEvent.change(tid("start-amount-1"), { target: { value: "0" } }); // the cash box is empty
+    fireEvent.click(tid("save-start"));
+    await waitFor(() => expect(tid("hero-total").textContent).toMatch(/₹100$/));
+    expect(mem.__read("money_accounts/cash")).toMatchObject({ openingBalance: 0, openingDate: "2026-12-22" });
+    expect(mem.__read("money_accounts/dts")).toMatchObject({ openingBalance: 100, openingDate: "2026-12-22" });
   });
   it("a reader is not asked to do what only an admin can", async () => {
     as("tech_team_leader");
     await open("");
     await screen.findByText("No accounts yet");
-    expect(screen.queryByRole("button", { name: "Add accounts" })).toBeNull();
+    expect(find("start-count")).toBeNull();
     expect(find("add-expense")).toBeNull();
   });
 });
@@ -101,10 +139,10 @@ describe("while the book loads", () => {
   it("says no figure it does not know; an expense can be started, and gets the usual account when it comes", async () => {
     account("dts", { salesLand: true }); account("cash", { kind: "cash", openingBalance: 900, order: 2 });
     held.on = true;
-    await open("hero");
+    await open(""); await waitFor(() => tid("hero"));
     const page = document.body.textContent!;
     expect(page).toContain("Total money");
-    for (const untrue of ["₹0", "0 entries", "Money left", "No change", "Nothing here yet", "Set up your accounts"]) expect(page).not.toContain(untrue);
+    for (const untrue of ["₹0", "0 entries", "Money left", "No change", "Nothing here yet", "Start with what you have"]) expect(page).not.toContain(untrue);
     fireEvent.click(screen.getByRole("tab", { name: "Insights" }));
     expect(document.body.textContent).not.toContain("No money went out");
 
@@ -159,8 +197,8 @@ describe("one entry", () => {
     await waitFor(() => expect(mem.__read("expenses/e1")).toMatchObject({ amount: 12500, party: "Landlord" }));
   });
   it("a sale that came in by itself says so and cannot be changed here", async () => {
-    const at = { seconds: Math.floor(new Date("2026-12-15T12:00:00").getTime() / 1000) };
-    mem.__seed("leads/l1", { displayName: "Shree Stores", createdAt: at, saleItems: [{ saleId: "l1_1", category: "poster", packageKey: "p", amount: 999, verificationStatus: "verified", submittedAt: at }] });
+    const at = mem.Timestamp.fromDate(new Date("2026-12-15T12:00:00"));
+    mem.__seed("leads/l1", { displayName: "Shree Stores", createdAt: at, lastUpdated: at, saleDone: true, saleItems: [{ saleId: "l1_1", category: "poster", packageKey: "p", amount: 999, verificationStatus: "verified", submittedAt: at }] });
     await open();
     fireEvent.click(await screen.findByRole("button", { name: /Shree Stores/ }));
     const sheet = await screen.findByRole("dialog", { name: "Income" });
@@ -288,9 +326,24 @@ describe("adding", () => {
     expect(tid("amount")).toHaveValue("2,499");
     expect(tid("mode-income")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Received from")).toHaveValue("Lakshmi Stores");
+    // What it was for, only a person knows: the usual category does not stand there to be saved unseen.
+    const chips = () => screen.getByRole("group", { name: "Category" });
+    expect(chips().querySelector("[aria-pressed=true]")).toBeNull();
+    fireEvent.click(tid("save-money"));
+    await waitFor(() => expect(tid("money-error").textContent).toBe("Choose a category."));
+    fireEvent.click(button("Refund received", chips()));
     fireEvent.click(tid("save-money"));
     await waitFor(() => expect(mem.__all("other_income")).toHaveLength(1));
-    expect(mem.__all("other_income")[0]).toMatchObject({ amount: 2499, date: "2026-12-20", receiptUrl: "https://res.cloudinary.com/x/upi.png" });
+    expect(mem.__all("other_income")[0]).toMatchObject({ amount: 2499, date: "2026-12-20", category: "Refund received", receiptUrl: "https://res.cloudinary.com/x/upi.png" });
+    await gone("amount");
+
+    // The next one from the same shop knows it.
+    await addExpense();
+    drop(shot());
+    await screen.findByText(/Filled in the type, amount, day, name, note and category/);
+    expect(button("Refund received", chips())).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(tid("save-money"));
+    await waitFor(() => expect(mem.__all("other_income")).toHaveLength(2));
     await gone("amount");
 
     await addExpense("70");
@@ -298,6 +351,7 @@ describe("adding", () => {
     await screen.findByText("Screenshot attached");
     expect(tid("amount")).toHaveValue("70");
     expect(tid("mode-expense")).toHaveAttribute("aria-pressed", "true");
+    expect(chips().querySelector("[aria-pressed=true]")).not.toBeNull();
   });
   it("a file that is not a picture is refused before anything is sent", async () => {
     await open();

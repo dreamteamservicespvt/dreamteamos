@@ -17,7 +17,7 @@ const entries = (n: number) => (n === 1 ? "1 entry" : `${n} entries`);
 /** Room for the widest of these figures, in ems. */
 const widest = (figures: number[], paise?: number) => Math.max(...figures.map((n) => emsOf(formatMoney(n), paise)));
 
-export default function BalanceHero({ label, skin, value, now, points, change, totals, moved, span, today, loading, chartNote, viewOnly, period, totalRef }: {
+export default function BalanceHero({ label, skin, value, now, points, change, totals, moved, span, today, loading, chartNote, viewOnly, period, foot, totalRef }: {
   label: string;
   /** The chosen account's card; none for all accounts together. */
   skin?: AccountSkin;
@@ -38,6 +38,8 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
   chartNote: string | null;
   viewOnly: boolean;
   period: React.ReactNode;
+  /** Whether the bank says the same, for one account. */
+  foot?: React.ReactNode;
   totalRef: React.RefObject<HTMLParagraphElement>;
 }) {
   const [active, setActive] = useState<number | null>(null);
@@ -100,6 +102,7 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
           </div>
         )}
       </dl>
+      {foot}
     </section>
   );
 }

@@ -1,0 +1,246 @@
+/**
+ * `api/money` (2026-12-22): who is told when money moves, once, and what the two daily notices say. Runs on the in-memory Firestore behind a small
+ * stand-in for firebase-admin; no push leaves this test.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Timestamp, __all, __missingIndex, __read, __reset, __seed } from "./memoryFirestore";
+
+const h = vi.hoisted(() => ({ tokens: new Map<string, string>(), pushed: [] as { token: string; data: Record<string, string>; webpush: { headers: Record<string, string> } }[], dead: new Set<string>() }));
+
+vi.mock("firebase-admin", async () => {
+  const mem = await import("./memoryFirestore");
+  const wrap = (d: { id: string; exists: () => boolean; data: () => unknown }) => ({ id: d.id, exists: d.exists(), data: () => d.data() });
+  const docRef = (path: string) => {
+    const ref = mem.doc(null, path);
+    return {
+      get: async () => wrap(await mem.getDoc(ref)),
+      set: async (data: Record<string, unknown>, o?: { merge?: boolean }) => mem.setDoc(ref, data, o),
+      delete: async () => mem.deleteDoc(ref),
+      create: async (data: Record<string, unknown>) => {
+        if ((await mem.getDoc(ref)).exists()) throw Object.assign(new Error("6 ALREADY_EXISTS"), { code: 6 });
+        const blank = Object.entries(data).find(([, v]) => v === undefined);
+        if (blank) throw new Error(`undefined in ${blank[0]}`);
+        await mem.setDoc(ref, data);
+      },
+    };
+  };
+  const col = (path: string, filters: ReturnType<typeof mem.where>[] = []) => ({
+    where: (f: string, op: string, v: unknown) => col(path, [...filters, mem.where(f, op, v)]),
+    doc: (id: string) => docRef(`${path}/${id}`),
+    get: async () => ({ docs: (await mem.getDocs(mem.query(mem.collection(null, path), ...filters))).docs.map(wrap) }),
+  });
+  const db = {
+    collection: (p: string) => col(p), doc: docRef,
+    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ get: (r: ReturnType<typeof docRef>) => r.get(), set: (r: ReturnType<typeof docRef>, d: Record<string, unknown>, o?: { merge?: boolean }) => { void r.set(d, o); } }),
+  };
+  const admin = {
+    apps: [{}], initializeApp: () => undefined, credential: { cert: () => ({}) },
+    auth: () => ({ verifyIdToken: async (t: string) => { const uid = h.tokens.get(t); if (!uid) throw new Error("bad token"); return { uid }; } }),
+    firestore: Object.assign(() => db, { FieldValue: { serverTimestamp: mem.serverTimestamp }, Timestamp: { fromMillis: (ms: number) => mem.Timestamp.fromMillis(ms) } }),
+    messaging: () => ({
+      sendEach: async (all: (typeof h.pushed)[number][]) => {
+        h.pushed.push(...all);
+        const responses = all.map((m) => (h.dead.has(m.token) ? { success: false, error: { code: "messaging/registration-token-not-registered" } } : { success: true }));
+        return { responses, successCount: responses.filter((r) => r.success).length };
+      },
+    }),
+  };
+  return { default: admin };
+});
+
+import handler from "../../api/money";
+
+interface Answer { statusCode: number; body: { error?: string; told?: number; rang?: number; ran?: boolean; why?: string; phones?: number }; headers: Record<string, string> }
+async function call(method: string, token?: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer> {
+  const res = {
+    statusCode: 200, body: {} as Answer["body"], headers: {} as Record<string, string>,
+    setHeader(k: string, v: string) { res.headers[k] = v; return res; },
+    status(c: number) { res.statusCode = c; return res; },
+    json(b: Answer["body"]) { res.body = b; return res; },
+    end() { return res; },
+  };
+  await (handler as unknown as (q: unknown, r: typeof res) => Promise<unknown>)({ method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body }, res);
+  return res;
+}
+
+const at = (iso: string) => new Date(`${iso}+05:30`).getTime();
+const stamp = (iso: string) => Timestamp.fromMillis(at(iso));
+const rows = () => __all("notifications").sort((a, b) => (a.id < b.id ? -1 : 1));
+const expense = { id: "ev1", at: 0, act: "added", what: "expense", key: "expense#x1", amount: 4500, category: "Rent", description: "Office rent", account: "DTS bank" };
+const tell = (token: string, over: Record<string, unknown> = {}) => call("POST", token, { action: "tell", event: { ...expense, at: Date.now(), ...over } });
+
+beforeEach(() => {
+  __reset(); h.tokens.clear(); h.pushed.length = 0; h.dead.clear(); delete process.env.CRON_SECRET;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(at("2026-12-23T11:00:00"));
+  for (const [uid, name, role] of [["srinu", "Srinu", "tech_admin"], ["gov", "Govardhan", "sales_admin"], ["boss", "Boss", "main_admin"], ["acc", "Accounts", "accounts_admin"], ["mem", "Member", "tech_member"]]) {
+    __seed(`users/${uid}`, { name, role, isActive: true });
+    h.tokens.set(`t_${uid}`, uid);
+  }
+  __seed("users/old", { name: "Old", role: "sales_admin", isActive: false });
+  h.tokens.set("t_old", "old");
+  __seed("money_devices/phoneS", { userId: "srinu", token: "phoneS" });
+  __seed("money_devices/phoneG", { userId: "gov", token: "phoneG" });
+  __seed("money_devices/tabG", { userId: "gov", token: "tabG" });
+  // DTS-OS's own devices are another app's: never rung from here.
+  __seed("fcmTokens/osB", { userId: "boss", token: "osB" });
+});
+afterEach(() => { vi.useRealTimers(); });
+
+describe("who may tell", () => {
+  it("only a signed-in, active money admin", async () => {
+    expect((await call("POST", undefined, { action: "tell", event: expense })).statusCode).toBe(401);
+    expect((await call("POST", "nobody", { action: "tell", event: expense })).statusCode).toBe(401);
+    expect((await tell("t_mem")).statusCode).toBe(403);
+    expect((await tell("t_old")).statusCode).toBe(403);
+    expect((await tell("t_srinu", { act: "burn" })).statusCode).toBe(400);
+    expect((await call("POST", "t_srinu", { action: "wipe" })).statusCode).toBe(400);
+    expect((await call("PUT", "t_srinu")).statusCode).toBe(405);
+    expect(rows()).toHaveLength(0);
+  });
+  it("answers the two apps' addresses and no other page's", async () => {
+    expect((await call("OPTIONS", undefined, undefined, { origin: "https://dtsmoney.vercel.app" })).headers["Access-Control-Allow-Origin"]).toBe("https://dtsmoney.vercel.app");
+    expect((await call("OPTIONS", undefined, undefined, { origin: "https://dreamteamos.vercel.app" })).headers["Access-Control-Allow-Origin"]).toBe("https://dreamteamos.vercel.app");
+    expect((await call("OPTIONS", undefined, undefined, { origin: "https://dtsmoney.vercel.app.evil.example" })).headers).not.toHaveProperty("Access-Control-Allow-Origin");
+  });
+});
+
+describe("an expense was added", () => {
+  it("a row for each of the four admins, and a push to every phone with the app", async () => {
+    const r = await tell("t_srinu");
+    expect(r.body).toMatchObject({ told: 4, rang: 3 });
+    const all = rows();
+    expect(all.map((x) => x.userId).sort()).toEqual(["acc", "boss", "gov", "srinu"]);
+    expect(all.find((x) => x.userId === "gov")).toMatchObject({
+      app: "money", type: "money_added", title: "₹4,500 spent · Rent", message: "Office rent · DTS bank · added by Srinu", read: false,
+      link: "/sales-admin/money?entry=expense%23x1", meta: { key: "expense#x1", category: "Rent", amount: 4500, what: "expense", by: "srinu" },
+    });
+    expect(h.pushed.map((p) => p.token).sort()).toEqual(["phoneG", "phoneS", "tabG"]);
+    expect(h.pushed.find((p) => p.token === "phoneG")).toMatchObject({ data: { app: "money", title: "₹4,500 spent · Rent", link: "/money?entry=expense%23x1" }, webpush: { headers: { Urgency: "high" } } });
+  });
+  it("the one who did it has it as already read, and their phone hears it quietly", async () => {
+    await tell("t_srinu");
+    expect(rows().find((x) => x.userId === "srinu")).toMatchObject({ read: true, meta: { own: true } });
+    expect(h.pushed.find((p) => p.token === "phoneS")).toMatchObject({ data: { own: "1" }, webpush: { headers: { Urgency: "normal" } } });
+    expect(h.pushed.find((p) => p.token === "phoneG")!.data).not.toHaveProperty("own");
+  });
+  it("sent twice (a bad connection), it is told once", async () => {
+    const when = Date.now();
+    await tell("t_srinu", { at: when });
+    expect((await tell("t_srinu", { at: when })).body).toMatchObject({ told: 0, rang: 0 });
+    expect(rows()).toHaveLength(4);
+    expect(h.pushed).toHaveLength(3);
+  });
+  it("read by id, the newest comes first", async () => {
+    await tell("t_srinu", { id: "a", at: Date.now() - 5000, amount: 1 });
+    await tell("t_srinu", { id: "b", at: Date.now(), amount: 2 });
+    expect(rows().filter((x) => x.userId === "gov").map((x) => (x.meta as { amount?: number }).amount)).toEqual([2, 1]);
+  });
+  it("switched off, the phone stays quiet and the bell keeps it", async () => {
+    __seed("users/gov", { name: "Govardhan", role: "sales_admin", isActive: true, moneyNotify: { entries: false } });
+    __seed("users/srinu", { name: "Srinu", role: "tech_admin", isActive: true, moneyNotify: { own: false } });
+    expect((await tell("t_srinu")).body).toMatchObject({ told: 4, rang: 0 });
+    expect((await tell("t_gov", { id: "ev2" })).body).toMatchObject({ told: 4, rang: 3 }); // Srinu's phone, and Govardhan's own two
+  });
+  it("a phone that is gone is forgotten", async () => {
+    h.dead.add("tabG");
+    expect((await tell("t_srinu")).body).toMatchObject({ rang: 2 });
+    expect(__read("money_devices/tabG")).toBeUndefined();
+    expect(__read("money_devices/phoneG")).toBeDefined();
+  });
+  it("a deleted entry opens the book, not an entry that is gone", async () => {
+    await tell("t_gov", { act: "deleted" });
+    expect(rows().find((x) => x.userId === "srinu")).toMatchObject({ link: "/tech-admin/money", title: "Deleted: ₹4,500 · Rent" });
+    expect(h.pushed[0].data.link).toBe("/money");
+  });
+  it("news from a phone that was away for weeks is not told any more", async () => {
+    expect((await tell("t_srinu", { at: Date.now() - 20 * 86_400_000 })).body).toMatchObject({ told: 0 });
+    expect(rows()).toHaveLength(0);
+  });
+});
+
+it("a test rings the caller's own phones only, and leaves nothing in the bell", async () => {
+  expect((await call("POST", "t_gov", { action: "test" })).body).toMatchObject({ phones: 2, rang: 2 });
+  expect((await call("POST", "t_gov", { action: "test", token: "tabG" })).body).toMatchObject({ phones: 1, rang: 1 });
+  expect((await call("POST", "t_gov", { action: "test", token: "phoneS" })).body).toMatchObject({ phones: 0, rang: 0 });
+  expect(rows()).toHaveLength(0);
+});
+
+describe("the daily notices", () => {
+  const book = () => {
+    __seed("money_accounts/bank", { name: "DTS bank", kind: "bank", openingBalance: 100000, openingDate: "2026-12-23", salesLand: true, order: 1 });
+    __seed("money_accounts/cash", { name: "Cash", kind: "cash", openingBalance: 5000, openingDate: "2026-12-23", order: 2 });
+  };
+  const evening = (day = "2026-12-23") => { vi.setSystemTime(at(`${day}T20:45:00`)); return call("GET"); };
+  const morning = (day: string) => { vi.setSystemTime(at(`${day}T09:40:00`)); return call("GET"); };
+
+  it("the evening: the day in one line, with the sales and salaries that moved by themselves", async () => {
+    book();
+    __seed("expenses/a", { date: "2026-12-23", category: "Travel", description: "Auto", amount: 500.5, accountId: "cash", createdAt: stamp("2026-12-23T12:00:00") });
+    __seed("other_income/b", { date: "2026-12-23", category: "Refund", description: "Meta", amount: 1000, accountId: "bank", createdAt: stamp("2026-12-23T12:00:00") });
+    __seed("money_transfers/t", { date: "2026-12-23", amount: 2000, fromId: "bank", toId: "cash", createdAt: stamp("2026-12-23T12:00:00") });
+    __seed("expenses/older", { date: "2026-12-01", category: "Travel", description: "Before the start", amount: 9999, accountId: "cash" });
+    __seed("leads/l1", { saleDone: true, lastUpdated: stamp("2026-12-23T15:00:00"), displayName: "Sri Sai", assignedTo: "s", saleItems: [{ saleId: "s1", amount: 3000, category: "poster_development", verificationStatus: "verified", submittedAt: stamp("2026-12-23T15:00:00") }] });
+    __seed("payroll_lines/p1", { memberName: "Asha", month: "2026-11", netSalary: 10000, paymentStatus: "completed", paidAt: stamp("2026-12-23T00:10:00") });
+    const r = await evening();
+    expect(r.body).toMatchObject({ ran: true, told: 2, rang: 3 });
+    const row = rows().find((x) => x.userId === "gov")!;
+    expect(row.type).toBe("money_evening");
+    // 00:10 here is still the day before in the server's own time; the salary belongs to the 23rd.
+    expect(row).toMatchObject({ title: "Today: ₹4,000 in, ₹10,500.50 out", message: "The accounts hold ₹98,499.50." });
+    expect(rows().map((x) => x.userId).sort()).toEqual(["gov", "srinu"]); // nobody without the app
+  });
+  it("the evening says the same while the leads have no index yet", async () => {
+    book();
+    __missingIndex("leads");
+    __seed("leads/l1", { saleDone: true, lastUpdated: stamp("2026-12-23T15:00:00"), displayName: "Sri Sai", assignedTo: "s", saleItems: [{ saleId: "s1", amount: 3000, paidBy: "cash", category: "poster_development", verificationStatus: "verified", submittedAt: stamp("2026-12-23T15:00:00") }] });
+    expect((await evening()).body).toMatchObject({ ran: true, told: 2 });
+    expect(rows()[0].message).toBe("Today: ₹3,000 in, by itself. No expense was added today. The accounts hold ₹1,08,000.");
+  });
+  it("comes once a day, in its own hours, and only once the book has begun", async () => {
+    expect((await evening()).body).toMatchObject({ ran: true, told: 0 });
+    book();
+    expect((await evening()).body).toMatchObject({ ran: false, why: "done today" });
+    expect((await evening("2026-12-24")).body).toMatchObject({ ran: true, told: 2 });
+    expect(rows().find((x) => x.userId === "gov")).toMatchObject({ title: "Spent anything today?", link: "/sales-admin/money?add=expense" });
+    vi.setSystemTime(at("2026-12-24T15:00:00"));
+    expect((await call("GET")).statusCode).toBe(202);
+  });
+  it("a Sunday or a holiday with nothing on it is a day off", async () => {
+    book();
+    expect((await evening("2026-12-27")).body).toMatchObject({ ran: true, told: 0 });
+    __seed("holidays/2026-12-25", { name: "Christmas" });
+    expect((await evening("2026-12-25")).body).toMatchObject({ ran: true, told: 0 });
+  });
+  it("the first of the month: check the balances, on some days while it waits", async () => {
+    book();
+    expect((await morning("2027-01-01")).body).toMatchObject({ told: 2 });
+    expect(rows()[0]).toMatchObject({ type: "money_check_due", title: "December is over: check the balance", link: expect.stringContaining("?do=check") });
+    expect((await morning("2027-01-02")).body).toMatchObject({ told: 0 });
+    expect((await morning("2027-01-03")).body).toMatchObject({ told: 2 });
+    __seed("money_accounts/bank", { name: "DTS bank", kind: "bank", openingBalance: 1, openingDate: "2026-12-23", salesLand: true, order: 1, checks: [{ date: "2026-12-31", balance: 1, at: 1 }] });
+    __seed("money_accounts/cash", { name: "Cash", kind: "cash", openingBalance: 1, openingDate: "2026-12-23", order: 2, checks: [{ date: "2027-01-02", balance: 1, at: 1 }] });
+    expect((await morning("2027-01-07")).body).toMatchObject({ told: 0 });
+  });
+  it("the rent that is not added yet, on its day and three days later", async () => {
+    __seed("expenses/r", { date: "2026-12-05", category: "Rent", description: "Office rent Dec", amount: 25000 });
+    expect((await morning("2027-01-05")).body).toMatchObject({ told: 0 }); // nobody has typed a balance yet: the book has not begun
+    __seed("app_settings/money_reminders", {});
+    book();
+    expect((await morning("2027-01-05")).body).toMatchObject({ told: 2 });
+    expect(rows()[0]).toMatchObject({ type: "money_bills", title: "Office rent Jan: paid this month?", link: expect.stringContaining("?do=bills") });
+    expect((await morning("2027-01-06")).body).toMatchObject({ told: 0 });
+    expect((await morning("2027-01-08")).body).toMatchObject({ told: 2 });
+  });
+  it("switched off, or without the app, nobody is told", async () => {
+    book();
+    for (const uid of ["srinu", "gov"]) __seed(`users/${uid}`, { ...__read(`users/${uid}`), moneyNotify: { evening: false } });
+    expect((await evening()).body).toMatchObject({ told: 0 });
+  });
+  it("with a secret set, only its holder may start them; a failure can be tried again", async () => {
+    process.env.CRON_SECRET = "s3cret";
+    vi.setSystemTime(at("2026-12-23T20:45:00"));
+    expect((await call("GET")).statusCode).toBe(401);
+    expect((await call("GET", "s3cret")).body).toMatchObject({ ran: true });
+  });
+});

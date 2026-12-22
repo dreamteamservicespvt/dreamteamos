@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { format } from "date-fns";
 import { periodBounds, type PeriodFilter } from "@/utils/periodFilter";
 
@@ -80,7 +80,13 @@ export function liftSpeed(trail: Trail, at: number): number {
   return from ? (trail[trail.length - 1].pos - from.pos) / Math.max(1, at - from.at) : 0;
 }
 
-export interface Question { title: string; text: string; action: string }
+export interface Question {
+  title: string;
+  text: string;
+  action: string;
+  /** Nothing is lost by saying yes, so the button is not red. */
+  calm?: boolean;
+}
 export type OpenQuestion = Question & { answer: (yes: boolean) => void };
 
 /** "Are you sure?", asked in one line: `if (!(await ask({ … }))) return;`. `MoneyAlert` draws it. */
@@ -90,6 +96,62 @@ export function useQuestion(): { ask: (q: Question) => Promise<boolean>; questio
     setQuestion({ ...q, answer: (yes) => { resolve(yes); setQuestion(null); } });
   }), []);
   return { ask, question };
+}
+
+/** A short tap of the phone when something was done (Android; an iPhone has none for web apps). */
+export const buzz = (): void => { try { navigator.vibrate?.(12); } catch { /* not allowed here */ } };
+
+/** Is there internet, as far as the device knows? */
+export const useOnline = (): boolean => useSyncExternalStore((tell) => {
+  window.addEventListener("online", tell);
+  window.addEventListener("offline", tell);
+  return () => { window.removeEventListener("online", tell); window.removeEventListener("offline", tell); };
+}, () => navigator.onLine !== false);
+
+/** How much of the page an open keyboard covers: a phone does not tell the page, so what stands at the bottom asks for `--mn-kb`. */
+export function useKeyboardRoom(): void {
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const fit = () => document.documentElement.style.setProperty("--mn-kb", `${Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop))}px`);
+    fit();
+    view.addEventListener("resize", fit);
+    view.addEventListener("scroll", fit);
+    return () => {
+      view.removeEventListener("resize", fit);
+      view.removeEventListener("scroll", fit);
+      document.documentElement.style.removeProperty("--mn-kb");
+    };
+  }, []);
+}
+
+/** One press of the phone's back button (or its swipe from the edge), given to the page instead of leaving it. Chrome only. */
+interface BackPress { onclose: (() => void) | null; destroy: () => void }
+let backIsOff = false;
+const backers = new Set<() => void>();
+/** While the app is locked, back means what it always does: leave the app. What is open behind the lock must not close unseen. */
+export const holdBack = (off: boolean): void => { backIsOff = off; backers.forEach((run) => run()); };
+
+/**
+ * Back closes what is open, as in every app on the phone; without this it would leave the whole page, with a half-typed entry on it. Not on
+ * a computer, where the same thing listens to Escape, which has its own way here (`onEscape`).
+ */
+export function useBackCloses(run: () => void, on = true): void {
+  const latest = useRef(run);
+  useEffect(() => { latest.current = run; });
+  const off = useSyncExternalStore((tell) => { backers.add(tell); return () => { backers.delete(tell); }; }, () => backIsOff);
+  useEffect(() => {
+    const Press = (window as unknown as { CloseWatcher?: new () => BackPress }).CloseWatcher;
+    if (!on || off || !Press || !window.matchMedia?.("(pointer: coarse)").matches) return;
+    let press: BackPress | null = null, over = false;
+    const wait = () => {
+      try { press = new Press(); } catch { return; }
+      // Each of them hears one press. A sheet that is saving, or has only gone one step back, waits for the next.
+      press.onclose = () => { latest.current(); if (!over) wait(); };
+    };
+    wait();
+    return () => { over = true; press?.destroy(); };
+  }, [on, off]);
 }
 
 /**
@@ -102,6 +164,9 @@ export const emsOf = (text: string, paise = 1): number => {
   return point < 0 ? width(text) : width(text.slice(0, point)) + width(text.slice(point)) * paise;
 };
 export const fitVars = (ems: number): React.CSSProperties => ({ "--ems": Math.max(1, ems).toFixed(2) }) as React.CSSProperties;
+
+/** "DTS, Nova and Cash". */
+export const inWords = (list: string[]): string => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
 
 /** A share in whole percents. "0%" and "100%" are said only when it is exactly that: next to other rows they would be wrong. */
 export const shareText = (pct: number): string => (pct > 0 && pct < 1 ? "under 1%" : pct > 99 && pct < 100 ? "over 99%" : `${Math.round(pct)}%`);

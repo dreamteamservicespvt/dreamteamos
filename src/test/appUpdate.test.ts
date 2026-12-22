@@ -142,6 +142,14 @@ describe("safeToAutoApply", () => {
     expect(safeToAutoApply()).toBe(false);
   });
 
+  // The lock of DTS Money is a dialog too, but nobody is at work behind it (2026-12-22).
+  it("does not count the money app's lock, only what is open under it", () => {
+    document.body.innerHTML = '<div role="dialog" data-lock="">Unlock</div>';
+    expect(safeToAutoApply()).toBe(true);
+    document.body.innerHTML += '<div role="dialog">Add an expense</div>';
+    expect(safeToAutoApply()).toBe(false);
+  });
+
   it("refuses while a field has been typed into", () => {
     document.body.innerHTML = '<input type="text" />';
     (document.querySelector("input") as HTMLInputElement).value = "half a phone number";

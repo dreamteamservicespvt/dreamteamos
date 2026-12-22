@@ -82,8 +82,9 @@ export function safeToAutoApply(): boolean {
   if (updatesHeld()) return false;
   if (typeof document === "undefined") return true;
 
-  // An open dialog is a task in progress — a modal is never idle furniture.
-  if (document.querySelector('[role="dialog"], dialog[open]')) return false;
+  // An open dialog is a task in progress — a modal is never idle furniture. The one exception is DTS Money's lock: nobody is
+  // at work behind it (what lies under it, an open sheet, is a dialog of its own and still counts).
+  if (document.querySelector('[role="dialog"]:not([data-lock]), dialog[open]')) return false;
 
   const fields = document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
   for (const field of Array.from(fields)) {
@@ -144,8 +145,11 @@ export async function checkForUpdate(): Promise<string | null> {
  * telling it to step aside means the reload is served by the newest one. The reload itself goes to
  * a cache-busted URL so no intermediate cache can hand back the old index.html — the exact failure
  * that made reinstalling the app the only cure.
+ *
+ * `keepCaches`: DTS Money, whose worker always asks the server for the page first and keeps its files for the times without internet
+ * (`public/money-sw.js`). Emptied here, it could not be opened offline until it had been opened online once more.
  */
-export async function applyUpdate(): Promise<void> {
+export async function applyUpdate({ keepCaches = false }: { keepCaches?: boolean } = {}): Promise<void> {
   try {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
@@ -158,7 +162,7 @@ export async function applyUpdate(): Promise<void> {
 
   try {
     // Any Cache Storage entry from an older worker would otherwise outlive the update.
-    if ("caches" in window) {
+    if (!keepCaches && "caches" in window) {
       const keys = await caches.keys();
       await Promise.all(keys.map((k) => caches.delete(k)));
     }

@@ -1,0 +1,31 @@
+{
+  "id": "/money",
+  "name": "DTS Money",
+  "short_name": "DTS Money",
+  "description": "Income and expenses of Dream Team Services",
+  "lang": "en-IN",
+  "start_url": "/money",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "natural",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7",
+  "categories": ["finance", "business"],
+  "icons": [
+    { "src": "/dts-money/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/dts-money/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/dts-money/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/dts-money/badge-96.png", "sizes": "96x96", "type": "image/png", "purpose": "monochrome" }
+  ],
+  "shortcuts": [
+    { "name": "Add an expense", "short_name": "Expense", "url": "/money?add=expense", "icons": [{ "src": "/dts-money/shortcut-expense-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Add an income", "short_name": "Income", "url": "/money?add=income", "icons": [{ "src": "/dts-money/shortcut-income-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Transfer between accounts", "short_name": "Transfer", "url": "/money?add=transfer", "icons": [{ "src": "/dts-money/shortcut-transfer-96.png", "sizes": "96x96", "type": "image/png" }] }
+  ],
+  "share_target": {
+    "action": "/money/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "picture", "accept": ["image/*"] }] }
+  }
+}

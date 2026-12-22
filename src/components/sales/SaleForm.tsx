@@ -13,7 +13,7 @@
  * rules, the edit log. A second "quick sale" form would be a second copy of all of that, and the
  * two would part company the first time one of them was corrected.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Timestamp } from "firebase/firestore";
 import {
   StickyNote, Clock, IndianRupee, Loader2, Check, Upload, ExternalLink, Plus, Lock,
@@ -54,8 +54,9 @@ import {
   resolveModelSpec, withRequirementDefaults,
 } from "@/utils/adRequirement";
 import { CUSTOM_FESTIVAL_OPTION, WISHES_FESTIVALS, isListedFestival } from "@/utils/festivals";
-import { collectedOf, newPayment, withPayment } from "@/utils/salePayments";
+import { collectedOf, newPayment, openingPaidBy, withPayment } from "@/utils/salePayments";
 import SaleSection from "@/components/sales/SaleSection";
+import PaidByChoice from "@/components/sales/PaidByChoice";
 import SmmSaleFields, { type SmmSaleValue } from "@/components/sales/SmmSaleFields";
 import {
   commitmentsForPackage, platformsForPackage, quoteSmm, NO_ADDONS,
@@ -67,7 +68,7 @@ import { DEFAULT_SMM_CLIPS_PER_VIDEO, dayLabel, normaliseClipsPerVideo, renewalP
 import { continuesInto, saleMonthStartCheck, saleMonthStartDefault } from "@/utils/smmMonthDates";
 import { isoDay } from "@/utils/smmPlan";
 import { INVITATION_TYPES, invitationProblem, isForeverInvitations } from "@/utils/foreverInvitations";
-import type { AppUser, Lead, Order, SaleDetail, SaleInvitation, SaleEditEntry, SalePayment } from "@/types";
+import type { AppUser, Lead, Order, PaidBy, SaleDetail, SaleInvitation, SaleEditEntry, SalePayment } from "@/types";
 import type { SmmRenewalPrefill } from "@/types/smm";
 
 type TimestampLike = { toMillis?: () => number; seconds?: number } | null | undefined;
@@ -382,6 +383,16 @@ export default function SaleForm({
    */
   const laterPayments: SalePayment[] = ed?.partialPayment && Array.isArray(ed.payments) ? ed.payments.slice(1) : [];
   const laterCollected = laterPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  /** UPI / bank or cash, for the money taken at the sale: it decides which account that money is counted in (2026-12-22). */
+  const [paidBy, setPaidBy] = useState<PaidBy>(() => (ed ? openingPaidBy(ed) : "bank"));
+  const paidByName = useId();
+  /**
+   * The proof, in words that fit the answer. Cash has no screenshot, but it still needs a picture — of the notes or of the
+   * receipt — or "Cash" would be the way to record a sale with no proof at all.
+   */
+  const proof = paidBy === "cash"
+    ? { ask: "Upload a photo of the cash or receipt", done: "Cash photo uploaded", missing: "Upload a photo of the cash to continue", title: "Photo required", text: "Upload a photo of the cash, or of the receipt, before adding the sale." }
+    : { ask: "Upload payment screenshot", done: "Payment screenshot uploaded", missing: "Upload screenshot to continue", title: "Screenshot required", text: "Upload the payment screenshot before adding the sale." };
   const [screenshotUrl, setScreenshotUrl] = useState(ed?.paymentScreenshotUrl || "");
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -719,6 +730,7 @@ export default function SaleForm({
       collectedAt: prior[0]?.collectedAt || (editing && ed?.submittedAt) || Timestamp.now(),
       note: "Advance at sale",
       screenshotUrl: screenshotUrl || null,
+      paidBy,
       ...(saleFormUser ? { byId: saleFormUser.uid, byName: saleFormUser.name } : {}),
     };
     return [advance, ...prior.slice(1)];
@@ -738,8 +750,8 @@ export default function SaleForm({
    * other has no way of telling which of them is wrong.
    */
   const blockReason =
-    uploading ? "Uploading screenshot…"
-    : !screenshotUrl ? "Upload screenshot to continue"
+    uploading ? "Uploading…"
+    : !screenshotUrl ? proof.missing
     : dupChecking ? "Checking…"
     : isDuplicate && !hasProof ? "Add proof to continue"
     : languageMissing ? "Type the language to continue"
@@ -813,7 +825,7 @@ export default function SaleForm({
     try {
       const url = await uploadToCloudinary(file);
       setScreenshotUrl(url);
-      toast({ title: "Uploaded", description: "Payment screenshot uploaded." });
+      toast({ title: "Uploaded", description: `${proof.done}.` });
     } catch {
       toast({ title: "Error", description: "Upload failed.", variant: "destructive" });
     } finally {
@@ -871,11 +883,11 @@ export default function SaleForm({
       return;
     }
     if (uploading) {
-      toast({ title: "Hold on", description: "Wait for the payment screenshot to finish uploading.", variant: "destructive" });
+      toast({ title: "Hold on", description: "Wait for the picture to finish uploading.", variant: "destructive" });
       return;
     }
     if (!screenshotUrl) {
-      toast({ title: "Screenshot required", description: "Upload the payment screenshot before adding the sale.", variant: "destructive" });
+      toast({ title: proof.title, description: proof.text, variant: "destructive" });
       return;
     }
     if (isDuplicate && !hasProof) {
@@ -1003,6 +1015,7 @@ export default function SaleForm({
       // no payment list is one that was paid in full, which is the overwhelming majority.
       partialPayment: advanceCollected,
       payments: buildPayments(),
+      paidBy,
       // What the client earned, with the proof, and what it was worth.
       earnedDiscount: discount.reasons.length > 0 ? earned : null,
       earnedDiscountAmount: discount.earnedAmount || 0,
@@ -1278,8 +1291,9 @@ export default function SaleForm({
     setQuantity(5);
     setDiscountValue(0);
     setDiscountTouched(false);
-    // The screenshot and the earned discount belong to this payment, not the next one.
+    // The screenshot, how it was paid and the earned discount belong to this payment, not the next one.
     setScreenshotUrl("");
+    setPaidBy("bank");
     setReviewShot("");
     setReferralShot("");
   };
@@ -2482,7 +2496,8 @@ export default function SaleForm({
                   {laterPayments.map((p, i) => {
                     const ms = timestampMs(p.collectedAt);
                     const day = ms ? new Date(ms).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "";
-                    return `${formatCurrency(Number(p.amount) || 0)}${day ? ` (${day})` : ""}${i < laterPayments.length - 1 ? ", " : ""}`;
+                    const told = [day, p.paidBy === "cash" ? "cash" : ""].filter(Boolean).join(", ");
+                    return `${formatCurrency(Number(p.amount) || 0)}${told ? ` (${told})` : ""}${i < laterPayments.length - 1 ? ", " : ""}`;
                   }).join("")} — kept as recorded.
                 </p>
               )}
@@ -2495,19 +2510,21 @@ export default function SaleForm({
         </SaleSection>
       )}
 
+      <PaidByChoice value={paidBy} onChange={setPaidBy} name={paidByName} />
+
       <label className="block cursor-pointer">
         <div className={`border border-dashed rounded-md p-3 text-center transition-colors ${screenshotUrl ? "border-success/50" : "border-destructive/40 hover:border-primary/50"}`}>
           {uploading ? (
             <div className="flex items-center gap-2 justify-center text-xs text-primary">
-              <Loader2 size={16} className="animate-spin" /> Uploading screenshot…
+              <Loader2 size={16} className="animate-spin" /> Uploading…
             </div>
           ) : screenshotUrl ? (
             <div className="flex items-center gap-2 justify-center text-xs text-success">
-              <Check size={14} /> Payment screenshot uploaded
+              <Check size={14} /> {proof.done}
             </div>
           ) : (
             <div className="flex items-center gap-2 justify-center text-xs text-muted-foreground">
-              <Upload size={14} /> Upload payment screenshot <span className="text-destructive">*</span>
+              <Upload size={14} /> {proof.ask} <span className="text-destructive">*</span>
             </div>
           )}
         </div>

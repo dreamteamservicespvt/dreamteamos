@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { MotionConfig, motion, useDragControls, useIsPresent, type PanInfo } from "framer-motion";
 import { ChevronLeft, X } from "lucide-react";
-import { liftSpeed, onEscape, useGiveFocusBack, useMedia, type Trail } from "@/components/money/screen";
+import { liftSpeed, onEscape, useBackCloses, useGiveFocusBack, useKeyboardRoom, useMedia, type Trail } from "@/components/money/screen";
 
 /**
  * The one sheet of the money screen: it slides up from the bottom on a phone and can be pulled down to close; on a desktop
@@ -41,24 +41,13 @@ export default function MoneySheet({ title, onClose, onBack, locked = false, onS
   const sheet = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
-  useEffect(() => {
-    const view = window.visualViewport;
-    if (!view) return;
-    const fit = () => document.documentElement.style.setProperty("--mn-kb", `${Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop))}px`);
-    fit();
-    view.addEventListener("resize", fit);
-    view.addEventListener("scroll", fit);
-    return () => {
-      view.removeEventListener("resize", fit);
-      view.removeEventListener("scroll", fit);
-      document.documentElement.style.removeProperty("--mn-kb");
-    };
-  }, []);
+  useKeyboardRoom();
 
   // Radix would keep the page locked until the picture is gone.
   useEffect(() => { if (!present) document.body.style.removeProperty("pointer-events"); }, [present]);
 
   const close = () => { if (!locked) onClose(); };
+  useBackCloses(onBack && !locked ? onBack : close, present);
   // The finger's own events. Framer's velocity counts from the last frame it drew, which in Safari can be long before the touch: a
   // quick flick read eight times too slow there, and the sheet came back up (measured 2026-12-22).
   const trail = useRef<Trail>([]);

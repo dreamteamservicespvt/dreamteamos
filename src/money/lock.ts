@@ -1,0 +1,102 @@
+import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
+import { auth } from "@/services/firebase";
+import { MONEY_APP_NAME } from "@/utils/moneyApp";
+import { readLockAfter, recognised, toBytes, toText, type Asked, type LockAfter } from "@/utils/appLock";
+import { kept } from "@/money/device";
+
+/**
+ * Setting and opening the lock on this device (the rules are in `utils/appLock`). The phone keeps the key and the face; this app keeps only
+ * the key's name, per person.
+ */
+
+/** `off`: a computer on which the person chose no lock. A phone always has one. */
+export type Way = "phone" | "password" | "off";
+export interface LockKept { way: Way; /** The name of the key the phone made. */ key?: string }
+
+const KEY = (uid: string) => `dts.money.lock.${uid}`;
+const AFTER = "dts.money.lockAfter";
+
+export function readLock(uid: string): LockKept | null {
+  try {
+    const had = JSON.parse(kept.get(KEY(uid)) ?? "null") as LockKept | null;
+    return had?.way === "password" || had?.way === "off" || (had?.way === "phone" && had.key) ? had : null;
+  } catch { return null; }
+}
+export const keepLock = (uid: string, lock: LockKept | null): void => kept.set(KEY(uid), lock && JSON.stringify(lock));
+export const lockAfter = (): LockAfter => readLockAfter(kept.get(AFTER));
+export const keepLockAfter = (m: LockAfter): void => kept.set(AFTER, String(m));
+
+/** Can this phone recognise its owner for a web app? Not when it has no screen lock at all. */
+export async function phoneCanCheck(): Promise<boolean> {
+  try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; }
+}
+
+const ask = async (type: Asked["type"]): Promise<Asked> => ({
+  type, origin: location.origin, challenge: crypto.getRandomValues(new Uint8Array(32)),
+  hostHash: new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(location.hostname))),
+});
+
+/** Asks the phone to know this person from now on. False = they said no, or the phone could not. */
+export async function setPhoneLock(who: { uid: string; name: string; email: string }): Promise<boolean> {
+  try {
+    const asked = await ask("webauthn.create");
+    const made = await navigator.credentials.create({
+      publicKey: {
+        rp: { name: MONEY_APP_NAME },
+        user: { id: new TextEncoder().encode(who.uid).slice(0, 64), name: who.email || who.name, displayName: who.name },
+        challenge: asked.challenge,
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        // A key that lives on this phone alone, asked for by its name: nothing to choose from a list, nothing on other devices.
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+        attestation: "none", timeout: 90_000,
+      },
+    }) as PublicKeyCredential | null;
+    if (!made) return false;
+    const answer = made.response as AuthenticatorAttestationResponse;
+    if (!recognised({ clientData: answer.clientDataJSON, authData: answer.getAuthenticatorData?.() }, asked)) return false;
+    keepLock(who.uid, { way: "phone", key: toText(made.rawId) });
+    return true;
+  } catch { return false; }
+}
+
+/** One question to the phone at a time: a second one would cancel the first. */
+let asking: AbortController | null = null;
+export const isAsking = (): boolean => asking !== null;
+
+/** Asks the phone who is holding it. */
+export async function openWithPhone(key: string): Promise<boolean> {
+  asking?.abort();
+  const mine = asking = new AbortController();
+  try {
+    const asked = await ask("webauthn.get");
+    const got = await navigator.credentials.get({
+      signal: mine.signal,
+      publicKey: { challenge: asked.challenge, allowCredentials: [{ type: "public-key", id: toBytes(key), transports: ["internal"] }], userVerification: "required", timeout: 90_000 },
+    }) as PublicKeyCredential | null;
+    if (!got || got.id !== key) return false;
+    const answer = got.response as AuthenticatorAssertionResponse;
+    return recognised({ clientData: answer.clientDataJSON, authData: answer.authenticatorData }, asked);
+  } catch { return false; } finally { if (asking === mine) asking = null; }
+}
+
+/** Why the DTS password did not open it, or null when it did. Needs the internet. */
+export async function openWithPassword(password: string): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user?.email) return "Sign out and sign in again.";
+  try {
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+    return null;
+  } catch (e) { return authWords(e, "That is not the password."); }
+}
+
+const WRONG = ["auth/invalid-credential", "auth/invalid-login-credentials", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email", "auth/missing-password"];
+
+/** Firebase's codes in plain words. */
+export function authWords(e: unknown, wrong: string): string {
+  const code = String((e as { code?: unknown } | null)?.code ?? "");
+  if (WRONG.includes(code)) return wrong;
+  if (code === "auth/too-many-requests") return "Too many tries. Wait a few minutes and try again.";
+  if (code === "auth/network-request-failed") return "No internet. Check the connection and try again.";
+  if (code === "auth/user-disabled") return "This login is switched off. Ask the main admin.";
+  return "That did not work. Try again.";
+}

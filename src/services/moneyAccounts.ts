@@ -1,8 +1,8 @@
-import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch, type WriteBatch } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import {
-  accountFields, toMoneyAccount, toTransfer, transferFields, validateAccount, validateTransfer,
-  type AccountInput, type MoneyAccount, type Transfer, type TransferInput,
+  accountFields, accountsChange, linesToKeep, toMoneyAccount, toTransfer, transferFields, validateAccount, validateTransfer,
+  type AccountEdit, type AccountInput, type BalanceCheck, type LedgerLine, type MoneyAccount, type MoneyRecords, type Transfer, type TransferInput,
 } from "@/utils/moneyAccounts";
 
 /**
@@ -11,11 +11,17 @@ import {
  * name sits on every entry that went through it.
  */
 
-export function listenMoneyAccounts(onChange: (accounts: MoneyAccount[], loaded: boolean) => void, onError?: (e: Error) => void): () => void {
+/**
+ * The accounts, or nothing until it is known which there are. "No accounts" makes the page ask for the balances, so it must be the server's
+ * word: on a phone that never had the book, a slow line makes Firestore answer "none" out of its own empty store after ten seconds, and a
+ * second set of accounts would be typed (2026-12-23). For the same reason a refused read is not an empty list.
+ */
+export function listenMoneyAccounts(onChange: (accounts: MoneyAccount[]) => void, onRefused: (e: Error) => void): () => void {
   return onSnapshot(
     collection(db, "money_accounts"),
-    (snap) => onChange(snap.docs.map((d) => toMoneyAccount(d.id, d.data())), true),
-    (err) => { onChange([], true); onError?.(err); },
+    { includeMetadataChanges: true }, // or the server's own "none" would not be told: it changes nothing but who says it
+    (snap) => { if (!snap.empty || !snap.metadata.fromCache) onChange(snap.docs.map((d) => toMoneyAccount(d.id, d.data()))); },
+    onRefused,
   );
 }
 
@@ -27,41 +33,92 @@ export function listenTransfers(onChange: (transfers: Transfer[], loaded: boolea
   );
 }
 
-/** One account holds the sales: marking a new one clears the mark on the others, in the same pass. */
-async function clearOtherSalesMarks(keepId: string, accounts: MoneyAccount[]): Promise<void> {
-  await Promise.all(accounts.filter((a) => a.id !== keepId && a.salesLand).map((a) => updateDoc(doc(db, "money_accounts", a.id), { salesLand: false })));
+/** The lines each account keeps, and one account only taking the sales: written with the change itself, or not at all. */
+function settleOthers(batch: WriteBatch, accounts: MoneyAccount[], keep: Map<string, string[]>, salesGoTo?: string): void {
+  for (const a of accounts) {
+    const keys = keep.get(a.id);
+    const unmark = salesGoTo !== undefined && a.id !== salesGoTo && a.salesLand;
+    if (keys || unmark) batch.update(doc(db, "money_accounts", a.id), { ...(keys ? { holds: arrayUnion(...keys) } : {}), ...(unmark ? { salesLand: false } : {}) });
+  }
 }
 
-export async function addAccount(input: AccountInput, uid: string, today: string, existing: MoneyAccount[]): Promise<string> {
-  const problem = validateAccount(input, today, existing);
-  if (problem) throw new Error(problem);
-  const ref = await addDoc(collection(db, "money_accounts"), {
-    ...accountFields(input),
-    archived: false,
-    order: existing.reduce((m, a) => Math.max(m, a.order), 0) + 1,
-    createdBy: uid,
-    createdAt: serverTimestamp(),
+/** A new account's id, before it is saved (see `newMoneyId`). */
+export const newAccountId = (): string => doc(collection(db, "money_accounts")).id;
+
+/**
+ * Add or change accounts, all of them at once or none. `records`: everything the balances are counted from, for `accountsChange`: no change
+ * here moves money that is already in the books.
+ */
+export async function saveAccounts(edits: AccountEdit[], uid: string, today: string, existing: MoneyAccount[], records: MoneyRecords): Promise<void> {
+  const names = [...existing.filter((a) => !edits.some((e) => e.id === a.id)), ...edits.map((e) => ({ id: e.id, name: e.input.name }))];
+  for (const e of edits) {
+    const problem = validateAccount(e.input, today, names, e.id);
+    if (problem) throw new Error(problem);
+  }
+  const change = accountsChange(records, existing, edits);
+  const batch = writeBatch(db);
+  let order = existing.reduce((m, a) => Math.max(m, a.order), 0);
+  edits.forEach((e, i) => {
+    const ref = doc(db, "money_accounts", e.id), fields = accountFields(change.inputs[i]);
+    if (e.existing) batch.update(ref, { ...fields, updatedBy: uid, updatedAt: serverTimestamp() });
+    else batch.set(ref, { ...fields, archived: false, order: ++order, createdBy: uid, createdAt: serverTimestamp() });
   });
-  if (input.salesLand) await clearOtherSalesMarks(ref.id, existing);
-  return ref.id;
+  settleOthers(batch, existing, change.keep, edits.filter((e) => e.input.salesLand).pop()?.id);
+  await batch.commit();
 }
 
-export async function updateAccount(account: MoneyAccount, input: AccountInput, uid: string, today: string, existing: MoneyAccount[]): Promise<void> {
-  const problem = validateAccount(input, today, existing, account.id);
-  if (problem) throw new Error(problem);
-  await updateDoc(doc(db, "money_accounts", account.id), { ...accountFields(input), updatedBy: uid, updatedAt: serverTimestamp() });
-  if (input.salesLand) await clearOtherSalesMarks(account.id, existing);
+export async function addAccount(input: AccountInput, uid: string, today: string, existing: MoneyAccount[], records: MoneyRecords, id = newAccountId()): Promise<string> {
+  await saveAccounts([{ id, input }], uid, today, existing, records);
+  return id;
 }
 
-export async function setAccountArchived(account: MoneyAccount, archived: boolean): Promise<void> {
-  await updateDoc(doc(db, "money_accounts", account.id), { archived, ...(archived ? { salesLand: false } : {}) });
+export const updateAccount = (account: MoneyAccount, input: AccountInput, uid: string, today: string, existing: MoneyAccount[], records: MoneyRecords): Promise<void> =>
+  saveAccounts([{ id: account.id, existing: account, input }], uid, today, existing, records);
+
+export async function setAccountArchived(account: MoneyAccount, archived: boolean, existing: MoneyAccount[], records: MoneyRecords): Promise<void> {
+  const change = { archived, ...(archived ? { salesLand: false } : {}) };
+  const batch = writeBatch(db);
+  batch.update(doc(db, "money_accounts", account.id), change);
+  settleOthers(batch, existing, linesToKeep(records, existing, existing.map((a) => (a.id === account.id ? { ...a, ...change } : a))));
+  await batch.commit();
 }
 
-export async function addTransfer(input: TransferInput, uid: string, today: string): Promise<string> {
+/** Two years of monthly checks, or a month of daily ones. */
+const CHECKS_KEPT = 30;
+
+/** What the bank (or the cash box) really held on a day. A day checked again keeps the later answer. */
+export async function saveCheck(account: MoneyAccount, check: BalanceCheck): Promise<void> {
+  const checks = [check, ...(account.checks ?? []).filter((c) => c.date !== check.date)].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, CHECKS_KEPT);
+  await updateDoc(doc(db, "money_accounts", account.id), { checks });
+}
+
+/**
+ * Put one automatic line (a sale, a salary, an incentive) into the account its money really went through: a salary handed over in
+ * cash, a sale the client paid into the owner's own account. Only the line's key is kept, on the account that takes it; the
+ * line itself is still worked out from its sale or payment. Going back to its own account takes the key away again.
+ */
+export async function moveAutoLine(line: LedgerLine, toId: string, accounts: MoneyAccount[], uid: string): Promise<void> {
+  if (!line.auto) return;
+  const home = line.homeAccountId ?? line.accountId;
+  const stamp = { updatedBy: uid, updatedAt: serverTimestamp() };
+  const batch = writeBatch(db);
+  for (const a of accounts) {
+    const ref = doc(db, "money_accounts", a.id);
+    if (a.id === toId && toId !== home) batch.update(ref, { holds: arrayUnion(line.key), ...stamp });
+    // Also from the account it is in now: moved and taken back within a second, that account's list has not come back yet.
+    else if (a.holds?.includes(line.key) || (line.homeAccountId && a.id === line.accountId)) batch.update(ref, { holds: arrayRemove(line.key), ...stamp });
+  }
+  await batch.commit();
+}
+
+/** A new transfer's id, before it is saved (see `newMoneyId`). */
+export const newTransferId = (): string => doc(collection(db, "money_transfers")).id;
+
+export async function addTransfer(input: TransferInput, uid: string, today: string, id = newTransferId()): Promise<string> {
   const problem = validateTransfer(input, today);
   if (problem) throw new Error(problem);
-  const ref = await addDoc(collection(db, "money_transfers"), { ...transferFields(input), addedBy: uid, createdAt: serverTimestamp() });
-  return ref.id;
+  await setDoc(doc(db, "money_transfers", id), { ...transferFields(input), addedBy: uid, createdAt: serverTimestamp() });
+  return id;
 }
 
 export async function updateTransfer(existing: Transfer, input: TransferInput, uid: string, today: string): Promise<void> {

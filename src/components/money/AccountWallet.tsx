@@ -18,7 +18,7 @@ export type AccountFilter = "all" | (string & {});
 
 const STRIP = 56, OPEN = 126, TUCK = 22;
 
-export default function AccountWallet({ accounts, skins, figures, total, selected, onSelect, stacked, loading, onEdit }: {
+export default function AccountWallet({ accounts, skins, figures, total, selected, onSelect, stacked, loading, onEdit, onCheck }: {
   accounts: MoneyAccount[];
   skins: Map<string, AccountSkin>;
   figures: Map<string, AccountFigures>;
@@ -27,8 +27,9 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
   onSelect: (id: AccountFilter) => void;
   stacked: boolean;
   loading: boolean;
-  /** Opens the accounts sheet; absent for a reader. */
+  /** Opens the accounts sheet, and the check of a balance against the bank; absent for a reader. */
   onEdit?: () => void;
+  onCheck?: () => void;
 }) {
   const cards = [
     { id: "all", test: "account-all", name: "All accounts", Icon: Layers, skin: ALL_SKIN, balance: total, inflow: 0, outflow: 0, note: "" },
@@ -50,7 +51,10 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
     <section aria-label="Accounts">
       <div className="mn-bar-row">
         <h2 className="mn-h2">Accounts</h2>
-        {onEdit && <button type="button" className="mn-link" onClick={onEdit} data-test="manage-accounts" aria-label="Edit accounts">Edit</button>}
+        <div className="mn-links">
+          {onCheck && <button type="button" className="mn-link" onClick={onCheck} data-test="check-balances" aria-label="Check the balances against the bank">Check</button>}
+          {onEdit && <button type="button" className="mn-link" onClick={onEdit} data-test="manage-accounts" aria-label="Edit accounts">Edit</button>}
+        </div>
       </div>
       {stacked ? (
         <div className="mn-wallet-stack" role="group" aria-label="Show one account" style={{ height: (cards.length - 1) * STRIP + OPEN }}>

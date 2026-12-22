@@ -10,6 +10,7 @@ import type { AppUser, Lead, LeadStatus, SaleDetail } from "@/types";
 import { ArrowLeft, ShoppingBag, Phone, MessageCircle, Search } from "lucide-react";
 import DashboardDayPicker from "@/components/dashboard/DayPicker";
 import { formatPhoneDisplay, getCallUrl, getWhatsAppUrl, phoneMatchesQuery } from "@/utils/phone";
+import { CashChip } from "@/components/sales/PaidByChoice";
 
 const STATUS_OPTIONS: { value: LeadStatus; label: string; color: string }[] = [
   { value: "not_called", label: "Not Called", color: "bg-muted text-muted-foreground" },
@@ -432,6 +433,7 @@ export default function MemberSalesHistory() {
                       <ShoppingBag size={11} /> View Payment Screenshot
                     </a>
                   )}
+                  <CashChip item={r.item} lead={r.lead} />
                 </div>
               );
             })}

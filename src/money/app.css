@@ -1,0 +1,114 @@
+/**
+ * DTS Money: the frame round the money page, and the screens only the app has (install, sign in, the lock, the bell, the settings). The page
+ * itself, its tokens and its controls are `components/money/money.css`; the two colours of the ground and the splash are also in `money.html`,
+ * which draws them before any stylesheet is here.
+ */
+
+:root { --ground: #f2f2f7; }
+:root[data-mn="dark"] { --ground: #09090b; }
+/* An app does not zoom or bounce under a thumb. */
+body { touch-action: pan-x pan-y; overscroll-behavior: none; }
+
+.mn-app { height: 100%; }
+.mn-app > main {
+  height: 100%; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: calc(1rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left));
+}
+@media (min-width: 768px) { .mn-app > main { padding: calc(1.5rem + env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) 1.5rem max(1.5rem, env(safe-area-inset-left)); } }
+/* The glass of the title bar also lies under the phone's own bar. */
+.mn-page[data-app] .mn-head::before { top: calc(-1 * env(safe-area-inset-top)); }
+
+/* ── One screen, one question ───────────────────────────────────────────────────────────────────── */
+
+.mn-gate, .mn-lock { position: fixed; inset: 0 0 var(--mn-kb, 0px); overflow-y: auto; overscroll-behavior: contain; container: gate / size; background: var(--ground); outline: none; }
+.mn-gate { animation: mn-gate .4s var(--mn-ease); }
+.mn-lock { z-index: 200; }
+.mn-lock[data-state="closed"] { animation: mn-unlock .3s ease-out forwards; pointer-events: none; }
+/* "Sign out?" can be asked from the lock too. */
+:root:has(.mn-lock) .mn-alert-wrap, :root:has(.mn-lock) .mn-scrim[style*="z-index: 60"] { z-index: 210 !important; }
+.mn-gate-in { display: flex; flex-direction: column; min-height: 100%; max-width: 420px; margin-inline: auto; padding: calc(env(safe-area-inset-top) + 28px) 24px max(20px, env(safe-area-inset-bottom)); }
+/* The sign stands at the same height on every one of these screens: from one to the next only the words change. */
+.mn-gate-top { flex: 1; display: flex; flex-direction: column; align-items: center; padding-block: 13cqh 28px; text-align: center; }
+.mn-gate h1, .mn-lock h1 { margin-top: 22px; font-size: 29px; font-weight: 700; line-height: 1.12; letter-spacing: -.032em; text-wrap: balance; }
+.mn-gate-text { max-width: 35ch; margin-top: 9px; font-size: 16px; line-height: 1.42; color: var(--mn-ink2); text-wrap: pretty; }
+.mn-gate-text b { font-weight: 600; color: var(--mn-ink); }
+.mn-gate-foot { flex: none; display: grid; justify-items: center; gap: 16px; }
+.mn-gate-foot .mn-error { justify-self: stretch; padding: 0 4px; }
+.mn-gate-foot > .mn-link { padding: 10px 12px; margin: -4px 0; }
+.mn-gate-small { font-size: 13px; text-align: center; color: var(--mn-ink2); }
+.mn-gate-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 30px; }
+.mn-gate-links .mn-link { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 0; }
+.mn-app-icon { border-radius: 22.5%; box-shadow: 0 10px 28px rgba(190, 70, 10, .28); }
+.mn-gate-sign { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 26px; color: #fff; background: linear-gradient(180deg, #ff9a4d, #df520f); box-shadow: 0 10px 28px rgba(190, 70, 10, .28); }
+.mn-gate-form { width: 100%; margin-top: 26px; text-align: left; }
+.mn .mn-gate-form .mn-field > input { text-align: left; font-size: 17px; }
+.mn .mn-gate-form .mn-field { min-height: 54px; }
+.mn-eye { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; border: 0; border-radius: 50%; background: none; color: var(--mn-ink2); }
+.mn-steps { width: 100%; margin-top: 26px; text-align: left; }
+.mn-steps li { display: flex; align-items: flex-start; gap: 13px; padding: 14px 16px; font-size: 16px; line-height: 1.4; letter-spacing: -.012em; }
+.mn-steps li:not(:last-child)::after { left: 55px !important; }
+.mn-steps i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-top: -1px; border-radius: 50%; background: var(--mn-fill); font-size: 13px; font-style: normal; font-weight: 600; }
+.mn-steps b { font-weight: 600; }
+.mn-steps svg { display: inline; vertical-align: -3.5px; color: var(--mn-tint); }
+/* The keyboard is up, or the phone lies on its side: what is typed stays in sight, the picture makes room. */
+@container gate (max-height: 520px) {
+  .mn-gate-in { padding-top: calc(env(safe-area-inset-top) + 16px); }
+  .mn-gate-top { padding-block: 0 16px; }
+  .mn-gate-top > :is(.mn-app-icon, .mn-gate-sign) { width: 48px; height: 48px; border-radius: 12px; }
+  .mn-gate-sign svg { width: 25px; height: 25px; }
+  .mn-gate-top > h1 { margin-top: 10px; font-size: 22px; }
+  .mn-gate-form, .mn-steps { margin-top: 14px; }
+}
+@media (min-width: 640px) {
+  .mn-gate-in { justify-content: center; }
+  .mn-gate-top { flex: none; padding-top: 0; }
+}
+@keyframes mn-gate { from { opacity: 0; transform: translateY(10px); } }
+@keyframes mn-unlock { to { opacity: 0; transform: scale(1.04); } }
+
+/* ── The title bar: the look, the bell, the person ──────────────────────────────────────────────── */
+
+.mn-page[data-app] .mn-head-tools { gap: 8px; }
+@media (max-width: 639px) { .mn-page[data-app] .mn-h1 { font-size: 30px; } }
+@media (max-width: 345px) { .mn-page[data-app] .mn-h1 { font-size: 25px; } .mn-page[data-app] .mn-head { gap: 8px; } }
+.mn-bell { position: relative; }
+.mn-bell b { position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #e02d2a; box-shadow: 0 0 0 2px var(--ground); font-size: 11.5px; font-weight: 700; line-height: 19px; letter-spacing: 0; text-align: center; color: #fff; }
+.mn-me, .mn-face { overflow: hidden; }
+.mn-me img, .mn-face img { width: 100%; height: 100%; object-fit: cover; }
+.mn-me span { font-size: 16px; font-weight: 600; }
+.mn-face { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--mn-fill); font-size: 19px; font-weight: 600; }
+
+/* ── The bell's list, and the news from above ───────────────────────────────────────────────────── */
+
+.mn-hint.is-in-sheet { margin-bottom: 14px; background: var(--mn-group); }
+.mn-news { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 13px 12px 13px 14px; border: 0; background: none; text-align: left; }
+.mn-group > li:not(:last-child):has(> .mn-news)::after { left: 66px; }
+.mn-news:active:not(:disabled) { background: var(--mn-wash); }
+.mn-news > span:not(.mn-tile) { flex: 1; min-width: 0; }
+.mn-news b { display: block; font-size: 15px; font-weight: 600; line-height: 1.32; letter-spacing: -.012em; overflow-wrap: anywhere; }
+.mn-news span span { display: block; margin-top: 2px; font-size: 14px; line-height: 1.38; color: var(--mn-ink2); overflow-wrap: anywhere; }
+.mn-news small { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; color: var(--mn-ink2); }
+.mn-news em { padding: 0 7px; border-radius: 9px; background: var(--mn-tint-wash); font-size: 12px; font-style: normal; font-weight: 600; line-height: 18px; color: var(--mn-tint); }
+.mn-news > svg { flex: none; align-self: center; color: var(--mn-ink3); }
+
+.mn-banner-wrap { position: fixed; z-index: 90; top: calc(env(safe-area-inset-top) + 8px); left: 8px; right: 8px; display: grid; justify-items: center; pointer-events: none; }
+.mn-banner { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 440px; padding: 12px 16px 12px 12px; border: 0; border-radius: 24px; text-align: left; pointer-events: auto; touch-action: none; background: var(--mn-glass-thick); box-shadow: var(--mn-glass-edge), var(--mn-lift); -webkit-backdrop-filter: blur(30px) saturate(190%); backdrop-filter: blur(30px) saturate(190%); }
+.mn-banner > span:last-child { min-width: 0; }
+.mn-banner b { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -.012em; overflow-wrap: anywhere; }
+.mn-banner span span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 1px; font-size: 14px; line-height: 1.35; color: var(--mn-ink2); }
+
+/* ── Settings ───────────────────────────────────────────────────────────────────────────────────── */
+
+.mn-acct.is-row { gap: 13px; min-height: 50px; padding: 8px 14px 8px 16px; font-size: 16px; letter-spacing: -.014em; }
+.mn-group > .mn-acct.is-row:not(:last-child)::after { left: 47px !important; }
+.mn-acct.is-row > span { flex: 1; min-width: 0; }
+.mn-acct.is-row > svg { flex: none; color: var(--mn-ink2); }
+.mn-acct.is-row > svg:last-child { color: var(--mn-ink3); }
+.mn-acct.is-row > svg.is-tick { color: var(--mn-tint); }
+.mn-acct.is-row > small { flex: none; }
+.mn .mn-choose { gap: 13px; }
+.mn .mn-choose:not(:last-child)::after { left: 47px; }
+.mn-choose > svg { flex: none; color: var(--mn-ink2); }
+.mn-choose select { flex: 1; min-width: 0; height: 50px; border: 0; background: none; appearance: none; -webkit-appearance: none; text-align: right; text-align-last: right; font-size: 16px; font-weight: 500; color: var(--mn-tint); }
+.mn-choose select:focus-visible { outline: none; }
+@media (prefers-reduced-motion: reduce) { .mn-gate, .mn-lock { animation-duration: .01ms !important; } }

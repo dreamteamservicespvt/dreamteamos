@@ -8,8 +8,11 @@
  * the same ones; repeated as utility classes they would drift apart card by card (the same reason as `adgen.css`).
  *
  * Scope: every class starts with `mn-`, and the tokens live on `.mn`, which the page AND each sheet, menu and alert carry
- * (those are portals, rendered outside the page). The only rule that reaches outside is the page's own background, and it
- * applies only while the page is on screen (`main:has(> .mn-page)`).
+ * (those are portals, rendered outside the page). The only rules that reach outside are the page's own background and its
+ * scroll bar, and they apply only while the page is on screen (`main:has(> .mn-page)`).
+ *
+ * Light or dark is these pages' own (`theme.ts` writes `data-mn` on <html>), not the app's `.dark`: the owner wanted a switch
+ * for this page alone. So nothing in here may use the app's colour tokens (`--background` …): they can be the other way round.
  *
  * Numbers that repeat: 16px side margin inside a card, 22px card corners, 40px controls (44px under a thumb).
  */
@@ -56,6 +59,7 @@
 
   --mn-ease: cubic-bezier(.32, .72, 0, 1); /* the curve iOS moves a sheet on */
 
+  color-scheme: light;            /* the phone's own date picker and field colours */
   color: var(--mn-ink);
   font-family: var(--mn-font);
   font-size: 16px;
@@ -66,7 +70,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.dark .mn {
+:root[data-mn="dark"] .mn {
+  color-scheme: dark;
   --mn-bg: #000000;
   --mn-card: #1a1a1c;
   --mn-sheet: #1a1a1c;
@@ -104,14 +109,18 @@
 
 /* The grouped-list ground behind the cards. Literal colours: `main` is outside `.mn`, where the tokens live. */
 main:has(> .mn-page) { background: #f2f2f7; }
-.dark main:has(> .mn-page) { background: hsl(var(--background)); }
+:root[data-mn="dark"] main:has(> .mn-page) { background: #09090b; }
+main:has(> .mn-page)::-webkit-scrollbar-track { background: transparent; }
+main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, .45); }
 
 /* Tailwind's base layer has already cleared margins, lists and buttons; only the app's own heading font needs undoing. */
 .mn h1, .mn h2, .mn h3 { font-family: inherit; }
 .mn input::placeholder { color: var(--mn-hold); opacity: 1; }
+.mn button, .mn a { -webkit-touch-callout: none; }
+.mn button { -webkit-user-select: none; user-select: none; }
+.mn ::selection { background: rgba(242, 105, 15, .28); color: inherit; }
 .mn :focus { outline: none; }
 .mn :focus-visible { outline: 3px solid var(--mn-ring); outline-offset: 2px; }
-.dark .mn input[type="date"] { color-scheme: dark; }
 .mn-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mn-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -127,7 +136,7 @@ main:has(> .mn-page) { background: #f2f2f7; }
 .mn-cols > .mn-rail { position: sticky; top: 60px; }
 
 .mn-panel { background: var(--mn-card); border-radius: 22px; }
-.dark .mn-panel, .dark .mn-list { box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .06); }
+:root[data-mn="dark"] :is(.mn-panel, .mn-list) { box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .06); }
 
 /* Large title, and the bar it becomes once the page scrolls. `top` takes back main's padding: a sticky box stops at the
    scroller's padding, not at its edge. */
@@ -145,18 +154,32 @@ main:has(> .mn-page) { background: #f2f2f7; }
 .mn-head-mini b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.018em; color: var(--mn-ink); }
 .mn-head[data-past] .mn-h1 { opacity: 0; transform: translateY(-8px); }
 .mn-head[data-past] .mn-head-mini { opacity: 1; transform: none; }
-.mn-actions { display: flex; gap: 8px; }
+.mn-head-tools, .mn-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.mn-head-tools { gap: 10px; }
+/* Where the title leaves no room for them, the page's own tools (the look, the phone app) stand in a row above the first card. */
+.mn-top { container: mn-top / inline-size; }
+.mn-top > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.mn-top > div > :only-child { margin-left: auto; }
+@container mn-top (min-width: 740px) { .mn-top > div { display: none; } }
+@container mn-head (max-width: 739px) { .mn-page:not([data-app]) .mn-head-tools > :not(.mn-actions) { display: none; } }
+.mn-getapp { display: inline-flex; align-items: center; gap: 6px; }
+.mn-getapp svg { flex: none; }
+.mn-qr { display: grid; place-items: center; width: 220px; height: 220px; margin: 14px 0 10px; overflow: hidden; border-radius: 22px; background: #fff; }
+
+.mn-offline { display: flex; align-items: center; gap: 9px; max-width: 1240px; margin: 0 auto 14px; padding: 9px 14px; border-radius: 14px; background: var(--mn-tint-wash); font-size: 13.5px; line-height: 1.35; color: var(--mn-ink); }
+.mn-offline svg { flex: none; color: var(--mn-tint); }
+.mn-offline b { font-weight: 600; }
 
 /* A tablet with the app's sidebar open leaves little room: the least used button keeps only its sign, then the title steps down. */
-@container mn-head (max-width: 679px) { .mn-actions .mn-btn:first-child { width: 40px; padding: 0; } .mn-actions .mn-btn:first-child span { display: none; } }
+@container mn-head (max-width: 819px) { .mn-actions .mn-btn:first-child { width: 40px; padding: 0; } .mn-actions .mn-btn:first-child span { display: none; } }
 @container mn-head (max-width: 599px) { .mn-h1 { font-size: 22px; } .mn-actions { gap: 6px; } .mn-actions .mn-btn:not(:first-child) { padding: 0 13px; } }
 @media (max-width: 767px) { .mn-head { margin-top: -1rem; top: -1rem; } .mn-head::before { inset-inline: -1rem; } }
 .mn-page:not(:first-child) > .mn-head { margin-top: 0; } /* the app put something above the page (a birthday wish): do not climb over it */
 @media (max-width: 639px) {
   .mn-page { padding-bottom: calc(6.75rem + env(safe-area-inset-bottom)); }
   /* The top bar already says "Income & Expenses"; a second title would push the balance down. Kept for screen readers. */
-  .mn-head { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-  .mn-actions { display: none; }
+  .mn-page:not([data-app]) > .mn-head { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .mn-page:not([data-app]) .mn-head-tools, .mn-actions { display: none; }
   .mn-stack { gap: 24px; }
 }
 
@@ -207,6 +230,14 @@ main:has(> .mn-page) { background: #f2f2f7; }
 .mn-seg-item { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 4px; border: 0; border-radius: 17px; background: none; font-size: 14px; font-weight: 500; letter-spacing: -.012em; white-space: nowrap; transition: opacity .15s ease; }
 .mn-seg-item[aria-pressed="true"], .mn-seg-item[data-on] { font-weight: 600; }
 .mn-seg-item:active { opacity: .55; }
+
+/* Light or dark, for these pages only: two signs, and the thumb lies under the one that is on. */
+.mn-mode { position: relative; flex: none; display: grid; grid-template-columns: 1fr 1fr; width: 76px; height: 40px; padding: 3px; border: 0; border-radius: 20px; background: var(--mn-fill); }
+.mn-mode::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 17px; background: var(--mn-thumb); box-shadow: var(--mn-thumb-shadow); transition: transform .38s var(--mn-ease); }
+.mn-mode[aria-checked="true"]::before { transform: translateX(100%); }
+.mn-mode svg { position: relative; place-self: center; color: var(--mn-ink2); transition: color .2s ease, transform .16s ease-out; }
+.mn-mode[aria-checked="false"] svg:first-child, .mn-mode[aria-checked="true"] svg:last-child { color: var(--mn-ink); }
+.mn-mode:active svg { transform: scale(.88); }
 
 /* A native date input under a label of our own: the picker is the phone's, the text is readable ("Sun, 20 Dec"). */
 .mn-date { position: relative; }
@@ -272,7 +303,7 @@ main:has(> .mn-page) { background: #f2f2f7; }
 .mn-flow dt { display: flex; align-items: center; gap: 7px; font-size: 14px; color: var(--mn-ink2); }
 .mn-flow dt i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink); }
 .mn-flow dt i[data-in] { background: var(--mn-up-mark); color: #fff; }
-.dark .mn-flow dt i[data-in] { color: #06230f; }
+:root[data-mn="dark"] .mn-flow dt i[data-in] { color: #06230f; }
 .mn-flow dd { margin-top: 5px; font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -.028em; white-space: nowrap; }
 @supports (width: 1cqi) { .mn-flow dd { font-size: min(var(--most), calc(100cqi / var(--ems))); } }
 .mn-flow dd + dd { margin-top: 1px; font-size: 13px; font-weight: 400; letter-spacing: -.004em; color: var(--mn-ink2); }
@@ -370,6 +401,27 @@ main:has(> .mn-page) { background: #f2f2f7; }
 .mn-hint div { flex: 1; min-width: 0; }
 .mn-hint b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.012em; }
 .mn-hint p { font-size: 13px; color: var(--mn-ink2); }
+@media (max-width: 639px) {
+  .mn-hint { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 16px; }
+  .mn-hint > .mn-btn { grid-area: 2 / 1 / auto / -1; }
+}
+
+/* ── Usual bills ────────────────────────────────────────────────────────────────────────────────── */
+
+.mn-bills { scroll-margin-top: 88px; }
+@media (max-width: 639px) { .mn-bills { scroll-margin-top: 12px; } }
+.mn-bills .mn-list { margin-top: 10px; }
+.mn-bill { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 11px 8px 11px 16px; }
+.mn-bill .mn-btn { flex: none; margin-left: -2px; }
+.mn-bill .mn-row-sub { display: block; white-space: normal; text-wrap: balance; }
+@media (max-width: 359px) { .mn-bill .mn-btn { padding: 0 12px; } .mn-bill .mn-btn svg { display: none; } }
+.mn-bill .mn-round { margin-left: -10px; }
+.mn-btn.is-short { position: relative; height: 34px; padding: 0 14px 0 10px; gap: 4px; font-size: 14px; }
+.mn-btn.is-short::after { content: ""; position: absolute; inset: -6px 0; } /* a finger needs more than the eye */
+.mn-round.is-bare { background: none; color: var(--mn-ink2); }
+.mn-more-row { display: block; width: 100%; min-height: 48px; border: 0; background: none; font-size: 15px; font-weight: 500; color: var(--mn-tint); }
+.mn-more-row:active { background: var(--mn-wash); }
+.mn-bills[data-look] .mn-list { animation: mn-look 1.6s ease-out .35s; }
 
 /* ── Activity ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -439,6 +491,7 @@ main:has(> .mn-page) { background: #f2f2f7; }
 .mn-empty svg { margin-bottom: 8px; color: var(--mn-ink3); }
 .mn-empty b { font-size: 17px; font-weight: 600; letter-spacing: -.018em; }
 .mn-empty p { max-width: 38ch; font-size: 15px; color: var(--mn-ink2); text-wrap: balance; }
+.mn-empty .mn-btn { margin-top: 16px; }
 .mn-more { display: block; margin: 20px auto 0; }
 
 .mn-skel { border-radius: 10px; background: var(--mn-fill); animation: mn-pulse 1.4s ease-in-out infinite; }
@@ -527,11 +580,15 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-block { margin-top: 22px; }
 .mn-block:first-child { margin-top: 0; }
 .mn-cap { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px 8px; font-size: 13px; font-weight: 500; color: var(--mn-ink2); }
+/* An amount that filled itself in does not say what it was for. */
+.mn-cap [data-ask] { color: var(--mn-tint); }
 .mn-tip { padding: 8px 4px 0; font-size: 13px; color: var(--mn-ink2); text-wrap: pretty; }
 .mn-tip[data-warn] { color: var(--mn-down); }
 .mn-tip.is-lead { padding-top: 0; font-size: 15px; }
 .mn-tip b { font-weight: 600; color: var(--mn-ink); }
 .mn-tip[data-warn] b { color: inherit; }
+.mn-tip.is-mid { padding: 10px 12px 0; text-align: center; text-wrap: balance; }
+.mn-tip.is-start { padding: 0 12px 16px; text-align: center; text-wrap: balance; }
 
 /* The amount: the one thing everybody types, so it is the biggest thing on the sheet. */
 /* A one-row grid, so the ₹ and the digits share a baseline and still sit in the middle, whatever size they are. */
@@ -571,8 +628,8 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-chip.is-text { padding: 5px 14px; color: var(--mn-tint); }
 
 .mn-group { overflow: hidden; border-radius: 18px; background: var(--mn-group); }
-.mn-group > * { position: relative; }
-.mn-group > *:not(:last-child)::after { content: ""; position: absolute; left: 16px; right: 0; bottom: 0; border-top: .5px solid var(--mn-sep); }
+.mn-group > *, .mn-facts > * { position: relative; }
+.mn-group > *:not(:last-child)::after, .mn-facts > *:not(:last-child)::after { content: ""; position: absolute; left: 16px; right: 0; bottom: 0; border-top: .5px solid var(--mn-sep); }
 .mn-group > .mn-acct:not(:last-child):not(.is-add)::after { left: 73px; }
 .mn-field { display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 0 16px; font-size: 16px; letter-spacing: -.014em; }
 .mn-field > span { flex: none; line-height: 22px; }
@@ -584,9 +641,12 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-field.is-tall { align-items: center; padding-block: 12px; }
 .mn-field.is-tall > span { flex: 1; }
 .mn-fact { display: flex; justify-content: space-between; gap: 18px; min-height: 48px; padding: 13px 16px; font-size: 16px; letter-spacing: -.014em; }
-.mn-fact dt { flex: none; color: var(--mn-ink2); }
-.mn-fact dd { min-width: 0; text-align: right; overflow-wrap: anywhere; }
-.mn-fact dd .mn-swatch { margin-right: 7px; vertical-align: -3px; }
+.mn-fact dt, .mn-fact.is-tap > span:first-child { flex: none; color: var(--mn-ink2); }
+.mn-fact dd, .mn-fact.is-tap > span:last-child { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.mn-fact .mn-swatch { margin-right: 7px; vertical-align: -3px; }
+.mn-fact.is-tap { width: 100%; border: 0; background: none; text-align: left; }
+.mn-fact.is-tap:active { background: var(--mn-wash); }
+.mn-fact.is-tap svg { display: inline; margin: 0 -3px 0 5px; vertical-align: -2.5px; color: var(--mn-ink3); }
 
 .mn-switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 51px; height: 31px; margin: 0; border-radius: 16px; background: var(--mn-fill-hover); cursor: pointer; transition: background-color .25s ease; }
 .mn-switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .15), 0 1px 1px rgba(0, 0, 0, .1); transition: transform .3s var(--mn-ease); }
@@ -595,7 +655,8 @@ button.mn-line:active { background: var(--mn-wash); }
 
 .mn-error { display: flex; align-items: flex-start; gap: 7px; padding-bottom: 10px; font-size: 14px; font-weight: 500; color: var(--mn-down); }
 .mn-error svg { flex: none; margin-top: 2px; }
-.mn-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mn-error.is-inline { justify-content: center; padding: 12px 4px 0; }
+.mn-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
 .mn-detail { display: grid; justify-items: center; gap: 2px; padding: 4px 0 22px; text-align: center; }
 .mn-detail-amt { margin-top: 12px; font-size: 44px; font-weight: 600; line-height: 1.1; letter-spacing: -.042em; }
@@ -605,7 +666,7 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-proof img { display: block; width: 100%; max-height: 340px; object-fit: contain; }
 
 .mn-acct { text-align: left; display: flex; align-items: center; gap: 13px; width: 100%; min-height: 68px; padding: 11px 14px; border: 0; background: none; }
-.mn-acct:active { background: var(--mn-wash); }
+:is(button, a).mn-acct:active { background: var(--mn-wash); }
 .mn-acct[data-fresh] { animation: mn-fresh-acct 2.4s ease-out; }
 .mn-acct div { flex: 1; min-width: 0; }
 .mn-acct b { display: flex; align-items: center; font-size: 16px; font-weight: 600; letter-spacing: -.016em; }
@@ -616,12 +677,60 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-acct.is-add.is-danger { justify-content: center; color: var(--mn-down); }
 .mn-cut, .mn-field > .mn-cut { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-acct > span.mn-num { font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+/* Every balance on one sheet: the name (its own field while the account is new) and what it holds. */
+.mn-open { container-type: inline-size; display: grid; grid-template-columns: auto minmax(76px, 1fr) auto; align-items: center; column-gap: 13px; min-height: 68px; padding: 6px 16px 6px 14px; }
+.mn-group > .mn-open:not(:last-child)::after { left: 73px; }
+.mn-open > div:not(.mn-seg) { min-width: 0; }
+.mn-open b, .mn-open div > input { display: block; width: 100%; font-size: 16px; font-weight: 600; letter-spacing: -.016em; }
+.mn-open div > input { height: 27px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: 0 1px 0 var(--mn-sep); }
+.mn-open div > input:focus { outline: none; box-shadow: 0 1.5px 0 var(--mn-tint-mark); }
+.mn-open small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.3; text-wrap: balance; color: var(--mn-ink2); }
+.mn-open .mn-amount { min-width: 86px; font-size: 19px; }
+/* Beside the badge (46px), the two gaps and the least a name takes, a long amount grows smaller instead of leaving the row. */
+@supports (width: 1cqi) { .mn-open .mn-amount { font-size: min(19px, calc((100cqi - 148px) / var(--ems))); } }
+.mn-open:focus-within { background: linear-gradient(var(--mn-wash), var(--mn-wash)), var(--mn-group); }
+.mn-open > .mn-seg { grid-column: 1 / -1; margin: 6px 0; }
+.mn-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 4px 12px; font-size: 15px; color: var(--mn-ink2); }
+.mn-sum b { font-size: 22px; font-weight: 600; letter-spacing: -.03em; color: var(--mn-ink); }
 /* The narrowest phones, when a balance is long: it goes under the name, or no room would be left for the name. */
 @container (max-width: 335px) {
   [data-long] > .mn-acct:not(.is-add) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 1px; }
   [data-long] > .mn-acct > .mn-swatch, [data-long] > .mn-acct:not(.is-add) > svg { grid-row: 1 / 3; }
   [data-long] > .mn-acct > span.mn-num { grid-area: 2 / 2; }
 }
+
+/* ── Does the app hold what the bank holds? ─────────────────────────────────────────────────────── */
+
+.mn-links { display: flex; gap: 20px; }
+/* The last line of the balance card, when one account is chosen. */
+.mn-checked { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: .5px solid var(--mn-sep); font-size: 14px; color: var(--mn-ink2); }
+.mn-checked > span { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mn-checked svg { flex: none; }
+.mn-checked [data-good], .mn-acct small[data-good] { color: var(--mn-up); }
+.mn-checked [data-warn], .mn-acct small[data-warn] { color: var(--mn-down); }
+.mn-checked .mn-link { font-size: 14px; }
+@media (max-width: 639px) { .mn-hero > .mn-checked { order: 5; margin-top: 16px; } }
+
+.mn-verdict { display: grid; justify-items: center; gap: 4px; padding: 12px 8px 22px; text-align: center; }
+.mn-verdict h3 { font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -.03em; text-wrap: balance; }
+.mn-verdict p { max-width: 36ch; font-size: 15px; color: var(--mn-ink2); text-wrap: balance; }
+.mn-verdict p b { font-weight: 600; color: var(--mn-ink); }
+.mn-tick { width: 64px; height: 64px; margin: 4px 0 12px; border-radius: 50%; background: var(--mn-up-mark); animation: mn-land .5s var(--mn-ease); }
+.mn-tick path { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: mn-draw .42s ease-out .2s backwards; }
+:root[data-mn="dark"] .mn-tick path { stroke: #06230f; }
+
+/* A line to add or to correct: its words wrap, because they are the answer. */
+.mn-way { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink); }
+.mn-way[data-in] { background: var(--mn-up-mark); color: #fff; }
+:root[data-mn="dark"] .mn-way[data-in] { color: #06230f; }
+.mn-find { gap: 12px; min-height: 62px; }
+.mn-find b { display: block; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
+.mn-find div small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin-top: 1px; white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+.mn-find-val { flex: none; text-align: right; font-size: 15px; font-weight: 600; letter-spacing: -.018em; }
+.mn-find-val [data-in] { color: var(--mn-up); }
+.mn-find-val small { font-weight: 600; color: var(--mn-tint); }
+.mn-find:disabled { opacity: .5; }
+.mn-group > .mn-acct.mn-find:not(:last-child)::after { left: 56px; }
 
 /* ── Menu and alert ─────────────────────────────────────────────────────────────────────────────── */
 
@@ -641,7 +750,7 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-alert-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px; pointer-events: none; }
 .mn-alert-box { width: 100%; max-width: 312px; pointer-events: auto; }
 .mn-alert { padding: 22px 16px 16px; border-radius: 28px; text-align: center; background: var(--mn-sheet); box-shadow: 0 0 0 .5px var(--mn-sep), 0 30px 80px rgba(0, 0, 0, .34); }
-.dark .mn-alert { background: #272729; } /* lighter is nearer in the dark: it lies on top of a sheet */
+:root[data-mn="dark"] .mn-alert { background: #272729; } /* lighter is nearer in the dark: it lies on top of a sheet */
 .mn-alert h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
 .mn-alert p { margin: 6px 6px 18px; font-size: 14px; color: var(--mn-ink2); overflow-wrap: anywhere; text-wrap: balance; }
 .mn-alert .mn-btn { height: 46px; border-radius: 23px; font-size: 16px; }
@@ -660,7 +769,10 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn.mn-toast.destructive::after { content: "!"; left: 12px; width: 30px; height: auto; margin-top: -13px; border: 0; transform: none; text-align: center; font-size: 19px; font-weight: 700; line-height: 26px; color: #fff; }
 .mn.mn-toast > .grid { gap: 0; min-width: 0; }
 .mn.mn-toast > .grid > * { font-size: 15px; letter-spacing: -.012em; line-height: 1.3; opacity: 1; overflow-wrap: anywhere; }
-.mn.mn-toast > .grid > * + * { font-size: 13px; letter-spacing: -.004em; color: var(--mn-ink2); font-variant-numeric: tabular-nums; }
+.mn.mn-toast > .grid > * + * { white-space: pre-line; font-size: 13px; letter-spacing: -.004em; color: var(--mn-ink2); font-variant-numeric: tabular-nums; }
+.mn.mn-toast > .mn-undo { flex: none; height: 36px; margin: -4px -10px -4px 14px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--mn-fill); font-size: 14px; font-weight: 600; letter-spacing: -.012em; color: var(--mn-tint); }
+.mn.mn-toast > .mn-undo:active { opacity: .6; }
+.mn.mn-toast > [toast-close], .mn.mn-toast > [toast-close]:hover { color: var(--mn-ink2); } /* its own colour is the app's, which can be the other look */
 .mn.mn-toast[data-state="open"] { animation: mn-toast .42s var(--mn-ease); }
 .mn.mn-toast[data-state="closed"] { animation: mn-pop-out .2s ease-in forwards; }
 .mn.mn-toast[data-swipe="end"] { animation: mn-toast-swiped .18s ease-out forwards; }
@@ -674,7 +786,10 @@ button.mn-line:active { background: var(--mn-wash); }
 @keyframes mn-push { from { opacity: 0; transform: translateX(var(--from)); } }
 @keyframes mn-pulse { 50% { opacity: .45; } }
 @keyframes mn-fresh { 0%, 45% { background: linear-gradient(var(--mn-tint-wash), var(--mn-tint-wash)), var(--mn-card); } }
+@keyframes mn-look { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 22%, 60% { box-shadow: 0 0 0 3px var(--mn-ring); } }
 @keyframes mn-fresh-acct { 0%, 50% { background: var(--mn-tint-wash); } }
+@keyframes mn-land { from { opacity: 0; transform: scale(.6); } }
+@keyframes mn-draw { from { stroke-dashoffset: 1; } }
 @keyframes mn-pop { from { opacity: 0; transform: scale(.86); } }
 @keyframes mn-pop-out { to { opacity: 0; transform: scale(.94); } }
 @keyframes mn-toast { from { opacity: 0; transform: translateY(18px) scale(.94); } }
@@ -685,10 +800,10 @@ button.mn-line:active { background: var(--mn-wash); }
 }
 @media (prefers-reduced-transparency: reduce) {
   .mn { --mn-glass: #fbfbfd; --mn-glass-thick: #fbfbfd; }
-  .dark .mn { --mn-glass: #262629; --mn-glass-thick: #29292c; }
+  :root[data-mn="dark"] .mn { --mn-glass: #262629; --mn-glass-thick: #29292c; }
   .mn-head::before, .mn-dock > div, .mn-pop, .mn.mn-toast { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (prefers-contrast: more) {
   .mn { --mn-ink2: #3f3f45; --mn-ink3: #62626a; --mn-sep: rgba(0, 0, 0, .5); --mn-glass: #ffffff; --mn-glass-thick: #ffffff; }
-  .dark .mn { --mn-ink2: #d4d4da; --mn-ink3: #a1a1a9; --mn-sep: rgba(255, 255, 255, .5); --mn-glass: #1a1a1c; --mn-glass-thick: #1a1a1c; }
+  :root[data-mn="dark"] .mn { --mn-ink2: #d4d4da; --mn-ink3: #a1a1a9; --mn-sep: rgba(255, 255, 255, .5); --mn-glass: #1a1a1c; --mn-glass-thick: #1a1a1c; }
 }

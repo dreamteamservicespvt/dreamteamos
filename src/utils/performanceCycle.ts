@@ -1,6 +1,6 @@
 import { addMonths, isValid, startOfDay } from 'date-fns';
-import type { WorkAssignment } from '@/types';
-import { localDayOfInstant } from '@/utils/workDates';
+import type { WorkAssignment } from '../types/index.js';
+import { localDayOfInstant } from './workDates.js';
 
 /**
  * The tech team's performance month is a fixed 10th → 9th cycle (e.g. 10 Jul → 9 Aug), not a

@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { WorkAssignment } from "@/types";
+import type { WorkAssignment } from "../types/index.js";
 
 /**
  * Which day a piece of work counts on: **the day it was assigned**.
