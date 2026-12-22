@@ -23,7 +23,10 @@ import {
 } from "@/utils/notificationInbox";
 
 const ROWS = "notifications";
-/** One document per person: `{ clearedUpTo, clearedAt }`. Absent = never cleared. */
+/**
+ * One document per person, which only that person can open: `{ clearedUpTo, clearedAt }`, absent = never cleared. The money news and the phones of
+ * DTS Money are kept in it too (`utils/moneyNews.BELL`), so it is always written with `merge`.
+ */
 const STATE = "notification_state";
 
 const rowsOf = (snap: { docs: { id: string; data: () => unknown }[] }): AppNotification[] =>

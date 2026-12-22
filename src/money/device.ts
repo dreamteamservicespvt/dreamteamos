@@ -21,7 +21,7 @@ export const isInsideApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|; wv\)/.test(agent
 export const ownCheck = /iPhone|iPod/.test(agent) ? (Math.max(screen.width, screen.height) >= 780 ? "Face ID" : "Touch ID")
   : isApple ? "Face ID or Touch ID" : isAndroid ? "your phone's lock" : /Windows/.test(agent) ? "Windows Hello" : "Touch ID";
 
-/** Told apart in `money_devices`, and in the words of the settings. */
+/** Told apart in the list of phones (`push.ts`), and in the words of the settings. */
 export const platform: "ios" | "android" | "computer" = isApple ? "ios" : isAndroid ? "android" : "computer";
 
 const read = (store: () => Storage, key: string): string | null => { try { return store().getItem(key); } catch { return null; } };

@@ -4,23 +4,29 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Timestamp, __all, __missingIndex, __read, __reset, __seed } from "./memoryFirestore";
+import { NEWS_KEPT, newsIn, type KeptNews, type MoneyBell } from "../utils/moneyNews";
 
-const h = vi.hoisted(() => ({ tokens: new Map<string, string>(), pushed: [] as { token: string; data: Record<string, string>; webpush: { headers: Record<string, string> } }[], dead: new Set<string>() }));
+const h = vi.hoisted(() => ({
+  tokens: new Map<string, string>(), pushed: [] as { token: string; data: Record<string, string>; webpush: { headers: Record<string, string> } }[],
+  dead: new Set<string>(), broken: new Set<string>(),
+}));
 
 vi.mock("firebase-admin", async () => {
   const mem = await import("./memoryFirestore");
   const wrap = (d: { id: string; exists: () => boolean; data: () => unknown }) => ({ id: d.id, exists: d.exists(), data: () => d.data() });
+  /** As the real one: nothing may be `undefined`, however deep it lies. */
+  const noBlanks = (data: object, at = ""): void => Object.entries(data).forEach(([k, v]) => {
+    if (v === undefined) throw new Error(`undefined in ${at}${k}`);
+    if (v && Object.getPrototypeOf(v) === Object.prototype) noBlanks(v as object, `${at}${k}.`);
+  });
   const docRef = (path: string) => {
     const ref = mem.doc(null, path);
     return {
       get: async () => wrap(await mem.getDoc(ref)),
-      set: async (data: Record<string, unknown>, o?: { merge?: boolean }) => mem.setDoc(ref, data, o),
-      delete: async () => mem.deleteDoc(ref),
-      create: async (data: Record<string, unknown>) => {
-        if ((await mem.getDoc(ref)).exists()) throw Object.assign(new Error("6 ALREADY_EXISTS"), { code: 6 });
-        const blank = Object.entries(data).find(([, v]) => v === undefined);
-        if (blank) throw new Error(`undefined in ${blank[0]}`);
-        await mem.setDoc(ref, data);
+      set: async (data: Record<string, unknown>, o?: { merge?: boolean }) => {
+        if (h.broken.has(path)) throw new Error("14 UNAVAILABLE");
+        noBlanks(data);
+        await mem.setDoc(ref, data, o);
       },
     };
   };
@@ -31,12 +37,17 @@ vi.mock("firebase-admin", async () => {
   });
   const db = {
     collection: (p: string) => col(p), doc: docRef,
-    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ get: (r: ReturnType<typeof docRef>) => r.get(), set: (r: ReturnType<typeof docRef>, d: Record<string, unknown>, o?: { merge?: boolean }) => { void r.set(d, o); } }),
+    runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => {
+      const writes: (() => Promise<void>)[] = [];
+      const answer = await fn({ get: (r: ReturnType<typeof docRef>) => r.get(), set: (r: ReturnType<typeof docRef>, d: Record<string, unknown>, o?: { merge?: boolean }) => { writes.push(() => r.set(d, o)); } });
+      for (const write of writes) await write();
+      return answer;
+    },
   };
   const admin = {
     apps: [{}], initializeApp: () => undefined, credential: { cert: () => ({}) },
     auth: () => ({ verifyIdToken: async (t: string) => { const uid = h.tokens.get(t); if (!uid) throw new Error("bad token"); return { uid }; } }),
-    firestore: Object.assign(() => db, { FieldValue: { serverTimestamp: mem.serverTimestamp }, Timestamp: { fromMillis: (ms: number) => mem.Timestamp.fromMillis(ms) } }),
+    firestore: Object.assign(() => db, { FieldValue: { serverTimestamp: mem.serverTimestamp, delete: mem.deleteField }, Timestamp: { fromMillis: (ms: number) => mem.Timestamp.fromMillis(ms) } }),
     messaging: () => ({
       sendEach: async (all: (typeof h.pushed)[number][]) => {
         h.pushed.push(...all);
@@ -65,12 +76,17 @@ async function call(method: string, token?: string, body?: unknown, headers: Rec
 
 const at = (iso: string) => new Date(`${iso}+05:30`).getTime();
 const stamp = (iso: string) => Timestamp.fromMillis(at(iso));
-const rows = () => __all("notifications").sort((a, b) => (a.id < b.id ? -1 : 1));
+/** What this person's bell holds, the newest first; the four admins who have anything in it; and what lies where the whole staff can read. */
+const bell = (uid: string): KeptNews[] => newsIn(__read(`notification_state/${uid}`) as MoneyBell | undefined).map(([, n]) => n);
+const told = () => ["acc", "boss", "gov", "mem", "old", "srinu"].filter((uid) => bell(uid).length > 0);
+const open = () => __all("notifications");
+const listed = (uid: string) => Object.values((__read(`notification_state/${uid}`) as MoneyBell | undefined)?.moneyPhones ?? {}).map((p) => p.token);
+const phones = (...tokens: string[]) => ({ moneyPhones: Object.fromEntries(tokens.map((token) => [`d_${token}`, { token, platform: "android", seenAt: 100 }])) });
 const expense = { id: "ev1", at: 0, act: "added", what: "expense", key: "expense#x1", amount: 4500, category: "Rent", description: "Office rent", account: "DTS bank" };
 const tell = (token: string, over: Record<string, unknown> = {}) => call("POST", token, { action: "tell", event: { ...expense, at: Date.now(), ...over } });
 
 beforeEach(() => {
-  __reset(); h.tokens.clear(); h.pushed.length = 0; h.dead.clear(); delete process.env.CRON_SECRET;
+  __reset(); h.tokens.clear(); h.pushed.length = 0; h.dead.clear(); h.broken.clear(); delete process.env.CRON_SECRET;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(at("2026-12-23T11:00:00"));
   for (const [uid, name, role] of [["srinu", "Srinu", "tech_admin"], ["gov", "Govardhan", "sales_admin"], ["boss", "Boss", "main_admin"], ["acc", "Accounts", "accounts_admin"], ["mem", "Member", "tech_member"]]) {
@@ -79,9 +95,8 @@ beforeEach(() => {
   }
   __seed("users/old", { name: "Old", role: "sales_admin", isActive: false });
   h.tokens.set("t_old", "old");
-  __seed("money_devices/phoneS", { userId: "srinu", token: "phoneS" });
-  __seed("money_devices/phoneG", { userId: "gov", token: "phoneG" });
-  __seed("money_devices/tabG", { userId: "gov", token: "tabG" });
+  __seed("notification_state/srinu", { clearedUpTo: 7, ...phones("phoneS") });
+  __seed("notification_state/gov", phones("phoneG", "tabG"));
   // DTS-OS's own devices are another app's: never rung from here.
   __seed("fcmTokens/osB", { userId: "boss", token: "osB" });
 });
@@ -96,7 +111,8 @@ describe("who may tell", () => {
     expect((await tell("t_srinu", { act: "burn" })).statusCode).toBe(400);
     expect((await call("POST", "t_srinu", { action: "wipe" })).statusCode).toBe(400);
     expect((await call("PUT", "t_srinu")).statusCode).toBe(405);
-    expect(rows()).toHaveLength(0);
+    expect(told()).toEqual([]);
+    expect(open()).toEqual([]);
   });
   it("answers the two apps' addresses and no other page's", async () => {
     expect((await call("OPTIONS", undefined, undefined, { origin: "https://dtsmoney.vercel.app" })).headers["Access-Control-Allow-Origin"]).toBe("https://dtsmoney.vercel.app");
@@ -106,21 +122,20 @@ describe("who may tell", () => {
 });
 
 describe("an expense was added", () => {
-  it("a row for each of the four admins, and a push to every phone with the app", async () => {
+  it("is in the bell of each of the four admins, and on every phone with the app", async () => {
     const r = await tell("t_srinu");
     expect(r.body).toMatchObject({ told: 4, rang: 3 });
-    const all = rows();
-    expect(all.map((x) => x.userId).sort()).toEqual(["acc", "boss", "gov", "srinu"]);
-    expect(all.find((x) => x.userId === "gov")).toMatchObject({
-      app: "money", type: "money_added", title: "₹4,500 spent · Rent", message: "Office rent · DTS bank · added by Srinu", read: false,
-      link: "/sales-admin/money?entry=expense%23x1", meta: { key: "expense#x1", category: "Rent", amount: 4500, what: "expense", by: "srinu" },
-    });
+    expect(told()).toEqual(["acc", "boss", "gov", "srinu"]);
+    expect(bell("gov")).toEqual([{
+      type: "money_added", title: "₹4,500 spent · Rent", body: "Office rent · DTS bank · added by Srinu", at: Date.now(), key: "expense#x1", what: "expense", category: "Rent",
+    }]);
+    expect(__read("notification_state/srinu")!.clearedUpTo).toBe(7); // DTS-OS's own part of that document
     expect(h.pushed.map((p) => p.token).sort()).toEqual(["phoneG", "phoneS", "tabG"]);
     expect(h.pushed.find((p) => p.token === "phoneG")).toMatchObject({ data: { app: "money", title: "₹4,500 spent · Rent", link: "/money?entry=expense%23x1" }, webpush: { headers: { Urgency: "high" } } });
   });
   it("the one who did it has it as already read, and their phone hears it quietly", async () => {
     await tell("t_srinu");
-    expect(rows().find((x) => x.userId === "srinu")).toMatchObject({ read: true, meta: { own: true } });
+    expect(bell("srinu")[0]).toMatchObject({ read: true, own: true });
     expect(h.pushed.find((p) => p.token === "phoneS")).toMatchObject({ data: { own: "1" }, webpush: { headers: { Urgency: "normal" } } });
     expect(h.pushed.find((p) => p.token === "phoneG")!.data).not.toHaveProperty("own");
   });
@@ -128,13 +143,34 @@ describe("an expense was added", () => {
     const when = Date.now();
     await tell("t_srinu", { at: when });
     expect((await tell("t_srinu", { at: when })).body).toMatchObject({ told: 0, rang: 0 });
-    expect(rows()).toHaveLength(4);
+    expect(["acc", "boss", "gov", "srinu"].map((uid) => bell(uid).length)).toEqual([1, 1, 1, 1]);
+    expect(open()).toHaveLength(2);
     expect(h.pushed).toHaveLength(3);
   });
-  it("read by id, the newest comes first", async () => {
-    await tell("t_srinu", { id: "a", at: Date.now() - 5000, amount: 1 });
-    await tell("t_srinu", { id: "b", at: Date.now(), amount: 2 });
-    expect(rows().filter((x) => x.userId === "gov").map((x) => (x.meta as { amount?: number }).amount)).toEqual([2, 1]);
+  it("a bell that cannot be written keeps it from nobody else, and has it when it is sent again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const when = Date.now();
+    h.broken.add("notification_state/boss");
+    expect((await tell("t_srinu", { at: when })).statusCode).toBe(500);
+    expect(told()).toEqual(["acc", "gov", "srinu"]);
+    expect(h.pushed).toHaveLength(3);
+    h.broken.clear();
+    expect((await tell("t_srinu", { at: when })).body).toMatchObject({ told: 1, rang: 0 });
+    expect(told()).toEqual(["acc", "boss", "gov", "srinu"]);
+  });
+  it("a phone whose clock runs ahead does not stay on top of the list", async () => {
+    await tell("t_srinu", { id: "ahead", at: Date.now() + 40 * 86_400_000, amount: 1 });
+    vi.setSystemTime(Date.now() + 1000);
+    await tell("t_srinu", { id: "now", amount: 2 });
+    expect(bell("gov").map((n) => n.title)).toEqual(["₹2 spent · Rent", "₹1 spent · Rent"]);
+  });
+  it("the bell keeps the last ones, and does not tell again what fell off", async () => {
+    const first = Date.now();
+    for (let i = 0; i < NEWS_KEPT + 2; i++) { vi.setSystemTime(first + i * 1000); await tell("t_srinu", { id: `e${i}`, amount: i + 1 }); }
+    const had = bell("gov").map((n) => n.title);
+    expect(had).toHaveLength(NEWS_KEPT);
+    expect([had[0], had[NEWS_KEPT - 1]]).toEqual([`₹${NEWS_KEPT + 2} spent · Rent`, "₹3 spent · Rent"]);
+    expect((await tell("t_srinu", { id: "e0", at: first, amount: 1 })).body).toMatchObject({ told: 0, rang: 0 });
   });
   it("switched off, the phone stays quiet and the bell keeps it", async () => {
     __seed("users/gov", { name: "Govardhan", role: "sales_admin", isActive: true, moneyNotify: { entries: false } });
@@ -145,17 +181,51 @@ describe("an expense was added", () => {
   it("a phone that is gone is forgotten", async () => {
     h.dead.add("tabG");
     expect((await tell("t_srinu")).body).toMatchObject({ rang: 2 });
-    expect(__read("money_devices/tabG")).toBeUndefined();
-    expect(__read("money_devices/phoneG")).toBeDefined();
+    expect(listed("gov")).toEqual(["phoneG"]);
+    expect(bell("gov")).toHaveLength(1);
+  });
+  it("a phone that changed hands rings once, for the last who opened the app on it", async () => {
+    __seed("notification_state/gov", { moneyPhones: { x: { token: "phoneS", platform: "android", seenAt: 99 }, y: { token: "phoneG", platform: "android", seenAt: 100 } } });
+    expect((await tell("t_gov")).body).toMatchObject({ told: 4, rang: 2 });
+    expect(h.pushed.map((p) => [p.token, p.data.own])).toEqual(expect.arrayContaining([["phoneS", undefined], ["phoneG", "1"]]));
   });
   it("a deleted entry opens the book, not an entry that is gone", async () => {
     await tell("t_gov", { act: "deleted" });
-    expect(rows().find((x) => x.userId === "srinu")).toMatchObject({ link: "/tech-admin/money", title: "Deleted: ₹4,500 · Rent" });
+    expect(bell("srinu")[0].title).toBe("Deleted: ₹4,500 · Rent");
+    expect(bell("srinu")[0]).not.toHaveProperty("key");
+    expect(open()[0].link).not.toContain("entry=");
     expect(h.pushed[0].data.link).toBe("/money");
   });
   it("news from a phone that was away for weeks is not told any more", async () => {
     expect((await tell("t_srinu", { at: Date.now() - 20 * 86_400_000 })).body).toMatchObject({ told: 0 });
-    expect(rows()).toHaveLength(0);
+    expect(told()).toEqual([]);
+  });
+});
+
+describe("DTS-OS's bell, which the whole staff can read", () => {
+  it("says who did what to an admin without the app, and to nobody else", async () => {
+    await tell("t_srinu");
+    expect(open().sort((a, b) => String(a.userId).localeCompare(String(b.userId)))).toMatchObject([
+      { userId: "acc", type: "money_added", title: "Srinu added an expense", message: "Open Income & Expenses to see it.", read: false, link: "/accounts/money?entry=expense%23x1" },
+      { userId: "boss", title: "Srinu added an expense", link: "/main-admin/money?entry=expense%23x1" },
+    ]);
+    await tell("t_boss", { id: "ev2" });
+    expect(open().filter((x) => String(x.title).startsWith("Boss")).map((x) => x.userId)).toEqual(["acc"]); // not to themselves
+  });
+  it("holds no figure and no word of an entry, whatever was done", async () => {
+    const entry = { amount: 84211, before: 73999, category: "Rent", description: "Office rent", party: "Ramesh", account: "HDFC", to: "Cash box", day: "2026-12-20" };
+    const all = [
+      { act: "added" }, { act: "changed" }, { act: "deleted" }, { act: "added", what: "income" }, { act: "added", what: "transfer" },
+      { act: "balance", what: undefined, accounts: [{ name: "HDFC", amount: 84211 }, { name: "Cash box", amount: 73999 }] }, { act: "checked", what: undefined },
+    ];
+    for (const [i, over] of all.entries()) await tell("t_srinu", { ...entry, ...over, id: `e${i}` });
+    expect(bell("gov")).toHaveLength(all.length);
+    expect(open().filter((x) => x.userId === "boss").map((x) => x.title).sort()).toEqual([
+      "Srinu added a transfer", "Srinu added an expense", "Srinu added an income entry", "Srinu changed an expense", "Srinu checked an account against the bank", "Srinu deleted an expense", "Srinu typed what the accounts hold",
+    ]);
+    const said = open().map((x) => `${x.title} ${x.message}`).join(" ");
+    expect(said).not.toMatch(/\d|₹|Rent|Office|Ramesh|HDFC|Cash/);
+    expect(new Set(open().flatMap((x) => Object.keys(x)))).toEqual(new Set(["id", "userId", "type", "title", "message", "read", "link", "createdAt"]));
   });
 });
 
@@ -163,7 +233,7 @@ it("a test rings the caller's own phones only, and leaves nothing in the bell", 
   expect((await call("POST", "t_gov", { action: "test" })).body).toMatchObject({ phones: 2, rang: 2 });
   expect((await call("POST", "t_gov", { action: "test", token: "tabG" })).body).toMatchObject({ phones: 1, rang: 1 });
   expect((await call("POST", "t_gov", { action: "test", token: "phoneS" })).body).toMatchObject({ phones: 0, rang: 0 });
-  expect(rows()).toHaveLength(0);
+  expect(told()).toEqual([]);
 });
 
 describe("the daily notices", () => {
@@ -184,25 +254,25 @@ describe("the daily notices", () => {
     __seed("payroll_lines/p1", { memberName: "Asha", month: "2026-11", netSalary: 10000, paymentStatus: "completed", paidAt: stamp("2026-12-23T00:10:00") });
     const r = await evening();
     expect(r.body).toMatchObject({ ran: true, told: 2, rang: 3 });
-    const row = rows().find((x) => x.userId === "gov")!;
-    expect(row.type).toBe("money_evening");
     // 00:10 here is still the day before in the server's own time; the salary belongs to the 23rd.
-    expect(row).toMatchObject({ title: "Today: ₹4,000 in, ₹10,500.50 out", message: "The accounts hold ₹98,499.50." });
-    expect(rows().map((x) => x.userId).sort()).toEqual(["gov", "srinu"]); // nobody without the app
+    expect(bell("gov")).toEqual([{ type: "money_evening", title: "Today: ₹4,000 in, ₹10,500.50 out", body: "The accounts hold ₹98,499.50.", at: Date.now() }]);
+    expect(told()).toEqual(["gov", "srinu"]); // nobody without the app
+    expect(open()).toEqual([]);
   });
   it("the evening says the same while the leads have no index yet", async () => {
     book();
     __missingIndex("leads");
     __seed("leads/l1", { saleDone: true, lastUpdated: stamp("2026-12-23T15:00:00"), displayName: "Sri Sai", assignedTo: "s", saleItems: [{ saleId: "s1", amount: 3000, paidBy: "cash", category: "poster_development", verificationStatus: "verified", submittedAt: stamp("2026-12-23T15:00:00") }] });
     expect((await evening()).body).toMatchObject({ ran: true, told: 2 });
-    expect(rows()[0].message).toBe("Today: ₹3,000 in, by itself. No expense was added today. The accounts hold ₹1,08,000.");
+    expect(bell("gov")[0].body).toBe("Today: ₹3,000 in, by itself. No expense was added today. The accounts hold ₹1,08,000.");
   });
   it("comes once a day, in its own hours, and only once the book has begun", async () => {
     expect((await evening()).body).toMatchObject({ ran: true, told: 0 });
     book();
     expect((await evening()).body).toMatchObject({ ran: false, why: "done today" });
     expect((await evening("2026-12-24")).body).toMatchObject({ ran: true, told: 2 });
-    expect(rows().find((x) => x.userId === "gov")).toMatchObject({ title: "Spent anything today?", link: "/sales-admin/money?add=expense" });
+    expect(bell("gov")[0]).toMatchObject({ title: "Spent anything today?", open: "add=expense" });
+    expect(h.pushed[h.pushed.length - 1].data.link).toBe("/money?add=expense");
     vi.setSystemTime(at("2026-12-24T15:00:00"));
     expect((await call("GET")).statusCode).toBe(202);
   });
@@ -215,7 +285,7 @@ describe("the daily notices", () => {
   it("the first of the month: check the balances, on some days while it waits", async () => {
     book();
     expect((await morning("2027-01-01")).body).toMatchObject({ told: 2 });
-    expect(rows()[0]).toMatchObject({ type: "money_check_due", title: "December is over: check the balance", link: expect.stringContaining("?do=check") });
+    expect(bell("gov")[0]).toMatchObject({ type: "money_check_due", title: "December is over: check the balance", open: "do=check" });
     expect((await morning("2027-01-02")).body).toMatchObject({ told: 0 });
     expect((await morning("2027-01-03")).body).toMatchObject({ told: 2 });
     __seed("money_accounts/bank", { name: "DTS bank", kind: "bank", openingBalance: 1, openingDate: "2026-12-23", salesLand: true, order: 1, checks: [{ date: "2026-12-31", balance: 1, at: 1 }] });
@@ -228,7 +298,7 @@ describe("the daily notices", () => {
     __seed("app_settings/money_reminders", {});
     book();
     expect((await morning("2027-01-05")).body).toMatchObject({ told: 2 });
-    expect(rows()[0]).toMatchObject({ type: "money_bills", title: "Office rent Jan: paid this month?", link: expect.stringContaining("?do=bills") });
+    expect(bell("gov")[0]).toMatchObject({ type: "money_bills", title: "Office rent Jan: paid this month?", open: "do=bills" });
     expect((await morning("2027-01-06")).body).toMatchObject({ told: 0 });
     expect((await morning("2027-01-08")).body).toMatchObject({ told: 2 });
   });

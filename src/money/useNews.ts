@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { collection, doc, limit, onSnapshot, query, where, writeBatch } from "firebase/firestore";
+import { doc, onSnapshot, setDoc } from "firebase/firestore";
 import { db } from "@/services/firebase";
+import { BELL, newsIn, type KeptNews, type MoneyBell } from "@/utils/moneyNews";
 import { isApple } from "@/money/device";
 import { pushState } from "@/money/push";
 
-/** What the bell holds: the money news of this person (`api/money` writes it), the newest first. */
+/** What the bell holds: the money news of this person (`api/money` writes it into their own document), the newest first. */
 export interface News {
   id: string;
   type: string;
@@ -21,17 +22,10 @@ export interface News {
   category?: string;
 }
 
-const MOST = 50;
-/** The server counts down in the id (`mny_<falling number>_…`), so read by id one person's rows come newest first, without an index. */
-const LAST_MS = 9_999_999_999_999;
-const toNews = (id: string, d: Record<string, any>): News => {
-  const meta = d.meta ?? {};
-  return {
-    id, type: String(d.type ?? ""), title: String(d.title ?? ""), body: String(d.message ?? ""), read: d.read === true, own: meta.own === true,
-    at: LAST_MS - Number(id.split("_")[1]) || 0, what: meta.what, category: meta.category,
-    open: meta.key ? `entry=${encodeURIComponent(meta.key)}` : String(meta.open ?? ""),
-  };
-};
+const toNews = ([id, n]: [string, KeptNews]): News => ({
+  id, type: n.type, title: n.title, body: n.body ?? "", read: n.read === true, own: n.own === true, at: n.at, what: n.what, category: n.category,
+  open: n.key ? `entry=${encodeURIComponent(n.key)}` : n.open ?? "",
+});
 /** What the phone was sent (`public/money-sw.js` hands it over while the app is on the screen), as the same news. */
 const fromPush = (d: Record<string, string>): News => ({
   id: d.id, type: d.type, title: d.title, body: d.body, read: false, own: d.own === "1", at: Date.now(), open: (d.link ?? "").split("?")[1] ?? "",
@@ -58,8 +52,8 @@ export function useNews(uid: string, quiet: boolean) {
 
   useEffect(() => {
     let first = true;
-    return onSnapshot(query(collection(db, "notifications"), where("userId", "==", uid), where("app", "==", "money"), limit(MOST)), (snap) => {
-      const next = snap.docs.map((d) => toNews(d.id, d.data())).sort((a, b) => b.at - a.at);
+    return onSnapshot(doc(db, BELL, uid), (snap) => {
+      const next = newsIn(snap.data() as MoneyBell | undefined).map(toNews);
       setRows(next);
       // An iPhone draws every push itself, also over the open app: a second one from us would be one too many.
       const rings = isApple && pushState() === "on";
@@ -85,15 +79,13 @@ export function useNews(uid: string, quiet: boolean) {
     (unread > 0 ? icon.setAppBadge?.(unread) : icon.clearAppBadge?.())?.catch(() => undefined);
   }, [rows, unread]);
 
-  /** Seen in the list: read here and in DTS-OS's bell, and gone from the phone's own list. */
+  /** Seen in the list: read on every device of this person, and gone from the phone's own list. */
   const readAll = useCallback(async () => {
     const fresh = rows?.filter((n) => !n.read) ?? [];
     void navigator.serviceWorker?.getRegistration().then((r) => r?.getNotifications()).then((all) => all?.forEach((n) => n.close()), () => undefined);
     if (fresh.length === 0) return;
-    const batch = writeBatch(db);
-    fresh.forEach((n) => batch.update(doc(db, "notifications", n.id), { read: true }));
-    await batch.commit();
-  }, [rows]);
+    await setDoc(doc(db, BELL, uid), { moneyNews: Object.fromEntries(fresh.map((n) => [n.id, { read: true }])) }, { merge: true });
+  }, [rows, uid]);
 
   return { rows, unread, banner, closeBanner: useCallback(() => setBanner(null), []), readAll };
 }

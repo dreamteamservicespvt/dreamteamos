@@ -1,12 +1,14 @@
 import { getMessaging, getToken } from "firebase/messaging";
-import { collection, deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
+import { deleteField, doc, setDoc } from "firebase/firestore";
 import app, { db } from "@/services/firebase";
 import { MONEY_APP_HOST } from "@/utils/moneyApp";
+import { BELL, type MoneyPhone } from "@/utils/moneyNews";
 import { kept, platform } from "@/money/device";
 
 /**
- * This phone's place on the list that rings (`money_devices/{token}`, read by `api/money`). A list of its own, apart from DTS-OS's
- * `fcmTokens`: the money news belongs on the phones that have this app, and DTS-OS's news does not belong here.
+ * This phone's place on the list that rings: `moneyPhones` in the person's own document (`utils/moneyNews.BELL`), where nobody else can add a
+ * phone; read by `api/money`. A list of its own, apart from DTS-OS's `fcmTokens`: the money news belongs on the phones that have this app, and
+ * DTS-OS's news does not belong here.
  */
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined;
@@ -36,16 +38,13 @@ function deviceId(): string {
   return id;
 }
 
-/** Puts this phone on the list, and takes off what this phone was listed as before: one phone rings once, for the person signed in on it. */
+/** Puts this phone on the list, in the place it had there before. One that changed hands rings for the last person (`api/money`). */
 async function listPhone(uid: string): Promise<string | null> {
   if (!VAPID_KEY || !await startWorker()) return null;
   const token = await getToken(getMessaging(app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: await navigator.serviceWorker.ready });
   if (!token) return null;
-  const device = deviceId();
-  await setDoc(doc(db, "money_devices", token), { userId: uid, token, deviceId: device, platform, seenAt: serverTimestamp() });
+  await setDoc(doc(db, BELL, uid), { moneyPhones: { [deviceId()]: { token, platform, seenAt: Date.now() } satisfies MoneyPhone } }, { merge: true });
   kept.set(TOKEN, token);
-  const before = await getDocs(query(collection(db, "money_devices"), where("deviceId", "==", device)));
-  await Promise.all(before.docs.filter((d) => d.id !== token).map((d) => deleteDoc(d.ref)));
   return token;
 }
 
@@ -65,9 +64,9 @@ export async function turnOnPush(uid: string): Promise<{ state: PushState; liste
 
 export const thisToken = (): string | null => kept.get(TOKEN);
 
-/** Signing out: nobody rings here any more. */
-export async function unlistPhone(): Promise<void> {
-  const token = thisToken();
+/** Signing out: nobody rings here any more. The phone itself stops listening, which needs no internet, and it comes off the list. */
+export async function unlistPhone(uid: string): Promise<void> {
   kept.set(TOKEN, null);
-  if (token) await deleteDoc(doc(db, "money_devices", token));
+  const deaf = async () => { await (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription())?.unsubscribe(); };
+  await Promise.all([deaf().catch(() => undefined), setDoc(doc(db, BELL, uid), { moneyPhones: { [deviceId()]: deleteField() } }, { merge: true })]);
 }

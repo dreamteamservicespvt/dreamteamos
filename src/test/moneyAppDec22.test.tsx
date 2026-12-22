@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { toText } from "@/utils/appLock";
+import type { KeptNews, MoneyBell } from "@/utils/moneyNews";
 
 /**
  * DTS Money (2026-12-22): the frame around Income & Expenses on the phone. Install, sign in once, the phone's lock, the alerts, the bell
@@ -42,7 +43,9 @@ vi.stubEnv("VITE_FIREBASE_VAPID_KEY", "a-key");
 // What a browser has and jsdom does not.
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 const heard = new Set<(e: MessageEvent) => void>();
-const registration = { getNotifications: async () => [] };
+/** The phone's own ear for news: once it is closed, nothing that is sent arrives. */
+const deaf = vi.fn(async () => true);
+const registration = { getNotifications: async () => [], pushManager: { getSubscription: async () => ({ unsubscribe: deaf }) } };
 Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: {
   register: vi.fn(async () => registration), ready: Promise.resolve(registration), getRegistration: async () => registration,
   addEventListener: (_: string, run: (e: MessageEvent) => void) => heard.add(run), removeEventListener: (_: string, run: (e: MessageEvent) => void) => heard.delete(run),
@@ -82,14 +85,16 @@ const problem = () => tid("gate-error").textContent;
 const choose = (words: string) => { const b = [...document.querySelectorAll<HTMLElement>(".mn-alert button")].find((x) => x.textContent === words); if (!b) throw new Error(`no button ${words}`); fireEvent.click(b); };
 
 const LOCK = "dts.money.lock.boss", ASKED = "dts.money.askedPush";
-const NOW = Date.parse("2026-12-22T06:00:00.000Z"), LAST_MS = 9_999_999_999_999;
+const NOW = Date.parse("2026-12-22T06:00:00.000Z");
 const start = () => render(<MemoryRouter initialEntries={["/money"]}><MoneyApp /></MemoryRouter>);
 const signedIn = (uid = "boss", email = "boss@dts.in") => { login.user = { uid, email, getIdToken: async () => "t" }; };
 /** Past the questions of the first day. */
 const settled = (lock: object = { way: "off" }) => { signedIn(); localStorage.setItem(LOCK, JSON.stringify(lock)); localStorage.setItem(ASKED, "1"); };
-const row = (over: Record<string, unknown> = {}, agoMs = 60_000) => {
-  const id = `mny_${LAST_MS - (Date.now() - agoMs)}_${String(over.what ?? "added")}${agoMs}_boss`;
-  mem.__seed(`notifications/${id}`, { userId: "boss", app: "money", type: "money_added", title: "Govardhan added an expense", message: "₹500 · Petrol", read: false, meta: { what: "expense", category: "Travel", key: "expense#e1" }, ...over });
+/** The person's own document, as the server and this phone write into it. */
+const mine = () => mem.__read("notification_state/boss") as MoneyBell & { clearedUpTo?: number } | undefined;
+const row = (over: Partial<KeptNews> = {}, agoMs = 60_000) => {
+  const id = `n_${agoMs}`;
+  mem.__seed("notification_state/boss", { ...mine(), moneyNews: { ...mine()?.moneyNews, [id]: { type: "money_added", title: "₹500 spent · Travel", body: "Petrol · added by Govardhan", at: Date.now() - agoMs, what: "expense", category: "Travel", key: "expense#e1", ...over } } });
   return id;
 };
 /** The book is drawn and its figures are there. */
@@ -164,7 +169,7 @@ describe("the first time", () => {
     tap("ask-push-yes");
     await book();
     expect(alerts.requestPermission).toHaveBeenCalledTimes(1);
-    expect(mem.__read("money_devices/phone-token")).toMatchObject({ userId: "boss", platform: "computer" });
+    expect(Object.values(mine()!.moneyPhones!)).toEqual([{ token: "phone-token", platform: "computer", seenAt: NOW }]);
     expect(document.body.textContent).toContain("Petrol");
     // Opened again: only the lock is asked for.
     first.unmount(); sessionStorage.clear();
@@ -187,14 +192,15 @@ describe("the first time", () => {
     await book();
     expect(alerts.requestPermission).not.toHaveBeenCalled();
   });
-  it("one phone is one place on the list, whoever signs in on it", async () => {
+  it("one phone is one place on the person's list, also when it was given a new token", async () => {
     settled(); alerts.permission = "granted";
     localStorage.setItem("dts_device_id", "this-phone");
-    mem.__seed("money_devices/old-token", { userId: "gov", token: "old-token", deviceId: "this-phone" });
-    mem.__seed("money_devices/other", { userId: "gov", token: "other", deviceId: "another-phone" });
+    const other = { token: "other", platform: "iphone", seenAt: 5 };
+    mem.__seed("notification_state/boss", { clearedUpTo: 7, moneyPhones: { "this-phone": { token: "old-token", platform: "android", seenAt: 4 }, "another-phone": other } });
     start();
     await book();
-    await waitFor(() => expect(mem.__all("money_devices").map((d) => d.id).sort()).toEqual(["other", "phone-token"]));
+    await waitFor(() => expect(mine()!.moneyPhones).toEqual({ "this-phone": { token: "phone-token", platform: "computer", seenAt: NOW }, "another-phone": other }));
+    expect(mine()!.clearedUpTo).toBe(7); // DTS-OS's own part of that document
   });
 });
 
@@ -246,9 +252,9 @@ describe("the lock", () => {
 });
 
 describe("the bell", () => {
-  it("counts what is new, shows it, and marks it read here and in DTS-OS", async () => {
+  it("counts what is new, shows it, and marks it read on every phone of this person", async () => {
     settled();
-    const a = row(), b = row({ title: "The day", type: "money_evening", message: "In ₹0 · out ₹500", meta: {} }, 3_600_000);
+    row(); row({ title: "The day", type: "money_evening", body: "In ₹0 · out ₹500", what: undefined, category: undefined, key: undefined }, 3_600_000);
     row({ title: "Read before", read: true }, 7_200_000);
     mem.__seed("notifications/os_1", { userId: "boss", type: "order", title: "Not about money", read: false });
     start();
@@ -258,13 +264,12 @@ describe("the bell", () => {
     await come("news");
     const shown = [...document.querySelectorAll('[data-test="news"]')].map((n) => n.textContent);
     expect(shown).toHaveLength(3);
-    expect(shown[0]).toContain("Govardhan added an expense");
+    expect(shown[0]).toContain("₹500 spent · Travel");
     expect(shown[0]).toContain("New");
     expect(shown[2]).not.toContain("New");
     expect(shown.join()).not.toContain("Not about money");
     await waitFor(() => expect(tid("bell")).toHaveAttribute("aria-label", "Notifications"));
-    expect(mem.__read(`notifications/${a}`)?.read).toBe(true);
-    expect(mem.__read(`notifications/${b}`)?.read).toBe(true);
+    expect(Object.values(mine()!.moneyNews!).map((n) => [n.title, n.read])).toEqual([["₹500 spent · Travel", true], ["The day", true], ["Read before", true]]);
     expect(mem.__read("notifications/os_1")?.read).toBe(false);
   });
   it("a tap on it opens the entry it is about", async () => {
@@ -275,20 +280,20 @@ describe("the bell", () => {
     tap("bell");
     fireEvent.click(await come("news"));
     // The entry's own sheet, not the list of news, which names it too.
-    await waitFor(() => expect([...document.querySelectorAll(".mn-sheet")].some((x) => x.textContent!.includes("Petrol") && !x.textContent!.includes("Govardhan added"))).toBe(true));
+    await waitFor(() => expect([...document.querySelectorAll(".mn-sheet")].some((x) => x.textContent!.includes("Petrol") && !x.textContent!.includes("added by Govardhan"))).toBe(true));
   });
   it("news of this moment drops in from above, one's own does not", async () => {
     settled();
     start();
     await book();
     await waitFor(() => expect(tid("bell")).toBeTruthy());
-    act(() => { row({ title: "My own", meta: { own: true, what: "expense", category: "Travel" } }, 500); });
+    act(() => { row({ title: "My own", own: true }, 500); });
     expect(find("banner")).toBeNull();
     act(() => { row({ title: "From long ago" }, 600_000); });
     expect(find("banner")).toBeNull();
     act(() => { row({}, 1000); });
     await come("banner");
-    expect(tid("banner").textContent).toContain("Govardhan added an expense");
+    expect(tid("banner").textContent).toContain("added by Govardhan");
   });
   it("answers the worker, so the phone does not ring for what is on the screen", async () => {
     settled();
@@ -347,17 +352,19 @@ describe("the settings", () => {
     settled({ way: "off" }); alerts.permission = "granted";
     start();
     await book();
-    await waitFor(() => expect(mem.__read("money_devices/phone-token")).toBeTruthy());
+    await waitFor(() => expect(Object.keys(mine()?.moneyPhones ?? {})).toHaveLength(1));
     tap("me");
     await come("sign-out");
     tap("sign-out");
     await waitFor(() => choose("Cancel"));
     await waitFor(() => expect(document.querySelector(".mn-alert")).toBeNull());
     expect(leaving).not.toHaveBeenCalled();
+    expect(deaf).not.toHaveBeenCalled();
     tap("sign-out");
     await waitFor(() => choose("Sign out"));
     await waitFor(() => expect(leaving).toHaveBeenCalled());
-    expect(mem.__read("money_devices/phone-token")).toBeUndefined();
+    expect(mine()!.moneyPhones).toEqual({});
+    expect(deaf).toHaveBeenCalledTimes(1); // the phone itself, which needs no internet
     expect(localStorage.getItem(LOCK)).toBeNull();
   });
 });

@@ -364,7 +364,7 @@ SMM posting needs client approval; a sale the tech team started can be edited (n
 `leave_requests`, `daily_checkins`, `attendance`, `holidays`, `salesCheckins`), AI accounts
 (`flow_accounts`, `flow_usage`, `paid_accounts`, and their `*_secrets`, `gemini_api_keys`), invoices (`invoices` with embedded
 lines, `invoice_counters`, `invoice_numbers`, `invoice_settings` — §9.22; one engine, `utils/invoiceMath`), money (`expenses`,
-`other_income`, `money_accounts`, `money_transfers`, `money_devices` — §9.26; one ledger, `utils/moneyAccounts`), the
+`other_income`, `money_accounts`, `money_transfers` — §9.26; one ledger, `utils/moneyAccounts`), the
 Development OS (`devos_users/{uid}` + subcollections, `devos_questions` (sealed keys), `devos_config/policy`, boards,
 leagues, missions, queue, health — §9.23, server-written only).
 

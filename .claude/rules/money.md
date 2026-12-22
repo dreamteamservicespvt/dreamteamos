@@ -110,10 +110,13 @@ finger / PIN, news on top of the phone like Instagram's.
 - **Lock** (`utils/appLock`, `src/money/lock.ts`, `useAppLock`): WebAuthn of the phone itself (face, finger or PIN; the phone decides which it
   allows) or the DTS password. Asked at every opening, after being away (at once / 1 / 5 / 15 / 60 min, usual 1) and after 10 idle minutes.
   It guards against somebody holding the phone; the data is guarded by the login and the rules. `leave.ts` clears everything on sign-out.
-- **Bell and phone** (`useNews`, `Bell`, `push.ts`): rows `notifications/mny_<falling number>_<what>_<uid>` with `app: "money"`; phones in
-  `money_devices/{token}` (own list, apart from `fcmTokens`). Who gets what: `users.moneyNotify` {entries, own, evening, reminders}, absent = on.
-- **Server** `api/money.ts`: POST `tell` (an event of an admin's device → a row for each of the four admins + a push to their phones with the app;
-  the doer's own is quiet and already read), POST `test`, GET = the two crons of `vercel.json` (04:00 and 15:00 UTC ≈ 09:30 and 20:30
+- **Bell and phone** (`useNews`, `Bell`, `push.ts`; 2026-12-23): a person's news with its amounts, and the phones it rings, are in
+  `notification_state/{uid}` (`moneyNews.BELL`), which only that person can open: `moneyNews.<event>` (the last 60) and `moneyPhones.<device>` (own
+  list, apart from `fcmTokens`). **Never in `notifications`: the whole staff can read that.** An admin without the app gets a row there all the
+  same, for DTS-OS's bell, without a figure or a word of the entry (`plainNews`). Who gets what: `users.moneyNotify` {entries, own, evening,
+  reminders}, absent = on.
+- **Server** `api/money.ts`: POST `tell` (an event of an admin's device → the bell of each of the four admins + a push to their phones with the app;
+  the doer's own is quiet and already read; a phone clock that runs ahead counts as now), POST `test`, GET = the two crons of `vercel.json` (04:00 and 15:00 UTC ≈ 09:30 and 20:30
   IST): morning = a month not checked (1st, 3rd, 7th, 12th) and usual bills (their day, and three days later); evening = the day in one line,
   silent on a Sunday / holiday with nothing. Once a day each, by a claim in `app_settings/money_reminders`; only for people with the app on a phone.
   Without `CRON_SECRET` the GET is open but runs only in its hours.
@@ -134,7 +137,7 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
   typed by hand would count twice.
 - A sale counts in the accounts on the day the money came, once it is approved; in P&L in full on the day it was sold.
 - Transfers are neither income nor expense. A salary is never typed as an expense.
-- News of an entry goes to all four admins' bells; it rings only phones with DTS Money.
+- News of an entry goes to all four admins; it rings only phones with DTS Money. Its figures are never written where the rest of the staff can read.
 - A bank statement never leaves the device.
 
 ## 25 / 27. STATUS AND RISKS
@@ -143,8 +146,10 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - `firestore.indexes.json` has `leads (saleDone, lastUpdated)`; until it is deployed the page reads every lead with a sale (dearer, never wrong).
 - The Android app of DTS-OS is its own copy: it shows the new pages only after a new APK.
 - Old sales have no `paidBy` and stay in the sales account; put one right with the sale's Edit, or move its line by its account in the details.
-- `expenses`, `other_income`, `money_accounts`, `money_transfers` are written by the four admins (rules of 2026-12-21); `money_devices` and
-  `notifications` fall under the catch-all rule.
+- `expenses`, `other_income`, `money_accounts`, `money_transfers` are written by the four admins (rules of 2026-12-21); a
+  person's news and phones are in their own `notification_state` document (rule of 2026-10-13). `notifications` falls under the catch-all rule.
+- **Grows:** every opening reads every line since counting began. Cheap for the first months; with some thousand records (about spring 2027) it can use up
+  the 50,000 free reads a day. Then: "Close a month" (the closing balance kept per account, older lines read when somebody asks for them).
 - Payment screenshots go to Cloudinary (`moneyReceipt`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,

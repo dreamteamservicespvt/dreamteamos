@@ -5,8 +5,8 @@ import { moneyRouteOf } from "./moneyApp.js";
  * ── Telling the others when money moves (2026-12-22) ──
  *
  * The owner: "when an expense is added, notifications should go, in the app and also on top of the phone, like Instagram's". An admin's
- * device reports WHAT happened (`MoneyEvent`, `services/moneyNews`); the server (`api/money`) writes the words, a row in everybody's bell, and
- * rings the phones that have DTS Money. The words are made here, once, so the bell, the banner and the phone say the same.
+ * device reports WHAT happened (`MoneyEvent`, `services/moneyNews`); the server (`api/money`) writes the words into the bell of each of the four
+ * admins, and rings the phones that have DTS Money. The words are made here, once, so the bell, the banner and the phone say the same.
  *
  * Pure: no React, no Firestore; read by the server, the app and the tests.
  */
@@ -124,6 +124,16 @@ export function eventNews(e: MoneyEvent, who: string): MoneyNews {
   }
 }
 
+/**
+ * The same for DTS-OS's own bell, for somebody without the app. Every member of the staff can read that collection (`notifications`), so it
+ * says who did what, without a figure and without a word of the entry itself.
+ */
+export function plainNews(e: MoneyEvent, who: string): MoneyNews {
+  const thing = e.what === "transfer" ? "a transfer" : e.what === "income" ? "an income entry" : "an expense";
+  const title = e.act === "balance" ? `${who} typed what the accounts hold` : e.act === "checked" ? `${who} checked an account against the bank` : `${who} ${e.act} ${thing}`;
+  return { type: eventNews(e, who).type, title, body: "Open Income & Expenses to see it." };
+}
+
 export interface DaySummary { income: number; expense: number; /** Entries and transfers typed by hand that day. */ byHand: number; total: number }
 
 /** The evening notice: what moved today, or a question when nobody typed anything. */
@@ -165,6 +175,52 @@ export interface MoneyNotify {
   reminders?: boolean;
 }
 export const wantsNews = (prefs: MoneyNotify | null | undefined, what: keyof MoneyNotify): boolean => prefs?.[what] !== false;
+
+// ── Where one person's news is kept ────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * `notification_state/{uid}`: the one document that only this person can open (Firestore rules, since 2026-10-13). DTS-OS keeps there how far
+ * the bell was cleared; since 2026-12-23 it also holds the person's money news, with its amounts, and the phones it rings. The book is open to
+ * the four admins alone, so a copy of it may not lie where the whole staff can read (`notifications`), and nobody else may put a phone on the list.
+ */
+export const BELL = "notification_state";
+
+export interface KeptNews extends MoneyNews {
+  /** When it happened, in ms. */
+  at: number;
+  read?: boolean;
+  /** Their own doing: in the list as read, on the phone without a sound. */
+  own?: boolean;
+  /** The entry it is about, to open it. */
+  key?: string;
+  /** Opens this inside the app instead of an entry (`do=check`). */
+  open?: string;
+  what?: MoneyWhat;
+  category?: string;
+}
+export interface MoneyPhone { token: string; platform: string; /** The last start of the app on it, in ms. */ seenAt: number }
+/** Our part of that document: the news by its event, the phones by the device. */
+export interface MoneyBell { moneyNews?: Record<string, KeptNews>; moneyPhones?: Record<string, MoneyPhone> }
+
+/** So many pieces of news are kept for a person; then the oldest fall off. */
+export const NEWS_KEPT = 60;
+const when = (n: Partial<KeptNews> | null | undefined): number => (typeof n?.at === "number" ? n.at : 0);
+
+/** The newest first. One that fell off while it was being marked as read leaves only that mark behind: not news. */
+export const newsIn = (bell: MoneyBell | undefined): [string, KeptNews][] =>
+  Object.entries(bell?.moneyNews ?? {}).filter(([, n]) => !!n?.title && when(n) > 0).sort(([, a], [, b]) => b.at - a.at);
+
+/** What falls off when this comes in. Null: this person was told already, or it is older than everything that is kept. */
+export function roomFor(bell: MoneyBell | undefined, id: string, at: number): string[] | null {
+  const had: Record<string, Partial<KeptNews>> = bell?.moneyNews ?? {};
+  if (had[id]) return null;
+  const off = Object.entries({ ...had, [id]: { at } }).sort(([, a], [, b]) => when(b) - when(a)).slice(NEWS_KEPT).map(([key]) => key);
+  return off.includes(id) ? null : off;
+}
+
+export interface ListedPhone { device: string; token: string; seenAt: number }
+export const phonesIn = (bell: MoneyBell | undefined): ListedPhone[] =>
+  Object.entries(bell?.moneyPhones ?? {}).filter(([, p]) => typeof p?.token === "string" && !!p.token).map(([device, p]) => ({ device, token: p.token, seenAt: Number(p.seenAt) || 0 }));
 
 /** Where a notification leads inside DTS-OS, for this person: the entry itself when there still is one. */
 export const moneyLink = (role: string | undefined, key?: string): string => `${moneyRouteOf(role)}${key ? `?entry=${encodeURIComponent(key)}` : ""}`;

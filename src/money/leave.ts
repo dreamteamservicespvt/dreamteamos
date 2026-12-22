@@ -17,7 +17,7 @@ export async function leave(uid: string, ask: (q: Question) => Promise<boolean>)
     ? { title: "Sign out?", text: "This phone stops ringing, and asks for the DTS login the next time.", action: "Sign out", calm: true }
     : { title: "Some entries are only on this phone", text: "There was no internet to send them. Sign out now and they are lost. With internet they go up by themselves in a moment.", action: "Sign out" });
   if (!yes) return;
-  await within(unlistPhone(), 2500);
+  await within(unlistPhone(uid), 2500);
   keepLock(uid, null);
   await signOut(auth).catch(() => undefined);
   await within(terminate(db).then(() => clearIndexedDbPersistence(db)), 2500);

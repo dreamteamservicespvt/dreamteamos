@@ -2,7 +2,7 @@
  * What the others hear when money moves (2026-12-22, `utils/moneyNews`), and the usual bills (`utils/moneyRepeat`).
  */
 import { describe, expect, it } from "vitest";
-import { billNews, checkNews, eveningNews, eventNews, moneyLink, readMoneyEvent, wantsNews, type MoneyEvent } from "@/utils/moneyNews";
+import { NEWS_KEPT, billNews, checkNews, eveningNews, eventNews, moneyLink, newsIn, phonesIn, readMoneyEvent, roomFor, wantsNews, type KeptNews, type MoneyBell, type MoneyEvent } from "@/utils/moneyNews";
 import { billWords, billsDue, billsFrom, wordsLater } from "@/utils/moneyRepeat";
 import type { MoneyEntry } from "@/utils/moneyBook";
 
@@ -37,6 +37,32 @@ describe("the words of an event", () => {
       .toEqual({ type: "money_check", title: "DTS bank matches: ₹1,000", body: "Checked for 31 Dec by Srinu." });
     expect(eventNews(event({ act: "checked", what: undefined, account: "Cash", amount: 500, before: 1000 }), "Srinu"))
       .toEqual({ type: "money_check", title: "Cash: ₹500 apart", body: "It really holds ₹500, the app says ₹1,000. Checked by Srinu." });
+  });
+});
+
+describe("one person's bell", () => {
+  const news = (at: number, over: Partial<KeptNews> = {}): KeptNews => ({ type: "money_added", title: `at ${at}`, body: "", at, ...over });
+  const full: MoneyBell = { moneyNews: Object.fromEntries(Array.from({ length: NEWS_KEPT }, (_, i) => [`n${i}`, news(i + 10)])) };
+
+  it("the newest first, and only what is news", () => {
+    expect(newsIn(undefined)).toEqual([]);
+    // Marked as read on a phone without internet, after it had fallen off: the mark alone comes back.
+    expect(newsIn({ moneyNews: { a: news(1), gone: { read: true } as KeptNews, b: news(2, { read: true }) } }).map(([id]) => id)).toEqual(["b", "a"]);
+  });
+  it("makes room for a new one: the oldest falls off, a mark without news first", () => {
+    expect(roomFor(undefined, "x", 5)).toEqual([]);
+    expect(roomFor({ moneyNews: { a: news(1) } }, "x", 5)).toEqual([]);
+    expect(roomFor(full, "x", 1000)).toEqual(["n0"]);
+    expect(roomFor({ moneyNews: { ...full.moneyNews, gone: { read: true } as KeptNews } }, "x", 1000)!.sort()).toEqual(["gone", "n0"]);
+  });
+  it("tells nothing twice, and nothing older than all it keeps", () => {
+    expect(roomFor({ moneyNews: { a: news(1) } }, "a", 5)).toBeNull();
+    expect(roomFor(full, "x", 3)).toBeNull();
+    expect(roomFor(full, "x", 12)).toEqual(["n0"]);
+  });
+  it("the phones that can ring", () => {
+    expect(phonesIn(undefined)).toEqual([]);
+    expect(phonesIn({ moneyPhones: { d1: { token: "a", platform: "android", seenAt: 5 }, d2: { token: "", platform: "android", seenAt: 5 }, d3: null as never } })).toEqual([{ device: "d1", token: "a", seenAt: 5 }]);
   });
 });
 

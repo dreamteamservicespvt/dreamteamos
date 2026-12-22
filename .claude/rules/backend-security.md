@@ -72,11 +72,12 @@ Notification links per recipient come from `homeFor(role)`.
 ### `GET|POST /api/money` (`api/money.ts`, 2026-12-22, `maxDuration` 60)
 The money book's news (`money.md` §9.26); the book itself is written by the browser. **POST** `{action: "tell", event}` / `{action: "test"}`: `Authorization:
 Bearer <Firebase ID token>` → `verifyIdToken` → `users/{uid}` must be one of the four admins and active; the name comes from the record, never from
-the body; an event is checked and cut to size (`moneyNews.readMoneyEvent`), older than its limit it is dropped, and told once (`create()` on a
-deterministic row id). A test rings only the caller's own phones. **GET** = the daily notices: with `CRON_SECRET` set it needs it
+the body; an event is checked and cut to size (`moneyNews.readMoneyEvent`), older than its limit it is dropped, and told once (a transaction
+on the person's own document, by the event's id). A test rings only the caller's own phones. **GET** = the daily notices: with `CRON_SECRET` set it needs it
 (`utils/cronAuth.cronAuthProblem`), without it it is open, but each notice runs only in its own India hours and once a day (a claim in
-`app_settings/money_reminders`). Accepted risk: anybody can make the normal notice run on time, never twice. **Writes** `notifications/mny_*` and data-only FCM
-pushes to `money_devices`; dead tokens are deleted. Parse after editing:
+`app_settings/money_reminders`). Accepted risk: anybody can make the normal notice run on time, never twice. **Writes** the news and the
+phones into each admin's `notification_state/{uid}`, which only that person can open (2026-12-23: amounts never go into `notifications`, which any staff login
+can read; an admin without the app gets a row there without figures), and sends data-only FCM pushes; dead phones are taken off. Parse after editing:
 `npx esbuild api/money.ts --bundle --platform=node --format=esm --external:firebase-admin --external:@vercel/node --log-level=error --outfile=/dev/null`.
 
 ### `GET|POST /api/devos` (`api/devos.ts`, 2026-10-18, `maxDuration` 60)
@@ -276,8 +277,8 @@ setupSaleMonth / applyMonthSetup`, `smmAssign.fetchMyMonthJobs`, `workDrive.mark
   `smm_notice`, `smm_moved`, `smm_reassigned`, `smm_remind` (`once`), `smm_test`, and
   `smm_approved` / `smm_changes` from the client chat) and HR types, `ai_account`
   (an AI account assigned to or moved from someone), `drive_folder_missing` (a tech member with no Drive folder asks their tech admin; link `/tech-admin/drive`),
-  the money book's (2026-12-22, `money_*`, written ONLY by `api/money`; shown in the bell of the four admins and in the DTS Money app, never as a
-  popup; they ring only phones in `money_devices`),
+  the money book's (2026-12-23, `money_*`, written ONLY by `api/money`, only to an admin without the DTS Money app and without a figure, never as a
+  popup; the news with its amounts is in the person's `notification_state`, `money.md` §9.26),
   and the Development OS's (2026-10-18, written ONLY by `api/devos`, key = the notice's once key): `devos_invite`,
   `devos_quest` (09:00), `devos_due` (17:00), `devos_result`, `devos_badge`, `devos_rankup`, `devos_league`,
   `devos_mission`, `devos_report` (main + tech admin) — links `/dev-os…`, quiet hours 20:00–09:00 for pushes.

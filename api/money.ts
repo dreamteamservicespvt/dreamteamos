@@ -3,16 +3,17 @@
  *
  * The book itself is written by the browser (`services/moneyBook`, `services/moneyAccounts`); this only tells people about it.
  *
- *   POST {action:"tell", event}  an admin's device says what was just added, changed or deleted (`utils/moneyNews.MoneyEvent`): a row in the
- *                                bell of each of the four admins, and a push to every phone that has the app. Told once, however often it is sent.
+ *   POST {action:"tell", event}  an admin's device says what was just added, changed or deleted (`utils/moneyNews.MoneyEvent`): it goes into the
+ *                                bell of each of the four admins, and to every phone that has the app. Told once, however often it is sent.
  *   POST {action:"test"}         "Send a test" in the app's settings: a push to the caller's own phones.
  *   GET                          the daily crons (`vercel.json`). About 09:30: a month nobody has checked against the bank, and the usual bills
  *                                not added yet. About 20:30: the day in one line. Only for people who have the app on a phone. Without
  *                                `CRON_SECRET` it is open, like `api/devos`: each notice runs in its own hours only, once a day.
  *
- * Rows are ordinary `notifications` with `app: "money"`, so they show in DTS-OS's bell too. Their id starts with a number that falls as time
- * passes, so the app reads one person's newest rows without an index. Phones are in `money_devices/{token}`, apart from DTS-OS's `fcmTokens`:
- * the two apps have different addresses, and neither may be rung with the other's news.
+ * The news and the phones of a person are in `notification_state/{uid}`, which only that person can open (`utils/moneyNews.BELL`): the amounts may
+ * not lie in `notifications`, which the whole staff can read. Somebody without the app gets a row there all the same, without a figure in it
+ * (`plainNews`), for DTS-OS's bell. The phones are apart from DTS-OS's `fcmTokens`: the two apps have different addresses, and neither may be
+ * rung with the other's news.
  *
  * Node ESM on Vercel: every relative import here, and in what it reads, ends in `.js` (CLAUDE.md §28). Check after editing:
  *   npx esbuild api/money.ts --bundle --platform=node --format=esm --external:firebase-admin --external:@vercel/node --log-level=error --outfile=/dev/null
@@ -25,7 +26,10 @@ import { accountFigures, buildLedger, isCounted, ledgerTotals, toMoneyAccount, t
 import { MONEY_APP_HOST, MONEY_ROLES, isMoneyRole } from "../src/utils/moneyApp.js";
 import { toMoneyEntry, type MoneyKind } from "../src/utils/moneyBook.js";
 import { checksDue } from "../src/utils/moneyCheck.js";
-import { billNews, checkNews, eveningNews, eventNews, moneyLink, readMoneyEvent, wantsNews, type MoneyNews, type MoneyNotify } from "../src/utils/moneyNews.js";
+import {
+  BELL, billNews, checkNews, eveningNews, eventNews, moneyLink, phonesIn, plainNews, readMoneyEvent, roomFor, wantsNews,
+  type KeptNews, type ListedPhone, type MoneyBell, type MoneyNews, type MoneyNotify,
+} from "../src/utils/moneyNews.js";
 import { billsDue, billsFrom } from "../src/utils/moneyRepeat.js";
 import type { CommissionSettlement, Lead } from "../src/types/index.js";
 import type { PayrollLine } from "../src/types/payroll.js";
@@ -51,79 +55,93 @@ function database(): admin.firestore.Firestore {
   return admin.firestore();
 }
 
-interface Person { uid: string; name: string; role: string; notify?: MoneyNotify; phones: string[] }
+interface Person { uid: string; name: string; role: string; notify?: MoneyNotify; phones: ListedPhone[] }
 
 const personOf = (uid: string, u: admin.firestore.DocumentData): Person => ({
   uid, name: String(u.name || "").trim().slice(0, 40) || "Team member", role: String(u.role ?? ""), notify: u.moneyNotify, phones: [],
 });
+
+const bellOf = (db: admin.firestore.Firestore, uid: string) => db.collection(BELL).doc(uid);
+const phonesOf = async (db: admin.firestore.Firestore, uid: string): Promise<ListedPhone[]> => phonesIn((await bellOf(db, uid).get()).data() as MoneyBell | undefined);
 
 /** The four admins who keep the book, each with the phones the app is on. */
 async function bookKeepers(db: admin.firestore.Firestore): Promise<Person[]> {
   const snap = await db.collection("users").where("role", "in", [...MONEY_ROLES]).get();
   const people = snap.docs.filter((d) => d.data().isActive !== false).map((d) => personOf(d.id, d.data()));
   await Promise.all(people.map(async (p) => { p.phones = await phonesOf(db, p.uid); }));
+  // Signed out without the internet, a phone stays on the list of the one before: it rings once, for the last who opened the app on it.
+  const last = new Map<string, ListedPhone>();
+  for (const f of people.flatMap((p) => p.phones)) if (f.seenAt >= (last.get(f.token)?.seenAt ?? -1)) last.set(f.token, f);
+  for (const p of people) p.phones = p.phones.filter((f) => last.get(f.token) === f);
   return people;
 }
-const phonesOf = async (db: admin.firestore.Firestore, uid: string): Promise<string[]> =>
-  (await db.collection("money_devices").where("userId", "==", uid).get()).docs.map((d) => d.id);
 
-const LAST_MS = 9_999_999_999_999;
-/** Read by id, one person's rows come newest first. The same event always has the same id. */
-const rowId = (at: number, what: string, uid: string): string => `mny_${LAST_MS - Math.floor(at)}_${what.replace(/[^A-Za-z0-9_-]/g, "_")}_${uid}`;
+/** The place of one event in a person's bell: always the same, so that it is told once. */
+const newsId = (what: string): string => `n_${what.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
 interface Told {
   person: Person;
-  news: MoneyNews;
   id: string;
-  /** The entry it is about, to open it. */
-  key?: string;
-  /** Opens this inside the app instead of an entry. */
-  open?: string;
-  /** Their own doing: in the bell already read, on the phone without a sound. */
-  own?: boolean;
+  news: KeptNews;
   push: boolean;
-  meta?: Record<string, unknown>;
+  /** What DTS-OS's bell says instead, for somebody without the app. */
+  plain?: MoneyNews;
 }
 
-/** A row in the bell and a push for each; a row that is there already has been told. Returns how many were new, and how many phones rang. */
+/** Into the bell of each and to their phones; what is there already has been told. Returns how many were new, and how many phones rang. */
 async function tell(db: admin.firestore.Firestore, all: Told[]): Promise<{ told: number; rang: number }> {
-  const fresh = (await Promise.all(all.map(async (t) => {
-    try {
-      await db.collection("notifications").doc(t.id).create({
-        userId: t.person.uid, app: "money", type: t.news.type, title: t.news.title, message: t.news.body, read: !!t.own,
-        link: moneyLink(t.person.role, t.key) + (t.open ? `?${t.open}` : ""),
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        meta: { ...t.meta, ...(t.key ? { key: t.key } : {}), ...(t.open ? { open: t.open } : {}), ...(t.own ? { own: true } : {}) },
-      });
-      return t;
-    } catch (e) {
-      const code = (e as { code?: unknown }).code;
-      if (code === 6 || code === "already-exists" || /already exists/i.test(String((e as Error).message))) return null;
-      throw e;
-    }
-  }))).filter((t): t is Told => !!t);
-  return { told: fresh.length, rang: await ring(db, fresh.filter((t) => t.push)) };
+  const done = await Promise.allSettled(all.map(async (t): Promise<Told | null> => {
+    const mine = bellOf(db, t.person.uid);
+    const came = await db.runTransaction(async (tx) => {
+      const off = roomFor((await tx.get(mine)).data() as MoneyBell | undefined, t.id, t.news.at);
+      if (!off) return false;
+      const gone = admin.firestore.FieldValue.delete();
+      tx.set(mine, { moneyNews: { [t.id]: withoutBlanks(t.news), ...Object.fromEntries(off.map((id) => [id, gone])) } }, { merge: true });
+      return true;
+    });
+    if (came && t.plain && t.person.phones.length === 0) await tellInDtsOs(db, t, t.plain);
+    return came ? t : null;
+  }));
+  const fresh = done.flatMap((d) => (d.status === "fulfilled" && d.value ? [d.value] : []));
+  const rang = await ring(db, fresh.filter((t) => t.push));
+  // Whoever was told has heard it. The device sends it again, and then only the one that failed is new.
+  const failed = done.find((d): d is PromiseRejectedResult => d.status === "rejected");
+  if (failed) throw failed.reason;
+  return { told: fresh.length, rang };
 }
 
-async function ring(db: admin.firestore.Firestore, all: Told[]): Promise<number> {
-  const messages = all.flatMap((t) => t.person.phones.map((token): admin.messaging.TokenMessage => ({
-    token,
-    // Data only: the app's service worker draws it (public … money-sw), once, and knows whether the app is on screen.
-    data: {
-      app: "money", id: t.id, type: t.news.type, title: t.news.title, body: t.news.body,
-      link: `/money${t.key ? `?entry=${encodeURIComponent(t.key)}` : t.open ? `?${t.open}` : ""}`,
-      ...(t.own ? { own: "1" } : {}),
-    },
-    webpush: { headers: { Urgency: t.own ? "normal" : "high", TTL: "86400" } },
+async function tellInDtsOs(db: admin.firestore.Firestore, t: Told, plain: MoneyNews): Promise<void> {
+  await db.collection("notifications").doc(`mny_${t.id}_${t.person.uid}`).set({
+    userId: t.person.uid, type: plain.type, title: plain.title, message: plain.body, read: false,
+    link: moneyLink(t.person.role, t.news.key), createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  }).catch((e) => console.error("[money] DTS-OS's bell:", e instanceof Error ? e.message : e));
+}
+
+/** Firestore refuses `undefined`. */
+const withoutBlanks = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+async function ring(db: admin.firestore.Firestore, all: Pick<Told, "person" | "id" | "news">[]): Promise<number> {
+  const calls = all.flatMap(({ person, id, news }) => person.phones.map((phone) => ({
+    uid: person.uid, phone,
+    message: {
+      token: phone.token,
+      // Data only: the app's service worker draws it (public/money-sw.js), once, and knows whether the app is on screen.
+      data: {
+        app: "money", id, type: news.type, title: news.title, body: news.body,
+        link: `/money${news.key ? `?entry=${encodeURIComponent(news.key)}` : news.open ? `?${news.open}` : ""}`,
+        ...(news.own ? { own: "1" } : {}),
+      },
+      webpush: { headers: { Urgency: news.own ? "normal" : "high", TTL: "86400" } },
+    } satisfies admin.messaging.TokenMessage,
   })));
-  if (messages.length === 0) return 0;
+  if (calls.length === 0) return 0;
   try {
-    const sent = await admin.messaging().sendEach(messages);
-    const gone = messages.filter((_, i) => ["messaging/invalid-registration-token", "messaging/registration-token-not-registered"].includes(String(sent.responses[i].error?.code)));
-    await Promise.all(gone.map((m) => db.collection("money_devices").doc(m.token).delete()));
+    const sent = await admin.messaging().sendEach(calls.map((c) => c.message));
+    const gone = calls.filter((_, i) => ["messaging/invalid-registration-token", "messaging/registration-token-not-registered"].includes(String(sent.responses[i].error?.code)));
+    await Promise.all(gone.map(({ uid, phone }) => bellOf(db, uid).set({ moneyPhones: { [phone.device]: admin.firestore.FieldValue.delete() } }, { merge: true })));
     return sent.successCount;
   } catch (e) {
-    // The rows are written: the news is not lost, it only does not ring.
+    // It is in the bell: the news is not lost, it only does not ring.
     console.error("[money] push failed:", e instanceof Error ? e.message : e);
     return 0;
   }
@@ -152,9 +170,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.body?.action === "test") {
       me.phones = await phonesOf(db, uid);
       const only = typeof req.body.token === "string" ? req.body.token : "";
-      if (only) me.phones = me.phones.filter((t) => t === only);
-      const news = { type: "money_test", title: "Notifications work", body: "This is how an expense, an income or a reminder reaches this phone." };
-      return res.status(200).json({ ok: true, phones: me.phones.length, rang: await ring(db, [{ person: me, news, id: `test_${Date.now()}`, push: true }]) });
+      if (only) me.phones = me.phones.filter((f) => f.token === only);
+      const news = { type: "money_test", title: "Notifications work", body: "This is how an expense, an income or a reminder reaches this phone.", at: Date.now() };
+      return res.status(200).json({ ok: true, phones: me.phones.length, rang: await ring(db, [{ person: me, news, id: `test_${news.at}` }]) });
     }
 
     if (req.body?.action === "tell") {
@@ -162,16 +180,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!event) return res.status(400).json({ error: "Not an event" });
       // Kept on a phone that was offline for a fortnight: nobody needs to hear it now.
       if (Date.now() - event.at > 14 * 86_400_000) return res.status(200).json({ ok: true, told: 0, rang: 0 });
-      const news = eventNews(event, me.name);
+      const news = eventNews(event, me.name), plain = plainNews(event, me.name);
       const people = await bookKeepers(db);
-      const key = event.act === "deleted" ? undefined : event.key;
-      return res.status(200).json({ ok: true, ...(await tell(db, people.map((person) => {
+      // The list is in the order of `at`: a phone whose clock runs ahead would keep its news on top until that day comes.
+      const at = Math.min(event.at, Date.now());
+      return res.status(200).json({ ok: true, ...(await tell(db, people.map((person): Told => {
         const own = person.uid === uid;
         return {
-          person, news, key, own, id: rowId(event.at, event.id, person.uid), push: wantsNews(person.notify, own ? "own" : "entries"),
-          meta: { what: event.what, category: event.category, amount: event.amount, by: uid },
+          person, id: newsId(event.id), push: wantsNews(person.notify, own ? "own" : "entries"), plain: own ? undefined : plain,
+          news: { ...news, at, ...(own ? { own, read: true } : {}), key: event.act === "deleted" ? undefined : event.key, what: event.what, category: event.category },
         };
-      }).map(withoutBlanks))) });
+      }))) });
     }
     return res.status(400).json({ error: "Unknown action" });
   } catch (e) {
@@ -179,9 +198,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: "Internal server error" });
   }
 }
-
-/** Firestore refuses `undefined`. */
-const withoutBlanks = (t: Told): Told => ({ ...t, meta: Object.fromEntries(Object.entries(t.meta ?? {}).filter(([, v]) => v !== undefined)) });
 
 // ── The daily notices ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -229,7 +245,7 @@ async function openAccounts(db: admin.firestore.Firestore): Promise<{ all: Money
 const withPhones = async (db: admin.firestore.Firestore, what: keyof MoneyNotify): Promise<Person[]> => (await bookKeepers(db)).filter((p) => p.phones.length > 0 && wantsNews(p.notify, what));
 
 const toAll = (people: Person[], today: string, what: string, news: MoneyNews, open?: string): Told[] =>
-  people.map((person) => ({ person, news, open, id: rowId(Date.now(), `${what}_${today}`, person.uid), push: true }));
+  people.map((person) => ({ person, id: newsId(`${what}_${today}`), news: { ...news, at: Date.now(), open }, push: true }));
 
 async function morning(db: admin.firestore.Firestore, today: string) {
   const people = await withPhones(db, "reminders");

@@ -652,6 +652,9 @@ service cloud.firestore {
 
 ## Status
 
+**2026-12-23, nothing to publish:** `notification_state/{uid}` now also holds the person's money news (with amounts) and the phones of the DTS Money
+app (`utils/moneyNews.BELL`). The published rule already keeps that document to its person; the server writes it with the Admin SDK.
+
 **Published 2026-12-21 (night), by the Firebase CLI as manaclgs@gmail.com (compiled, released):** `money_accounts` (read / write by the four admins, `validAccount`, never deleted), `money_transfers` (`validTransfer`, addedBy kept) and `accountId` / `receiptUrl` on `expenses` / `other_income`. 105 emulator cases passed. Re-publish the same way: extract the block above to a scratch `firestore.rules`, `firebase deploy --only firestore:rules --project dts-manager --account manaclgs@gmail.com`.
 
 **Republished 2026-12-21 (later):** the tech and sales admin can now WRITE `expenses` / `other_income` too (`moneyWriter` = main, tech, sales, accounts admin); 65 emulator cases passed; anonymous -> 403.

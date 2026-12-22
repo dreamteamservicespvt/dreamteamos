@@ -31,6 +31,11 @@ was counted twice (`inside[]`). The page listened to EVERY lead ever called at e
 & Loss showed a profit without its costs for a moment, counted a refused collection as ₹0, and rounded to whole rupees. A category somebody typed with
 a computed line's name is kept apart. `main.tsx`'s chunk recovery is `services/deploymentReload` now, shared by both entries.
 
+**Closed the same night, before anybody had used the app.** The first version wrote each piece of news, amounts and balances included, into
+`notifications`, and the phones into `money_devices`: both are open to every staff login, while the book itself is the four admins'. Both are in the
+person's own `notification_state/{uid}` now (its published rule lets in only that person). DTS-OS's bell still tells an admin without the app who
+did what, without a figure. Signing out also closes the phone's own ear for pushes, so it cannot ring for somebody who left without internet.
+
 **Different for the team.** The sale form asks Bank / UPI or Cash (Bank is chosen). Team results on Profit & Loss are words (Good from ₹2 for every ₹1
 of cost, Just enough from ₹1, else Low) instead of percents, and no person's salary is shown there. When a screenshot, a statement line or a
 check fills in an amount, the category is the one that name had last time, else what the bank's own words suggest (`bankGuess`: charges
