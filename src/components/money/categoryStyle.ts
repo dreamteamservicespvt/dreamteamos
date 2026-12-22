@@ -1,10 +1,11 @@
 import {
-  ArrowLeftRight, BadgeIndianRupee, Briefcase, Camera, Coins, Ellipsis, HandCoins, House, KeyRound, AppWindow, Megaphone, Paperclip, Percent, Plane,
-  ReceiptText, RotateCcw, Server, Tag, TrendingUp, Trophy, Users, UtensilsCrossed, Wifi, Wrench, Zap, type LucideIcon,
+  AppWindow, ArrowLeftRight, AtSign, BadgeIndianRupee, Briefcase, Camera, Clapperboard, CodeXml, Coins, Ellipsis, Flag, Globe, HandCoins, Headset, House,
+  IdCard, Image, KeyRound, Laptop, Layers, MailOpen, MapPin, Megaphone, Paperclip, PartyPopper, PenTool, Percent, Plane, ReceiptText, RotateCcw, Server,
+  Share2, Sparkles, Tag, Target, TrendingUp, Trophy, Users, UtensilsCrossed, Video, Wifi, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 
 /**
- * One glyph and one colour per category, the same in the activity list, the add sheet and the insights, so "Travel" is
+ * One glyph and one colour per category, the same in the activity list, the add sheet, the insights and Profit & Loss, so "Travel" is
  * recognised before it is read. The colour is never the only sign: the name is always beside it. Every colour keeps its
  * white glyph at 3:1 or better.
  */
@@ -27,6 +28,8 @@ const LOOKS: Record<string, CategoryLook> = {
   "Infrastructure": { icon: Server, hue: "#1E8C80" },
   "Miscellaneous": { icon: Ellipsis, hue: "#85858C" },
   "Salary": { icon: Users, hue: "#3D61D9" },
+  "Tech salaries": { icon: Laptop, hue: "#3D61D9" },
+  "Sales salaries": { icon: Headset, hue: "#1E8C80" },
   "Incentives": { icon: Trophy, hue: "#9747B8" },
   // Money in
   "Sales": { icon: BadgeIndianRupee, hue: "#1C9446" },
@@ -36,6 +39,23 @@ const LOOKS: Record<string, CategoryLook> = {
   "Commission received": { icon: HandCoins, hue: "#AF7800" },
   "Rent received": { icon: KeyRound, hue: "#5B59E0" },
   "Other income": { icon: Coins, hue: "#658F1B" },
+  // What was sold (Profit & Loss), by the names of `utils/serviceCatalog`
+  "Promotional Ad": { icon: Video, hue: "#E2620A" },
+  "Cinematic Ad": { icon: Clapperboard, hue: "#7D5BD0" },
+  "Wishes": { icon: PartyPopper, hue: "#DE4178" },
+  "Digital Marketing (Single Campaign)": { icon: Target, hue: "#1E8C80" },
+  "Social Media Management (Monthly)": { icon: Share2, hue: "#0A78F5" },
+  "Bulk Videos": { icon: Layers, hue: "#AF7800" },
+  "Website Development": { icon: Globe, hue: "#0D8BBE" },
+  "Poster Development": { icon: Image, hue: "#658F1B" },
+  "Logo Design": { icon: PenTool, hue: "#BE429B" },
+  "Google Business Profile": { icon: MapPin, hue: "#1C9446" },
+  "Visiting Card Design": { icon: IdCard, hue: "#957650" },
+  "Software": { icon: CodeXml, hue: "#5B59E0" },
+  "Banner Design": { icon: Flag, hue: "#AE462E" },
+  "Social Media Accounts": { icon: AtSign, hue: "#3A7AF0" },
+  "Forever Invitations": { icon: MailOpen, hue: "#9747B8" },
+  "Custom": { icon: Sparkles, hue: "#5F6E82" },
   // Between accounts
   "Transfer": { icon: ArrowLeftRight, hue: "#3A7AF0" },
 };

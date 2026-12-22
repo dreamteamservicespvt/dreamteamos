@@ -1,0 +1,57 @@
+/**
+ * Profit & Loss (2026-12-23): what this page adds to the money pages' own design (`components/money/money.css`, which it uses for the
+ * rest). The same rules: `mn-` classes, that file's tokens only, light and dark from them.
+ */
+
+/* What is left of a bar that is not filled by costs. */
+.mn-profit { --mn-left: rgba(40, 164, 76, .24); }
+:root[data-mn="dark"] .mn-profit { --mn-left: rgba(48, 209, 88, .3); }
+
+/* The title's bar is not drawn on a phone, so its two buttons have a row of their own there; and no action bar stands at the bottom. */
+.mn-phone-top { display: none; }
+@media (max-width: 639px) {
+  .mn-phone-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .mn-page.mn-profit { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
+}
+
+/* What came in and what it cost, on one scale: where the lower bar ends short of the upper one, that is the profit. */
+.mn-versus { display: grid; gap: 14px; margin-top: 20px; padding-top: 18px; border-top: .5px solid var(--mn-sep); }
+.mn-versus > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 12px; }
+.mn-versus dt { font-size: 15px; font-weight: 500; color: var(--mn-ink2); }
+.mn-versus dd { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -.03em; }
+.mn-track { grid-column: 1 / -1; display: flex; gap: 2px; height: 14px; margin-top: 7px; }
+.mn-track i { flex: none; min-width: 0; height: 100%; background: var(--mark); transition: width .6s var(--mn-ease); }
+.mn-track i:first-child { border-radius: 5px; }
+.mn-track i:first-child:not(:last-child) { border-radius: 5px 0 0 5px; }
+.mn-track i:last-child:not(:first-child) { border-radius: 0 5px 5px 0; }
+.mn-track [data-part="in"] { --mark: var(--mn-up-mark); }
+.mn-track [data-part="cost"] { --mark: var(--mn-out-mark); }
+.mn-track [data-part="left"], .mn-keeps i { --mark: var(--mn-left); }
+.mn-track [data-part="over"], .mn-keeps[data-over] i { --mark: var(--mn-down-mark); }
+.mn-keeps { display: flex; gap: 8px; margin-top: 14px; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -.012em; text-wrap: balance; }
+.mn-keeps i { flex: none; width: 14px; height: 14px; margin-top: 3px; border-radius: 4.5px; background: var(--mark); }
+
+/* One team against its own cost. */
+.mn-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px; }
+.mn-pair > .mn-card { container-type: inline-size; }
+.mn-team-fig { margin-top: 10px; font-size: 34px; font-weight: 600; line-height: 1.1; letter-spacing: -.04em; white-space: nowrap; }
+@supports (width: 1cqi) { .mn-team-fig { font-size: min(34px, calc(100cqi / var(--ems))); } }
+.mn-team-say { margin: 3px 0 10px; font-size: 14px; color: var(--mn-ink2); text-wrap: balance; }
+.mn-team-note { margin-top: 8px; font-size: 13px; color: var(--mn-ink2); text-wrap: pretty; }
+.mn-mark { flex: none; display: inline-flex; align-items: center; gap: 5px; align-self: center; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; background: var(--mn-fill); }
+.mn-card-head .mn-mark { font-size: 13px; font-weight: 600; letter-spacing: -.004em; }
+.mn-card-head .mn-mark[data-mark="good"] { color: var(--mn-up); }
+.mn-card-head .mn-mark[data-mark="even"] { color: var(--mn-tint); }
+.mn-card-head .mn-mark[data-mark="low"] { color: var(--mn-down); }
+
+.mn-fine { max-width: 74ch; padding: 0 16px; font-size: 13px; line-height: 1.45; color: var(--mn-ink2); text-wrap: pretty; }
+.mn-fine b { font-weight: 600; color: var(--mn-ink); }
+
+@media (max-width: 639px) {
+  /* Under the total, before the dates pill, as the line of the balance is on the other page. */
+  .mn-versus { order: 1; margin-top: 16px; padding-top: 0; border-top: 0; }
+  .mn-hero > .mn-keeps { order: 2; }
+  .mn-hero > .mn-chart-wait { order: 1; }
+  .mn-pair { gap: 16px; }
+  .mn-fine { padding: 0 4px; }
+}

@@ -36,6 +36,43 @@ export function useWide(ref: React.RefObject<HTMLElement>, min: number): boolean
   return wide;
 }
 
+/** A page needs this much for two columns: less, and its rows would wrap. */
+export const TWO_COLUMNS = 980;
+
+/** Has the page moved at all (the bar turns to glass), and has the big balance gone under the bar (the bar then says it)? */
+export function useScrolled(page: React.RefObject<HTMLElement>, total: React.RefObject<HTMLElement>) {
+  const [state, setState] = useState({ scrolled: false, past: false });
+  useEffect(() => {
+    const pane = page.current?.closest("main");
+    if (!pane) return;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const box = total.current?.getBoundingClientRect();
+      const scrolled = pane.scrollTop > 4, past = scrolled && !!box && box.bottom < pane.getBoundingClientRect().top + 64;
+      setState((s) => (s.scrolled === scrolled && s.past === past ? s : { scrolled, past }));
+    };
+    const onScroll = () => { frame ||= requestAnimationFrame(check); };
+    pane.addEventListener("scroll", onScroll, { passive: true });
+    return () => { pane.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
+  }, [page, total]);
+  return state;
+}
+
+/** A side column taller than the window scrolls until its end shows, then stays: a long activity never leaves an empty space beside it. */
+export function useStayInView(column: React.RefObject<HTMLElement>, on: boolean) {
+  useLayoutEffect(() => {
+    const el = column.current, pane = el?.closest("main");
+    if (!on || !el || !pane || typeof ResizeObserver === "undefined") return;
+    // Both numbers are from main's padding (24px), where a sticky box is measured from.
+    const place = () => { el.style.top = `${Math.min(60, pane.clientHeight - el.offsetHeight - 48)}px`; };
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    watch.observe(pane);
+    return () => watch.disconnect();
+  }, [column, on]);
+}
+
 /** Where the keyboard was when each open sheet or alert was opened, the latest last. */
 const cameFrom: HTMLElement[] = [];
 

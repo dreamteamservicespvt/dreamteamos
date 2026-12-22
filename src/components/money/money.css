@@ -130,7 +130,8 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 /* The bar spans the whole pane, so the page has no width of its own: the bar's contents and the columns under it do. */
 .mn-cols, .mn-page > .mn-stack { width: 100%; max-width: 1240px; margin-inline: auto; }
 .mn-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
-.mn-cols { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 24px; align-items: start; }
+/* The 8px: the side column sticks that far under the bar, so both columns begin there. */
+.mn-cols { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 24px; align-items: start; padding-top: 8px; }
 .mn-cols > .mn-stack { gap: 28px; }
 .mn-rail { gap: 20px; }
 .mn-cols > .mn-rail { position: sticky; top: 60px; }
@@ -205,7 +206,8 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-btn.is-danger { color: var(--mn-down); }
 .mn-btn svg { flex: none; }
 .mn-link { border: 0; border-radius: 8px; background: none; padding: 8px 0; margin: -8px 0; font-size: 15px; font-weight: 500; color: var(--mn-tint); white-space: nowrap; transition: opacity .15s ease; }
-.mn-link:active { opacity: .5; }
+.mn-link:active:not(:disabled) { opacity: .5; }
+.mn-link:disabled { opacity: .4; }
 .mn-round {
   display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink);
   transition: transform .16s ease-out, background-color .18s ease, opacity .18s ease;
@@ -217,7 +219,7 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
   .mn-btn:hover:not(:disabled):not(.is-solid) { background: var(--mn-fill-hover); }
   .mn-btn.is-solid:hover:not(:disabled) { opacity: .86; }
   .mn-round:hover:not(:disabled) { background: var(--mn-fill-hover); }
-  .mn-link:hover { opacity: .7; }
+  .mn-link:hover:not(:disabled) { opacity: .7; }
 }
 
 /* Segmented control. Segments are equal, so the thumb needs no measuring: it sits at segment --i of --n. */
@@ -518,6 +520,7 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-line-name small { display: block; font-size: 13px; font-weight: 400; letter-spacing: -.004em; color: var(--mn-ink2); }
 .mn-line-val { flex: none; text-align: right; font-size: 15px; font-weight: 600; letter-spacing: -.018em; }
 .mn-line-val small { display: block; font-size: 13px; font-weight: 400; letter-spacing: -.004em; color: var(--mn-ink2); }
+.mn-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; }
 .mn-initial { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--mn-fill); font-size: 12px; font-weight: 600; letter-spacing: 0; }
 
 .mn-legend { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 12px; }

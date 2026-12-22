@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { addDays, format } from "date-fns";
 import { AnimatePresence } from "framer-motion";
@@ -22,7 +22,7 @@ import { accountSkins } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
 import { lineTitle } from "@/components/money/lineWords";
 import { CategoryTile, Trouble } from "@/components/money/parts";
-import { buzz, inWords, periodTitle, shortDay, useOnline, useQuestion, useWide } from "@/components/money/screen";
+import { buzz, inWords, periodTitle, shortDay, TWO_COLUMNS, useOnline, useQuestion, useScrolled, useStayInView, useWide } from "@/components/money/screen";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -44,6 +44,7 @@ import {
 } from "@/utils/moneyAccounts";
 import { checksDue, checkState } from "@/utils/moneyCheck";
 import type { Bill } from "@/utils/moneyRepeat";
+import { downloadText } from "@/utils/salaryPayout";
 import { pendingSales } from "@/utils/salePayments";
 import { isAwaitingApproval } from "@/utils/salesRevenue";
 
@@ -89,9 +90,6 @@ const KEPT = "Saved on this phone. It goes up by itself when the internet is bac
 
 /** A link to an entry that is not here yet: somebody has added it this moment, and it is still on its way to this screen. */
 const ON_ITS_WAY_MS = 8000;
-
-/** The page needs this much for two columns: less, and the rows of the activity would wrap. */
-const TWO_COLUMNS = 980;
 
 export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const uid = useAuthStore((s) => s.user?.uid ?? "");
@@ -198,15 +196,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const categoryOf = useCallback((k: MoneyKind, party: string | null | undefined) => categoryOfParty(entries, k, party), [entries]);
   const balances = useMemo(() => new Map([...accountFigures(accounts, ledger)].map(([id, f]) => [id, f.balance])), [accounts, ledger]);
 
-  const exportCsv = () => {
-    const blob = new Blob([`\uFEFF${ledgerCsv(shown, accountName)}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `dts-money-${periodLabel(period).replace(/[^\w]+/g, "-").toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportCsv = () => downloadText(`dts-money-${periodLabel(period).replace(/[^\w]+/g, "-").toLowerCase()}.csv`, ledgerCsv(shown, accountName));
 
   const add = (mode: SheetMode, start?: SheetStart) => setSheet({ id: ++openings.current, mode, start });
   const typeAll = () => { setManaging(null); setTyping(++openings.current); };
@@ -413,7 +403,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const activity = useRef<HTMLElement>(null);
   const wide = useWide(page, TWO_COLUMNS);
   const { scrolled, past } = useScrolled(page, totalRef);
-  useStayInView(rail, wide);
+  useStayInView(rail, wide && !blank && !refused);
 
   // A frame later than the render: Safari puts the cursor in a new field just after it, which would stop a scroll already on its way.
   const showActivity = () => requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(activity.current)));
@@ -596,37 +586,3 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 }
 
 const scrollTo = (el: HTMLElement | null) => el?.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-
-/** Has the page moved at all (the bar turns to glass), and has the big balance gone under the bar (the bar then says it)? */
-function useScrolled(page: React.RefObject<HTMLElement>, total: React.RefObject<HTMLElement>) {
-  const [state, setState] = useState({ scrolled: false, past: false });
-  useEffect(() => {
-    const pane = page.current?.closest("main");
-    if (!pane) return;
-    let frame = 0;
-    const check = () => {
-      frame = 0;
-      const box = total.current?.getBoundingClientRect();
-      const scrolled = pane.scrollTop > 4, past = scrolled && !!box && box.bottom < pane.getBoundingClientRect().top + 64;
-      setState((s) => (s.scrolled === scrolled && s.past === past ? s : { scrolled, past }));
-    };
-    const onScroll = () => { frame ||= requestAnimationFrame(check); };
-    pane.addEventListener("scroll", onScroll, { passive: true });
-    return () => { pane.removeEventListener("scroll", onScroll); cancelAnimationFrame(frame); };
-  }, [page, total]);
-  return state;
-}
-
-/** A side column taller than the window scrolls until its end shows, then stays: a long activity never leaves an empty space beside it. */
-function useStayInView(column: React.RefObject<HTMLElement>, on: boolean) {
-  useLayoutEffect(() => {
-    const el = column.current, pane = el?.closest("main");
-    if (!on || !el || !pane || typeof ResizeObserver === "undefined") return;
-    // Both numbers are from main's padding (24px), where a sticky box is measured from.
-    const place = () => { el.style.top = `${Math.min(60, pane.clientHeight - el.offsetHeight - 48)}px`; };
-    const watch = new ResizeObserver(place);
-    watch.observe(el);
-    watch.observe(pane);
-    return () => watch.disconnect();
-  }, [column, on]);
-}
