@@ -55,7 +55,7 @@ and tax, interest, a refund), else it must be chosen.
 
 Files: `money.md`'s table. Also `components/sales/{SaleForm,PaidByChoice}`, `SalesApprovals`, `MyLeads`, `utils/{salePayments,saleEdit,salesRevenue}`,
 `vercel.json`, `vite.config.ts`, `firestore.indexes.json`, `pdfjs-dist` (new library, loaded only for a PDF statement).
-Tested: 329 test files, 5,046 tests (`autoExtrasNov05` had to run once more alone: the computer was busy), type check 0 errors, a real build. In a browser with a fake Firestore (harness
+Tested: 333 test files, 5,131 tests, type check 0 errors, a real build; 67 fixes broken on purpose, one at a time, to see that a test notices (six did not at first). In a browser with a fake Firestore (harness
 deleted after), Chrome and Safari's engine, 320 – 1920, light and dark: every button of both pages, the lock with a made-up fingerprint, the worker
 (no internet, a slow line, a push with the app open / away / closed, an update, sharing), statements of made-up banks. Not driven: real logins, a real
 phone's face or finger, a real notification bar, a real bank's statement. **A mistake of mine:** on 22 Dec an early test really uploaded three made-up
