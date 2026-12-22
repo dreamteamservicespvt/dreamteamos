@@ -2,7 +2,7 @@ process.env.TZ = "Asia/Kolkata";
 
 import { describe, it, expect } from "vitest";
 import { accountSkins } from "@/components/money/accountStyle";
-import { niceTop, softLine } from "@/components/money/chartMath";
+import { axisEnds, dayName, niceTop, softLine } from "@/components/money/chartMath";
 import { categoryLook, shortCategory } from "@/components/money/categoryStyle";
 import { lineTitle, lineWhat } from "@/components/money/lineWords";
 import { cleanAmount, emsOf, groupDigits, liftSpeed, periodTitle, shareText } from "@/components/money/screen";
@@ -282,6 +282,15 @@ describe("the charts", () => {
         expect(y).toBeLessThanOrEqual(Math.max(from, to) + 0.02);
       }
     });
+  });
+  it("one day alone is not the same date written twice under the line", () => {
+    const line = (...dates: string[]) => dates.map((date) => ({ date, balance: 1 }));
+    expect(axisEnds(line("2026-12-10", "2026-12-10", "2026-12-22"), "2026-12-22")).toEqual(["10 Dec", "Today"]);
+    expect(axisEnds(line("2026-11-10", "2026-11-10", "2026-12-09"), "2026-12-22")).toEqual(["10 Nov", "9 Dec"]);
+    const firstDay = line("2026-12-22", "2026-12-22");
+    expect(axisEnds(firstDay, "2026-12-22")).toEqual(["Start of day", "Now"]);
+    expect(axisEnds(firstDay, "2026-12-23")).toEqual(["Start of day", "End of day"]);
+    expect([0, 1].map((i) => dayName(firstDay, i, "2026-12-22"))).toEqual(["Start of 22 Dec", "Today"]);
   });
   it("the top of the bars is a round figure just above the tallest", () => {
     expect([niceTop(0), niceTop(76654), niceTop(25000), niceTop(100000), niceTop(7)]).toEqual([0, 80000, 30000, 100000, 8]);

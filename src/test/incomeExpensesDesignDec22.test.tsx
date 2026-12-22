@@ -222,6 +222,16 @@ describe("finding things", () => {
     expense("e1"); expense("e2", { description: "Bus to Rajahmundry", category: "Travel", amount: 1475.5, party: "APSRTC" }); expense("e3", { description: "Second office", amount: 4000 });
   });
 
+  it("by account: what came in and what went out, and no pair of zeros where nothing did", async () => {
+    account("cash", { kind: "cash", openingBalance: 900, order: 2 });
+    await open();
+    fireEvent.click(screen.getByRole("tab", { name: "Insights" }));
+    const block = screen.getByRole("heading", { name: "By account" }).closest("section")!;
+    const lines = within(block).getAllByRole("listitem").map((li) => li.textContent);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^DTS(\+₹[\d,.]+)?−₹[\d,.]+$/);
+    expect(lines[1]).toBe("CASHNo change");
+  });
   it("a category in the insights shows its entries; the chip brings everything back", async () => {
     await open();
     expect(rows()).toHaveLength(3);

@@ -1,7 +1,6 @@
 import { useId, useMemo, useRef } from "react";
 import { formatMoney } from "@/utils/formatters";
-import { dayName, softLine } from "@/components/money/chartMath";
-import { shortDay } from "@/components/money/screen";
+import { axisEnds, dayName, softLine } from "@/components/money/chartMath";
 import type { BalancePoint } from "@/utils/moneyAccounts";
 
 /**
@@ -68,7 +67,7 @@ export default function BalanceChart({ points, active, onActive, today }: {
             : <i className="mn-dot" style={{ left: `${end.x}%`, top: `${end.y}%` }} />}
         </div>
       </div>
-      <div className="mn-axis" aria-hidden="true"><span>{shortDay(points[0].date)}</span><span>{points[last].date === today ? "Today" : shortDay(points[last].date)}</span></div>
+      <div className="mn-axis" aria-hidden="true">{axisEnds(points, today).map((word, i) => <span key={i}>{word}</span>)}</div>
     </div>
   );
 }

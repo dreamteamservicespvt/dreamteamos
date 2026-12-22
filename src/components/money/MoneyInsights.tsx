@@ -10,6 +10,15 @@ import type { MonthBasis } from "@/utils/periodFilter";
 
 const count = (n: number) => (n === 1 ? "1 entry" : `${n} entries`);
 
+/** What came in and what went out, of the two only what there is: "+₹0 −₹0" says nothing. */
+const InOut = ({ into, out }: { into: number; out: number }) => (
+  <span className="mn-line-val mn-num">
+    {into > 0 && <span className="mn-in">+{formatMoney(into)}</span>}
+    {out > 0 && (into > 0 ? <small>{"\u2212"}{formatMoney(out)}</small> : <>{"\u2212"}{formatMoney(out)}</>)}
+    {!into && !out && <small>No change</small>}
+  </span>
+);
+
 /** Where the money went and came from, how this period compares, and who wrote it down. Beside the activity on a desktop, behind a tab on a phone. */
 export default function MoneyInsights({ accounts, skins, figures, periodLines, allLines, basis, chartEnd, today, nameOfUser, onPick, showAccounts }: {
   accounts: MoneyAccount[];
@@ -47,7 +56,7 @@ export default function MoneyInsights({ accounts, skins, figures, periodLines, a
                 <li className="mn-line" key={a.id}>
                   <Swatch skin={skins.get(a.id)} />
                   <span className="mn-line-name"><span>{a.name}</span></span>
-                  <span className="mn-line-val mn-num"><span className="mn-in">+{formatMoney(f?.inflow ?? 0)}</span><small>{"\u2212"}{formatMoney(f?.outflow ?? 0)}</small></span>
+                  <InOut into={f?.inflow ?? 0} out={f?.outflow ?? 0} />
                 </li>
               );
             })}
@@ -64,7 +73,7 @@ export default function MoneyInsights({ accounts, skins, figures, periodLines, a
                 <li className="mn-line" key={p.uid}>
                   <span className="mn-initial" aria-hidden="true">{name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>
                   <span className="mn-line-name"><span>{name}</span><small>{count(p.count)}</small></span>
-                  <span className="mn-line-val mn-num">{p.income > 0 && <span className="mn-in">+{formatMoney(p.income)}</span>}{p.expense > 0 && (p.income > 0 ? <small>{"\u2212"}{formatMoney(p.expense)}</small> : <>{"\u2212"}{formatMoney(p.expense)}</>)}</span>
+                  <InOut into={p.income} out={p.expense} />
                 </li>
               );
             })}
