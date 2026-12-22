@@ -23,6 +23,22 @@ paths:
 runs in a transaction (`mutateCampaign`). The order's progress counters are **derived** from the
 plan (`syncOrderProgress`). Budget ledger with `direct`/`via_us` payment routes and two-leg proof.
 Due reminders appear in the check-in/check-out screens. Removing an order retires its month.
+**2026-12-22 — one client, one run of months; restart a month nothing was made for (owner).** Where older text below says a month
+is linked only through Renew, or that an ended month can never be given new dates, THIS wins.
+(1) **A second month is always a renewal.** `ensureCampaignForOrder` finds the client's last month itself (`smm.monthBefore`: same
+`clientPhoneId` + same business name, `utils/smmRun.openMonthOf`) even when the sale was typed without Renew; a Renew on a month that
+is already renewed continues from the client's LAST month; a client back after more than 7 days starts on the sale day, still
+Month N+1. A sale marked `separateBusiness` is never linked. (2) **The board shows one card per client**: a coming month is a line
+on the running card (`comingMonths`, `nextMonth`). (3) **Split months are joined on open** (`joinSplitMonthsOnOpen`, same number + same
+name, at most `MAX_SHARED_DAYS` = 15 days shared); same number with a DIFFERENT name is asked once in **"Same client, or two?"**
+(`SmmJoinMonths`: Same client — renewal → `joinAsRenewal`; Different business → `markSeparateBusiness`).
+(4) **Restart month** (`utils/smmRestart`, `smmSetup.restartMonth`; button on the card and month page, for the people who manage
+months): a month that ended still owing posts, not renewed and not history, takes new dates on the SAME sale — "Start from today"
+when nothing was posted, "Continue until …" (start kept) when something was. It clears an Off, a hand-picked tab and a pause, drops
+unposted dates that are over, records `restarts[]`, re-assigns the team's jobs, and tells the salesperson and the team. Fully
+posted, renewed and history months stay locked. The sale form warns when the last month had nothing posted.
+Known limit: when an admin already made the next month with Create next renewal, a later sale for that same period becomes the
+month after it.
 **2026-12-19 — five piles, the client's word, Delivery Control removed (owner).** The board (`/smm` Cards view) now opens on
 **Ongoing** for everybody and sorts every month into exactly one of five tabs (`utils/smmLifecycle.lifecycleOf`, derived from
 status, pause, renewal decision and dates — no stored pile): **Ongoing** (running, not started, needs setup — the health chips
@@ -389,7 +405,7 @@ browser. **Security:** the first rule of its own for `smm_campaigns` in `docs/fi
 for staff; create / delete not for her; update only where she is in `watchers` or is `soldBy`; kept out of the catch-all;
 every other role as before) — once published. Wording: her appointment notification, the Team Lead panel, My Team's
 toggle and the new-month bell ("It is on the Social Media board" — the admins put the team on it).
-**Locked months and "Create next renewal" (2026-10-12, commit `5ca75b0`; who sees it — owner, 2026-10-13).** A month
+**Locked months and "Create next renewal" (2026-10-12, commit `5ca75b0`; who sees it — owner, 2026-10-13).** (Since 2026-12-22 a month that still owes posts can be restarted — see the top of §9.9.) A month
 whose renewal day (end date) has come — since 2026-10-15; its last day passed before —, or that is `completed` / `renewed` / `lapsed` or `history`, is **locked**
 (`smmPackage.isMonthLocked`): its Edit setup becomes "Manage historical record" (`applyHistorySetup`, dates kept in the
 past — `historySetupProblem`; `saveMonthSetup` refuses moving it into today), so a month is never stretched into the

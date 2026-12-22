@@ -39,6 +39,7 @@ import {
   NO_SALE_NOTE, SMM_SEATS, canAdminRenewSmm, canRenewSmm, canSetUpSmm, clipsPerVideoOf, cycleRangeLabel, cyclePhase, hasTeam,
   isMonthLocked, isNoSaleMonth, lockedMonthLabel, monthLabel, needsSetup, renewalDue, sellerLabelOf, shortDayLabel, videoLengthLabel,
 } from "@/utils/smmPackage";
+import { restartableMonth } from "@/utils/smmRestart";
 import { monthGlance } from "@/utils/smmGlance";
 import { isGoneMonth } from "@/utils/smmRenewalLink";
 import { orderChatLink } from "@/services/orderChat";
@@ -167,6 +168,8 @@ export default function SmmCampaignPage() {
   const canRenew = !!campaign && !!user && canRenewSmm(campaign, user);
   const canAdminRenew = !!campaign && !!user && canAdminRenewSmm(user);
   const locked = campaign ? isMonthLocked(campaign, today) : false;
+  /** Ended still owing posts: its dates may be moved on — the same sale, not a renewal (2026-12-22). */
+  const unfinished = campaign ? restartableMonth(campaign, today) : null;
   const lockedBadge = campaign ? lockedMonthLabel(campaign, today) : null;
   // Pause month (2026-11-05): the salesperson and the SMM admins, on a running month with no pause in
   // force or coming (that one is changed from the banner) and nothing that blocks it (no next month yet).
@@ -447,7 +450,7 @@ export default function SmmCampaignPage() {
             {canSetUp && (campaign.status === "active" || campaign.history || locked) && (
               <button data-test="smm-page-setup" onClick={() => setSettingUp(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/50 px-3 text-xs font-medium text-primary transition-colors hover:bg-primary/10">
-                <Settings2 size={13} /> {locked ? "Manage historical record" : campaign.history || campaign.setupAt || !setupDue ? "Edit setup" : "Set up & assign"}
+                <Settings2 size={13} /> {unfinished ? "Restart month" : locked ? "Manage historical record" : campaign.history || campaign.setupAt || !setupDue ? "Edit setup" : "Set up & assign"}
               </button>
             )}
             {/* The client's word (2026-12-19): note it, mark Off / going on, or pass — the salesperson and the SMM admins. */}
@@ -584,7 +587,11 @@ export default function SmmCampaignPage() {
               : campaign.renewal?.state === "lost"
                 ? "Not renewing."
                 : renewDue
-                  ? (ended
+                  ? unfinished
+                    ? <>Ended {shortDayLabel(campaign.cycle.endDate)} with {unfinished.posted} of {unfinished.owed} posted. {canSetUp
+                      ? "If the client is starting or continuing now, press Restart month — the same sale on new dates. Renew only when they pay for another month."
+                      : "If the client is starting or continuing now, ask the tech admin to restart this month. Renew only when they pay for another month."}</>
+                  : (ended
                     /* On hold (owner, 2026-10-05) — on the board until it is renewed or marked not renewing. */
                     ? <>On hold — the month ended on {shortDayLabel(campaign.cycle.endDate)} and has not been renewed{canRenew ? "." : ` — ${campaign.soldByName} renews it by recording the sale.`}</>
                     : canRenew

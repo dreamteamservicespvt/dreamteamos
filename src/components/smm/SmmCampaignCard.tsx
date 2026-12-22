@@ -18,7 +18,8 @@ import { ArrowRightLeft, Loader2, MessageSquareText, RefreshCcw, Settings2 } fro
 import { latestClientNote } from "@/utils/smmLifecycle";
 import { isHandPlaced } from "@/utils/smmPile";
 import { isoDay, teamMembers } from "@/utils/smmPlan";
-import { NO_SALE_NOTE, clipsPerVideoOf, isMonthLocked, isNoSaleMonth, needsSetup, renewalDue, sellerLineOf, videoSeconds } from "@/utils/smmPackage";
+import { NO_SALE_NOTE, clipsPerVideoOf, isMonthLocked, isNoSaleMonth, needsSetup, renewalDue, sellerLineOf, shortDayLabel, videoSeconds } from "@/utils/smmPackage";
+import { restartableMonth } from "@/utils/smmRestart";
 import { monthGlance, type SmmGlance } from "@/utils/smmGlance";
 import { overdueItemsFor } from "@/utils/smmReminders";
 import { MonthGlance, StatusPill, TONE_STYLE } from "@/components/smm/SmmGlance";
@@ -35,7 +36,7 @@ const RENEWAL_STYLE: Record<string, string> = {
   lost: "bg-muted text-muted-foreground",
 };
 
-export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew, onAdminRenew, onClientWord, onMove, renewing, glance: given }: {
+export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew, onAdminRenew, onClientWord, onMove, renewing, glance: given, nextMonth }: {
   campaign: SmmCampaign;
   /** Used only to say how much of the late work is the viewer's own — everyone sees the same facts. */
   viewerUid?: string;
@@ -50,6 +51,8 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
   /** Offered to the same people: put this month in another tab by hand (2026-12-21). */
   onMove?: (c: SmmCampaign) => void;
   renewing?: boolean;
+  /** The client's next month, renewed early: shown as a line here until this month ends, not as a second card. */
+  nextMonth?: SmmCampaign;
   /** Already worked out by the board (it sorts by it); computed here when not given. */
   glance?: SmmGlance;
 }) {
@@ -59,6 +62,8 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
   const mineLate = viewerUid ? overdueItemsFor([campaign], viewerUid, today).length : 0;
   const setupDue = needsSetup(campaign, today);
   const renewDue = renewalDue(campaign, today);
+  /** Ended still owing posts — "Set up" moves its dates on (2026-12-22, `utils/smmRestart`). */
+  const canRestart = !!onSetUp && !!restartableMonth(campaign, today);
   const clientSaid = latestClientNote(campaign);
   const monthNo = campaign.monthNumber || 1;
   const hasVideos = (campaign.commitments?.ai_ad || 0) > 0;
@@ -171,7 +176,26 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
         </div>
       )}
 
-      {(glance.renewal.state !== "none" || (setupDue && onSetUp) || (renewDue && onRenew) || (onAdminRenew && !campaign.renewal?.nextCampaignId && (renewDue || isMonthLocked(campaign, today)))) && (
+      {nextMonth && (
+        <div data-test="smm-card-next" className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2.5 text-xs sm:px-5">
+          <span className="min-w-0 flex-1 text-foreground">
+            <b>Month {nextMonth.monthNumber || monthNo + 1}</b> {nextMonth.cycle.startDate > today ? "starts" : "started"} {shortDayLabel(nextMonth.cycle.startDate)}
+            {needsSetup(nextMonth, today) && <span className="font-medium"> · needs a team</span>}
+          </span>
+          {needsSetup(nextMonth, today) && onSetUp && (
+            <button onClick={() => onSetUp(nextMonth)} data-test="smm-card-next-setup"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-viz-wait px-3 text-xs font-semibold text-zinc-950 hover:bg-viz-wait/90">
+              <Settings2 size={13} /> Set up & assign
+            </button>
+          )}
+          <Link to={`/smm/${nextMonth.id}`} data-test="smm-card-next-open"
+            className="inline-flex h-8 items-center rounded-lg border border-border px-2.5 font-medium text-foreground hover:bg-accent">
+            Open next month
+          </Link>
+        </div>
+      )}
+
+      {(glance.renewal.state !== "none" || canRestart || (setupDue && onSetUp) || (renewDue && onRenew) || (onAdminRenew && !campaign.renewal?.nextCampaignId && (renewDue || isMonthLocked(campaign, today)))) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2.5 sm:px-5">
           {glance.renewal.state !== "none" && (
             <span data-test={renewDue ? "smm-card-renewal-due" : "smm-card-renewal"}
@@ -180,6 +204,12 @@ export default function SmmCampaignCard({ campaign, viewerUid, onSetUp, onRenew,
             </span>
           )}
           <span className="flex-1" />
+          {canRestart && (
+            <button onClick={() => onSetUp!(campaign)} data-test="smm-card-restart"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-accent">
+              <Settings2 size={13} /> Restart month
+            </button>
+          )}
           {setupDue && onSetUp && (
             <button onClick={() => onSetUp(campaign)} data-test="smm-card-setup"
               /* Dark words on amber — white on amber cannot be read. */

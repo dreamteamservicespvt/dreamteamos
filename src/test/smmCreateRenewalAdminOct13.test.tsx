@@ -106,7 +106,8 @@ describe("the month page and its setup dialog, for each role", () => {
       expect((await screen.findByTestId("smm-page-admin-renew")).textContent, who.role).toMatch(/Create next renewal/);
       expect(screen.queryByTestId("smm-page-remind"), who.role).toBeNull();
       fireEvent.click(screen.getByTestId("smm-page-setup"));
-      await screen.findByTestId("smm-setup-locked-banner");
+      // Ended still owing posts: the dialog offers Restart month since 2026-12-22 (utils/smmRestart), not the lock.
+await screen.findByTestId("smm-setup-restart-banner");
       expect(screen.getByTestId("smm-setup-create-renewal"), who.role).toBeTruthy();
       cleanup();
     }
@@ -119,7 +120,8 @@ describe("the month page and its setup dialog, for each role", () => {
     expect((await screen.findByTestId("smm-page-remind")).textContent).toMatch(/Remind Anil/);
     expect(screen.queryByTestId("smm-page-admin-renew")).toBeNull();
     fireEvent.click(screen.getByTestId("smm-page-setup"));
-    await screen.findByTestId("smm-setup-locked-banner");
+    // Ended still owing posts: the dialog offers Restart month since 2026-12-22 (utils/smmRestart), not the lock.
+await screen.findByTestId("smm-setup-restart-banner");
     expect(screen.queryByTestId("smm-setup-create-renewal")).toBeNull();
   });
 

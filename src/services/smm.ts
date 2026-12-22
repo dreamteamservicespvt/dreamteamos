@@ -35,7 +35,8 @@ import {
   renewalWhenLabel, saleDay, shortDayLabel, videosLine,
 } from "@/utils/smmPackage";
 import { dueItemsFor, dueLabel, dueNotificationKey, renewalsDueFor } from "@/utils/smmReminders";
-import { isUntouchedRow, monthDatesCheck, moveTargetFor, type MonthDatesVerdict } from "@/utils/smmMonthDates";
+import { continuesInto, isUntouchedRow, monthDatesCheck, moveTargetFor, type MonthDatesVerdict } from "@/utils/smmMonthDates";
+import { openMonthOf, sameBusinessName, splitMonths } from "@/utils/smmRun";
 import { isGoneMonth, leadIdOfOrderId, renewalLinksToCheck, renewalRelinkPatch, renewalUnlinkPatch } from "@/utils/smmRenewalLink";
 import { commitmentsForPackage, platformsForPackage } from "@/utils/smmPricing";
 import { POSTABLE_STATUSES } from "@/types/smm";
@@ -117,8 +118,10 @@ export interface CreateCampaignInput {
   soldOn?: string;
   /** Clips in each AI video, as agreed on the sale. Absent reads as 4 (see utils/smmPackage). */
   clipsPerVideo?: number | null;
-  /** The month this sale renews, when the salesperson pressed Renew on it. */
+  /** The month this sale renews — Renew was pressed on it, or the sale form found it. Absent: looked for (`monthBefore`). */
   renewalOf?: string | null;
+  /** The salesperson said this is another business on the same number — a first month, never linked. */
+  separateBusiness?: boolean;
 }
 
 /**
@@ -180,6 +183,7 @@ export function buildSoldCampaign(
     clipsPerVideo: clips ? normaliseClipsPerVideo(clips) : null,
     pageLinks: options.pageLinks ?? prev?.pageLinks ?? null,
     renewalOf: prev?.id ?? null,
+    ...(input.separateBusiness ? { separateBusiness: true } : {}),
     monthNumber: prev ? (prev.monthNumber || 1) + 1 : 1,
   };
 }
@@ -232,6 +236,28 @@ export function monthPromise(cycle: SmmCycle): PromiseDeadline {
     startAt: Timestamp.fromMillis(start.getTime()),
     dueAt: Timestamp.fromMillis(due.getTime()),
   };
+}
+
+/**
+ * The month a sale renews (2026-12-22). The one the sale names — unless that month is gone or was already renewed
+ * by another month still standing (Renew pressed twice made two "Month 2" cards): then the last month of the run.
+ * A sale that names none still finds the client's last month when it is the same business, so a renewal sold
+ * through the ordinary Add Sale is never a new client. Null: a first month. Never throws.
+ */
+async function monthBefore(input: CreateCampaignInput, start: string): Promise<{ prev: SmmCampaign; named: boolean } | null> {
+  const named = input.renewalOf ? await fetchCampaign(input.renewalOf).catch(() => null) : null;
+  const namedStands = !!named && !isGoneMonth(named);
+  if (named && namedStands) {
+    const nextId = named.renewal?.nextCampaignId;
+    if (!nextId || nextId === input.orderId) return { prev: named, named: true };
+    if (isGoneMonth(await fetchCampaign(nextId).catch(() => null))) return { prev: named, named: true };
+  }
+  if (input.separateBusiness || !input.clientPhoneId) return null;
+  const last = openMonthOf(await fetchClientMonths(input.clientPhoneId).catch(() => []), input.orderId);
+  if (!last) return null;
+  if (namedStands) return { prev: last, named: true };
+  const same = sameBusinessName(last.businessName || last.clientName, input.businessName || input.clientName);
+  return same && last.cycle.startDate < start ? { prev: last, named: false } : null;
 }
 
 /**
@@ -304,14 +330,18 @@ export async function ensureCampaignForOrder(input: CreateCampaignInput, opts: {
     }
     if (opts.create === false) return;
 
-    const prevRaw = input.renewalOf ? await fetchCampaign(input.renewalOf).catch(() => null) : null;
-    const prev = prevRaw && prevRaw.status !== "deleted" && prevRaw.status !== "removed" ? prevRaw : null;
     const today = isoDay(new Date());
     const asked = input.startDate && dayToDate(input.startDate) ? input.startDate : "";
+    const firstStart = asked || input.soldOn || today;
+    const before = await monthBefore(input, firstStart);
+    const prev = before?.prev ?? null;
+    // A client found again after a real gap (not named by Renew) starts when sold, not back at the old end date.
+    const wanted = asked || (before && !before.named && firstStart > before.prev.cycle.endDate
+      && !continuesInto(before.prev.cycle.endDate, firstStart) ? firstStart : "");
     const startDate = prev
       // Never before the month it renews has ended; the old end date when the sale names no start.
-      ? (asked && asked > prev.cycle.endDate ? asked : renewalStartDate(prev.cycle))
-      : (asked || input.soldOn || today);
+      ? (wanted > prev.cycle.endDate ? wanted : renewalStartDate(prev.cycle))
+      : firstStart;
     const team = prev ? carriedTeam(prev.team) : undefined;
     const campaign = buildSoldCampaign(input, { startDate, team, renewalOf: prev });
 
@@ -636,6 +666,70 @@ export async function healRenewalLinksOnOpen(list: SmmCampaign[]): Promise<numbe
   return healed;
 }
 
+/**
+ * Join two of a client's months that were recorded apart: `next` becomes the renewal of `prev` (2026-12-22).
+ * Links only — no dates, posts, team, jobs or money are touched. Both are re-read in one transaction and nothing is
+ * written when either is gone or already linked. The months after `next` are numbered on. Returns whether it joined.
+ */
+export async function joinAsRenewal(prevId: string, nextId: string, byName: string): Promise<boolean> {
+  const today = isoDay(new Date());
+  const joined = await runTransaction(db, async (tx) => {
+    const [a, b] = [await tx.get(campaignRef(prevId)), await tx.get(campaignRef(nextId))];
+    if (!a.exists() || !b.exists()) return null;
+    const prev = { ...(a.data() as SmmCampaign), id: a.id };
+    const next = { ...(b.data() as SmmCampaign), id: b.id };
+    if (isGoneMonth(prev) || isGoneMonth(next) || next.renewalOf || prev.renewal?.nextCampaignId) return null;
+    if (prev.cycle.startDate >= next.cycle.startDate) return null;
+    assertMayChangeMonth(prev);
+    assertMayChangeMonth(next);
+    const monthNumber = (prev.monthNumber || 1) + 1;
+    tx.update(campaignRef(prevId), {
+      renewal: { state: "won", at: Timestamp.now(), byName: next.soldByName || byName, note: null, nextCampaignId: nextId },
+      ...(prev.status === "active" && cyclePhase(prev.cycle, today) === "ended" ? { status: "renewed" } : {}),
+      updatedAt: serverTimestamp(),
+    });
+    tx.update(campaignRef(nextId), {
+      renewalOf: prevId, monthNumber, separateBusiness: false,
+      ...(!next.pageLinks && prev.pageLinks ? { pageLinks: prev.pageLinks } : {}),
+      updatedAt: serverTimestamp(),
+    });
+    return { after: next.renewal?.nextCampaignId || "", monthNumber };
+  });
+  if (!joined) return false;
+  const seen = new Set([prevId, nextId]);
+  let id = joined.after;
+  for (let n = joined.monthNumber + 1; id && !seen.has(id); n += 1) {
+    seen.add(id);
+    const month = await fetchCampaign(id).catch(() => null);
+    if (!month || isGoneMonth(month)) break;
+    if (month.monthNumber !== n) await updateDoc(campaignRef(id), { monthNumber: n, updatedAt: serverTimestamp() }).catch(() => undefined);
+    id = month.renewal?.nextCampaignId || "";
+  }
+  return true;
+}
+
+/**
+ * Join the months already split into two cards (2026-12-22) — on board open, from the months in hand (no read when
+ * there is none to join). Only the certain ones (`smmRun.splitMonths().join`); the rest are asked on the board.
+ * Never throws; returns how many it joined.
+ */
+export async function joinSplitMonthsOnOpen(list: SmmCampaign[]): Promise<number> {
+  let joined = 0;
+  for (const { prev, next } of splitMonths(list.filter(mayChangeMonth)).join) {
+    try {
+      if (await joinAsRenewal(prev.id, next.id, next.soldByName)) joined += 1;
+    } catch (err) {
+      console.warn("[smm] could not join", prev.id, next.id, err);
+    }
+  }
+  return joined;
+}
+
+/** "Different business" on the board: this month is not a renewal of the number's other one. */
+export async function markSeparateBusiness(campaignId: string): Promise<void> {
+  await mutateCampaign(campaignId, () => ({ separateBusiness: true }));
+}
+
 /** Who set the last month up, read off its order when the month itself predates `setupByUid`. */
 async function fetchOrderTechAdmin(orderId: string | null | undefined): Promise<string | null> {
   if (!orderId) return null;
@@ -698,6 +792,7 @@ export function campaignInputFromSale(params: {
     soldOn: saleDay(item, isoDay(new Date())),
     clipsPerVideo: sold?.clipsPerVideo ?? null,
     renewalOf: sold?.renewalOf ?? null,
+    ...(sold?.separateBusiness ? { separateBusiness: true } : {}),
   };
 }
 

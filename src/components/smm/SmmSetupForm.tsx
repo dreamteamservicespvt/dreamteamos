@@ -14,8 +14,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AtSign, CalendarRange, Check, Clapperboard, ExternalLink, ListChecks, Loader2, Lock, PencilLine, RefreshCcw, Users, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { applyHistorySetup, applyMonthSetup, historySetupProblem, setupProblem } from "@/services/smmSetup";
+import { applyHistorySetup, applyMonthSetup, historySetupProblem, restartMonth, setupProblem } from "@/services/smmSetup";
 import { SmmMonthDatesError, createRenewalMonth, fetchAssignableMembers } from "@/services/smm";
+import { restartProblem, restartableMonth } from "@/utils/smmRestart";
 import type { MonthDatesVerdict } from "@/utils/smmMonthDates";
 import { ClipsPerVideoPicker } from "@/components/sales/SmmSaleFields";
 import { dayToDate, isoDay, ownDayCount, teamMembers } from "@/utils/smmPlan";
@@ -528,11 +529,20 @@ export function SmmSetupDialog({ campaign, user, onClose, onSaved }: {
   const locked = isMonthLocked(campaign, today);
   const lockedLabel = lockedMonthLabel(campaign, today);
   const canAdminRenew = canAdminRenewSmm(user);
+  /*
+    Ended still owing posts (2026-12-22, `utils/smmRestart`): dates that are not over restart the same month — the
+    client who paid in November and started in December. Dates still in the past correct the record, as before.
+  */
+  const unfinished = restartableMonth(campaign, today);
+  const newCycle = monthCycle(value.startDate, value.endDate);
+  const restarting = !!unfinished && newCycle.endDate > today;
   const problem = useMemo(
-    () => (locked
+    () => (restarting
+      ? setupProblem(setupInputOf(value), today) || restartProblem(campaign, monthCycle(value.startDate, value.endDate), today)
+      : locked
       ? historySetupProblem(setupInputOf(value), today)
       : setupProblem(setupInputOf(value), today)),
-    [value, today, locked],
+    [value, today, locked, restarting, campaign],
   );
 
   const createRenewal = async () => {
@@ -564,6 +574,13 @@ export function SmmSetupDialog({ campaign, user, onClose, onSaved }: {
     const actor = { uid: user.uid, name: user.name, role: user.role, createdBy: user.createdBy };
     const input = { ...setupInputOf(value), ...(confirmedOutside ? { confirmedOutside } : {}) };
     try {
+      if (restarting) {
+        const result = await restartMonth(campaign.id, input, actor);
+        toast({ title: `Month restarted — ${cycleRangeLabel(newCycle)}`, description: `${campaign.soldByName} and the team have been told. ${assignSummary(result.assign)}`.trim() });
+        onSaved?.();
+        onClose();
+        return;
+      }
       if (locked) {
         await applyHistorySetup(campaign.id, input, actor);
         const people = teamMembers(value.team).map((m) => m.name).join(", ");
@@ -592,7 +609,7 @@ export function SmmSetupDialog({ campaign, user, onClose, onSaved }: {
         <div className="mb-3 flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="truncate text-base font-semibold text-foreground">
-              {locked ? "Manage historical record" : campaign.setupAt ? "Edit setup" : "Set up & assign"} — {campaign.businessName || campaign.clientName}
+              {unfinished ? "Restart month" : locked ? "Manage historical record" : campaign.setupAt ? "Edit setup" : "Set up & assign"} — {campaign.businessName || campaign.clientName}
             </h3>
             <p className="text-xs text-muted-foreground">
               {campaign.packageLabel} · {sellerLineOf(campaign)}{isNoSaleMonth(campaign) ? " · no sale, not in revenue" : ""}
@@ -603,7 +620,32 @@ export function SmmSetupDialog({ campaign, user, onClose, onSaved }: {
           </button>
         </div>
 
-        {locked && (
+        {unfinished && (
+          <div data-test="smm-setup-restart-banner" className="mb-3 rounded-lg border border-info/40 bg-info/10 p-3 text-xs text-foreground">
+            <p className="font-semibold">Ended {shortDayLabel(campaign.cycle.endDate)} with {unfinished.posted} of {unfinished.owed} posted</p>
+            <p className="mt-1 text-muted-foreground">
+              {unfinished.posted === 0
+                ? "If the client is only starting now, give this month its real dates and save. It stays the same sale — not a renewal."
+                : "If the client stopped and is back, give this month more days and save. What was posted stays, and it is the same sale — not a renewal."}
+            </p>
+            <button type="button" data-test="smm-setup-restart-today"
+              onClick={() => {
+                const start = unfinished.posted === 0 ? today : campaign.cycle.startDate;
+                setValue((v) => ({ ...v, startDate: start, endDate: autoEndOf(today), endTouched: start !== today }));
+              }}
+              className="mt-2 inline-flex h-8 items-center rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
+              {unfinished.posted === 0 ? "Start from today" : `Continue until ${shortDayLabel(autoEndOf(today))}`}
+            </button>
+            {canAdminRenew && (
+              <p className="mt-2 border-t border-border pt-2 text-muted-foreground">
+                Client paid for another month?{" "}
+                <button type="button" onClick={createRenewal} disabled={renewing} data-test="smm-setup-create-renewal"
+                  className="font-medium text-primary underline underline-offset-2 disabled:opacity-50">Create next renewal</button>
+              </p>
+            )}
+          </div>
+        )}
+        {locked && !unfinished && (
           <div data-test="smm-setup-locked-banner" className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground">
             {/* An On hold month is not "Completed" (2026-10-15, `lockedMonthLabel`) — it has not been renewed yet. */}
             <div className="flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
@@ -645,7 +687,7 @@ export function SmmSetupDialog({ campaign, user, onClose, onSaved }: {
           <button onClick={() => save()} disabled={saving || renewing || !!problem} data-test="smm-setup-save"
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
             {saving && <Loader2 size={14} className="animate-spin" />}
-            {saving ? "Saving…" : problem || (locked ? "Save historical record" : "Save setup")}
+            {saving ? "Saving…" : problem || (restarting ? "Restart month" : locked ? "Save historical record" : "Save setup")}
           </button>
         </div>
       </div>

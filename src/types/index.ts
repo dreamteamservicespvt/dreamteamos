@@ -618,6 +618,11 @@ export interface SmmSaleSpec {
    */
   renewalOf?: string | null;
   /**
+   * The number already has a social-media month, and the salesperson said this sale is a DIFFERENT business of the
+   * same client (2026-12-22) — so it is a first month, never linked as a renewal. Absent = not said.
+   */
+  separateBusiness?: boolean;
+  /**
    * The day the month starts, `yyyy-MM-dd` — the sale form's "Month starts on" (owner, 2026-10-15: "the
    * sale form asks when the month starts"). A renewal opens on the renewed month's end date (always, even
    * when recorded late) and may not start before it; a first month opens on the day of the sale. The

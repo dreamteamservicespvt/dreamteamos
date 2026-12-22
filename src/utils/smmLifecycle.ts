@@ -90,12 +90,15 @@ export function oldClientMonths(
   months: SmmCampaign[], today: string,
 ): { off: SmmCampaign[]; old: SmmCampaign[] } {
   const alive = new Set<string>();
+  // A month whose next month is here is not the client's last one — also when that one is on another number.
+  const here = new Set(months.filter((c) => !isGone(c)).map((c) => c.id));
   const latest = new Map<string, SmmCampaign>();
   for (const c of months) {
     const life = lifecycleOf(c, today);
     if (!life) continue;
     const key = clientKeyOf(c);
     if (life === "ongoing" || life === "paused" || life === "expired") { alive.add(key); continue; }
+    if (c.renewal?.nextCampaignId && here.has(c.renewal.nextCampaignId)) continue;
     const seen = latest.get(key);
     if (!seen || (c.cycle?.startDate || "") > (seen.cycle?.startDate || "")) latest.set(key, c);
   }

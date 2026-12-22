@@ -30,7 +30,7 @@ import { applySaleFreeze, buildLeadFreezeFields, fetchNumberLock } from "@/servi
 import { watchAdLanguages, rememberAdLanguage, mergeAdLanguages } from "@/services/adLanguages";
 import { characterPackGroups, getCharacterPack, isCustomPack, isHumanPack, ownerPhotoSlots, packModelGender } from "@/services/characterPacks";
 import { formatCurrency } from "@/utils/formatters";
-import { normalizePhone } from "@/utils/phone";
+import { normalizePhone, phoneLockId } from "@/utils/phone";
 import {
   SALE_CATEGORIES, PACKAGES, categoryLabel, isAdCategory, isBulkCategory, needsDescription,
   packageOptionLabel, bulkTypesFor, effectiveAdCategory,
@@ -61,8 +61,10 @@ import {
   commitmentsForPackage, platformsForPackage, quoteSmm, NO_ADDONS,
 } from "@/utils/smmPricing";
 import FieldHint from "@/components/common/FieldHint";
-import { DEFAULT_SMM_CLIPS_PER_VIDEO, dayLabel, normaliseClipsPerVideo } from "@/utils/smmPackage";
-import { saleMonthStartCheck, saleMonthStartDefault } from "@/utils/smmMonthDates";
+import { fetchClientMonths } from "@/services/smm";
+import { openMonthOf } from "@/utils/smmRun";
+import { DEFAULT_SMM_CLIPS_PER_VIDEO, dayLabel, normaliseClipsPerVideo, renewalPrefillOf } from "@/utils/smmPackage";
+import { continuesInto, saleMonthStartCheck, saleMonthStartDefault } from "@/utils/smmMonthDates";
 import { isoDay } from "@/utils/smmPlan";
 import { INVITATION_TYPES, invitationProblem, isForeverInvitations } from "@/utils/foreverInvitations";
 import type { AppUser, Lead, Order, SaleDetail, SaleInvitation, SaleEditEntry, SalePayment } from "@/types";
@@ -99,8 +101,21 @@ function withoutBulkFields(item: SaleDetail): SaleDetail {
 /* `describeSaleChanges` — the edit log's lines — lives in utils/saleEdit (2026-10-08), shared with
    services/sales and the tech side's notifications. */
 
+/** The month's package when it is still sold — else "" (picked again). */
+const knownSmmPackage = (r: SmmRenewalPrefill | null | undefined): string =>
+  (r?.packageKey && (PACKAGES.social_media_management || []).some((p) => p.label === r.packageKey) ? r.packageKey : "");
+
+/**
+ * Where the next month starts when the form found the last one itself: straight on from its end date — or
+ * today for a client who came back after more than a week, whose old end date would bill days nobody worked.
+ */
+const foundMonthStart = (previousEnd: string): string => {
+  const today = isoDay(new Date());
+  return today > previousEnd && !continuesInto(previousEnd, today) ? today : previousEnd;
+};
+
 export default function SaleForm({
-  lead, updateLead, onDone, editItem, initialCategory, onBehalfOf, lockCategory, renewal, initialBusinessName,
+  lead, updateLead, onDone, editItem, initialCategory, onBehalfOf, lockCategory, renewal: pressedRenewal, initialBusinessName,
 }: {
   lead: Lead;
   updateLead: (id: string, data: Record<string, any>) => Promise<void>;
@@ -171,16 +186,15 @@ export default function SaleForm({
     : "";
   /** One save at a time: a second tap while the first is writing must not record a second sale. */
   const savingRef = useRef(false);
-  const renewPackage = renewal?.packageKey && (PACKAGES.social_media_management || []).some((p) => p.label === renewal.packageKey)
-    ? renewal.packageKey : "";
+  const renewPackage = knownSmmPackage(pressedRenewal);
   // Promotional is what the team sells most, so it's the default; the ₹499 "15 Seconds + Poster"
   // package is pre-selected to match, since that is the one they actually sell most of. When
   // editing, everything starts from the saved sale; when renewing, from the month being renewed.
-  const [category, setCategory] = useState(ed?.category || (renewal ? "social_media_management" : initialCategory) || "promotional");
+  const [category, setCategory] = useState(ed?.category || (pressedRenewal ? "social_media_management" : initialCategory) || "promotional");
   const [packageKey, setPackageKey] = useState(
     ed
       ? (ed.packageKey && ed.packageKey !== "custom" ? ed.packageKey : "")
-      : renewal ? renewPackage
+      : pressedRenewal ? renewPackage
       // The promotional default only makes sense for a promotional sale; arriving on Wishes with a
       // promotional package pre-picked is a wrong price waiting to be submitted.
       : (!initialCategory || initialCategory === "promotional") ? DEFAULT_PROMOTIONAL_PACKAGE : "",
@@ -237,14 +251,14 @@ export default function SaleForm({
     }
     // A renewal opens on the month being renewed — its accounts and its video length carry on
     // unless the client changes them; the counts follow whichever package is picked.
-    if (renewal) {
+    if (pressedRenewal) {
       return {
-        platforms: renewal.platforms?.length ? renewal.platforms : platformsForPackage(renewPackage),
+        platforms: pressedRenewal.platforms?.length ? pressedRenewal.platforms : platformsForPackage(renewPackage),
         commitments: commitmentsForPackage(renewPackage, NO_ADDONS),
         addOns: { ...NO_ADDONS },
         priceMode: "final",
         priceValue: 0,
-        clipsPerVideo: normaliseClipsPerVideo(renewal.clipsPerVideo || DEFAULT_SMM_CLIPS_PER_VIDEO),
+        clipsPerVideo: normaliseClipsPerVideo(pressedRenewal.clipsPerVideo || DEFAULT_SMM_CLIPS_PER_VIDEO),
       };
     }
     return {
@@ -259,6 +273,16 @@ export default function SaleForm({
   });
   /** The member has touched the month's plan, so the package must stop re-seeding it under them. */
   const smmTouched = useRef(!!ed?.smm);
+  /**
+   * The client's last month, found by the form itself (owner, 2026-12-22: "a second month is a renewal, not a new
+   * card"). A salesperson who records month two through the ordinary Add Sale, or an upsell, never pressed Renew —
+   * so the number's months are read once when the sale becomes a social-media one, and it opens as the renewal.
+   * `otherBusiness` is their answer when the same number runs a second shop: then it is a first month.
+   */
+  const [foundRenewal, setFoundRenewal] = useState<SmmRenewalPrefill | null>(null);
+  const [otherBusiness, setOtherBusiness] = useState(!!ed?.smm?.separateBusiness);
+  const renewal = pressedRenewal
+    || (category === "social_media_management" && !otherBusiness ? foundRenewal : null);
   /**
    * "Month starts on" (owner, 2026-10-15: "the sale form asks when the month starts").
    *
@@ -571,7 +595,38 @@ export default function SaleForm({
    */
   // A renewal opens on the month's own accounts; re-seeding them from the package on the first render
   // would quietly drop an account the client was promised last month.
-  const smmSkipFirst = useRef(!!renewal && !!renewPackage);
+  const smmSkipFirst = useRef(!!pressedRenewal && !!renewPackage);
+  const packageRef = useRef(packageKey);
+  packageRef.current = packageKey;
+  const hasPressedRenewal = !!pressedRenewal;
+  useEffect(() => {
+    if (!isSmm || editing || hasPressedRenewal) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const last = openMonthOf(await fetchClientMonths(phoneLockId(lead.phone)));
+        if (cancelled || !last) return;
+        const found = renewalPrefillOf(last, isoDay(new Date()));
+        setFoundRenewal(found);
+        setOtherBusiness(false);
+        setMonthStart(foundMonthStart(last.cycle.endDate));
+        if (smmTouched.current) return;
+        // Last month's accounts and video length carry on; its package too, unless one is already picked.
+        const pkg = packageRef.current || knownSmmPackage(found);
+        if (pkg && pkg !== packageRef.current) { smmSkipFirst.current = true; setPackageKey(pkg); }
+        setSmmValue((v) => ({
+          ...v,
+          platforms: found.platforms?.length ? found.platforms : v.platforms,
+          commitments: commitmentsForPackage(pkg, v.addOns),
+          clipsPerVideo: normaliseClipsPerVideo(found.clipsPerVideo || DEFAULT_SMM_CLIPS_PER_VIDEO),
+        }));
+      } catch (err) {
+        // The month's creation looks again (services/smm.monthBefore), so a failed read loses nothing.
+        console.warn("[sale] could not look for the client's last month:", err);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isSmm, editing, hasPressedRenewal, lead.phone]);
   useEffect(() => {
     if (!isSmm || smmTouched.current || !packageKey) return;
     if (smmSkipFirst.current) { smmSkipFirst.current = false; return; }
@@ -999,6 +1054,7 @@ export default function SaleForm({
             ...(editing
               ? (ed?.smm?.startDate ? { startDate: ed.smm.startDate } : {})
               : { startDate: monthStart }),
+            ...(otherBusiness ? { separateBusiness: true } : {}),
           }
         : null,
       ...(isSmm && smmQuote.discountAmount > 0
@@ -1242,6 +1298,12 @@ export default function SaleForm({
           <b>Renewal</b> of {renewal.businessName}'s {renewal.monthLabel} month. The next month starts
           {" "}<b>{dayLabel(monthStart)}</b> and the same team carries on. Change the package if the
           client is moving up or down.
+          {renewal.nothingPosted && (
+            <span data-test="sale-renewal-unused" className="mt-1 block font-medium">
+              Nothing was posted in that month. If the client is only starting now and has not paid again, don't record a
+              sale — ask the tech admin to restart that month with new dates.
+            </span>
+          )}
         </div>
       )}
       {editing && workStarted ? (
@@ -1272,7 +1334,17 @@ export default function SaleForm({
         </div>
       )}
 
-      {lockCategory || renewal || workStarted ? (
+      {foundRenewal && isSmm && !pressedRenewal && !editing && (
+        <label data-test="sale-other-business" className="flex min-h-8 cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+          <input type="checkbox" checked={otherBusiness} data-test="sale-other-business-check" className="h-4 w-4 accent-primary"
+            onChange={(e) => {
+              setOtherBusiness(e.target.checked);
+              setMonthStart(e.target.checked ? isoDay(new Date()) : foundMonthStart(foundRenewal.previousEnd || foundRenewal.nextStart));
+            }} />
+          Not a renewal — this is a different business on the same number
+        </label>
+      )}
+      {lockCategory || pressedRenewal || workStarted ? (
         <div data-test="sale-category-locked" className="rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground">
           <span className="flex items-center gap-1.5">
             {workStarted && <Lock size={12} className="shrink-0 text-muted-foreground" />}

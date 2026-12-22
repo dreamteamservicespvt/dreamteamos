@@ -30,15 +30,17 @@ import { adminAssignNumber } from "@/services/numberLock";
 import { fetchOrder, orderDocId, restoreOrders, upsertOrderForSale } from "@/services/orders";
 import {
   assertMayManageMonths, assertMonthDates, buildNoSaleCampaign, buildSoldCampaign, campaignInputFromSale, campaignRef, fetchCampaign,
-  fetchClientMonths, fileFollowedHistoryMonths, monthPromise, saveMonthSetup, setCampaignTeam, setMonthCommitments, setMonthPlatforms,
+  fetchClientMonths, fileFollowedHistoryMonths, monthPromise, mutateCampaign, saveMonthSetup, setCampaignTeam, setMonthCommitments, setMonthPlatforms,
 } from "@/services/smm";
 import { assignSmmMonth, fetchMonthJobs, withdrawMonthJobs, type SmmAssignResult } from "@/services/smmAssign";
 import { dayToDate, isoDay } from "@/utils/smmPlan";
 import { keepUsedExtension } from "@/utils/promiseSla";
 import { LOCKED_MONTH_DATES, continuesInto } from "@/utils/smmMonthDates";
+import { restartProblem, restartedItems } from "@/utils/smmRestart";
+import { closedPauses } from "@/utils/smmPause";
 import {
   cleanPlatforms, cycleRangeLabel, cyclePhase, cyclesOverlap, hasTeam, historyFiling, isMonthLocked, isNoSaleMonth, jobsByMember, linksForAccounts,
-  monthCycle, monthLabel, needsSetup, noSaleMonthProblem, normaliseClipsPerVideo, saleDay, smmSalesOnLeads,
+  monthCycle, monthLabel, needsSetup, noSaleMonthProblem, normaliseClipsPerVideo, saleDay, shortDayLabel, smmSalesOnLeads,
 } from "@/utils/smmPackage";
 import { normalizePhone, phoneLockId, phoneVariants } from "@/utils/phone";
 import type { AppUser, Lead, Order, SaleDetail, WorkAssignment } from "@/types";
@@ -425,6 +427,53 @@ export async function applyMonthSetup(
   });
 
   return { campaignId, history: false, assign };
+}
+
+/**
+ * Restart a month that ended still owing posts (2026-12-22, `utils/smmRestart`): the SAME month and the same sale on
+ * new dates — no order, sale, revenue or commission is made or moved. The dates are changed in one transaction
+ * against the month as stored (never over another month of the client), what kept it "ended" is cleared — Off, a
+ * hand-picked tab, an old pause — and then it is set up like any running month: name, counts, team, jobs, deadline.
+ * Its salesperson and its team are told the new dates.
+ */
+export async function restartMonth(campaignId: string, setup: MonthSetupInput, actor: SetupActor): Promise<MonthSetupResult> {
+  assertMayManageMonths();
+  const today = isoDay(new Date());
+  const formProblem = setupProblem(setup, today);
+  if (formProblem) throw new Error(formProblem);
+  const current = await fetchCampaign(campaignId);
+  if (!current) throw new Error("This month no longer exists.");
+  const cycle = monthCycle(setup.startDate, setup.endDate, anchorKept(current, setup));
+  const clientMonths = await clientMonthsForDates(current, cycle);
+  const after = await mutateCampaign(campaignId, (c) => {
+    const problem = restartProblem(c, cycle, today);
+    if (problem) throw new Error(problem);
+    // As a month not made yet: the lock and the posts were judged above, what is left is the client's other months.
+    assertMonthDates(null, cycle, clientMonths.filter((m) => m.id !== campaignId), today);
+    return {
+      cycle,
+      status: "active",
+      items: restartedItems(c.items, cycle, today),
+      renewal: { state: "none", at: null, byName: null, note: null, nextCampaignId: null },
+      pileOverride: null,
+      ...(c.pause ? { pause: null, pauses: closedPauses(c, c.cycle.endDate, actor.name) } : {}),
+      restarts: [...(c.restarts || []), { startDate: c.cycle.startDate, endDate: c.cycle.endDate, at: Timestamp.now(), byName: actor.name }],
+    };
+  });
+  const result = await applyMonthSetup(campaignId, setup, actor);
+  const name = setup.businessName?.trim() || after?.businessName || current.clientName;
+  const told = new Set([current.soldBy, ...jobsByMember(setup.team).map((m) => m.uid)].filter((uid) => uid && uid !== actor.uid));
+  for (const uid of told) {
+    await sendNotification({
+      userId: uid,
+      type: "smm_month_setup",
+      title: "Social media month restarted",
+      message: `${name} · now ${cycleRangeLabel(cycle)} (it was ${cycleRangeLabel(current.cycle)}). Same sale, new dates — it renews on ${shortDayLabel(cycle.endDate)}.`,
+      link: `/smm/${campaignId}`,
+      dedupeKey: `smm_restart_${campaignId}_${cycle.startDate}_${cycle.endDate}_${uid}`,
+    }).catch(() => undefined);
+  }
+  return result;
 }
 
 /* ── A history month's people (2026-10-05) ───────────────────────────────────────────────────── */

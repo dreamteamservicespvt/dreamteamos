@@ -107,6 +107,10 @@ man"). The pack line says "Both owners speak in every clip" (sale form, job form
 member's WhatsApp requirements message (`adRequirement.buildAssignmentRequirementsMessage`) says who is who — "Owner 1 =
 the man (LEFT), Owner 2 = the woman (RIGHT); upload one clear photo of EACH owner". The single Real Owner Face keeps its
 one-photo notes.
+**A client's next SMM sale opens as a renewal by itself (owner, 2026-12-22).** With the SMM category picked, `SaleForm` looks up the
+number's last month (same business name) and opens as its renewal even without Renew; **"Not a renewal — this is a different business
+on the same number"** saves `SmmSaleSpec.separateBusiness`. When that last month had nothing posted, the note says to ask the tech
+admin for Restart month instead of recording a sale (`smm.md` §9.9). My Leads no longer prefills a month already renewed.
 **Sale dates, payments and commission (owner, 2026-10-15).** (1) **"Month starts on"** — an SMM sale asks the day its month
 starts (`SmmSaleSpec.startDate`, `data-test="sale-smm-start"`): a renewal opens on the renewed month's end date
 (`renewal.previousEnd` — always, even recorded late), refuses an earlier day ("The last month runs until 5 Oct — the next

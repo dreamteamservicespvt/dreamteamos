@@ -4,6 +4,17 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-22 — Social Media: a second month is a renewal, and an unworked month can be restarted
+
+Owner (Telugu): a client taking month 2 got a new card instead of a renewal; and Mee Developers (sold 17 Nov, no work until the first
+post on 22 Dec) could not be moved to 22 Dec → 22 Jan — the app only offered "Create next renewal". Causes: months were linked only
+when Renew was pressed; an early renewal showed two Ongoing cards; any ended month was locked, even with nothing posted.
+Fix: `utils/smmRun`, `utils/smmRestart`, `services/smm` (`monthBefore`, `joinAsRenewal`, `joinSplitMonthsOnOpen`,
+`markSeparateBusiness`), `services/smmSetup.restartMonth`, `SmmJoinMonths`, `SmmSetupForm`, `SmmCampaignCard`, `SocialMedia`,
+`SmmCampaignPage`, `SaleForm`, `MyLeads`. Rules in `smm.md` §9.9. No Firestore rule change.
+Tested: `smmOneClientRunDec22` (11), `smmRestartDec22` (5); `smmCreateRenewalAdminOct13` now expects the restart banner on an ended
+month that owes posts; full suite, tsc and build; a browser harness with a fake Firestore (1440 light, 390 dark; deleted after).
+
 ## 2026-12-21 (night 3) — Income & Expenses: the books start from the balance the owner types
 
 Owner (Telugu): forget all old history; he types what Cash and each bank hold today, and from then on sales payments, entries and

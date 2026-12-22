@@ -31,7 +31,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useSmmCampaigns } from "@/hooks/useSmmCampaigns";
 import { useToast } from "@/hooks/use-toast";
 import {
-  closeEndedMonthsOnOpen, createRenewalMonth, fetchFinishedCampaigns, healRenewalLinksOnOpen, holdUnrenewedHistoryOnOpen, notifyRenewalsDueOnOpen,
+  closeEndedMonthsOnOpen, createRenewalMonth, fetchFinishedCampaigns, healRenewalLinksOnOpen, holdUnrenewedHistoryOnOpen, joinSplitMonthsOnOpen, notifyRenewalsDueOnOpen,
 } from "@/services/smm";
 import { canSeeSmmMoney, isSmmOverseer, isoDay } from "@/utils/smmPlan";
 import { canAdminRenewSmm, canRenewSmm, canSetUpSmm, isOnHold, needsSetup, renewalDue } from "@/utils/smmPackage";
@@ -43,6 +43,8 @@ import SmmCampaignCard from "@/components/smm/SmmCampaignCard";
 import SmmCalendarBoard from "@/components/smm/SmmCalendarBoard";
 import SmmAddSaleDialog from "@/components/smm/SmmAddSaleDialog";
 import SmmMonthsToCheck from "@/components/smm/SmmMonthsToCheck";
+import SmmJoinMonths from "@/components/smm/SmmJoinMonths";
+import { comingMonths } from "@/utils/smmRun";
 import SmmTeamLeadPanel from "@/components/smm/SmmTeamLeadPanel";
 import SmmRenewalsCard from "@/components/smm/SmmRenewalsCard";
 import SmmMoneyView from "@/components/smm/money/SmmMoneyView";
@@ -172,6 +174,8 @@ export default function SocialMedia() {
     */
     healRenewalLinksOnOpen(campaigns)
       .catch(() => 0)
+      // Months of one client recorded as two are joined into one run (2026-12-22), before anything is filed.
+      .then(() => joinSplitMonthsOnOpen(campaigns))
       .then(() => (overseer ? closeEndedMonthsOnOpen(campaigns, today) : 0))
       .catch(() => undefined);
   }, [overseer, loading, campaigns, today]);
@@ -265,7 +269,12 @@ export default function SocialMedia() {
       const life = lifecycleOf(c, today);
       if (life === "ongoing" || life === "paused" || life === "expired") running[life].push(c);
     }
-    return { ...running, ...oldClientMonths(everything, today) };
+    /* One card per client (2026-12-22): a month renewed early waits as a line on the running month's card. */
+    const coming = comingMonths(everything, new Set([...running.ongoing, ...running.paused].map((c) => c.id)), today);
+    const folded = new Set([...coming.values()].map((c) => c.id));
+    running.ongoing = running.ongoing.filter((c) => !folded.has(c.id));
+    running.paused = running.paused.filter((c) => !folded.has(c.id));
+    return { ...running, ...oldClientMonths(everything, today), coming };
   }, [everything, today]);
   const withGlanceById = useMemo(() => new Map(withGlance.map((x) => [x.c.id, x.glance])), [withGlance]);
 
@@ -274,7 +283,7 @@ export default function SocialMedia() {
       case "off": return x.glance.status === "off_track";
       case "risk": return x.glance.status === "at_risk";
       case "ok": return x.glance.status === "on_track" || x.glance.status === "done";
-      case "setup": return needsSetup(x.c, today);
+      case "setup": return needsSetup(x.c, today) || (piles.coming.has(x.c.id) && needsSetup(piles.coming.get(x.c.id)!, today));
       case "renewals": return renewalDue(x.c, today);
       default: return true;
     }
@@ -369,6 +378,7 @@ export default function SocialMedia() {
 
       {/* Months whose dates need a person's eye (2026-10-15) — from the live months, no read; the people who can fix them. */}
       {view === "cards" && !loading && overseer && canSetUp && <SmmMonthsToCheck months={campaigns} today={today} />}
+      {view === "cards" && !loading && canSetUp && <SmmJoinMonths months={campaigns} byName={user?.name || ""} />}
 
       {view === "cards" && !loading && (
         /* The five piles (2026-12-19), each a count and a tab — Ongoing is what opens. A phone scrolls them sideways;
@@ -521,6 +531,7 @@ export default function SocialMedia() {
               key={c.id}
               campaign={c}
               glance={glance}
+              nextMonth={piles.coming.get(c.id)}
               viewerUid={user?.uid}
               onSetUp={canSetUp ? setSettingUp : undefined}
               onRenew={user && canRenewSmm(c, user) ? renew : undefined}

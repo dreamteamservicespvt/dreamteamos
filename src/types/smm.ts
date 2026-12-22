@@ -553,6 +553,8 @@ export interface SmmCampaign {
   pageLinks?: Partial<Record<SmmPlatform, string>> | null;
   /** The month this one renews — absent on a client's first month. */
   renewalOf?: string | null;
+  /** Another business on the same number (2026-12-22): never joined to the number's other months as a renewal. */
+  separateBusiness?: boolean;
   /** 1 for the first month with this client, 2 for its first renewal, … Absent reads as 1. */
   monthNumber?: number | null;
   /**
@@ -576,6 +578,8 @@ export interface SmmCampaign {
    * late, and it files straight under Finished.
    */
   history?: boolean;
+  /** The dates this month had before it was restarted (2026-12-22, `utils/smmRestart`), oldest first. */
+  restarts?: { startDate: string; endDate: string; at: any; byName: string }[];
   /** Pieces this month owed and moved into the next month instead of posting. */
   carriedOut?: SmmCarriedPiece[];
   createdAt?: any;
@@ -605,6 +609,8 @@ export interface SmmRenewalPrefill {
    * before 2026-10-15; `nextStart` is then read in its place.
    */
   previousEnd?: string;
+  /** The month ended with nothing posted (2026-12-22) — probably to be restarted, not sold again; the form says so. */
+  nothingPosted?: boolean;
 }
 
 /** What a saved message template is for. Drives which placeholders it is offered. */

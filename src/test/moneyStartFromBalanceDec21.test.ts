@@ -17,7 +17,7 @@ describe("the books start from the balance the owner types", () => {
     accounts, leads: [], payroll: [],
     entries: [
       entry("old", "income", "2026-12-19", 35937, "dts"), entry("new", "income", "2026-12-22", 500, "dts"),
-      entry("cashnew", "expense", "2026-12-12", 200, "cash"), entry("noacc", "expense", "2026-12-30")],
+      entry("cashnew", "expense", "2026-12-12", 200, "cash"), entry("noacc", "expense", "2026-12-30", 100)],
     transfers: [tr("t-old", "2026-12-05", "dts", "cash"), tr("t-mid", "2026-12-15", "dts", "cash")],
   });
   const kept = ledger.filter((l) => isCounted(l, accounts)).map((l) => l.key).sort();

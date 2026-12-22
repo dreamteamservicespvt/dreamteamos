@@ -599,6 +599,7 @@ export function renewalPrefillOf(c: SmmCampaign, _today?: string): SmmRenewalPre
     monthLabel: monthLabel(c.cycle.startDate),
     nextStart: renewalStartDate(c.cycle),
     previousEnd: c.cycle.endDate,
+    ...(_today && !c.history && cyclePhase(c.cycle, _today) === "ended" && c.items && fulfilment(c).posted === 0 ? { nothingPosted: true } : {}),
   };
 }
 

@@ -225,6 +225,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-21)
 
+- 2026-12-22, **on `main`** — **Social Media: one client = one run of months** (a second sale is linked as the renewal by itself,
+  one card per client, split months joined or asked) and **Restart month** (an ended month still owing posts gets new dates on the
+  same sale) (`smm.md` §9.9, `sales.md`; history 2026-12-22). Owner to try: Mee Developers → Restart month → Start from today.
+
 - 2026-12-21 (late night), **committed locally** — **Social Media: Move a client to a tab by hand** (`pileOverride`, Move on
   every card / Move to tab on the month page, Back to automatic) and **a pause may start in the past** (the days a client was
   silent are not paid days; renewal day moves) (`smm.md` §9.9; history 2026-12-21 late night). Owner to try: Move → Paused →

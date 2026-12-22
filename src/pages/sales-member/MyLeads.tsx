@@ -349,14 +349,15 @@ export default function MyLeads() {
    *
    * The month is read once so the sale form opens on its package, accounts and video length, and the
    * sale is linked to it. The link is dropped as soon as that form closes — saved or not — so a later,
-   * unrelated sale on the same lead is never mistaken for this renewal.
+   * unrelated sale on the same lead is never mistaken for this renewal. A month already renewed (an old link, Renew
+   * pressed twice) is not renewed again: the form then finds the client's last month itself (2026-12-22).
    */
   useEffect(() => {
     if (!upsellRequest.renewId) { setRenewal(null); setRenewalReady(false); return; }
     let cancelled = false;
     setRenewalReady(false);
     fetchCampaign(upsellRequest.renewId)
-      .then((c) => { if (!cancelled) setRenewal(c ? renewalPrefillOf(c, format(new Date(), "yyyy-MM-dd")) : null); })
+      .then((c) => { if (!cancelled) setRenewal(c && !c.renewal?.nextCampaignId ? renewalPrefillOf(c, format(new Date(), "yyyy-MM-dd")) : null); })
       .catch(() => { if (!cancelled) setRenewal(null); })
       .finally(() => { if (!cancelled) setRenewalReady(true); });
     return () => { cancelled = true; };
