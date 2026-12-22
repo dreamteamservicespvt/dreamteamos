@@ -225,7 +225,7 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ## 32. CURRENT PROJECT STATE (as of 2026-12-22)
 
-- 2026-12-22 (evening), **committed locally, not pushed** — **Income & Expenses redesigned to the standard of an Apple app** (look and
+- 2026-12-22 (evening), **on `main`** — **Income & Expenses redesigned to the standard of an Apple app** (look and
   handling only: the book, its rules and the data did not change): a balance card with its day-by-day line, the accounts as wallet
   cards, one sheet for adding, a details sheet, swipe, insights that open their entries; its own scoped styles,
   `components/money/money.css` (`people.md` §9.16; history 2026-12-22 evening). Owner to try, on the phone: drag a finger along the
