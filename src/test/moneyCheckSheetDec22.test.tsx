@@ -2,7 +2,7 @@ process.env.TZ = "Asia/Kolkata";
 
 import { Blob as NodeBlob } from "node:buffer";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { AppUser } from "@/types";
 
@@ -35,7 +35,6 @@ const { useAuthStore } = await import("@/store/authStore");
 
 const find = (name: string) => document.querySelector<HTMLElement>(`[data-test="${name}"]`);
 const tid = (name: string) => { const el = find(name); if (!el) throw new Error(`no [data-test=${name}]`); return el; };
-configure({ asyncUtilTimeout: 5000 }); // the usual one second is too little for a page with a sheet on a busy computer
 const see = (name: string) => waitFor(() => tid(name));
 const says = (name: string) => (tid(name).textContent ?? "").replace(/\s+/g, " ");
 const press = async (name: string) => fireEvent.click(await see(name));
