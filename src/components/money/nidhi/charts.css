@@ -1,0 +1,74 @@
+/**
+ * The charts on Nidhi's cards (`charts.tsx`, 2026-12-23). Classes start with `nc-`; the tokens are those of `money.css`, light and dark with them. A
+ * colour stands for a category or an account (`--hue`) and is only ever on a mark: words and figures are in ink. Widths go by the room (`cqi`).
+ */
+
+.nc { margin: 12px 16px 0; padding-top: 12px; border-top: .5px solid var(--mn-sep); }
+.nc small { font-size: 13px; color: var(--mn-ink2); }
+.nc-dot { flex: none; width: 12px; height: 12px; margin: 0 4px; border-radius: 4px; background: var(--hue); opacity: var(--fade, 1); }
+
+/* Pie: the ring, and a row for each slice beside it. */
+.nc-pie { display: grid; grid-template-columns: clamp(124px, 40cqi, 164px) minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 12px; }
+.nc-ring { position: relative; }
+.nc-ring svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; }
+.nc-ring path { fill: none; stroke: var(--hue); stroke-width: 15; stroke-opacity: var(--fade, 1); cursor: pointer; transition: transform .3s var(--mn-ease), stroke-width .3s var(--mn-ease), opacity .2s ease; }
+.nc-ring svg[data-on] path { opacity: .3; }
+.nc-ring svg[data-on] path[data-on] { opacity: 1; stroke-width: 17.5; }
+.nc-sweep { stroke-dasharray: 1 1; animation: nc-sweep .75s var(--mn-ease); }
+@keyframes nc-sweep { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* The hole is 65 of the ring's 100: what is said in it stays clear of the slices. */
+.nc-mid { container-type: inline-size; position: absolute; inset: 0 21%; display: flex; flex-direction: column; justify-content: center; text-align: center; pointer-events: none; }
+.nc-mid small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 1.2; }
+.nc-mid b { font-size: 16px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; white-space: nowrap; }
+@supports (width: 1cqi) { .nc-mid b { font-size: min(21px, calc(100cqi / var(--ems))); } }
+.nc-pie li button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 3px 6px; border: 0; border-radius: 12px; background: none; text-align: left; transition: background .2s ease; }
+.nc-pie li button[aria-pressed="true"] { background: var(--mn-fill); }
+.nc-pie li button > span:last-child { flex: 1; min-width: 0; }
+.nc-pie li b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 1.25; letter-spacing: -.012em; }
+/* A long amount pushes its share out of sight, whole: a figure is never cut. */
+.nc-pie li small { display: flex; flex-wrap: wrap; gap: 0 7px; height: 1.3em; line-height: 1.3; overflow: hidden; }
+
+/* Bars */
+.nc-bars { display: grid; gap: 10px; margin-top: 13px; font-size: 15px; }
+.nc-bars li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px 8px; }
+.nc-bars li > span:not(.mn-tile) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-bars b { font-weight: 600; letter-spacing: -.014em; }
+.nc-bars b small { margin-left: 7px; font-weight: 400; }
+.nc-bars li > i:last-child { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--hue); opacity: var(--fade, 1); animation: nc-bar .6s var(--mn-ease); }
+@keyframes nc-bar { from { width: 0; } }
+
+/* Day by day: a column is as wide as its day, so a finger never falls between two. */
+.nc-said { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; min-height: 21px; margin-top: 12px; font-size: 14px; }
+.nc-said > span:first-child { color: var(--mn-ink2); }
+.nc-said b { font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+.nc-two { display: flex; flex-wrap: wrap; gap: 0 12px; font-weight: 600; letter-spacing: -.012em; }
+.nc-two > span { display: flex; align-items: center; gap: 5px; }
+.nc-two i { width: 9px; height: 9px; border-radius: 3px; background: var(--mn-out-mark); }
+.nc-two i[data-came] { background: var(--mn-up-mark); }
+.nc-cols { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 112px; margin-top: 8px; border-radius: 6px; cursor: crosshair; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.nc-cols::after { content: ""; position: absolute; left: 0; right: 0; top: var(--line); border-top: 1px solid var(--mn-sep); }
+.nc-cols:focus-visible { outline: 2.5px solid var(--mn-ring); outline-offset: 4px; }
+.nc-cols > span { position: relative; border-radius: 4px; }
+.nc-cols > span[data-on] { background: var(--mn-fill); }
+.nc-cols i { --wide: min(72%, 22px); position: absolute; left: 50%; bottom: calc(100% - var(--line)); width: var(--wide); margin-left: calc(var(--wide) / -2); border-radius: 3px 3px 0 0; background: var(--hue, var(--mn-tint-mark)); transform-origin: 50% 100%; transition: opacity .2s ease; animation: nc-grow .55s var(--mn-ease); }
+.nc-cols i[data-came] { background: var(--hue, var(--mn-up-mark)); }
+.nc-cols i[data-under] { top: var(--line); bottom: auto; border-radius: 0 0 3px 3px; background: var(--mn-out-mark); transform-origin: 50% 0; }
+.nc-cols[data-on] > span:not([data-on]) i { opacity: .4; }
+@keyframes nc-grow { from { transform: scaleY(0); } }
+.nc-ends { display: flex; justify-content: space-between; margin-top: 5px; font-size: 12px; color: var(--mn-ink2); }
+/* The page's own balance line, without the wide margins of its place there. */
+.nc .mn-chart { height: 104px; margin: 8px -8px 0; }
+.nc .mn-chart-plot { inset: 0 8px; }
+.nc .mn-axis { display: flex; margin-top: 5px; }
+
+/* The accounts' colours are made for white words on them: on a dark card their marks are a little lighter, to be seen. */
+@supports (color: color-mix(in oklab, red, blue)) {
+  :root[data-mn="dark"] .nc[data-accounts] .nc-ring path { stroke: color-mix(in oklab, var(--hue) 78%, #fff); }
+  :root[data-mn="dark"] .nc[data-accounts] .nc-bars li > i:last-child { background: color-mix(in oklab, var(--hue) 78%, #fff); }
+}
+
+@media (hover: hover) { .nc-pie li button:hover:not([aria-pressed="true"]) { background: var(--mn-wash); } }
+@media (prefers-reduced-motion: reduce) {
+  .nc-sweep, .nc-cols i, .nc-bars li > i:last-child { animation: none; }
+  .nc-ring path { transition: opacity .2s ease; }
+}

@@ -1,4 +1,5 @@
 import { EchoGate, MicStream, VOICE_RATE, loudness } from "@/utils/pcm";
+import { MOUTH_RATE, MouthReader, shapeAt, type MouthShape } from "@/utils/mouthShape";
 
 /**
  * ── The microphone and the loudspeaker for a talk with Nidhi (2026-12-23) ──
@@ -122,6 +123,11 @@ export class Mic {
   }
 }
 
+/** What moves with the talk: how loud each of the two is, 0 to 1, and what her mouth does this moment (absent: nobody knows). */
+export interface Levels { me: number; her: number; mouth?: MouthShape }
+/** Lips are seen a little before they are heard, as with people. */
+const AHEAD = 0.045;
+
 /** Her voice: pieces played one after the other without a gap, and silent at once when somebody speaks over her. */
 export class Voice {
   private readonly out: GainNode;
@@ -133,6 +139,9 @@ export class Voice {
   private wasOn = false;
   /** Where the sound's own clock was seen last, and when. */
   private clock = { at: -1, seen: 0 };
+  /** What her mouth does during the pieces that are heard and still to come. */
+  private readonly reader = new MouthReader();
+  private mouths: { at: number; track: MouthShape[] }[] = [];
 
   /** `onChange`: she begins or stops to be heard. */
   constructor(private readonly ctx: AudioContext, private readonly onChange: (on: boolean) => void) {
@@ -172,6 +181,10 @@ export class Voice {
     // The first piece waits a moment, so that a late second one leaves no hole.
     const at = Math.max(this.ctx.currentTime + (this.sounding() ? 0 : 0.07), this.until);
     node.start(at);
+    // Another sentence begins: nothing of the last one belongs to its first syllable.
+    if (at > this.until + 0.02) this.reader.fresh();
+    this.mouths = this.mouths.filter((m) => m.at + m.track.length / MOUTH_RATE > this.ctx.currentTime - 1);
+    try { this.mouths.push({ at, track: this.reader.read(buffer.getChannelData(0), buffer.sampleRate) }); } catch { /* she is heard all the same */ }
     this.until = at + buffer.duration;
     this.playing.add(node);
     node.onended = () => { this.playing.delete(node); };
@@ -193,6 +206,7 @@ export class Voice {
     this.out.gain.setTargetAtTime(0, t, 0.012);
     for (const n of this.playing) try { n.stop(t + 0.06); } catch { /* not begun */ }
     this.playing.clear();
+    this.mouths = [];
     this.until = t;
     clearTimeout(this.timer);
     // The next piece opens it again (`play`).
@@ -213,6 +227,12 @@ export class Voice {
     let sum = 0;
     for (const v of this.wave) sum += ((v - 128) / 128) ** 2;
     return Math.min(1, Math.sqrt(sum / this.wave.length) * 4.5);
+  }
+  /** Her mouth at what comes out of the loudspeaker this moment (a phone plays what it was given a good while later, wireless earphones later still). */
+  mouth(): MouthShape {
+    const late = this.ctx.outputLatency || this.ctx.baseLatency || 0, t = this.ctx.currentTime - Math.min(0.5, late) + AHEAD;
+    for (let i = this.mouths.length - 1; i >= 0; i--) if (t >= this.mouths[i].at) return shapeAt(this.mouths[i].track, t - this.mouths[i].at);
+    return { open: 0, wide: 0 };
   }
   close(): void { this.stop(); try { this.out.disconnect(); this.ear.disconnect(); } catch { /* gone */ } }
 }

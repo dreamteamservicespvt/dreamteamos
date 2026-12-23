@@ -3,6 +3,7 @@ import { addDays, format } from "date-fns";
 import { Bell, Check, ChevronDown, ChevronRight, Mic, Paperclip, TriangleAlert, Undo2, X } from "lucide-react";
 import { CategoryTile, Rupees, Swatch } from "@/components/money/parts";
 import { shortCategory } from "@/components/money/categoryStyle";
+import Charts from "@/components/money/nidhi/charts";
 import { lineTitle } from "@/components/money/lineWords";
 import { shareText, shortDay } from "@/components/money/screen";
 import type { AccountSkin } from "@/components/money/accountStyle";
@@ -217,7 +218,6 @@ export function AnswerCard({ card, book, onOpen, onAll }: { card: Answer; book: 
       </section>
     );
   }
-  const most = Math.max(1, ...card.rows.map((r) => r.total));
   const b = card.before, less = b && b.pct < 0;
   return (
     <section className="nd-card nd-figures" data-test="nidhi-figures">
@@ -225,8 +225,7 @@ export function AnswerCard({ card, book, onOpen, onAll }: { card: Answer; book: 
       <p className="nd-big mn-num"><span>{card.value < 0 && card.about === "balance" && "\u2212"}<Rupees value={Math.abs(card.value)} /></span>{card.about !== "balance" && <small>{{ spent: "spent", received: "received", overview: card.value < 0 ? "short" : "left" }[card.about]}</small>}</p>
       {b && <p className="nd-than" data-good={(card.about === "spent") === less || undefined}>{b.pct === 0 ? "The same as" : `${shareText(Math.abs(b.pct))} ${less ? "less" : "more"} than`} {b.label} ({formatMoney(b.value)})</p>}
       {card.about === "overview" && <div className="nd-inout"><span><small>In</small><b className="mn-num" data-sign={1}>+<Rupees value={card.received ?? 0} /></b></span><span><small>Out</small><b className="mn-num" data-sign={-1}>{"\u2212"}<Rupees value={card.spent ?? 0} /></b></span></div>}
-      {card.accounts && <ul className="nd-accts">{card.accounts.map((a) => <li key={a.id}><span><Swatch skin={book.skins.get(a.id)} />{book.nameOf(a.id)}</span><b className="mn-num">{a.balance < 0 && "\u2212"}<Rupees value={Math.abs(a.balance)} /></b></li>)}</ul>}
-      {card.rows.length > 0 && <ul className="nd-bars">{card.rows.map((r) => <li key={r.category}><span>{shortCategory(r.category)}</span><b className="mn-num">{formatMoney(r.total)}</b><i style={{ "--w": `${Math.max(2, (r.total / most) * 100)}%` } as React.CSSProperties} /></li>)}</ul>}
+      <Charts card={card} book={book} />
     </section>
   );
 }

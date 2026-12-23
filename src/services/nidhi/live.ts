@@ -46,6 +46,8 @@ export interface LiveEvents {
 export interface LineSocket { readyState: number; /** Sent, and still on this phone: in bytes. */ bufferedAmount?: number; binaryType?: string; send(data: string): void; close(code?: number): void; onopen: unknown; onmessage: unknown; onclose: unknown; onerror: unknown }
 export interface LiveDeps {
   key: (skip: string[]) => Promise<TalkKey>;
+  /** Keys Google refused a short while ago (used up for the day), also in an earlier talk: none of them is tried first again. */
+  refused?: { list(): string[]; add(ref: string): void; forget(): void };
   /** What was said so far, for a talk that has to begin anew. */
   recap: () => string;
   /** The line is back: what she has to know first, and what was said that she has not answered (none: what was said meanwhile). */
@@ -70,7 +72,7 @@ interface Message {
 }
 
 /** A line that does not get ready within this time is a dead one. */
-const READY_WITHIN = 9_000;
+const READY_WITHIN = 7_000;
 /** What is spoken while there is no line: twelve seconds of it. */
 export const MOST_HELD = Math.round((12 * MIC_RATE) / PIECE);
 /** Nothing has left the phone for so long, though it is given something 25 times a second: the line is dead. */
@@ -89,6 +91,9 @@ export class LiveTalk {
   private notes: object[] = [];
   private skip: string[] = [];
   private tries = 0;
+  /** Google itself has said no to a key in this talk: the next one is fetched while this one is tried. */
+  private picky = false;
+  private next: Promise<TalkKey | null> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private cancelled = new Set<string>();
   /** Written to her since she spoke last: on a new line she is given it again. */
@@ -100,14 +105,23 @@ export class LiveTalk {
   // The turn so far.
   private heard = ""; private said = ""; private tools: string[] = []; private wasCut = false;
 
-  constructor(private readonly on: LiveEvents, private readonly deps: LiveDeps) { this.now = deps.now ?? Date.now; }
+  constructor(private readonly on: LiveEvents, private readonly deps: LiveDeps) {
+    this.now = deps.now ?? Date.now;
+    this.skip = deps.refused?.list() ?? [];
+    this.picky = this.skip.length > 0;
+  }
 
   get ready(): boolean { return this.isReady; }
 
   /** `first`: a key asked for beforehand, so that the line is open a second after the tap. */
   async open(first?: TalkKey | null): Promise<void> {
     try {
-      this.key = first && first.openBy > this.now() + 5_000 ? first : await this.deps.key(this.skip);
+      this.key = first && first.openBy > this.now() + 5_000 ? first : await this.deps.key(this.skip).catch((e) => {
+        // Every key was refused lately: one of them may be free again by now.
+        if (this.skip.length === 0) throw e;
+        this.skip = []; this.deps.refused?.forget();
+        return this.deps.key([]);
+      });
     } catch { return this.finish("busy"); }
     if (!this.over) this.dial();
   }
@@ -159,6 +173,7 @@ export class LiveTalk {
     try { socket = new Socket(LINE + encodeURIComponent(this.key!.token)); } catch { return this.finish("lost"); }
     this.socket = socket;
     this.isReady = false;
+    if (this.picky && !this.wasReady) this.next = this.deps.key([...this.skip, this.key!.ref]).catch(() => null);
     this.arm(READY_WITHIN, () => { try { socket.close(); } catch { /* already */ } this.broke(socket); });
     socket.onopen = () => socket.send(JSON.stringify({ setup: { model: `models/${NIDHI_LIVE_MODEL}`, ...(picking ? { sessionResumption: { handle: picking } } : {}) } }));
     let chain: Promise<void> = Promise.resolve();
@@ -168,14 +183,14 @@ export class LiveTalk {
       if (typeof e.data === "string") this.take(e.data);
       else chain = chain.then(async () => { const text = await textOf(e.data); if (this.socket === socket) this.take(text); });
     };
-    socket.onclose = () => this.broke(socket);
+    socket.onclose = (e?: { code?: number }) => this.broke(socket, e?.code);
     socket.onerror = () => { /* `onclose` follows */ };
   }
 
   private arm(ms: number, run: () => void): void { clearTimeout(this.timer); this.timer = setTimeout(run, ms); }
 
   /** The line is gone. Before it was ever ready the key is to blame; after that, the way. */
-  private broke(socket: LineSocket): void {
+  private broke(socket: LineSocket, code = 1006): void {
     if (this.over || this.socket !== socket) return;
     this.socket = null;
     clearTimeout(this.timer);
@@ -188,8 +203,11 @@ export class LiveTalk {
       this.on.waiting();
     }
     this.tries++;
-    if (this.tries > 6) return this.finish(this.wasReady ? "lost" : "busy");
-    const wait = ready ? 150 : Math.min(3_000, 300 * this.tries);
+    // Closed with a word of Google's own (the free talks of this key are used up): that takes a moment, and the next key may be fine. 1006 is the way there.
+    const no = !ready && code !== 1006 && code !== 1005 && code !== 1000;
+    if (no && this.key) { this.picky = true; this.deps.refused?.add(this.key.ref); }
+    if (this.tries > (no ? 16 : 6)) return this.finish(this.wasReady ? "lost" : "busy");
+    const wait = ready ? 150 : no ? 60 : Math.min(3_000, 300 * this.tries);
     const same = this.handle && this.tries <= 3 && this.key!.endsAt > this.now() + 60_000;
     this.arm(wait, () => { if (same) this.dial(); else void this.anew(); });
   }
@@ -198,7 +216,9 @@ export class LiveTalk {
   private async anew(): Promise<void> {
     if (this.key) this.skip.push(this.key.ref);
     this.handle = "";
-    try { this.key = await this.deps.key(this.skip); } catch { return this.finish(this.wasReady ? "lost" : "busy"); }
+    const next = this.next;
+    this.next = null;
+    try { this.key = (await next) ?? await this.deps.key(this.skip); } catch { return this.finish(this.wasReady ? "lost" : "busy"); }
     if (this.over) return;
     const recap = this.wasReady ? this.deps.recap() : "";
     if (recap) this.notes.unshift({ clientContent: { turns: [{ role: "user", parts: [{ text: appNote(`The line broke and is back. What was said before: ${recap} Go on from there; do not greet again.`) }] }], turnComplete: false } });

@@ -97,6 +97,22 @@ describe("without internet", () => {
     await visit("/assets/part.js", "cors");
     expect(has("/assets/part.js")).toBe(true);
   });
+  it("what reads a face is kept beside Nidhi's films, and a new set takes the old one's place", async () => {
+    const kept = (name: string) => [...(stores.get(name)?.keys() ?? [])];
+    for (const file of ["/dts-money/nidhi/1/still.webp", "/dts-money/face/1/face-api.esm.js", "/dts-money/face/1/face_recognition_model.bin", "/dts-money/face/2/face-api.esm.js"]) server[file] = { body: file };
+    await visit("/dts-money/nidhi/1/still.webp", "no-cors");
+    await visit("/dts-money/face/1/face-api.esm.js", "cors");
+    await visit("/dts-money/face/1/face_recognition_model.bin", "cors");
+    await visit("/dts-money/face/1/gone.bin", "cors"); // answered with the page
+    await visit("/money"); // a visit to the page throws neither away
+    expect(kept("dts-money-face")).toEqual(["/dts-money/face/1/face-api.esm.js", "/dts-money/face/1/face_recognition_model.bin"]);
+    online = false;
+    expect(await (await visit("/dts-money/face/1/face-api.esm.js", "cors"))!.text()).toBe("/dts-money/face/1/face-api.esm.js");
+    online = true;
+    await visit("/dts-money/face/2/face-api.esm.js", "cors");
+    expect(kept("dts-money-face")).toEqual(["/dts-money/face/2/face-api.esm.js"]);
+    expect(kept("dts-money-nidhi")).toEqual(["/dts-money/nidhi/1/still.webp"]);
+  });
   it("the version file, the server and the install screen always come from the internet", async () => {
     for (const to of ["/version.json?t=1", "/api/money"]) expect(await visit(to, "cors")).toBeUndefined();
     expect(await visit("/money/install")).toBeUndefined();

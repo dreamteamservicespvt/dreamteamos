@@ -191,6 +191,8 @@ export function keepTalk(uid: string, talk: string | null): void {
 export async function forgetNidhi(uid: string): Promise<void> {
   clearTimeout(next);
   keepTalk(uid, null);
+  // The name this person gave her, and the numbers of their voice saying it (`components/money/nidhi/herName`).
+  for (const key of ["dts.money.nidhi.name", "dts.money.nidhi.wake"]) try { localStorage.removeItem(key); } catch { /* nothing was kept */ }
   leaving.add(uid);
   for (const w of await all()) await drop(w.id);
   here.clear();

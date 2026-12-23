@@ -70,3 +70,9 @@
   .nb-words small, .nb[data-busy] .nb-face img, .nb-coach, .nb-mic[data-nudge]::before { animation: none; }
 }
 @media (prefers-reduced-transparency: reduce) { .nb::before { background: var(--mn-card); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* She listens for her name ("Hey Nidhi"): a small green light beside the words, and on the microphone when the bar is folded into it. */
+.nb-words small > i { display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 1px; border-radius: 50%; background: #34c759; animation: nb-hears 1.9s ease-in-out infinite alternate; }
+.nb[data-folded][data-hears] .nb-mic::after { content: ""; position: absolute; top: 0; right: 0; width: 12px; height: 12px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 2px var(--mn-card); }
+@keyframes nb-hears { to { opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .nb-words small > i { animation: none; } }

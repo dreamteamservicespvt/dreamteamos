@@ -16,9 +16,20 @@ export { makePicture } from "@/services/nidhi/picture";
 const read = (key: string): string => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } };
 const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode: until the page is closed */ } };
 
+/** Keys whose free talks were used up a short while ago. A talk begins with one of the others, so that she answers a second after the tap. */
+const REFUSED = "dts.money.nidhi.refused", REFUSED_MS = 45 * 60_000;
+const refusals = (): [string, number][] => {
+  try { return (JSON.parse(read(REFUSED) || "[]") as [string, number][]).filter(([ref, at]) => typeof ref === "string" && Date.now() - at < REFUSED_MS).slice(-24); } catch { return []; }
+};
+const refused = {
+  list: () => refusals().map(([ref]) => ref),
+  add: (ref: string) => keep(REFUSED, JSON.stringify([...refusals().filter(([r]) => r !== ref), [ref, Date.now()]])),
+  forget: () => keep(REFUSED, "[]"),
+};
+
 export const makeNidhi = (book: () => NidhiBook, onLine: (on: boolean) => void, onOver: () => void): Nidhi =>
   new Nidhi({
-    book, onLine, onOver, quiet: isQuiet, answer: askAnswer, key: askTalkKey, wake: wakeSound,
+    book, onLine, onOver, quiet: isQuiet, answer: askAnswer, key: askTalkKey, refused, wake: wakeSound,
     mic: (onPiece, onEnd) => {
       const mic = new Mic(onPiece, onEnd);
       return { open: async (ctx) => { await mic.open(ctx); keep(MIC_KNOWN, "1"); }, close: () => mic.close() };

@@ -14,6 +14,8 @@ import { MONEY_APP_NAME, moneyRouteOf } from "@/utils/moneyApp";
 import { wantsNews, type MoneyNotify } from "@/utils/moneyNews";
 import type { AppUser } from "@/types";
 import { isInstalled, isPhone, ownCheck } from "@/money/device";
+import { forgetFace, hasCamera, knowsFace, learnFace, type FaceEnd } from "@/money/face";
+import FaceRun, { FACE_SAID } from "@/money/FaceRun";
 import { useInstall } from "@/money/Install";
 import { keepLockAfter, lockAfter, phoneCanCheck, setPhoneLock, type LockKept } from "@/money/lock";
 import { pushState, thisToken, turnOnPush, type PushState } from "@/money/push";
@@ -103,6 +105,7 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
         {can && <Row icon={<Fingerprint size={18} />} on={lock.way === "phone"} busy={busy} onClick={withPhone} test="lock-way-phone">{ownCheck[0].toUpperCase() + ownCheck.slice(1)}</Row>}
         <Row icon={<KeyRound size={18} />} on={lock.way === "password"} onClick={() => onLock({ way: "password" })} test="lock-way-password">DTS password</Row>
         {!isPhone && <Row icon={<LockOpen size={18} />} on={lock.way === "off"} onClick={() => onLock({ way: "off" })} test="lock-way-off">No lock</Row>}
+        {lock.way !== "off" && hasCamera() && <FaceRow uid={user.uid} />}
         {lock.way !== "off" && (
           <label className="mn-field mn-choose"><Timer size={18} aria-hidden="true" /><span>Ask again after</span>
             <select value={after} onChange={(e) => { const m = readLockAfter(e.target.value); setAfter(m); keepLockAfter(m); }} data-test="lock-after">{LOCK_AFTER.map((m) => <option key={m} value={m}>{lockAfterWords(m)}</option>)}</select>
@@ -115,6 +118,28 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
 }
 
 const here = isPhone ? "phone" : "computer";
+
+/** The app's own face check, beside the lock chosen above: most Android phones never let their own face unlock speak for an app. */
+function FaceRow({ uid }: { uid: string }) {
+  const [on, setOn] = useState(() => knowsFace(uid));
+  const [learning, setLearning] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const turn = (to: boolean) => {
+    setSaid(null); setLearning(to);
+    if (!to) { forgetFace(uid); setOn(false); }
+  };
+  const done = (end: FaceEnd) => {
+    setLearning(false); setOn(knowsFace(uid));
+    setSaid(end === "yes" ? "It knows your face now. Look and blink once, and it opens." : FACE_SAID[end] ?? null);
+  };
+  return (
+    <>
+      <label className="mn-field is-tall"><span>Face unlock<small>Kept on this {here} only. The {here}'s own lock is stronger.</small>{said && <small role="status" className="mn-look-said" data-test="face-said">{said}</small>}</span>
+        <input type="checkbox" role="switch" className="mn-switch" checked={on || learning} onChange={(e) => turn(e.target.checked)} data-test="face-switch" /></label>
+      {learning && <div className="mn-look-box"><FaceRun uid={uid} run={learnFace} onEnd={done} /></div>}
+    </>
+  );
+}
 const STATE: Record<PushState, string> = {
   on: isPhone ? "This phone rings, also when the app is closed." : "This computer shows them, also when the app is closed.", off: isPhone ? "This phone does not ring yet." : "This computer does not show them yet.",
   blocked: `Notifications are switched off for this app in the ${isPhone ? "phone" : "browser"}'s own settings. Allow them there, then come back.`,

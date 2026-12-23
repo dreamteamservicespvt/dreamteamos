@@ -24,6 +24,7 @@ import { accountSkins } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
 import { lineTitle } from "@/components/money/lineWords";
 import NidhiBar from "@/components/money/nidhi/NidhiBar";
+import { useHerName, useHey } from "@/components/money/nidhi/herName";
 import { FACE } from "@/components/money/nidhi/clips";
 import { LINES } from "@/components/money/nidhi/lines";
 import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
@@ -390,9 +391,10 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   });
   /** Before the first account there is nothing she could write into. */
   const hers = canEdit && !noAccounts;
+  const her = useHerName();
   const nidhi = useNidhi({
     on: hers && !loading, uid, book, locked: !!shell?.locked, over: !!sheet || !!line || !!question, remember: !!shell,
-    onTrouble: () => say("Nidhi could not come", "Check the internet and tap again.", true),
+    onTrouble: () => say(`${her} could not come`, "Check the internet and tap again.", true),
   });
   covered.current = !!nidhi.room;
   const cardBook = useMemo(() => ({ today, nameOf: accountName, skins, typedOn: (id: string) => accounts.find((a) => a.id === id)?.openingDate, accounts: live, categories, ledger, online }),
@@ -674,7 +676,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       )}
       {only && (
         <p className="mn-only">Only
-          <button type="button" className="mn-chip is-found" onClick={() => setOnly(null)} aria-label={`Only what Nidhi found: ${only.title}. Show everything again.`} data-test="only-found"><Sparkles size={15} strokeWidth={2.2} aria-hidden="true" /><span>{only.title}</span><X size={14} strokeWidth={2.8} aria-hidden="true" /></button>
+          <button type="button" className="mn-chip is-found" onClick={() => setOnly(null)} aria-label={`Only what ${her} found: ${only.title}. Show everything again.`} data-test="only-found"><Sparkles size={15} strokeWidth={2.2} aria-hidden="true" /><span>{only.title}</span><X size={14} strokeWidth={2.8} aria-hidden="true" /></button>
         </p>
       )}
       <ActivityList lines={shown} loading={loading} today={today} accountId={account?.id} freshKey={fresh} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onOpen={open} onEdit={edit} onDelete={remove}
@@ -689,8 +691,10 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const again = hers && !loading && <AddAgain habits={habits} onAdd={addAgain} />;
   /** Above the phone's three buttons; on a wider screen, where these are at the top, by itself. */
   const roomy = useMedia("(min-width: 640px)");
+  /** "Hey Nidhi" is a tap on her microphone, while nothing lies over the page and nobody talks with her. */
+  const hears = useHey(hers && !refused && !loading && !shell?.locked && !nidhi.room && !nidhi.opening && !sheet && !line && !question && !managing && !check && !getApp && !typing && !asks, () => { coach?.end(); void nidhi.start("talk"); });
   const nidhiBar = hers && !refused && (
-    <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading}
+    <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears}
       coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : undefined}
       onOpen={() => { coach?.end(); void nidhi.start("look"); }} onTalk={() => { coach?.end(); void nidhi.start("talk"); }} onPhoto={(photo) => { coach?.end(); void nidhi.start("look", { photo }); }} />
   );

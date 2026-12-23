@@ -21,7 +21,9 @@ export function useAppLock(uid: string) {
   const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0 });
   now.current.locked = locked;
 
-  const shut = useCallback(() => { passing.set(SEEN, null); setLocked(true); }, []);
+  /** It locked in front of somebody, by hand or untouched: then the camera waits for a tap, or the face would open it again at once. */
+  const [inFront, setInFront] = useState(false);
+  const shut = useCallback((away?: boolean) => { passing.set(SEEN, null); setInFront(away !== true); setLocked(true); }, []);
   const open = useCallback(() => {
     const at = Date.now();
     Object.assign(now.current, { left: at, touched: at, opened: at });
@@ -44,7 +46,7 @@ export function useAppLock(uid: string) {
         if (!state.locked) seen();
         return;
       }
-      if (!state.locked && Math.abs(Date.now() - state.opened) > JUST_OPENED_MS && isLockedAfter(state.left, Date.now(), lockAfter())) flushSync(shut); // before the cover goes, or the figures would flash
+      if (!state.locked && Math.abs(Date.now() - state.opened) > JUST_OPENED_MS && isLockedAfter(state.left, Date.now(), lockAfter())) flushSync(() => shut(true)); // before the cover goes, or the figures would flash
       state.touched = Date.now();
       delete root.dataset.cover;
     };
@@ -70,5 +72,5 @@ export function useAppLock(uid: string) {
     };
   }, [armed, shut]);
 
-  return { lock, locked: armed && locked, open, shut, change, again };
+  return { lock, locked: armed && locked, inFront, open, shut, change, again };
 }

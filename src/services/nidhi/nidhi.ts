@@ -12,6 +12,7 @@ import { agrees, claimsSaved, draftProblem, keptDrafts, lookedUp, matchDrafts, m
 import { findEntries, lookUp, type AnswerCard, type LookBook } from "@/utils/nidhiLookup";
 import { askedToSave, numbersOf, saidAlone, saidDeaf, saidDrafts, saidDropped, saidReminder, saidSaved, saidTrouble, saidUndone, saidUnheard, saysNew, strangeFigures, type SavedLine } from "@/utils/nidhiWords";
 import { EchoGate, MIC_RATE, PIECE, loudness, toBase64 } from "@/utils/pcm";
+import type { MouthShape } from "@/utils/mouthShape";
 import { hasTelugu, tenglish } from "@/utils/tenglish";
 
 /**
@@ -85,11 +86,13 @@ export interface NidhiBook extends LookBook, DraftBook {
 }
 
 interface MicLike { open(ctx: AudioContext): Promise<void>; close(): void }
-interface VoiceLike { sounding(after?: number): boolean; push(pcm: Int16Array): void; file(data: ArrayBuffer): Promise<void>; stop(): void; duck(on: boolean): void; level(): number; close(): void }
+interface VoiceLike { sounding(after?: number): boolean; push(pcm: Int16Array): void; file(data: ArrayBuffer): Promise<void>; stop(): void; duck(on: boolean): void; level(): number; mouth?(): MouthShape; close(): void }
 export interface NidhiDeps {
   book: () => NidhiBook;
   answer: (brief: NidhiBrief, turns: Turn[], from?: string) => Promise<Said>;
   key: (brief: NidhiBrief, voice: string, skip: string[]) => Promise<TalkKey>;
+  /** Keys Google refused lately, kept on this phone (`LiveDeps.refused`). */
+  refused?: LiveDeps["refused"];
   wake: () => AudioContext | null;
   /** `onEnd`: the phone took the microphone away. */
   mic: (onPiece: (p: Int16Array) => void, onEnd: () => void) => MicLike;
@@ -263,7 +266,7 @@ export class Nidhi {
   get = (): NidhiState => this.s;
   watch = (fn: () => void): (() => void) => { this.watchers.add(fn); return () => { this.watchers.delete(fn); }; };
   /** For what moves with the voices, many times a second; not part of the state. */
-  levels(): { me: number; her: number } { return { me: this.s.mic === "on" || this.s.mic === "note" ? this.meLevel : 0, her: this.voice?.level() ?? 0 }; }
+  levels(): { me: number; her: number; mouth?: MouthShape } { return { me: this.s.mic === "on" || this.s.mic === "note" ? this.meLevel : 0, her: this.voice?.level() ?? 0, mouth: this.voice?.mouth?.() }; }
 
   /** What will be kept with the entries that wait: the recording of them, the photo of them. */
   keeps(): { voice: boolean; picture: boolean } {
@@ -310,10 +313,12 @@ export class Nidhi {
   /** She may look twice for one question ("how much, and where most?"): what stands there already is not shown a second time. */
   private show(card: AnswerCard): void {
     const words = this.s.items.map((i) => i.who === "me" || i.who === "her").lastIndexOf(true), same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-    const above = this.s.items.slice(words + 1).flatMap((i) => (i.who === "card" ? [i.card] : []));
-    if (above.some((c) => same(c, card))) return;
-    const rows = card.type === "figures" && above.some((c) => c.type === "figures" && same(c.rows, card.rows)) ? { rows: [] } : {};
-    this.push({ who: "card", card: { ...card, ...rows } });
+    const above = this.s.items.slice(words + 1).flatMap((i) => (i.who === "card" ? [i] : [])), drawn = card.type === "figures" ? card.charts?.asked : undefined;
+    const unasked = (c: AnswerCard) => (c.type === "figures" && c.charts ? { ...c, charts: { ...c.charts, asked: undefined } } : c), twin = above.find((i) => same(unasked(i.card), unasked(card)));
+    // The same answer, now wanted as a chart: the card that is there turns to it.
+    if (twin) { if (drawn) this.change(twin.id, { card }); return; }
+    const twice = card.type === "figures" && !drawn && card.rows.length > 0 && above.some((i) => i.card.type === "figures" && same(i.card.rows, card.rows));
+    this.push({ who: "card", card: twice ? { ...card, rows: [], charts: undefined } : card });
   }
   /** Something went wrong: said in her own words, and the same trouble a second time does not stand there twice. What can be tried again keeps its button. */
   private trouble(note: Omit<Extract<Item, { who: "note" }>, "id" | "who">): number {
@@ -905,7 +910,7 @@ export class Nidhi {
     if (this.s.line !== "off" || !book.online) return;
     const what = JSON.stringify([book.brief, this.deps.voiceId()]);
     if (this.spare?.for === what) return;
-    const spare = { for: what, key: this.deps.key(book.brief, this.deps.voiceId(), []).catch(() => null) };
+    const spare = { for: what, key: this.deps.key(book.brief, this.deps.voiceId(), this.deps.refused?.list() ?? []).catch(() => null) };
     this.spare = spare;
     void spare.key.then((k) => { setTimeout(() => { if (this.spare === spare) this.spare = null; }, k ? Math.max(0, k.openBy - this.now() - 20_000) : 5_000); });
   }
@@ -967,7 +972,7 @@ export class Nidhi {
     const spare = this.spare?.for === JSON.stringify([brief, id]) ? this.spare.key : null;
     this.spare = null;
     this.openingAt = this.now();
-    const live = this.live = new LiveTalk(this.events(), { key: (skip) => this.deps.key(this.deps.book().brief, id, skip), recap: () => this.recap(), back: () => this.back(), Socket: this.deps.Socket, now: this.now });
+    const live = this.live = new LiveTalk(this.events(), { key: (skip) => this.deps.key(this.deps.book().brief, id, skip), recap: () => this.recap(), back: () => this.back(), refused: this.deps.refused, Socket: this.deps.Socket, now: this.now });
     const recap = this.recap();
     // A picture's words may be in it, and nobody has spoken in this talk yet.
     if (recap) { live.tell(`Before this talk: ${recap}`); this.unheard = true; }

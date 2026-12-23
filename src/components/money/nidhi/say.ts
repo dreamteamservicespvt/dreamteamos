@@ -1,6 +1,6 @@
 import { lineOf, voiceNow } from "@/components/money/nidhi/clips";
 import type { Line } from "@/components/money/nidhi/lines";
-import { Voice, wakeSound } from "@/services/nidhi/sound";
+import { Voice, wakeSound, type Levels } from "@/services/nidhi/sound";
 
 /** "Without her voice" is chosen once and stays (in an office, in a bus). */
 const QUIET = "dts.money.nidhi.quiet";
@@ -21,7 +21,7 @@ const now = (next: Line | null) => { if (line !== next) { line = next; tell(); }
 export const lineNow = (): Line | null => line;
 export const isQuiet = (): boolean => quiet;
 export const watchSay = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };
-export const sayLevels = () => ({ me: 0, her: voice?.level() ?? 0 });
+export const sayLevels = (): Levels => ({ me: 0, her: voice?.level() ?? 0, mouth: voice?.mouth?.() });
 
 /** The loudspeaker wakes a moment after the tap. A phone call, or the phone's own lock, can have taken it since. */
 async function speaker(): Promise<AudioContext | null> {

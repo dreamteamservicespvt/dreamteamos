@@ -353,16 +353,52 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-acc-bal { font-size: 17px; font-weight: 600; letter-spacing: -.024em; white-space: nowrap; }
 .mn-acc .mn-cur, .mn-acc .mn-paise { color: rgba(255, 255, 255, .8); }
 
-/* Phone and tablet: cards side by side, swiped like a carousel. */
-.mn-wallet-row { display: flex; gap: 10px; margin: 10px -16px 0; padding: 4px 16px 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
-.mn-wallet-row::-webkit-scrollbar { display: none; }
-.mn-wallet-row .mn-acc { flex: 0 0 158px; height: 100px; padding: 13px 14px 12px; justify-content: space-between; scroll-snap-align: start; transition: transform .16s ease-out, box-shadow .22s ease, opacity .22s ease; }
-.mn-wallet-row .mn-acc:active { transform: scale(.97); }
-.mn-wallet-row .mn-acc-bal { font-size: 20px; }
-.mn-wallet-row[data-long] .mn-acc-bal { font-size: 17px; }
-.mn-wallet-row[data-picked] .mn-acc[aria-pressed="false"] { opacity: .55; }
-.mn-acc-tick { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #0b0b0d; }
-@media (min-width: 768px) { .mn-wallet-row { margin-inline: -24px; padding-inline: 24px; scroll-padding: 24px; } }
+/* Phone and tablet: one panel. How the money is spread as a bar, and a row for each account: every one on the screen at once. */
+.mn-held { --press: .07; --chosen: .1; container-type: inline-size; margin-top: 10px; overflow: hidden; clip-path: inset(0 round 22px); } /* the clip: Safari squares the corners over a row that moves */
+:root[data-mn="dark"] .mn-held { --press: .18; --chosen: .26; }
+.mn-held-bar { display: flex; gap: 3px; height: 12px; margin: 16px 16px 8px; clip-path: inset(0 round 6px); animation: mn-spread .8s var(--mn-ease); }
+.mn-held-bar:empty { background: var(--mn-fill); animation: none; }
+.mn-held-bar[data-wait] { animation: mn-pulse 1.4s ease-in-out infinite; }
+.mn-held-bar i { flex-basis: 0; min-width: 4px; border-radius: 2.5px; transition: flex-grow .5s var(--mn-ease), opacity .28s ease; }
+.mn-held[data-picked] .mn-held-bar i:not([data-on]) { opacity: .25; }
+
+.mn-held-row { position: relative; isolation: isolate; display: grid; grid-template-columns: 36px minmax(0, 1fr) 20px; align-items: center; align-content: center; column-gap: 12px; width: 100%; min-height: 58px; padding: 9px 16px; border: 0; background: none; text-align: left; transition: transform .16s ease-out, color .22s ease; }
+.mn-held-row:not(:last-child)::after { content: ""; position: absolute; left: 64px; right: 0; bottom: 0; border-top: .5px solid var(--mn-sep); }
+/* The account's own colour, very thin: under a finger, and staying on the chosen one. Wider than the row, which shrinks when pressed. */
+.mn-held-row::before { content: ""; position: absolute; z-index: -1; inset: 0 -8px; background: var(--c1); opacity: 0; transition: opacity .22s ease; }
+.mn-held-row:active { transform: scale(.985); }
+.mn-held-row:active::before { opacity: var(--press); transition-duration: 0s; }
+.mn-held[data-picked] .mn-held-row[aria-pressed="true"]::before { opacity: var(--chosen); }
+.mn-held-row:focus-visible { outline-offset: -3px; border-radius: 22px; }
+@media (hover: hover) { .mn-held-row[aria-pressed="false"]:hover:not(:active)::before { opacity: calc(var(--press) * .6); } }
+
+.mn-held-tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #fff; background: linear-gradient(155deg, var(--c1), var(--c2)); box-shadow: inset 0 .5px 0 rgba(255, 255, 255, .4); transition: opacity .22s ease; }
+.mn-held-text { min-width: 0; }
+.mn-held-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.mn-held-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; line-height: 1.3; letter-spacing: -.016em; }
+.mn-held-bal { flex: none; font-size: 15px; font-weight: 600; letter-spacing: -.024em; }
+/* 182px: the tile, the tick, the edges, and 60px that stay for the name. Crores with paise on the narrowest phone: 13px. */
+@supports (width: 1cqi) { .mn-held-bal { font-size: min(17px, calc((100cqi - 182px) / var(--ems))); } }
+/* Under the name AND the balance: "62% of it · Sales come here" has the whole width, also at 320px. */
+.mn-held-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; font-size: 13px; line-height: 1.35; letter-spacing: -.004em; color: var(--mn-ink2); }
+.mn-held-text small::first-letter { text-transform: uppercase; }
+/* The others step back, but every word of them can still be read: quieter ink, not a veil over the row. */
+.mn-held[data-picked] .mn-held-row[aria-pressed="false"] { color: var(--mn-ink2); }
+.mn-held[data-picked] .mn-held-row[aria-pressed="false"] .mn-held-tile { opacity: .6; }
+
+.mn-held-tick { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--c1); color: #fff; opacity: 0; transform: scale(.5); transition: opacity .18s ease, transform .28s var(--mn-ease); }
+.mn-held-row[aria-pressed="true"] .mn-held-tick { opacity: 1; transform: none; }
+/* The card colours are made for white text on them; on a black page they need more light. */
+:root[data-mn="dark"] :is(.mn-held-bar i, .mn-held-tick) { filter: brightness(1.35) saturate(1.1); }
+
+.mn-held-more { grid-column: 2 / -1; display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s var(--mn-ease), opacity .2s ease; }
+.mn-held-row[aria-pressed="true"] .mn-held-more { grid-template-rows: 1fr; opacity: 1; }
+.mn-held-more > span { min-height: 0; overflow: hidden; }
+/* Each part brings its own dot, in the 14px left of it: at the start of a line that is outside, so a wrapped line has none. */
+.mn-held-flows { display: flex; flex-wrap: wrap; margin-left: -14px; padding: 4px 0 2px; font-size: 13px; line-height: 1.45; letter-spacing: -.004em; color: var(--mn-ink2); }
+.mn-held-flows > span { position: relative; padding-left: 14px; white-space: nowrap; }
+.mn-held-flows > span::before { content: "·"; position: absolute; left: 5px; }
+.mn-held-flows b { font-weight: 600; color: var(--mn-ink); }
 
 /* Desktop: the same cards stacked as in a wallet. Every name and balance shows; the chosen one opens. */
 .mn-wallet-stack { position: relative; margin-top: 10px; border-radius: 18px; overflow: hidden; transition: height .5s var(--mn-ease); }
@@ -839,6 +875,7 @@ button.mn-line:active { background: var(--mn-wash); }
 @keyframes mn-fresh-acct { 0%, 50% { background: var(--mn-tint-wash); } }
 @keyframes mn-land { from { opacity: 0; transform: scale(.6); } }
 @keyframes mn-draw { from { stroke-dashoffset: 1; } }
+@keyframes mn-spread { from { clip-path: inset(0 100% 0 0 round 6px); } }
 @keyframes mn-pop { from { opacity: 0; transform: scale(.86); } }
 @keyframes mn-pop-out { to { opacity: 0; transform: scale(.94); } }
 @keyframes mn-toast { from { opacity: 0; transform: translateY(18px) scale(.94); } }

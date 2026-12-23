@@ -21,6 +21,7 @@ import { Lock, LockSetup, type Who } from "@/money/LockScreen";
 import Me from "@/money/Settings";
 import SignIn from "@/money/SignIn";
 import { isInstalled, isPhone, kept, passing } from "@/money/device";
+import { isLooking } from "@/money/face";
 import { leave } from "@/money/leave";
 import { isAsking } from "@/money/lock";
 import { pushState, refreshPhone, startWorker, stopRinging, turnOnPush } from "@/money/push";
@@ -84,7 +85,7 @@ const leadsSomewhere = (): boolean => /[?&](entry|add|do|ask)=/.test(window.loca
 
 function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPart | "gone" | null }) {
   const who = useMemo<Who>(() => ({ uid: user.uid, name: user.name ?? "", email: user.email ?? "" }), [user.uid, user.name, user.email]);
-  const { lock, locked, open, shut, change, again } = useAppLock(user.uid);
+  const { lock, locked, inFront, open, shut, change, again } = useAppLock(user.uid);
   const { ask, question } = useQuestion();
   const [askedPush, setAskedPush] = useState(() => !!kept.get(ASKED_PUSH) || pushState() !== "off");
   const signOut = useCallback(() => void leave(user.uid, ask), [user.uid, ask]);
@@ -127,7 +128,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
         </main>
       </div>
       {behind && (here ? <here.Talk onDone={toPage} /> : <Splash />)}
-      <Lock open={locked} lock={lock} who={who} onOpen={open} onAgain={again} onSignOut={signOut} />
+      <Lock open={locked} lock={lock} who={who} calm={inFront} onOpen={open} onAgain={again} onSignOut={signOut} />
       <MoneyAlert question={question} overLock />
       <Toaster />
     </>
@@ -187,7 +188,7 @@ function useUpdates(locked: boolean): void {
   useEffect(() => {
     if (!ready) return;
     const take = () => {
-      if (passing.get(TAKEN) === ready || (document.visibilityState !== "hidden" && !locked) || isAsking() || isTyping() || !safeToAutoApply()) return;
+      if (passing.get(TAKEN) === ready || (document.visibilityState !== "hidden" && !locked) || isAsking() || isLooking() || isTyping() || !safeToAutoApply()) return;
       passing.set(TAKEN, ready);
       openNewVersion();
     };

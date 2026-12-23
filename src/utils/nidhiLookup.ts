@@ -1,8 +1,8 @@
 import { addDays, format, startOfISOWeek } from "date-fns";
 import { categoryBreakdown, inCalendar } from "./moneyBook";
-import { accountFigures, asEntries, booksStart, ledgerTotals, totalBalance, touchesAccount, type LedgerLine, type MoneyAccount } from "./moneyAccounts";
+import { accountFigures, asEntries, balanceSeries, booksStart, ledgerTotals, totalBalance, touchesAccount, type BalancePoint, type LedgerLine, type MoneyAccount } from "./moneyAccounts";
 import { accountNamed } from "./nidhiDrafts";
-import { NIDHI_PERIODS, type NidhiPeriod } from "./nidhi";
+import { NIDHI_CHARTS, NIDHI_PERIODS, type NidhiChart, type NidhiPeriod } from "./nidhi";
 import { defaultPeriodFilter, periodBounds, shiftMonth } from "./periodFilter";
 import { teluguNumberWords } from "./spokenNumbers";
 import { amountDigits } from "./tenglish";
@@ -43,7 +43,23 @@ export interface FiguresCard {
   accounts?: { id: string; balance: number }[];
   /** The same number of days before: more or less, in percent. */
   before?: { label: string; value: number; pct: number };
+  charts?: CardCharts;
 }
+/** What the charts on the card are drawn from: the same lines as its figures. For the eyes only, nothing of it is in `tell`. */
+export interface CardCharts {
+  /** The one they asked for. Without it the card opens with the one that suits the question. */
+  asked?: NidhiChart;
+  /** The one category this is about: its slices are what it was paid for. */
+  of?: string;
+  slices: Slice[];
+  steps: Step[];
+  /** What the accounts held at the end of each of the last days. */
+  held?: BalancePoint[];
+}
+/** `rest`: how many small ones are in it together. */
+export interface Slice { name: string; total: number; pct: number; rest?: number }
+/** One day; a month of the book when it is a long time (`to`: its last day). */
+export interface Step { from: string; to: string; spent: number; received: number }
 /** `lines`: the newest few; `keys`: all of them, for the list on the page. */
 export interface LinesCard { type: "lines"; title: string; lines: LedgerLine[]; keys: string[]; spent: number; received: number }
 export interface NotesCard { type: "notes"; title: string; notes: Note[] }
@@ -111,6 +127,47 @@ function remindersOf(book: LookBook): Answer {
   };
 }
 
+// ── Charts ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const inPaise = (n: number): number => Math.round(n * 100);
+
+/** Six at most can be told apart: from the sixth on they are one, "Other", and all together are exactly the whole. */
+export const MOST_SLICES = 6;
+export function slicesOf(parts: { name: string; total: number }[]): Slice[] {
+  const sum = (list: { total: number }[]) => list.reduce((n, p) => n + inPaise(p.total), 0), all = sum(parts);
+  const slice = (name: string, paise: number): Slice => ({ name, total: paise / 100, pct: all > 0 ? (paise / all) * 100 : 0 });
+  const sorted = [...parts].sort((a, b) => b.total - a.total), few = sorted.slice(0, sorted.length > MOST_SLICES ? MOST_SLICES - 1 : MOST_SLICES), rest = sorted.slice(few.length);
+  return [...few.map((p) => slice(p.name, inPaise(p.total))), ...(rest.length > 0 ? [{ ...slice("Other", sum(rest)), rest: rest.length }] : [])];
+}
+
+/** What a category was paid for: "Tea and snacks" and "tea and snacks" are one. */
+function thingsOf(lines: LedgerLine[]): { name: string; total: number }[] {
+  const things = new Map<string, { name: string; total: number }>();
+  for (const l of lines) {
+    const name = l.description.trim() || l.party || l.category, key = name.toLowerCase(), thing = things.get(key) ?? { name, total: 0 };
+    things.set(key, { ...thing, total: rupee(thing.total + l.amount) });
+  }
+  return [...things.values()];
+}
+
+/** More columns than this are too thin for a finger: from there on each one is a month of the book, 10th to 9th. */
+const MOST_DAYS = 45;
+/** Every day (or month) from the first to the last. A day with nothing is a zero, and is there. */
+export function stepsOf(lines: LedgerLine[], from: string, to: string): Step[] {
+  const months = at(to).getTime() - at(from).getTime() > MOST_DAYS * 86_400_000, steps = new Map<string, Step>();
+  const keyOf = (d: string) => (months ? cycleMonth(d) : d);
+  for (let a = from; a <= to;) {
+    const end = months ? periodBounds({ ...defaultPeriodFilter("cycle"), month: cycleMonth(a) })!.to : a, b = end < to ? end : to;
+    steps.set(keyOf(a), { from: a, to: b, spent: 0, received: 0 });
+    a = plus(b, 1);
+  }
+  for (const l of lines) {
+    const s = steps.get(keyOf(l.date));
+    if (s && l.kind !== "transfer") s[l.kind === "income" ? "received" : "spent"] += inPaise(l.amount);
+  }
+  return [...steps.values()].map((s) => ({ ...s, spent: s.spent / 100, received: s.received / 100 }));
+}
+
 /** "All accounts", "total": no account in particular. */
 const EVERY = /^\s*(all|any|every|each|total|overall|everything|anni|motham|none|null)?(\s+(the\s+)?accounts?)?\s*$/i;
 
@@ -124,11 +181,13 @@ export function lookUp(raw: unknown, book: LookBook): Answer {
   // The whole book's figure said as the one of that account would be believed.
   if (called && !account) return { card: null, tell: { error: `No account in use is called “${called.slice(0, 40)}”. There are: ${book.accounts.map((a) => a.name).join(", ")}. Ask which one they mean.` } };
 
+  const chart = NIDHI_CHARTS.find((c) => c === o.chart), drawn = chart ? { asked: chart } : {};
   if (asked === "balance") {
     const figures = accountFigures(book.accounts, book.ledger), shown = account ? [account] : book.accounts;
     const total = account ? figures.get(account.id)?.balance ?? 0 : totalBalance(book.accounts, figures);
     return {
-      card: { type: "figures", about: asked, title: account ? account.name : "Total money", value: total, rows: [], accounts: account ? undefined : shown.map((a) => ({ id: a.id, balance: figures.get(a.id)?.balance ?? 0 })) },
+      card: { type: "figures", about: asked, title: account ? account.name : "Total money", value: total, rows: [], accounts: account ? undefined : shown.map((a) => ({ id: a.id, balance: figures.get(a.id)?.balance ?? 0 })),
+        charts: { ...drawn, slices: [], steps: [], held: balanceSeries(shown, book.ledger, { from: plus(book.today, -29), to: book.today }, book.today) } },
       tell: { [account ? account.name : "total"]: sayMoney(total), ...(account ? {} : { accounts: Object.fromEntries(shown.map((a) => [a.name, sayMoney(figures.get(a.id)?.balance ?? 0)])) }) },
     };
   }
@@ -144,7 +203,7 @@ export function lookUp(raw: unknown, book: LookBook): Answer {
   const lines = within(span), t = ledgerTotals(lines);
   const side = about === "received" ? "income" as const : "expense" as const;
   const value = about === "received" ? t.income : about === "spent" ? t.expense : t.net;
-  const shares = categoryBreakdown(asEntries(lines), side).slice(0, 5).map(({ category, total, pct }) => ({ category, total, pct }));
+  const categories = categoryBreakdown(asEntries(lines), side), shares = categories.slice(0, 5).map(({ category, total, pct }) => ({ category, total, pct }));
   const of = [wanted, account?.name].filter(Boolean).join(", ");
   const label = span?.label ?? (start ? `Since ${shortDay(start, book.today)}` : "All time");
 
@@ -162,6 +221,14 @@ export function lookUp(raw: unknown, book: LookBook): Answer {
     }
   }
 
+  // From the first day asked for that is in the book, to today; a line outside of them still has its column.
+  const days = lines.map((l) => l.date).sort(), until = span && span.to < book.today ? span.to : book.today, opened = [span?.from ?? days[0], start].filter(Boolean).sort().pop()!;
+  const charts: CardCharts | undefined = lines.length === 0 ? undefined : {
+    ...drawn, ...(wanted ? { of: wanted } : {}),
+    slices: slicesOf(wanted ? thingsOf(lines.filter((l) => l.kind === side)) : categories.map((c) => ({ name: c.category, total: c.total }))),
+    steps: stepsOf(lines, days[0] < opened || !span ? days[0] : opened, days[days.length - 1] > until ? days[days.length - 1] : until),
+  };
+
   const tell: Record<string, unknown> = {
     period: label, ...(of ? { only: of } : {}),
     ...(about !== "received" ? { spent: sayMoney(t.expense), number_of_expenses: t.expenseCount } : {}),
@@ -173,7 +240,7 @@ export function lookUp(raw: unknown, book: LookBook): Answer {
   if (lines.length === 0) tell.nothing = "There is nothing in the book for this.";
   if (start && (!span || span.from < start)) tell.note = `The book was opened on ${format(at(start), "d MMMM")}; nothing before that day is in it.`;
   return {
-    card: { type: "figures", about, title: of ? `${of} · ${label}` : label, value: rupee(value), ...(about === "overview" ? { spent: t.expense, received: t.income } : {}), rows: wanted ? [] : shares, before },
+    card: { type: "figures", about, title: of ? `${of} · ${label}` : label, value: rupee(value), ...(about === "overview" ? { spent: t.expense, received: t.income } : {}), rows: wanted ? [] : shares, before, charts },
     tell,
   };
 }

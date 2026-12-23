@@ -5,6 +5,7 @@ import { ArrowUp, Camera, Check, ChevronDown, Ellipsis, Keyboard, Mic, MicOff, P
 import "@/components/money/nidhi/nidhi.css";
 import { useOneTap } from "@/components/money/AddAgain";
 import Face, { useWallAbove } from "@/components/money/nidhi/Face";
+import { useHerName } from "@/components/money/nidhi/herName";
 import RoomMenu from "@/components/money/nidhi/RoomMenu";
 import Wave from "@/components/money/nidhi/Wave";
 import { AnswerCard, DraftCard, DroppedCard, SavedCard, type CardBook } from "@/components/money/nidhi/cards";
@@ -73,6 +74,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
   onClose: () => void;
 }) {
   const s = useSyncExternalStore(nidhi.watch, nidhi.get);
+  const her = useHerName();
   const quiet = useSyncExternalStore(watchSay, isQuiet);
   /** One of her voices is being tried in the menu. */
   const trying = useSyncExternalStore(watchSay, lineNow) !== null;
@@ -174,7 +176,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                 animate={desktop ? { opacity: 1, scale: 1, y: 0 } : { y: 0 }}
                 exit={desktop ? { opacity: 0, scale: 0.97, y: 4, transition: { duration: 0.16, ease: "easeIn" } } : { y: "100%", transition: { type: "spring", bounce: 0, duration: 0.34 } }}
                 transition={{ type: "spring", bounce: 0, duration: desktop ? 0.34 : 0.44 }} {...pull.sheet}>
-                <Dialog.Title className="mn-sr">Nidhi</Dialog.Title>
+                <Dialog.Title className="mn-sr">{her}</Dialog.Title>
                 {/* Her hello is made with both hands: it needs her whole picture. */}
                 <div className="nd-stage"><Face mood={trying ? "talk" : s.mood === "hello" && !empty ? "lively" : s.mood} levels={trying ? sayLevels : levels} /></div>
                 <div className="nd-in">
@@ -190,7 +192,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                     {items.map((i) => <Said key={i.id} item={i} book={book} latest={i.id === saved} onAgain={() => nidhi.again(i.id)} onUndo={() => void nidhi.undoNow(i.id)} onBack={() => nidhi.bringBack(i.id)} onForm={() => onForm(i.id)}
                       onTalk={talk} onType={() => field.current?.focus()} onOpen={onOpen} onOpenSaved={onOpenSaved} onAll={onAll} />)}
                     {waiting && !s.busy && <div className="nd-try" data-test="nidhi-try"><small>Ila cheppandi</small>{TO_SAY.map((t) => <p key={t}>“{t}”</p>)}</div>}
-                    {s.busy && !receipt && <div className="nd-her nd-dots" role="status" aria-label="Nidhi is thinking"><i /><i /><i /></div>}
+                    {s.busy && !receipt && <div className="nd-her nd-dots" role="status" aria-label={`${her} is thinking`}><i /><i /><i /></div>}
                     {unread && <div className="nd-her" role="alert"><p>{unread}</p></div>}
                   </div>
 
@@ -224,13 +226,13 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                     {(!live || typing) && (
                       <form className="nd-write" onSubmit={(e) => { e.preventDefault(); send(); }}>
                         {!live && camera}
-                        <textarea ref={field} rows={1} value={text} autoFocus={typing} enterKeyHint="send" autoComplete="off" maxLength={2000} aria-label="Write to Nidhi" data-test="nidhi-field"
-                          placeholder={picture ? "Idi enti?" : book.online ? "Nidhi ki cheppandi…" : "Petrol 500 cash"}
+                        <textarea ref={field} rows={1} value={text} autoFocus={typing} enterKeyHint="send" autoComplete="off" maxLength={2000} aria-label={`Write to ${her}`} data-test="nidhi-field"
+                          placeholder={picture ? "Idi enti?" : book.online ? `${her} ki cheppandi…` : "Petrol 500 cash"}
                           onChange={(e) => { setText(e.target.value); nidhi.here(); const el = e.target; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 132)}px`; }}
                           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
                         {live || text.trim() || picture
                           ? <button type="submit" className="nd-go" disabled={!text.trim() && !picture} aria-label="Send" data-test="nidhi-send"><ArrowUp size={23} strokeWidth={2.6} aria-hidden="true" /></button>
-                          : <button type="button" className="nd-go is-mic" onClick={talk} data-nudge={(start.nudge === "mic" && empty) || undefined} aria-label="Talk to Nidhi" data-test="nidhi-mic"><Mic size={24} strokeWidth={2.2} aria-hidden="true" /></button>}
+                          : <button type="button" className="nd-go is-mic" onClick={talk} data-nudge={(start.nudge === "mic" && empty) || undefined} aria-label={`Talk to ${her}`} data-test="nidhi-mic"><Mic size={24} strokeWidth={2.2} aria-hidden="true" /></button>}
                       </form>
                     )}
                     {talking && (
@@ -274,7 +276,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                 <AnimatePresence>
                   {menu && (
                     <RoomMenu key="menu" box={box} live={live} canClear={s.items.length > 0 && !waits} today={book.today} reminders={reminders} onForgetReminder={onForgetReminder}
-                      onVoice={() => nidhi.prepare()} onQuiet={silence} onClear={() => { nidhi.forget(); setMenu(false); }} onClose={() => setMenu(false)} />
+                      onVoice={() => nidhi.prepare()} onQuiet={silence} onSilence={() => nidhi.stop()} onClear={() => { nidhi.forget(); setMenu(false); }} onClose={() => setMenu(false)} />
                   )}
                 </AnimatePresence>
               </motion.div>

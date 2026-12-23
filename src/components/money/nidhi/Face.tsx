@@ -1,19 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ONCE, STILL, clipOf, filmOf, filmReady, wantsStill, type Clip } from "@/components/money/nidhi/clips";
+import { PART_STYLE, frameAt, lipsOn, type Lips } from "@/components/money/nidhi/lips";
 import { useMoneyTheme, useOverClock } from "@/components/money/theme";
 import type { Mood } from "@/services/nidhi/nidhi";
+import type { Levels } from "@/services/nidhi/sound";
 
 /**
- * Nidhi, seen. Each mood is a short film that begins and ends in the same pose, so one melts into the next. While she speaks her lips move only as long
- * as her voice is heard: in the pause between two sentences she looks at you with her mouth closed. Until a film is here, or where none is wanted, the
- * photo is there, breathing a little.
+ * Nidhi, seen. Each mood is a short film that begins and ends in the same pose, so one melts into the next. While she speaks, a quiet film goes on and
+ * her lips are drawn over it, following her voice (`lips.ts`). Until a film is here, or where none is wanted, the photo is there, and her lips on it all
+ * the same. Only where lips cannot be drawn does she have the films in which she speaks by herself, for as long as her voice is heard.
  */
-export default function Face({ mood, levels, soon = [] }: { mood: Mood; levels: () => { me: number; her: number }; /** Films that are needed next: fetched before the others. */ soon?: Clip[] }) {
+export default function Face({ mood, levels, soon = [] }: { mood: Mood; levels: () => Levels; /** Films that are needed next: fetched before the others. */ soon?: Clip[] }) {
   const [still] = useState(wantsStill);
   /** Films that may be drawn, in the order they came. */
   const [films, setFilms] = useState<Clip[]>([]);
   const [voiced, setVoiced] = useState(true);
   const [over, setOver] = useState<Clip | null>(null);
+  const [lips, setLips] = useState(false);
+  const reel = useRef(new Map<Clip, HTMLVideoElement>());
   const wanted = clipOf(mood);
   /** Her hands have greeted, and she may still be speaking: her greeting is longer than the film of it. */
   const greeted = mood === "hello" && over === "hello";
@@ -21,7 +25,7 @@ export default function Face({ mood, levels, soon = [] }: { mood: Mood; levels: 
 
   // A film that is played once has been seen: until the mood changes she looks on.
   useEffect(() => { setOver(null); }, [mood]);
-  const clip: Clip = speaks ? (!voiced ? "listen" : greeted ? "calm" : wanted) : over === wanted ? "idle" : wanted;
+  const clip: Clip = speaks ? (lips ? "idle" : !voiced ? "listen" : greeted ? "calm" : wanted) : over === wanted ? "idle" : wanted;
 
   useEffect(() => {
     if (!speaks) { setVoiced(true); return; }
@@ -52,10 +56,12 @@ export default function Face({ mood, levels, soon = [] }: { mood: Mood; levels: 
 
   // What stands in while its film is not here yet.
   const shown = films.includes(clip) ? clip : films.includes("listen") ? "listen" : films.includes("idle") ? "idle" : null;
+  const drawn = useCallback(() => setLips(true), []);
   return (
     <div className="nd-face" aria-hidden="true">
-      <img src={STILL} alt="" decoding="async" draggable={false} data-breathes={shown ? undefined : ""} />
-      {films.map((c) => <Film key={c} clip={c} on={c === shown} onOver={() => setOver(c)} />)}
+      <img src={STILL} alt="" decoding="async" draggable={false} data-breathes={shown || lips ? undefined : ""} />
+      {films.map((c) => <Film key={c} clip={c} on={c === shown} reel={reel.current} onOver={() => setOver(c)} />)}
+      <Mouth clip={shown} reel={reel.current} levels={levels} onReady={drawn} />
     </div>
   );
 }
@@ -75,8 +81,39 @@ export function useWallAbove(box: HTMLElement | null, lowBelow: number, on: bool
   useOverClock(on && box ? (low ? GROUND : WALL)[theme] : "");
 }
 
-function Film({ clip, on, onOver }: { clip: Clip; on: boolean; onOver: () => void }) {
+/** Her lips, over whatever film is on: there while her voice is heard, gone a moment after it. */
+function Mouth({ clip, reel, levels, onReady }: { clip: Clip | null; reel: Map<Clip, HTMLVideoElement>; levels: () => Levels; onReady: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const now = useRef({ clip, levels });
+  now.current = { clip, levels };
+  useEffect(() => {
+    let gone = false, next = 0, lips: Lips | null = null, open = 0, wide = 0, shown = 0, heard = -1e4, last = performance.now();
+    const step = (t: number) => {
+      next = requestAnimationFrame(step);
+      const past = Math.min(100, Math.max(0, t - last)), { clip: c, levels: l } = now.current, { her, mouth } = l();
+      last = t;
+      if (her > 0.02 || (mouth && mouth.open > 0.05)) heard = t;
+      const on = t - heard < 420, to = on && mouth ? mouth : { open: 0, wide: 0 };
+      if (!on && shown <= 0.01) { if (shown > 0) { shown = 0; lips?.draw(c ?? "idle", 0, to, 0); } return; }
+      // Opening is quicker than closing, and lips round and spread more slowly than they open.
+      open += (to.open - open) * (1 - Math.exp(-past / (to.open > open ? 26 : 38)));
+      wide += (to.wide - wide) * (1 - Math.exp(-past / 70));
+      shown += ((on ? 1 : 0) - shown) * (1 - Math.exp(-past / (on ? 40 : 90)));
+      const film = c ? reel.get(c) : undefined;
+      lips?.draw(c ?? "idle", film ? frameAt(film.currentTime) : 0, { open, wide }, shown);
+    };
+    void lipsOn(canvas.current!).then((l) => {
+      if (gone) { l?.close(); return; }
+      if (l) { lips = l; onReady(); next = requestAnimationFrame(step); }
+    });
+    return () => { gone = true; cancelAnimationFrame(next); lips?.close(); };
+  }, [reel, onReady]);
+  return <canvas ref={canvas} className="nd-lips" style={PART_STYLE} />;
+}
+
+function Film({ clip, on, reel, onOver }: { clip: Clip; on: boolean; reel: Map<Clip, HTMLVideoElement>; onOver: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => { if (ref.current) reel.set(clip, ref.current); return () => { reel.delete(clip); }; }, [clip, reel]);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     const film = ref.current;

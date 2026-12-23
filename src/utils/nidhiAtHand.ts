@@ -2,7 +2,7 @@ import type { MoneyKind } from "./moneyBook";
 import type { MoneyEvent } from "./moneyNews";
 import type { MoneyAccount } from "./moneyAccounts";
 import type { Habit } from "./moneyHabits";
-import type { NidhiBrief, NidhiPeriod } from "./nidhi";
+import type { NidhiBrief, NidhiChart, NidhiPeriod } from "./nidhi";
 import { ASKS, NO, accountNamed, onlyEveryday, readDrafts, type Draft, type DraftBook, type DraftKind } from "./nidhiDrafts";
 import { spanOf } from "./nidhiLookup";
 import { amountsSaid } from "./nidhiWords";
@@ -115,17 +115,22 @@ const OF_THE_BOOK = new Set(`entha enta entunna enduku deniki dheniki ekkada ekk
   kharchu karchu kharchulu karchulu spend spent ayyindi ayindi aindi ayyindhi ayyayi icham ichham vachay vachayi vachaayi vachindi vachindhi vachinayi received migilindi migilindhi migili motham total left
   undi undhi unnayi balance balances lo ki ku mana maa naa naaku naku memu nenu dabbu dabbulu money ippudu now andi garu please chupinchu chupinchandi chupandi show me cheppu cheppandi`.split(/\s+/));
 
+/** "Pie chart chupinchu", "roju vari graph": which one. The words around it are about nothing else. */
+const CHART = / ((pie|bars?|days?|daily|roju ?vari|charts?|graphs?) )*(pie|charts?|graphs?)(?= )/, OF_A_CHART = / (oka|ni|kavali|ivvu|ivvandi|pettu|a|as|draw)(?= )/g;
+
 /** The questions the page itself offers, and their near relations: what to look up for them. Null for anything else. `names`: what the accounts are called. */
-export function lookupOfWords(typed: string, names: string[] = []): { about: string; period?: NidhiPeriod } | null {
+export function lookupOfWords(typed: string, names: string[] = []): { about: string; period?: NidhiPeriod; chart?: NidhiChart } | null {
   let said = ` ${plain(hasTelugu(typed) ? tenglish(typed) : typed)} `;
-  if (!/\b(entha|enta|enduku|deniki|dheniki|ekkada|how much|balances?|chupinchu|chupinchandi|chupandi|show)\b/.test(said)) return null;
-  const when = WHEN.flatMap(([words, period]) => { if (!words.test(said)) return []; said = said.replace(words, " "); return [period]; }), period = when[0];
+  const drawn = CHART.exec(said)?.[0], chart: NidhiChart | undefined = !drawn ? undefined : /day|daily|roju/.test(drawn) ? "days" : /bar/.test(drawn) ? "bars" : "pie";
+  if (drawn) said = said.replace(drawn, " ").replace(OF_A_CHART, "");
+  else if (!/\b(entha|enta|enduku|deniki|dheniki|ekkada|how much|balances?|chupinchu|chupinchandi|chupandi|show)\b/.test(said)) return null;
+  const when = WHEN.flatMap(([words, period]) => { if (!words.test(said)) return []; said = said.replace(words, " "); return [period]; }), period = when[0] ?? (chart && !/ (balances?|undi|undhi|unnayi)(?= )/.test(said) ? "this_month" : undefined), as = chart ? { chart } : {};
   if (when.length > 1) return null;
   const has = (words: RegExp) => words.test(said);
   // What an account holds is known for now, and only of now.
   const holds = has(/\b(undi|undhi|unnayi|balances?)\b/) && !has(/\b(kharchu\w*|karchu\w*|spen[dt]|ay+ind\w*|vach\w*|received)\b/), one = new Set(holds ? ["cash", "bank", "personal", "account", "accounts", ...names.flatMap((n) => plain(n).split(" "))] : []);
   if (said.split(" ").some((w) => w && !OF_THE_BOOK.has(w) && !one.has(w))) return null;
-  if (holds) return !period || period === "today" ? { about: "balance" } : null;
+  if (holds) return !period || period === "today" ? { about: "balance", ...as } : null;
   if (!period) return null;
-  return { about: has(/\b(vachay\w*|vachaayi|vachind\w*|vachinayi|received)\b/) ? "received" : has(/\b(migil\w*|motham|left)\b/) ? "overview" : "spent", period };
+  return { about: has(/\b(vachay\w*|vachaayi|vachind\w*|vachinayi|received)\b/) ? "received" : has(/\b(migil\w*|motham|left)\b/) ? "overview" : "spent", period, ...as };
 }

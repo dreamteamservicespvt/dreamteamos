@@ -1,17 +1,21 @@
 import { Check, Layers } from "lucide-react";
 import { accountIcon, ALL_SKIN, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { Rupees, Waiting } from "@/components/money/parts";
-import { shareText } from "@/components/money/screen";
+import { emsOf, fitVars, shareText } from "@/components/money/screen";
 import { formatMoney } from "@/utils/formatters";
 import type { AccountFigures, MoneyAccount } from "@/utils/moneyAccounts";
 
 /**
- * The accounts as cards in a wallet. Tapping one narrows the whole page to it (the balance, the line, the activity, the
+ * Where the money is. Tapping an account narrows the whole page to it (the balance, the line, the activity, the
  * insights); tapping it again, or "All accounts", brings everything back.
  *
- * Side by side on a phone. Stacked on a desktop, where every name and balance shows and the chosen card opens: an account to
- * its movements in the period, "All accounts" to how the money is spread over them (the money in and out of the company is
- * already in the balance card beside it). One card is always open, so the wallet never changes height under the pointer.
+ * On a phone one quiet panel: how the money is spread as one bar, as in "iPhone Storage", and a row for each account, which is
+ * the bar's legend. Nothing to push sideways: the owner did not like the cards that were (2026-12-23), and half of them were
+ * never on the screen. The chosen account's row opens to its movements in the period.
+ *
+ * Cards stacked as in a wallet on a desktop, where every name and balance shows and the chosen card opens: an account to its
+ * movements, "All accounts" to how the money is spread over them (the money in and out of the company is already in the balance
+ * card beside it). One card is always open, so the wallet never changes height under the pointer.
  */
 
 export type AccountFilter = "all" | (string & {});
@@ -46,6 +50,9 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
   const tops = cards.map((_, i) => i * STRIP + (i > open ? OPEN - STRIP : 0));
   const pick = (id: string) => onSelect(id === selected ? "all" : id);
   const amount = (n: number) => (loading ? <Waiting /> : <Rupees value={n} />);
+  /** The small words under a name in the panel. An account that holds nothing has no share to tell. */
+  const under = (c: (typeof cards)[number]) => (c.id === "all" ? `${accounts.length} account${accounts.length === 1 ? "" : "s"}`
+    : [c.balance > 0 && `${held.length === 1 ? "All" : shareText((c.balance / heldTotal) * 100)} of it`, c.note].filter(Boolean).join(" · "));
 
   return (
     <section aria-label="Accounts">
@@ -85,13 +92,38 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
           ))}
         </div>
       ) : (
-        <div className="mn-wallet-row" role="group" aria-label="Show one account" data-picked={open > 0 || undefined} data-long={cards.some((c) => formatMoney(c.balance).length > 10) || undefined}>
+        // One size for all the balances, the longest one's: digits under digits.
+        <div className="mn-panel mn-held" role="group" aria-label="Show one account" data-picked={open > 0 || undefined} style={fitVars(Math.max(...cards.map((c) => emsOf(formatMoney(c.balance), 0.6))))}>
+          <div className="mn-held-bar" aria-hidden="true" data-wait={loading || undefined}>
+            {!loading && held.map((h) => <i key={h.id} data-on={h.id === selected || undefined} style={{ flexGrow: h.balance / heldTotal, background: (h.skin ?? ALL_SKIN)[0] }} />)}
+          </div>
           {cards.map((c, i) => (
-            <button type="button" key={c.id} className="mn-acc" data-test={c.test} aria-pressed={i === open} onClick={() => pick(c.id)} style={skinVars(c.skin)}>
-              <span className="mn-acc-name"><c.Icon size={18} aria-hidden="true" /><span>{c.name}</span></span>
-              <span className="mn-acc-bal">{amount(c.balance)}</span>
-              {i === open && open > 0 && <span className="mn-acc-tick" aria-hidden="true"><Check size={13} strokeWidth={3.4} /></span>}
+            <button type="button" key={c.id} className="mn-held-row" data-test={c.test} aria-pressed={i === open} onClick={() => pick(c.id)} style={skinVars(c.skin)}>
+              <span className="mn-held-tile" aria-hidden="true"><c.Icon size={18} /></span>
+              <span className="mn-held-text">
+                <span className="mn-held-top"><b>{c.name}</b><span className={`mn-held-bal mn-num${!loading && c.balance < 0 ? " mn-minus" : ""}`}>{amount(c.balance)}</span></span>
+                {(loading || under(c)) && <small>{loading ? <Waiting /> : under(c)}</small>}
+              </span>
+              <span className="mn-held-tick" aria-hidden="true"><Check size={12} strokeWidth={3.4} /></span>
+              {/* The company's own in and out is in the balance card right above. */}
+              {c.id !== "all" && (
+                <span className="mn-held-more" aria-hidden={i !== open}>
+                  <span>
+                    <span className="mn-held-flows">
+                      <span>Came in <b className="mn-num">{amount(c.inflow)}</b></span>
+                      <span>Went out <b className="mn-num">{amount(c.outflow)}</b></span>
+                    </span>
+                  </span>
+                </span>
+              )}
             </button>
+          ))}
+          {/* The accounts themselves are on their way: these hold their place, so the page under the panel does not jump. */}
+          {loading && accounts.length === 0 && [1, 2, 3].map((n) => (
+            <div key={n} className="mn-held-row" aria-hidden="true">
+              <span className="mn-held-tile mn-skel" />
+              <span className="mn-held-text"><span className="mn-held-top"><b><Waiting /></b><span className="mn-held-bal"><Waiting /></span></span><small><Waiting /></small></span>
+            </div>
           ))}
         </div>
       )}

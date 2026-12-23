@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { doc, setDoc } from "firebase/firestore";
+import { useHerName } from "@/components/money/nidhi/herName";
 import { buzz } from "@/components/money/screen";
 import { db } from "@/services/firebase";
 import { newTransferId, setInside } from "@/services/moneyAccounts";
@@ -12,6 +13,7 @@ import type { MoneyEntry, MoneyKind } from "@/utils/moneyBook";
 import type { KeptReminder } from "@/utils/moneyReminders";
 import { habitsOf, type Habit } from "@/utils/moneyHabits";
 import { BELL, type MoneyEvent } from "@/utils/moneyNews";
+import { HER_NAME } from "@/utils/nidhi";
 import { briefOf, newsOfDrafts } from "@/utils/nidhiAtHand";
 import { saveOf, type Draft, type DraftKind } from "@/utils/nidhiDrafts";
 
@@ -75,7 +77,8 @@ export function useNidhiBook(p: BookParts): { book: NidhiBook; habits: Habit[] }
   const { uid, name, today, online, accounts, ledger, entries, categories, categoryOf, usualAccount, rememberAccount, nameOf, reminders, eventOf, onSaved, onRefused } = p;
   const steady = useSteady(useMemo(() => habitsOf(entries, today, (id) => accounts.some((a) => a.id === id)), [entries, today, accounts]), today);
   const habits = useMemo(() => steady.slice(0, 8), [steady]);
-  const brief = useMemo(() => briefOf({ today, name, accounts, usualAccount, categories, habits }), [today, name, accounts, usualAccount, categories, habits]);
+  const her = useHerName();
+  const brief = useMemo(() => ({ ...briefOf({ today, name, accounts, usualAccount, categories, habits }), ...(her === HER_NAME ? {} : { her }) }), [today, name, accounts, usualAccount, categories, habits, her]);
 
   useEffect(() => {
     const go = () => { if (document.visibilityState === "hidden") tellAll(); };
