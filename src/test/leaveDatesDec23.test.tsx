@@ -16,7 +16,7 @@ vi.mock("@/store/authStore", () => ({
 }));
 
 const mem = await import("./memoryFirestore");
-const { approveLeaveRequest, datesBetween, isImpossibleLeave, leaveDatesProblem, submitLeaveRequest, undoLeaveDecision } = await import("@/services/leave");
+const { approveLeaveRequest, datesBetween, isImpossibleLeave, leaveDatesProblem, printDay, submitLeaveRequest, undoLeaveDecision } = await import("@/services/leave");
 const { default: LeaveHistoryPanel } = await import("@/components/payroll/LeaveHistoryPanel");
 const { default: LeaveApprovalsPanel } = await import("@/components/payroll/LeaveApprovalsPanel");
 import type { LeaveRequest } from "@/types/payroll";
@@ -76,6 +76,18 @@ describe("dates that cannot be a leave", () => {
   it("is refused at approval, and not one attendance day is written", async () => {
     await expect(approveLeaveRequest(req("bad", "0026-12-24", "2026-12-24", { status: "pending" }), lead)).rejects.toThrow(/dates look wrong/);
     expect(mem.__all("attendance")).toEqual([]);
+  });
+
+  it("a year nobody works in is impossible too, and its days are never listed", () => {
+    for (const [from, to] of [["9999-12-31", "9999-12-31"], ["0026-12-24", "0026-12-24"], ["0000-01-01", "0000-01-01"], ["2026-12-24", "9999-12-31"]]) {
+      expect(isImpossibleLeave({ fromDate: from, toDate: to })).toBe(true);
+    }
+    expect(datesBetween("9999-12-30", "9999-12-31")).toEqual(["9999-12-30", "9999-12-31"]);
+    expect(datesBetween("2026-12-24", "9999-12-31")).toEqual([]);
+    expect(datesBetween("0026-12-24", "2026-12-24")).toEqual([]);
+    expect(datesBetween("2028-02-28", "2028-03-01")).toEqual(["2028-02-28", "2028-02-29", "2028-03-01"]);
+    expect(printDay("0000-01-01")).toBe("0000-01-01");
+    expect(printDay("2026-12-24")).toBe("24 Dec");
   });
 
   it("one stored request with an unreadable date does not stop the lists", async () => {

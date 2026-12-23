@@ -173,9 +173,19 @@ function dayNumber(dateStr: string | undefined): number {
   return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? Math.round(t.getTime() / 86_400_000) : NaN;
 }
 
-/** Longer than any real leave, or not real days at all: its days are never counted or written, only undone. */
-export const isImpossibleLeave = (r: Pick<LeaveRequest, "fromDate" | "toDate">): boolean =>
-  !(dayNumber(r.toDate || r.fromDate) - dayNumber(r.fromDate) + 1 <= MAX_LEAVE_SPAN);
+/** The years a stored leave can lie in; a year outside them is a slip of the keyboard. */
+const FIRST_LEAVE_DAY = dayNumber("2000-01-01");
+const LAST_LEAVE_DAY = dayNumber("2100-12-31");
+
+/**
+ * Longer than any real leave, in a year nobody works in, or not real days at all: its days are never counted or written,
+ * only undone. Every test is written so that NaN fails it.
+ */
+export function isImpossibleLeave(r: Pick<LeaveRequest, "fromDate" | "toDate">): boolean {
+  const from = dayNumber(r.fromDate);
+  const to = dayNumber(r.toDate || r.fromDate);
+  return !(from >= FIRST_LEAVE_DAY && to <= LAST_LEAVE_DAY && to - from + 1 <= MAX_LEAVE_SPAN);
+}
 
 /** Why these dates cannot be asked for, in words for the member; null when they can. */
 export function leaveDatesProblem(fromDate: string, toDate: string, today: string): string | null {
@@ -193,7 +203,7 @@ export function leaveDatesProblem(fromDate: string, toDate: string, today: strin
 
 /** A stored day for a list to print; one that is not a real day is printed as it is stored, so one bad record cannot stop the page. */
 export const printDay = (d: string, pattern = "dd MMM"): string =>
-  Number.isFinite(dayNumber(d)) ? format(parse(d, "yyyy-MM-dd", new Date()), pattern) : String(d ?? "");
+  dayNumber(d) >= dayNumber("0001-01-01") ? format(parse(d, "yyyy-MM-dd", new Date()), pattern) : String(d ?? "");
 
 /** The days a request covers for a list to print; for impossible dates, the days its approval really recorded. */
 export const leaveDaysShown = (r: LeaveRequest): number =>
@@ -210,17 +220,12 @@ const localToday = (): string => {
 /** Every date in an inclusive range. */
 export function datesBetween(fromDate: string, toDate: string): string[] {
   const out: string[] = [];
-  // Not real days: no dates, rather than a loop that never reaches its end.
-  if (!Number.isFinite(dayNumber(fromDate)) || !Number.isFinite(dayNumber(toDate))) return out;
-  const [fy, fm, fd] = fromDate.split("-").map(Number);
-  const cursor = new Date(fy, fm - 1, fd);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-  while (iso(cursor) <= toDate) {
-    out.push(iso(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
+  const from = dayNumber(fromDate);
+  const to = dayNumber(toDate);
+  // Counted, not compared as text ("10000-01-01" sorts before "9999-12-31", so that loop never ended), and never more than
+  // a year of days: unreadable or impossible dates give none.
+  if (!(to - from <= MAX_LEAVE_AHEAD)) return out;
+  for (let n = from; n <= to; n++) out.push(new Date(n * 86_400_000).toISOString().slice(0, 10));
   return out;
 }
 
