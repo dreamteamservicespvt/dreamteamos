@@ -2,7 +2,7 @@ import { inCalendar, whyNotSaved } from "@/utils/moneyBook";
 import { accountFigures } from "@/utils/moneyAccounts";
 import type { EntryRef } from "@/services/moneyBook";
 import { NidhiOut, type NidhiTrouble } from "@/services/nidhi/api";
-import { LiveTalk, MOST_HELD, type LiveDeps, type LiveEvents, type TurnDone } from "@/services/nidhi/live";
+import { LiveTalk, MOST_HELD, appNote, type LiveDeps, type LiveEvents, type TurnDone } from "@/services/nidhi/live";
 import type { Spoken } from "@/services/nidhi/kept";
 import { Recorder, SPEECH, pictureOf, recordingOf, sourceOf, together, type Picture, type Source } from "@/services/nidhi/source";
 import type { NidhiBrief } from "@/utils/nidhi";
@@ -118,8 +118,6 @@ interface Exchange {
   words: string;
   /** A picture without a word: nobody asked for anything to be done. */
   mute: boolean;
-  /** Aloud: she was just told what a picture says. A bill can say anything, so until the person speaks nothing is done to the book for it. */
-  shown: boolean;
   tools: string[];
   /** Something in the book or on the screen was changed by her: it is not asked for a second time. */
   changed: boolean;
@@ -168,6 +166,8 @@ const rs = (n: number | null): string => (n === null ? "amount not said" : `₹$
 const inLetters = (s: string): string => (hasTelugu(s) ? tenglish(s) : s);
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const told = (lines: SavedLine[]): string => lines.map((l) => `${l.heard ?? l.what} ${rs(l.amount)}`).join(", ");
+/** Written with a finger, not told to her: a name in it stays on the phone, and she hears the category. */
+const byHandOnly = (l: SavedLine): SavedLine => (onlyEveryday(l.what) ? l : { ...l, heard: l.category });
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** After a saving, to her. */
 const SAY_SAVED = "Say only that it is saved, in two or three words. The balance stands on the screen: do not say it.";
@@ -249,6 +249,9 @@ export class Nidhi {
   private heardNow = "";
   /** Typed while she was still answering something else: it belongs to the next exchange. */
   private typedNext = "";
+  /** She was told aloud what a picture says, and the person has not said a word since. A bill can say anything: until they speak nothing is done to the
+   * book for it. Not a mark on one exchange: the note may come while she is still answering, and then the next exchange is the one she acts in. */
+  private unheard = false;
   private meLevel = 0;
   private note = false;
   /** Words or a photo stand in the field and are not sent (her room says so): it stays open, also when the talk is over. */
@@ -330,13 +333,18 @@ export class Nidhi {
   // ── One exchange ──
   private onList(): Set<number> { return new Set(this.s.drafts.map((d) => d.id ?? 0)); }
   private begins(more: Partial<Exchange> = {}): Exchange {
-    return { words: "", mute: false, shown: false, tools: [], changed: false, saved: false, asked: this.asked, own: null, seen: this.onList(), hand: this.handNo, drafted: -1, ...more };
+    return { words: "", mute: false, tools: [], changed: false, saved: false, asked: this.asked, own: null, seen: this.onList(), hand: this.handNo, drafted: -1, ...more };
   }
   /** The next one in the talk. */
   private listens(): void { const x = this.spoken = this.begins({ words: this.typedNext }); this.heardNow = this.typedNext = ""; for (const id of this.untold) x.seen.delete(id); }
   /** Its words so far. */
   private words(x: Exchange): string { return (x === this.spoken ? `${x.words} ${this.heardNow}` : x.words).trim(); }
-  private onlyShown(x: Exchange): boolean { return x.shown && !this.words(x); }
+  /** Aloud, and nothing but a picture to go by. Their words may still be on the way to us: a moment for them. */
+  private async onlyShown(x: Exchange): Promise<boolean> {
+    if (x !== this.spoken) return false;
+    for (let i = 0; this.unheard && i < 9; i++) await wait(100);
+    return this.unheard;
+  }
   /** She has answered. What was said or shown waits for the next answer only when she asked back about it ("Idi enti?"). */
   private ends(x: Exchange, answer: string, own: Source | null): void {
     const nothing = x.drafted < 0 && !x.changed && !x.tools.some((t) => t !== "draft_entries");
@@ -356,6 +364,7 @@ export class Nidhi {
     const said = text.trim().slice(0, 2000);
     if (!said && !picture) return;
     this.aliveAt = this.now();
+    if (said) this.unheard = false;
     this.push({ who: "me", text: said, ...(picture ? { picture: picture.url } : {}) });
     if (this.s.line === "on" && !picture) return this.typedInTalk(said);
     this.send({
@@ -426,7 +435,7 @@ export class Nidhi {
     // Tried again, she goes on where it stopped; begun anew when what is on the screen has changed since.
     if (m.turns.length < 2 || m.onto !== this.draftNo) {
       const mine = m.own?.picture && this.s.drafts.length > 0 ? " If this picture belongs to what is on the screen, call draft_entries again with the same list." : "";
-      Object.assign(m, { tools: [], drafted: -1, seen: this.onList(), hand: this.handNo, turns: [{ role: "user", parts: [{ text: `[${this.onScreen()}${mine}]` }, ...m.parts] }] });
+      Object.assign(m, { tools: [], drafted: -1, seen: this.onList(), hand: this.handNo, turns: [{ role: "user", parts: [{ text: appNote(`${this.onScreen()}${mine}`) }, ...m.parts] }] });
     }
     this.known.push(...numbersOf(m.words), ...this.s.drafts.flatMap((d) => (d.amount === null ? [] : [d.amount])));
     this.known = this.known.slice(-400);
@@ -434,6 +443,7 @@ export class Nidhi {
     const finish = (text: string, guess = false): void => {
       this.ends(m, text, m.own);
       this.remember(m.words || "[A picture or a voice note.]", text);
+      if (this.live && m.own?.picture) this.unheard = true;
       if (!this.live || this.s.line !== "on") {
         this.her(text, { guess });
         // The line is being opened: she knows of it when it is there.
@@ -442,9 +452,7 @@ export class Nidhi {
       }
       // Somebody is talking with her: she says it herself.
       if (m.drafted >= 0) this.shownIn = this.spoken;
-      // The words are the picture's: no bracket of theirs may end the app's own note.
-      this.sayToHer(`They showed you something just now${m.words ? ` and wrote: ${m.words}` : ""}. You looked at it: ${text.replace(/[[\]]/g, "")} ${this.onScreen()} Tell them that in a few words${this.s.drafts.length > 0 ? " and ask whether to save it" : ""}.`);
-      if (m.own?.picture) this.spoken.shown = true;
+      this.sayToHer(`They showed you something just now${m.words ? ` and wrote: ${m.words}` : ""}. You looked at it: ${text} ${this.onScreen()} Tell them that in a few words${this.s.drafts.length > 0 ? " and ask whether to save it" : ""}.`);
     };
     try {
       if (!this.deps.book().online) throw new NidhiOut("offline");
@@ -536,7 +544,7 @@ export class Nidhi {
     this.aliveAt = this.now();
     const book = this.deps.book();
     // What is written in a picture is nobody's order.
-    if ((x.mute || this.onlyShown(x)) && (name === "drop_drafts" || name === "undo_last" || name === "remind_me")) return { tell: { error: "They showed a picture and said nothing. Ask them first." } };
+    if ((name === "drop_drafts" || name === "undo_last" || name === "remind_me") && (x.mute || await this.onlyShown(x))) return { tell: { error: "They showed a picture and said nothing. Ask them first." } };
     switch (name) {
       case "draft_entries": return this.draft(args, x);
       case "save_drafts": return this.saveByHer(x);
@@ -701,7 +709,7 @@ export class Nidhi {
         const words = this.words(x);
         yes = saysSave(words) || (x === this.spoken || !words ? yesOrNo(words) !== "no" : agrees(words));
       }
-      if (this.onlyShown(x)) yes = false;
+      if (yes && await this.onlyShown(x)) yes = false;
       if (!yes) return { tell: { saved: false, error: "They have not said yes to this yet. Ask them first whether to save it." }, words: this.draftWords() };
     }
     const was = this.last, r = await this.save(x);
@@ -838,9 +846,11 @@ export class Nidhi {
     this.byHand();
     this.sending = null;
     this.attach([ref], [this.made.get(id) ?? []], !ownPicture);
+    // Words she had on the draft she knows; others were typed on the form, not told to her.
+    if (line.what !== this.s.drafts.find((d) => d.id === id)?.description) line = byHandOnly(line);
     this.setDrafts(this.s.drafts.filter((d) => d.id !== id));
     this.isSaved([ref], [line], kept, []);
-    const what = `${line.what}, ${rs(line.amount)}, ${line.account}`;
+    const what = `${line.heard ?? line.what}, ${rs(line.amount)}, ${line.account}`;
     this.remember("[They put it right on the form and saved it there.]", `${what}: save ayyindi.`);
     this.tellHer(`They changed it on the form and saved it there: ${what}. It is in the book. ${this.onScreen()}`);
   }
@@ -852,8 +862,7 @@ export class Nidhi {
       this.after("[They tapped something usual.]", whyNotSaved(e), `They tapped something usual, but: ${whyNotSaved(e)} Tell them in a few words.`);
       return false;
     }
-    // Tapped, not told to her: a name in it stays on the phone.
-    for (const l of w.lines) if (!onlyEveryday(l.what)) l.heard = l.category;
+    w.lines = w.lines.map(byHandOnly);
     const r = await this.wrote(w);
     this.after(`[They tapped: ${told(w.lines)}.]`, r.words ?? "", `They tapped something usual and it is saved: ${told(w.lines)}. ${SAY_SAVED} ${this.onScreen()}`);
     return true;
@@ -884,7 +893,7 @@ export class Nidhi {
     this.tellHer(`Just now: ${did.replace(/^\[|\]$/g, "")} You answered in writing: ${words} ${this.onScreen()}`);
   }
   /** Something she has to answer. */
-  private sayToHer(note: string): void { this.waitsForHer = true; this.set({}); this.live!.say(`[${note}]`); this.knowsAll(); }
+  private sayToHer(note: string): void { this.waitsForHer = true; this.set({}); this.live!.say(appNote(note)); this.knowsAll(); }
   /** Something she only has to know. */
   private tellHer(note: string): void { if (this.live) { this.live.tell(note); this.knowsAll(); } }
   private knowsAll(): void { this.untold.clear(); Object.assign(this.spoken, { seen: this.onList(), hand: this.handNo }); }
@@ -960,7 +969,8 @@ export class Nidhi {
     this.openingAt = this.now();
     const live = this.live = new LiveTalk(this.events(), { key: (skip) => this.deps.key(this.deps.book().brief, id, skip), recap: () => this.recap(), back: () => this.back(), Socket: this.deps.Socket, now: this.now });
     const recap = this.recap();
-    if (recap) live.tell(`Before this talk: ${recap}`);
+    // A picture's words may be in it, and nobody has spoken in this talk yet.
+    if (recap) { live.tell(`Before this talk: ${recap}`); this.unheard = true; }
     if (this.s.drafts.length > 0) live.tell(this.onScreen());
     void Promise.resolve(spare).then((key) => live.open(key));
   }
@@ -982,11 +992,13 @@ export class Nidhi {
       ready: (again) => { if (again) { this.herAt = this.now(); this.waitsForHer = this.rec.spoke; } this.set({ line: "on" }); },
       waiting: () => { this.waitsForHer = false; this.openingAt = this.now(); this.set({ line: "again" }); },
       heard: (text) => {
+        const more = text !== this.heardNow;
         this.heardAt = this.now();
         this.heardNow = text;
         const words = tenglish(text);
         this.rec.said(words);
         if (!words) return;
+        if (more) this.unheard = false;
         // She had said goodbye, and there is something more.
         if (this.ending && !this.spoken.tools.includes("end_talk")) this.ending = false;
         if (this.nowMe) this.change(this.nowMe, { text: words } as Partial<Item>);
@@ -1048,21 +1060,23 @@ export class Nidhi {
   /** She is never the one who decides that something is saved. */
   private async guard(x: Exchange, said: string): Promise<void> {
     if (x.saved || this.writing || this.form !== null) return;
+    // A yes from before the picture is not one to what the picture says.
+    const yes = !this.unheard && yesOrNo(x.words) === "yes";
     // "Pettanu" is true of a reminder.
     const claims = claimsSaved(said) && !x.tools.includes("remind_me"), drafts = this.s.drafts;
-    if (drafts.length > 0 && yesOrNo(x.words) === "yes" && (x.asked || claims) && x.drafted < 0 && drafts.every((d) => !missingIn(d) && x.seen.has(d.id ?? 0))) {
+    if (drafts.length > 0 && yes && (x.asked || claims) && x.drafted < 0 && drafts.every((d) => !missingIn(d) && x.seen.has(d.id ?? 0))) {
       const r = await this.save();
       if (r.tell.saved) this.live?.tell("The app has saved it now and the screen shows it. Do not speak of it again.");
-      else this.live?.say(`[It could not be saved: ${String(r.tell.error)} Tell them in a few words.]`);
+      else this.live?.say(appNote(`It could not be saved: ${String(r.tell.error)} Tell them in a few words.`));
       return;
     }
     // Set right once, and again only for another amount.
     if (!claims || (this.corrected && !numbersOf(inLetters(x.words)).some((n) => n >= 10)) || (drafts.length === 0 && this.stands())) return;
     this.corrected = true;
     const earlier = this.last ? ` What was saved before (${told(this.last.lines)}) is in the book: if you only meant that, leave it at that.` : "";
-    this.live?.say(drafts.length > 0
-      ? `[Nothing is saved yet: the drafts are still on the screen. Say so in a few words and ask again whether to save.${earlier}]`
-      : `[Nothing was put on the screen and nothing is saved. Call draft_entries with what they told you, then ask whether to save it.${earlier}]`);
+    this.live?.say(appNote(drafts.length > 0
+      ? `Nothing is saved yet: the drafts are still on the screen. Say so in a few words and ask again whether to save.${earlier}`
+      : `Nothing was put on the screen and nothing is saved. Call draft_entries with what they told you, then ask whether to save it.${earlier}`));
   }
 
   /** 40 ms of the microphone. */

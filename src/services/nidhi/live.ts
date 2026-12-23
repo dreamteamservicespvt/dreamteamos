@@ -16,6 +16,9 @@ import { MIC_RATE, PIECE, fromBase64, toBase64 } from "@/utils/pcm";
 
 const LINE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
 
+/** The app's own word to her stands in square brackets, so none may be inside it: a bill, a description or an answer of hers may hold some. */
+export const appNote = (note: string): string => `[${note.replace(/[[\]]/g, "")}]`;
+
 export interface TurnDone { heard: string; said: string; tools: string[]; cut: boolean }
 export interface LiveEvents {
   /** She can hear now. `again`: the line had broken. */
@@ -131,7 +134,7 @@ export class LiveTalk {
   /** The microphone is off for a while: what was said until now is complete. */
   hush(): void { this.send({ realtimeInput: { audioStreamEnd: true } }); }
   /** Something she has to know, without her answering it. */
-  tell(note: string): void { this.note({ clientContent: { turns: [{ role: "user", parts: [{ text: `[${note}]` }] }], turnComplete: false } }); }
+  tell(note: string): void { this.note({ clientContent: { turns: [{ role: "user", parts: [{ text: appNote(note) }] }], turnComplete: false } }); }
   /** Something she has to answer: typed words, or a note of the app. */
   say(text: string): void { this.note({ realtimeInput: { text } }); }
 
@@ -198,7 +201,7 @@ export class LiveTalk {
     try { this.key = await this.deps.key(this.skip); } catch { return this.finish(this.wasReady ? "lost" : "busy"); }
     if (this.over) return;
     const recap = this.wasReady ? this.deps.recap() : "";
-    if (recap) this.notes.unshift({ clientContent: { turns: [{ role: "user", parts: [{ text: `[The line broke and is back. What was said before: ${recap} Go on from there; do not greet again.]` }] }], turnComplete: false } });
+    if (recap) this.notes.unshift({ clientContent: { turns: [{ role: "user", parts: [{ text: appNote(`The line broke and is back. What was said before: ${recap} Go on from there; do not greet again.`) }] }], turnComplete: false } });
     this.dial();
   }
 
