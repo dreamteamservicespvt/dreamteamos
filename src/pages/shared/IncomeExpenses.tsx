@@ -24,7 +24,8 @@ import { accountSkins } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
 import { lineTitle } from "@/components/money/lineWords";
 import NidhiBar from "@/components/money/nidhi/NidhiBar";
-import { useHerName, useHey } from "@/components/money/nidhi/herName";
+import { canListen } from "@/services/nidhi/sound";
+import { heyOffered, taughtBefore, useHerName, useHey, useHeyOffer } from "@/components/money/nidhi/herName";
 import { FACE } from "@/components/money/nidhi/clips";
 import { LINES } from "@/components/money/nidhi/lines";
 import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
@@ -90,6 +91,8 @@ export interface MoneyShell {
   takePicture?: () => Promise<File | null>;
   /** The first time on this phone (`src/money/tour.ts`): Nidhi says what comes next, the balances or the first entry, and shows where she waits. */
   coach?: { say: (line: "start" | "done") => void; end: () => void; /** Her own screen for the balances the count begins with. */ ask?: StartFrame };
+  /** She had shown this person around before the app was opened today: only then is there room for something new. */
+  met?: boolean;
 }
 
 const LAST_KEY = "dts.money.lastAccount.";
@@ -692,10 +695,13 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   /** Above the phone's three buttons; on a wider screen, where these are at the top, by itself. */
   const roomy = useMedia("(min-width: 640px)");
   /** "Hey Nidhi" is a tap on her microphone, while nothing lies over the page and nobody talks with her. */
-  const hears = useHey(hers && !refused && !loading && !shell?.locked && !nidhi.room && !nidhi.opening && !sheet && !line && !question && !managing && !check && !getApp && !typing && !asks, () => { coach?.end(); void nidhi.start("talk"); });
+  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !line && !question && !managing && !check && !getApp && !typing && !asks, () => { coach?.end(); void nidhi.start("talk", {}, true); });
+  // Once, when the book is in use: that she can be called at all is not found by looking.
+  const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
   const nidhiBar = hers && !refused && (
     <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears}
-      coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : undefined}
+      coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : offersHey ? { words: taughtBefore() ? `Ippudu nenu inka baaga vintanu. “Hey ${her}” ani okkasari malli nerpinchandi.` : `Mic nokkakundane pilavachu: “Hey ${her}”. Moodu sarlu cheppi nerpinchandi.`, onClose: heyOffered,
+        go: { label: "Nerpinchu", onGo: () => { heyOffered(); void nidhi.start("look", { hey: true }); } } } : undefined}
       onOpen={() => { coach?.end(); void nidhi.start("look"); }} onTalk={() => { coach?.end(); void nidhi.start("talk"); }} onPhoto={(photo) => { coach?.end(); void nidhi.start("look", { photo }); }} />
   );
   const download = <DownloadButton onClick={exportCsv} disabled={loading || shown.length === 0} />;

@@ -6,7 +6,7 @@ import { MONEY_APP_NAME } from "@/utils/moneyApp";
 import { LINES } from "@/components/money/nidhi/lines";
 import Gate, { AppIcon, BigButton, Problem, Words } from "@/money/Gate";
 import { isApple, isPhone, ownCheck } from "@/money/device";
-import { cameraAllowed, checkFace, faceMissed, faceOpens, faceTrusted, hasCamera, knowsFace, type FaceEnd } from "@/money/face";
+import { cameraAllowed, checkFace, faceOpens, faceTrusted, hasCamera, knowsFace, type FaceEnd } from "@/money/face";
 import FaceRun, { FACE_SAID } from "@/money/FaceRun";
 import { openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
 import type { TourStep } from "@/money/tour";
@@ -92,7 +92,7 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
     stopAsking();
     setWaiting(false);
   };
-  const dropFace = () => { setFace((was) => (was === "runs" ? "ready" : was)); setFaceSaid(null); };
+  const dropFace = () => { setFace((was) => (was === "runs" ? (faceOpens(who.uid) ? "ready" : "closed") : was)); setFaceSaid(null); };
   const opened = (then: () => void) => { faceTrusted(who.uid); then(); };
 
   // Never two questions at once: whichever is asked for ends the other.
@@ -103,7 +103,6 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
   };
   const onFace = (end: FaceEnd) => {
     if (end === "yes") { buzz(); opened(onOpen); return; }
-    if (end === "other" || end === "still") faceMissed(who.uid);
     setFace(faceOpens(who.uid) ? "ready" : "closed");
     setFaceSaid(FACE_SAID[end] ?? null);
   };

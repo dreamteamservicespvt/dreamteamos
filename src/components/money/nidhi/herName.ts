@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isQuiet } from "@/components/money/nidhi/say";
 import { HER_NAME, cleanHerName } from "@/utils/nidhi";
 
 /**
@@ -32,8 +33,11 @@ export function setHerName(next: string): void {
 export const taughtNow = (): string => {
   taught ??= read(WAKE);
   const at = taught.indexOf("\n");
-  return at > 0 && taught.slice(0, at) === herName() ? taught.slice(at + 1) : "";
+  // Numbers of the first way of listening (until 2026-12-24) say nothing to this one: it has to be taught once more.
+  return at > 0 && taught.slice(0, at) === herName() && taught.startsWith('{"v":2,', at + 1) ? taught.slice(at + 1) : "";
 };
+/** It was on, and has to be taught again. */
+export const taughtBefore = (): boolean => !taughtNow() && !!taught;
 export const useTaught = (): string => useSyncExternalStore(watch, taughtNow);
 export function setTaught(numbers: string): void {
   taught = numbers ? `${herName()}\n${numbers}` : "";
@@ -44,6 +48,13 @@ export function setTaught(numbers: string): void {
 /** Closes the ear that is open now. Two microphones at once are none on many phones, so whoever needs it calls this first. */
 let close: (() => void) | null = null;
 export const quietEar = (): void => { close?.(); close = null; };
+
+/** Told once that she can be called by her name. */
+const OFFERED = "dts.money.nidhi.heyOffered";
+let offered: boolean | null = null;
+const offerOpen = (): boolean => !(offered ??= read(OFFERED) === "2") && !taughtNow();
+export const useHeyOffer = (): boolean => useSyncExternalStore(watch, offerOpen);
+export function heyOffered(): void { offered = true; keep(OFFERED, "2"); tell(); }
 
 /** She listens for her name while `free`: nothing lies over the page, it is not locked, nobody is talking with her. True: she hears now. */
 export function useHey(free: boolean, onHeard: () => void): boolean {
@@ -57,9 +68,9 @@ export function useHey(free: boolean, onHeard: () => void): boolean {
     const stop = () => { over = true; setHears(false); };
     let mine = stop;
     // Not there (no internet yet): she is off until the next time, and everything else works.
-    import("@/services/nidhi/wake").then(({ listenFor }) => {
+    import("@/services/nidhi/wake").then(({ listenFor, chime }) => {
       if (over) return;
-      const end = listenFor(numbers, () => { quietEar(); heard.current(); }, (yes) => { if (!over || !yes) setHears(yes); });
+      const end = listenFor(numbers, () => { quietEar(); if (!isQuiet()) chime(); heard.current(); }, (yes) => { if (!over || !yes) setHears(yes); });
       close = mine = () => { stop(); end(); };
     }).catch(() => undefined);
     close = stop;

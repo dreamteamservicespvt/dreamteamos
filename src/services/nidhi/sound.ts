@@ -44,6 +44,26 @@ export async function allowMic(): Promise<"yes" | NoMic["why"]> {
   } catch (e) { return /NotAllowed|Security/.test((e as Error)?.name ?? "") ? "denied" : "none"; }
 }
 
+/** So much is kept while a talk opens: 12 seconds. */
+const HELD = 300;
+/** Nobody took it within this time: it is closed. */
+const PASSED_MS = 8_000;
+let passed: { mic: Mic; timer: ReturnType<typeof setTimeout> } | null = null;
+/** Her name was called: this microphone stays open for the talk that begins now, and keeps what is said until it has. */
+export function passMic(mic: Mic): void {
+  dropMic();
+  mic.hold();
+  passed = { mic, timer: setTimeout(dropMic, PASSED_MS) };
+}
+export function dropMic(): void { if (!passed) return; clearTimeout(passed.timer); passed.mic.close(); passed = null; }
+/** The one that was handed on, or a new one. */
+export function micFor(onPiece: (piece: Int16Array) => void, onEnd: () => void): Mic {
+  const was = passed;
+  passed = null;
+  if (was) { clearTimeout(was.timer); if (was.mic.take(onPiece, onEnd)) return was.mic; was.mic.close(); }
+  return new Mic(onPiece, onEnd);
+}
+
 /** The microphone, as pieces of 40 ms at 16,000 a second. */
 export class Mic {
   private stream: MediaStream | null = null;
@@ -53,9 +73,27 @@ export class Mic {
   private unwatch = (): void => {};
 
   /** `onEnd`: the phone took the microphone away (a call came in, another app wants it). */
-  constructor(private readonly onPiece: (piece: Int16Array) => void, private readonly onEnd: () => void) {}
+  constructor(private onPiece: (piece: Int16Array) => void, private onEnd: () => void) {}
+
+  /** What it hears is somebody else's from now on; what it heard since `passMic` comes first, when that one opens it. */
+  private held: Int16Array[] | null = null;
+  hold(): void {
+    const held: Int16Array[] = this.held = [];
+    this.onPiece = (p) => { held.push(p); if (held.length > HELD) held.shift(); };
+    this.onEnd = () => this.close();
+  }
+  /** False: the phone has taken it away meanwhile. */
+  take(onPiece: (piece: Int16Array) => void, onEnd: () => void): boolean { this.next = { onPiece, onEnd }; return !this.closed && !!this.stream; }
+  private next: { onPiece: (piece: Int16Array) => void; onEnd: () => void } | null = null;
 
   async open(ctx: AudioContext): Promise<void> {
+    if (this.next) {
+      const { onPiece, onEnd } = this.next, held = this.held ?? [];
+      if (this.closed) throw new NoMic("none");
+      Object.assign(this, { onPiece, onEnd, held: null, next: null });
+      for (const p of held) onPiece(p);
+      return;
+    }
     if (!canListen()) throw new NoMic("none");
     session("play-and-record");
     let stream: MediaStream;

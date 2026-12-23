@@ -65,7 +65,8 @@ let looking = 0;
 export const isLooking = (): boolean => looking > 0;
 
 interface Frame { view: View | null; face: Face | null; count: number; score: number }
-type Take = (numbers: boolean) => Promise<Frame>;
+/** `numbers`: are the 128 numbers needed? Asked with what this very frame shows. */
+type Take = (numbers: (view: View | null) => boolean) => Promise<Frame>;
 class Gone extends Error {}
 
 /** The camera is on only while `work` runs: whatever ends it, also the page going out of sight, turns it off. */
@@ -98,13 +99,21 @@ async function withCamera(ask: FaceAsk, work: (take: Take, gone: () => boolean) 
       canvas.width = video.videoWidth; canvas.height = video.videoHeight;
       if (!canvas.width) return { view: null, face: null, count: 0, score: 0 };
       draw.drawImage(video, 0, 0);
-      const seen = lib.detectAllFaces(canvas, how).withFaceLandmarks();
-      const all = (await (numbers ? seen.withFaceDescriptors() : seen)).sort((a, b) => b.detection.box.width - a.detection.box.width), first = all[0];
+      const nearestFirst = (found: Found[]) => found.sort((a, b) => b.detection.box.width - a.detection.box.width), seen = () => lib.detectAllFaces(canvas, how).withFaceLandmarks();
+      const viewIn = (f: Found) => viewOf(f.landmarks.positions, f.detection.box, canvas);
+      let all: Found[];
+      // Known without the frame that they are needed: worked out in one go. Else the frame is read first, and once more, the same picture, when it matters.
+      if (numbers(null)) all = nearestFirst(await seen().withFaceDescriptors());
+      else {
+        all = nearestFirst(await seen());
+        if (all[0] && numbers(viewIn(all[0]))) all = nearestFirst(await seen().withFaceDescriptors());
+      }
+      const first = all[0];
       if (!first) return { view: null, face: null, count: 0, score: 0 };
       const face = first.descriptor?.length === FACE_NUMBERS ? Array.from(first.descriptor, (n) => Math.round(n * 1e4) / 1e4) : null;
-      return { view: viewOf(first.landmarks.positions, first.detection.box, canvas), face, count: all.filter((f) => f.detection.box.width > first.detection.box.width / 2).length, score: first.detection.score };
+      return { view: viewIn(first), face, count: all.filter((f) => f.detection.box.width > first.detection.box.width / 2).length, score: first.detection.score };
     };
-    await take(true); // the first one is slow everywhere (the graphics chip gets ready): the time counts from here
+    await take(() => true); // the first one is slow everywhere (the graphics chip gets ready): the time counts from here
     return gone() ? "stopped" : await work(take, gone);
   } catch { return gone() ? "stopped" : "load"; } finally {
     looking -= 1;
@@ -124,7 +133,7 @@ export const learnFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, asy
   let last = 0;
   ask.tell("look", 0);
   while (!gone() && performance.now() < until) {
-    const rests = performance.now() - last < BETWEEN_MS, { view, face, count, score } = await take(!rests);
+    const rests = performance.now() - last < BETWEEN_MS, { view, face, count, score } = await take(() => !rests);
     if (gone()) break;
     if (count > 1) ask.tell("alone", faces.length / LOOKS);
     else if (view && view.size < NEAR_ENOUGH) ask.tell("closer", faces.length / LOOKS);
@@ -146,12 +155,16 @@ export const checkFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, asy
   const known = read(ask.uid);
   if (!known || !isFaceOpen(known)) return "other";
   const look = new Look(known.faces), begun = performance.now();
-  let blinking = 0;
+  let blinking = 0, counted = false;
   ask.tell("look", 0);
   while (!gone() && performance.now() - begun < CHECK_MS) {
-    const { view, face } = await take(look.wantsNumbers);
+    const { view, face, count } = await take((v) => look.wants(v));
     if (gone()) break;
+    // Two people: whose blink it was could not be told.
+    if (count > 1) { look.add(null, null); blinking = 0; ask.tell("alone", 0); await breathe(); continue; }
     if (look.add(view, face)) { ask.tell("look", 1); return "yes"; }
+    // A try counts from the moment a face was tried, not at its end: whoever leaves in the middle has used it up too. Opened, the count is cleared.
+    if (!counted && look.end() !== "nobody") { counted = true; faceMissed(ask.uid); }
     const hint = look.hint(view);
     blinking = hint === "blink" ? blinking || performance.now() : 0;
     ask.tell(blinking && performance.now() - blinking > BLINK_MS ? "turn" : hint, blinking ? 0.5 : 0);

@@ -1,7 +1,7 @@
 import { askAnswer, askTalkKey } from "@/services/nidhi/api";
 import { keepTalk, talkOf } from "@/services/nidhi/kept";
 import { Nidhi, type NidhiBook } from "@/services/nidhi/nidhi";
-import { Mic, Voice, wakeSound } from "@/services/nidhi/sound";
+import { Voice, micFor, wakeSound } from "@/services/nidhi/sound";
 import { MET, MIC_KNOWN, helloOf, voiceNow } from "@/components/money/nidhi/clips";
 import { isQuiet } from "@/components/money/nidhi/say";
 
@@ -31,7 +31,7 @@ export const makeNidhi = (book: () => NidhiBook, onLine: (on: boolean) => void, 
   new Nidhi({
     book, onLine, onOver, quiet: isQuiet, answer: askAnswer, key: askTalkKey, refused, wake: wakeSound,
     mic: (onPiece, onEnd) => {
-      const mic = new Mic(onPiece, onEnd);
+      const mic = micFor(onPiece, onEnd);
       return { open: async (ctx) => { await mic.open(ctx); keep(MIC_KNOWN, "1"); }, close: () => mic.close() };
     },
     voice: (ctx, onChange) => new Voice(ctx, onChange),

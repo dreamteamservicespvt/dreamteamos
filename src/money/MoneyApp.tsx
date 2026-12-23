@@ -105,6 +105,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
   const welcome = (phase === "hello" || phase === "steps") && part !== "gone" && (!hurried || tour.asked > 0);
   const guide = (step: TourStep) => (here && welcome ? step : undefined);
   useEffect(() => { if (locked) here?.hush(); }, [locked, here]);
+  const [met] = useState(phase === "over");
   const coach = useMemo(() => (phase === "page" && here ? {
     say: (line: "start" | "done") => { if (firstTime(line)) void here.say(line); },
     end: () => { here.hush(); end(); },
@@ -122,7 +123,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
       <div className="mn-app" data-behind={behind || undefined}>
         <main>
           <IncomeExpenses shell={{
-            title: "Money", locked: locked || behind, coach, takePicture: takeSharedPicture,
+            title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture,
             tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={signOut} onWelcome={tour.again} /></>,
           }} />
         </main>

@@ -87,7 +87,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
   const stand = useCallback((el: HTMLDivElement | null) => { room.current = el; setBox(el); }, []);
   const field = useRef<HTMLTextAreaElement>(null);
   const photos = useRef<HTMLInputElement>(null);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState(!!start.hey);
   const [text, setText] = useState("");
   const [picture, setPicture] = useState<Picture | null>(null);
   const [unread, setUnread] = useState("");
@@ -103,7 +103,8 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
   useEffect(() => { if (!present) document.body.style.removeProperty("pointer-events"); }, [present]);
 
   const talking = s.mic === "on" || s.mic === "muted", noting = s.mic === "note", live = talking || noting;
-  useEffect(() => { if (!live) setTyping(false); }, [live]);
+  // Called by her name while the menu is open: she comes, not the menu.
+  useEffect(() => { if (live) setMenu(false); else setTyping(false); }, [live]);
   // Half a sentence in the field: her room does not close over it when the talk ends by itself.
   const unsent = !!text.trim() || !!picture;
   useEffect(() => { nidhi.unsent = unsent; return () => { nidhi.unsent = false; }; }, [nidhi, unsent]);
@@ -275,7 +276,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
 
                 <AnimatePresence>
                   {menu && (
-                    <RoomMenu key="menu" box={box} live={live} canClear={s.items.length > 0 && !waits} today={book.today} reminders={reminders} onForgetReminder={onForgetReminder}
+                    <RoomMenu key="menu" box={box} hey={start.hey} live={live} canClear={s.items.length > 0 && !waits} today={book.today} reminders={reminders} onForgetReminder={onForgetReminder}
                       onVoice={() => nidhi.prepare()} onQuiet={silence} onSilence={() => nidhi.stop()} onClear={() => { nidhi.forget(); setMenu(false); }} onClose={() => setMenu(false)} />
                   )}
                 </AnimatePresence>

@@ -38,6 +38,9 @@ import { hasTelugu, tenglish } from "@/utils/tenglish";
  */
 
 export type { Picture } from "@/services/nidhi/source";
+/** Called by her name: so long she waits whether more is said. */
+const CALLED_MS = 700;
+
 export type Mood = "idle" | "hello" | "listen" | "think" | "talk" | "lively" | "happy" | "caring";
 
 export type Item = { id: number } & (
@@ -915,8 +918,8 @@ export class Nidhi {
     void spare.key.then((k) => { setTimeout(() => { if (this.spare === spare) this.spare = null; }, k ? Math.max(0, k.openBy - this.now() - 20_000) : 5_000); });
   }
 
-  /** The microphone, by a tap: call it inside the tap itself, or a phone gives no sound. */
-  talk(): void {
+  /** The microphone, by a tap: call it inside the tap itself, or a phone gives no sound. `called`: by her name; what follows it may be on its way already. */
+  talk(called = false): void {
     if (this.s.line !== "off" || this.s.mic !== "off") return;
     if (!this.deps.book().online) { this.trouble({ text: saidDeaf, form: true }); return; }
     const ctx = this.deps.wake();
@@ -946,7 +949,7 @@ export class Nidhi {
     mic.open(ctx).then(() => {
       if (this.mic !== mic) return;
       if (this.s.items.some((i) => i.who === "note" && i.mic)) this.set({ items: this.s.items.filter((i) => i.who !== "note" || !i.mic) });
-      void this.hello();
+      void this.hello(called);
       if (!known) this.dial();
     }, (e: { why?: string }) => {
       if (this.mic !== mic) return;
@@ -955,8 +958,10 @@ export class Nidhi {
     });
   }
 
-  private async hello(): Promise<void> {
+  private async hello(called: boolean): Promise<void> {
     const voice = this.voice;
+    // "Hey Nidhi, petrol ki 500": she does not say hello over it.
+    if (called) { await new Promise((r) => setTimeout(r, CALLED_MS)); if (this.voice !== voice || this.rec.spoke) return; }
     // In the middle of a conversation nobody says hello again.
     if (this.deps.quiet?.() || this.s.items.some((i) => i.who === "her") && this.now() - Math.max(this.savedAt, this.leftAt) < 10 * 60_000) return;
     try {

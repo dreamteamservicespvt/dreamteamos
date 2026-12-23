@@ -53,7 +53,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   /** She listens for "Hey <her name>" now. */
   hears?: boolean;
   /** The first time (`src/money/tour.ts`): what she says from here, until she is asked for something or it is put away. */
-  coach?: { words: string; onClose: () => void };
+  coach?: { words: string; onClose: () => void; /** One thing to do about it. */ go?: { label: string; onGo: () => void } };
   onOpen: () => void; onTalk: () => void; onPhoto: (file: File) => void;
 }) {
   const her = useHerName();
@@ -72,7 +72,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
     <section className="nb" ref={bar} data-docked={docked || undefined} data-aside={away || undefined} data-folded={folded || undefined} data-waits={waits || undefined} data-busy={opening || undefined} data-hears={hears || undefined} aria-label={her} data-test="nidhi-bar">
       {coach && (
         <div className="nb-coach" role="status" data-test="nidhi-coach">
-          <p>{coach.words}</p>
+          <p>{coach.words}{coach.go && <button type="button" className="mn-btn is-solid nb-go" onClick={coach.go.onGo} data-test="nidhi-coach-go">{coach.go.label}</button>}</p>
           <button type="button" onClick={coach.onClose} aria-label="Got it" data-test="nidhi-coach-x"><X size={15} strokeWidth={2.6} aria-hidden="true" /></button>
         </div>
       )}
@@ -91,7 +91,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
             onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(file); }} />
         </label>
       )}
-      <button type="button" className="nb-mic" onClick={onTalk} disabled={disabled} data-nudge={!!coach || undefined} aria-label={`Talk to ${her}`} title={`Talk to ${her}`} data-test="nidhi-talk"><Mic size={22} strokeWidth={2.2} aria-hidden="true" /></button>
+      <button type="button" className="nb-mic" onClick={onTalk} disabled={disabled} data-nudge={(!!coach && !coach.go) || undefined} aria-label={`Talk to ${her}`} title={`Talk to ${her}`} data-test="nidhi-talk"><Mic size={22} strokeWidth={2.2} aria-hidden="true" /></button>
     </section>
   );
 }

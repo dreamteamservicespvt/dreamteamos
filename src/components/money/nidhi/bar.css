@@ -47,8 +47,9 @@
 :root[data-mn="dark"] .nb-coach { background: #2c2c2e; }
 .nb-coach::after { content: ""; position: absolute; right: 23px; bottom: -6px; width: 15px; height: 15px; border-radius: 0 0 4px; background: inherit; transform: rotate(45deg); }
 .nb-coach p { flex: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.36; letter-spacing: -.012em; text-wrap: balance; }
-.nb-coach button { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink2); }
-.nb-coach button::after { content: ""; position: absolute; inset: -8px; }
+.nb-coach p + button { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink2); }
+.nb-coach p + button::after { content: ""; position: absolute; inset: -8px; }
+.nb-go { display: flex; min-height: 40px; margin-top: 11px; }
 @keyframes nb-coach { from { transform: scale(.8); opacity: 0; } }
 .nb-mic[data-nudge]::before { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 3px rgba(242, 105, 15, .5); animation: nb-nudge 1.6s ease-out infinite; }
 @keyframes nb-nudge { to { transform: scale(1.5); opacity: 0; } }

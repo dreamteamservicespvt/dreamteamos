@@ -134,7 +134,9 @@ finger / PIN, news on top of the phone like Instagram's.
   One question to the phone at a time (`lock.put`); an iPhone can forget one, so it can be asked anew and never holds up the password. Coming back
   from the phone's PIN screen does not lock again (3 s). **Face unlock** (2026-12-23, owner; `money/face`, `FaceRun`, `utils/faceLock`): the app's own look through the
   camera, a switch beside the phone's lock or the password, never alone. Five looks are learned as 128 numbers each, kept on this phone; it opens on a match (≤ 0.45), a
-  blink or a turn of the head, and a match again; 5 misses close it until the other way was used. It begins by itself only when the camera was allowed
+  blink or a turn of the head, and a match again; 5 misses close it until the other way was used. **Keep (2026-12-24):** the frames that prove life are compared with the known
+  face too, a stranger or a second face in the picture starts it anew; a try is counted by `checkFace` when a face was tried, not at its end; and before a face is learned the
+  phone's lock or the DTS password is asked (`Settings.FaceRow`), or whoever holds the open app could teach it theirs. It begins by itself only when the camera was allowed
   before, never after "Lock it now". A phone tells a web app only "face or finger or PIN", not which: that is why this exists. A film of the face
   could pass, so the phone's own lock is called the stronger one. Library and models: `public/dts-money/face/1` (8 MB, fetched at the first use, worker cache `dts-money-face`). What the PAGE was asking waits under the lock, with its figures; only the app's own
   question ("Sign out?") lies over it (`MoneyAlert overLock`).
@@ -208,9 +210,15 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
    `lips.json` too, and both files a new folder. Without WebGL she is seen as before. No looping "talking" film may stand for speech again.
 16. **Charts** (`charts.tsx`, in the answer's card): pie, bars, days or months, an account's balance as a line; what suits stands first, a tap shows another way, a slice or a day says its own
    figure. `look_up` has `chart` for "show me a pie"; Google gets no more figures for it than before. "Pie chart chupinchu" is understood without her too.
-17. **Her name and "Hey <name>"** (`herName`, `HeyRows` in the room's menu, `services/nidhi/wake`, `utils/wakeWord`): any name of 2 to 14 letters (cleaned again on the server, it goes into her
-   instructions). Off until somebody says it three times; the phone keeps numbers of it, compares on the phone, sends nothing. It listens only while the page is in front
-   and nothing lies over it: a web app gets no microphone in the background, so not from the phone's home screen. One microphone at a time (`quietEar`).
+17. **Her name and "Hey <name>"** (`herName`, `HeyRows` in the room's menu, `services/nidhi/wake`, `utils/wakeWord`; the hearing rewritten 2026-12-24): any name of 2 to 14 letters (cleaned again on
+   the server, it goes into her instructions). Off until somebody says it three times; the phone keeps numbers of it, compares on the phone, sends nothing. What is compared is what Google's
+   small open speech network hears (`Listener`: a row of 96 numbers every 80 ms; `Matcher`: the taught rows laid over the last ones, wherever the word begins), never the bare sound. Each person has
+   a limit of their own (`learn`: from three takes, also with noise, against `ordinary.bin`). A quiet room costs nothing; speech about 55 ms of work a second on a busy laptop (WebAssembly).
+   - It listens while the page is in front and nothing lies over it, and in her room while no talk is on. A web app gets no microphone in the background, so not from the home screen.
+   - **The words after the name are kept:** the open microphone itself is handed to the talk (`passMic` → `micFor`), and she says no hello when something was said (`Nidhi.talk(called)`).
+   - One microphone at a time (`quietEar`). Numbers of the old way (`v` 1) count as not taught; the bar offers it once (`useHeyOffer`, "Nerpinchu" → the menu at its row).
+   - Files `public/dts-money/hey/1` (1.5 MB, fetched when it is switched on; worker cache `dts-money-hey`): kept for ever, a changed one gets folder `2`. Licences in its README.
+   - A change of the method or its limit is measured again with many real voices, beside a fan and in running speech, before it goes out (history 2026-12-24).
 
 **Keys** (`api/money-ai`, `nidhiBrain.KeyRing`): the company's Gemini keys, on the server only. A key's free day holds about 20 spoken talks (per Google project), so
 any key may be used up at any moment: the next is asked at once, what was learned is remembered while the server runs, the device names the keys a talk was
@@ -263,10 +271,12 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
   the 50,000 free reads a day. Then: "Close a month" (the closing balance kept per account, older lines read when somebody asks for them).
 - **Nidhi:** about 20 spoken talks a day for each Google project with a working key (then voice notes); not tried on a real phone (its echo, its microphone question,
   an iPhone's films); the caption now and then differs from the entry.
-- **Not tried with a real person (2026-12-23):** face unlock with a living face and with somebody else's, "Hey <name>" with a real voice in a real room (with one of six computer voices "he needed it" woke her).
+- **Not tried with a real person (2026-12-23):** face unlock with a living face and with somebody else's; "Hey <name>" on a real phone in a real room. Measured on recordings
+  of 36 people saying other short phrases (2026-12-24): heard 98 of 100 times in quiet or beside a fan, 94 beside a loud one, the weakest voices about 7 of 10; about one false wake in three hours of others
+  talking without a pause (English; Telugu not measured). A phrase that sounds much like the name, in the same voice, often wakes her.
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
-  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `nidhiWakeDec23`), `moneyTourDec23`.
+  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `nidhiWakeDec23`, `nidhiCalledDec24`), `moneyTourDec23`.

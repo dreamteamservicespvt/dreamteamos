@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import "@/components/money/nidhi/hey.css";
-import { setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
+import { heyOffered, quietEar, setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
 import { hush } from "@/components/money/nidhi/say";
 import { buzz } from "@/components/money/screen";
 import { canListen, wakeSound } from "@/services/nidhi/sound";
 import { HER_NAME, cleanHerName } from "@/utils/nidhi";
+import type { Taught } from "@/utils/wakeWord";
 
 /** Said when a take cannot be kept (`wakeWord.fits`). */
-const ONCE_MORE = { short: "Inkonchem spashtanga, inko sari cheppandi.", long: "Aa rendu matalu matrame, inko sari cheppandi.", unlike: "Konchem vere laaga undi. Inko sari cheppandi." };
+const ONCE_MORE = { short: "Inkonchem nidananga, inko sari cheppandi.", long: "Aa rendu matalu matrame, inko sari cheppandi.", unlike: "Konchem vere laaga undi. Inko sari cheppandi." };
 /** Nobody says anything for so long: the microphone goes off. */
 const NOBODY_MS = 40_000;
 const NO_MIC = "Mic andaledu. Phone settings lo mic allow chesi, malli on cheyyandi.";
@@ -19,25 +20,34 @@ function Teach({ her, onDone, onStop }: { her: string; onDone: (numbers: string)
   const latest = useRef({ onDone, onStop });
   latest.current = { onDone, onStop };
   useEffect(() => {
-    let over = false, ear: { close(): void } | null = null, takes: Int16Array[] = [], refused = 0, timer: ReturnType<typeof setTimeout> | undefined;
+    let over = false, ear: { close(): void } | null = null, takes: Taught[] = [], refused = 0, working = false, timer: ReturnType<typeof setTimeout> | undefined;
     const end = (why: string) => { if (!over) latest.current.onStop(why); };
     const alive = () => { clearTimeout(timer); timer = setTimeout(() => end("Emi vinapadaledu, mic aapesanu."), NOBODY_MS); };
     const away = () => { if (document.visibilityState === "hidden") end(""); };
     document.addEventListener("visibilitychange", away);
-    Promise.all([import("@/services/nidhi/wake"), import("@/utils/wakeWord")]).then(async ([{ Ear }, { fits, learn, packed }]) => {
+    Promise.all([import("@/services/nidhi/wake"), import("@/utils/wakeWord")]).then(async ([{ Ear, earModel, ordinaryTalk }, { Speech, fits, learn, packed, taughtBy }]) => {
+      const [model, ordinary] = await Promise.all([earModel(), ordinaryTalk()]);
       if (over) return;
-      const mine = ear = new Ear(2.4, (said) => {
-        if (over) return;
+      const speech = new Speech(2.4);
+      const mine = ear = new Ear((piece) => {
+        const take = over || working ? null : speech.push(piece);
+        if (!take) return;
         alive();
-        const how = fits(takes, said);
+        const said = taughtBy(model, take), how = fits(takes, said, take);
         if (how === "yes") { takes.push(said); refused = 0; }
         // Which of the two was the odd one nobody knows: she begins again with the newest.
         else if (how === "unlike" && (takes.length === 1 || ++refused > 1)) { takes = [said]; refused = 0; }
         setCount(takes.length);
         if (how !== "yes") { setWords(ONCE_MORE[how]); return; }
         buzz();
-        const model = takes.length < 3 ? null : learn(takes);
-        if (model) { mine.close(); latest.current.onDone(packed(model)); return; }
+        if (takes.length === 3) {
+          // Its limit takes a moment to work out: the third dot is seen first.
+          working = true;
+          mine.close();
+          setWords("Nerchukuntunnanu…");
+          setTimeout(() => { if (!over) latest.current.onDone(packed(learn(takes, ordinary))); }, 60);
+          return;
+        }
         setWords(takes.length === 1 ? "Bagundi. Malli cheppandi." : "Inkokkasari cheppandi.");
       }, () => end(NO_MIC));
       if ((await mine.open()) !== "on") { end(NO_MIC); return; }
@@ -56,11 +66,13 @@ function Teach({ her, onDone, onStop }: { her: string; onDone: (numbers: string)
 }
 
 /** Her name, and whether she wakes up when it is called (`herName`). In the menu of her room. */
-export default function HeyRows({ open, onSilence }: { /** The menu is there and not on its way out: the microphone goes with it. */ open: boolean; /** One microphone at a time: she stops listening and speaking herself. */ onSilence: () => void }) {
+export default function HeyRows({ open, show, onSilence }: { /** The menu was opened for this. */ show?: boolean; /** The menu is there and not on its way out: the microphone goes with it. */ open: boolean; /** One microphone at a time: she stops listening and speaking herself. */ onSilence: () => void }) {
   const her = useHerName(), on = !!useTaught();
   const [typed, setTyped] = useState(her);
   const [teaching, setTeaching] = useState(false);
   const [note, setNote] = useState("");
+  const row = useRef<HTMLLabelElement>(null);
+  useEffect(() => { if (show) { const t = setTimeout(() => row.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 420); return () => clearTimeout(t); } }, [show]);
   const rename = () => {
     const wanted = typed.trim(), next = cleanHerName(wanted), odd = !!wanted && next === HER_NAME && wanted.toLowerCase() !== HER_NAME.toLowerCase();
     setTyped(odd ? her : next);
@@ -74,7 +86,7 @@ export default function HeyRows({ open, onSilence }: { /** The menu is there and
     setNote("");
     if (on) { setTaught(""); return; }
     if (teaching) { setTeaching(false); return; }
-    hush(); onSilence();
+    hush(); quietEar(); onSilence(); heyOffered();
     wakeSound(); // in the tap itself
     setTeaching(true);
   };
@@ -85,10 +97,10 @@ export default function HeyRows({ open, onSilence }: { /** The menu is there and
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }} data-test="nidhi-name" />
       </label>
       {canListen() && (
-        <label className="nd-row"><span>“Hey {her}”<small>App open lo unnappudu, peru pilisthe vintundi. Mee voice phone lone untundi.</small></span>
+        <label className="nd-row" ref={row}><span>“Hey {her}”<small>App open lo unnappudu, peru pilisthe vintundi. Mee voice phone lone untundi.</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={on || teaching} onChange={turn} data-test="nidhi-hey" /></label>
       )}
-      {teaching && open && <Teach her={her} onStop={(why) => { setTeaching(false); setNote(why); }} onDone={(numbers) => { setTeaching(false); setTaught(numbers); setNote(`Ready. Page lo “Hey ${her}” ani pilavandi.`); }} />}
+      {teaching && open && <Teach her={her} onStop={(why) => { setTeaching(false); setNote(why); }} onDone={(numbers) => { setTeaching(false); setTaught(numbers); setNote(`Ready! Ippudu “Hey ${her}, petrol ki 500 cash” ani okesari cheppandi.`); }} />}
       {note && <p className="nd-small nd-note" role="status" data-test="nidhi-hey-note">{note}</p>}
     </>
   );

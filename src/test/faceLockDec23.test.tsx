@@ -6,12 +6,16 @@ import { FACE_NUMBERS, FACE_TRIES, faceDistance, hasBlinked, hasTurned, isAlive,
  * The app's own face check of DTS Money (2026-12-23): the rules (`utils/faceLock`), and the lock screen with it. The camera and the library are
  * made up here; what they do in a real browser was tried by hand.
  */
-const cam = vi.hoisted(() => ({ allowed: true, runs: [] as { signal: AbortSignal; tell: (hint: string, part: number) => void; end: (e: string) => void }[], asked: 0, opens: false, stopped: 0, answer: null as ((yes: boolean) => void) | null, password: "right" }));
-vi.mock("@/money/face", async (load) => ({
-  ...(await load<typeof import("@/money/face")>()),
-  hasCamera: () => true, cameraAllowed: async () => cam.allowed,
-  checkFace: (ask: { signal: AbortSignal; tell: (hint: string, part: number) => void }) => new Promise((end) => { cam.runs.push({ ...ask, end }); }),
-}));
+const cam = vi.hoisted(() => ({ allowed: true, runs: [] as { signal: AbortSignal; tell: (hint: string, part: number) => void; tried: () => void; end: (e: string) => void }[], learns: [] as { end: (e: string) => void }[], asked: 0, opens: false, stopped: 0, answer: null as ((yes: boolean) => void) | null, password: "right" }));
+vi.mock("@/money/face", async (load) => {
+  const real = await load<typeof import("@/money/face")>();
+  return {
+    ...real, hasCamera: () => true, cameraAllowed: async () => cam.allowed,
+    // The try is counted by the check itself, as soon as a face was tried.
+    checkFace: (ask: { uid: string; signal: AbortSignal; tell: (hint: string, part: number) => void }) => new Promise((end) => { cam.runs.push({ ...ask, tried: () => real.faceMissed(ask.uid), end: (e) => { if (e === "other" || e === "still") real.faceMissed(ask.uid); end(e); } }); }),
+    learnFace: (ask: { uid: string }) => new Promise((end) => { cam.learns.push({ end: (e) => { if (e === "yes") localStorage.setItem(`dts.money.face.${ask.uid}`, JSON.stringify({ faces: [Array(128).fill(0.1)], misses: 0 })); end(e); } }); }),
+  };
+});
 vi.mock("@/money/lock", async () => {
   const { forgetFace } = await import("@/money/face");
   return {
@@ -21,6 +25,7 @@ vi.mock("@/money/lock", async () => {
   };
 });
 const { Lock } = await import("@/money/LockScreen");
+const { FaceRow } = await import("@/money/Settings");
 const { faceOpens, faceMissed, faceTrusted, forgetFace, knowsFace } = await import("@/money/face");
 
 const face = (shift = 0): Face => Array.from({ length: FACE_NUMBERS }, (_, i) => Math.sin(i) / 8 + (i === 0 ? shift : 0));
@@ -81,15 +86,30 @@ describe("a whole look at the camera", () => {
   const blink = [view(), view(), view(shut), view()];
   /** Every frame with its numbers. */
   const go = (look: Look, frames: [View | null, Face | null][]) => frames.map(([v, f]) => look.add(v, f)).some(Boolean);
-  it("opens for the known face that blinks, and needs its numbers only at the two ends", () => {
+  /** As the camera's part does it: the numbers only where they are wanted. */
+  const live = (look: Look, frames: [View, Face][]) => { let worked = 0; const open = frames.map(([v, f]) => { const wants = look.wants(v); if (wants) worked += 1; return look.add(v, wants ? f : null); }).some(Boolean); return { open, worked }; };
+  it("opens for the known face that blinks, and works out its numbers only where they matter", () => {
     const look = new Look([face()]);
-    expect(look.wantsNumbers).toBe(true);
+    expect(look.wants(null)).toBe(true);
     expect(look.add(view(), face(0.2))).toBe(false);
-    expect(look.wantsNumbers).toBe(false);
+    expect(look.wants(null)).toBe(false);
+    expect(look.wants(view())).toBe(false);
+    expect(look.wants(view(shut))).toBe(true); // it proves life: whose is it?
+    expect(look.wants(view({ turn: 0.58 }))).toBe(true);
     expect(look.hint(view())).toBe("blink");
-    for (const v of blink) expect(look.add(v, null)).toBe(false);
-    expect(look.wantsNumbers).toBe(true);
-    expect(look.add(view(), face(0.1))).toBe(true);
+    // Closed eyes change the numbers of one's own face a little.
+    const all = live(new Look([face()]), [[view(), face(0.2)], ...blink.map((v): [View, Face] => [v, face(v.eye < 0.2 ? 0.55 : 0.1)]), [view(), face(0.1)]]);
+    expect(all.open).toBe(true);
+    expect(all.worked).toBeLessThan(6);
+  });
+  it("a photo of the known face and a living stranger close behind it never add up", () => {
+    const blinks = [...blink, ...blink, view(), view()], turns = [0.5, 0.56, 0.62, 0.68, 0.7, 0.7, 0.5].map((turn) => view({ turn }));
+    for (const alive of [blinks, turns]) {
+      const frames: [View, Face][] = [[view(), face()], [view(), face()], ...alive.map((v): [View, Face] => [v, face(3)]), [view(), face()], [view(), face()], [view(), face()]];
+      expect(live(new Look([face()]), frames).open).toBe(false);
+    }
+    // A frame that proves something without anybody knowing whose it is counts for nothing.
+    expect(go(new Look([face()]), [[view(), face()], ...blink.map((v): [View, null] => [v, null]), [view(), face()], [view(), face()]])).toBe(false);
   });
   it("a photo of the known face stays shut, a stranger too, and nobody at all is no miss", () => {
     const photo = new Look([face()]), stranger = new Look([face()]), nobody = new Look([face()]);
@@ -109,7 +129,8 @@ describe("a whole look at the camera", () => {
     const same = new Look([face()]);
     expect(go(same, [[view(), face()], ...blink.map((v): [View, null] => [v, null]), [view(), face(3)], [view(), face(3)]])).toBe(false); // the last word is the known face's
     expect(isStillThere(view(), view({ x: 0.6 }))).toBe(true);
-    expect(isStillThere(view(), view({ size: 0.9 }))).toBe(false);
+    expect(isStillThere(view(), view({ x: 0.7 }))).toBe(false);
+    expect(isStillThere(view(), view({ size: 0.55 }))).toBe(false);
   });
 });
 
@@ -138,7 +159,6 @@ describe("what this device keeps", () => {
     expect(isFaceOpen(null)).toBe(false);
   });
   it("goes with the lock: signed out, or no lock chosen; not with another way", async () => {
-    vi.doUnmock("@/money/lock");
     vi.doMock("firebase/auth", () => ({ EmailAuthProvider: {}, reauthenticateWithCredential: vi.fn() }));
     vi.doMock("@/services/firebase", () => ({ auth: {}, db: {} }));
     const { keepLock } = await vi.importActual<typeof import("@/money/lock")>("@/money/lock");
@@ -165,7 +185,7 @@ describe("the lock screen", () => {
   beforeEach(() => {
     localStorage.clear(); vi.clearAllMocks();
     localStorage.setItem(KEY, JSON.stringify({ faces: [face()], misses: 0 }));
-    Object.assign(cam, { allowed: true, runs: [], asked: 0, stopped: 0, answer: null });
+    Object.assign(cam, { allowed: true, runs: [], learns: [], asked: 0, stopped: 0, answer: null });
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
   });
   afterEach(() => { cleanup(); delete (document as { visibilityState?: string }).visibilityState; });
@@ -220,6 +240,20 @@ describe("the lock screen", () => {
     await waitFor(() => expect(calls.open).toHaveBeenCalled());
     expect(faceOpens("boss")).toBe(true);
   });
+  it("a try that is left in the middle counts too: five of them close it", async () => {
+    start("password");
+    await running(1);
+    for (let i = 1; i <= FACE_TRIES; i++) {
+      act(() => last().tried());
+      fireEvent.change(find("unlock-password")!, { target: { value: `r${i}` } }); // another way: the camera goes off
+      expect(last().signal.aborted).toBe(true);
+      if (i === FACE_TRIES) break;
+      fireEvent.change(find("unlock-password")!, { target: { value: "" } }); // the field empty again, the camera may be asked once more
+      await waitFor(() => { if (cam.runs.length <= i) tap("unlock-face"); expect(cam.runs).toHaveLength(i + 1); });
+    }
+    expect(find("unlock-face")).toBeNull();
+    expect(find("face-closed")).not.toBeNull();
+  });
   it("typing the password turns the camera off", async () => {
     start("password");
     await running(1);
@@ -255,5 +289,39 @@ describe("the lock screen", () => {
     await waitFor(() => expect(cam.asked).toBe(1));
     expect(find("unlock-face")).toBeNull();
     expect(find("face-closed")).toBeNull();
+  });
+});
+
+describe("a face is learned only from the person themselves", () => {
+  const row = async (way: "phone" | "password") => {
+    localStorage.clear();
+    render(<FaceRow uid="boss" lock={{ way, key: "k" } as never} />);
+    fireEvent.click(document.querySelector('[data-test="face-switch"]')!);
+  };
+  const at = (test: string) => document.querySelector<HTMLInputElement>(`[data-test="${test}"]`);
+  it("the phone's own lock is asked first; refused, the camera stays off", async () => {
+    const learned = cam.learns.length, asked = cam.asked;
+    await row("phone");
+    expect(cam.asked).toBe(asked + 1);
+    expect(cam.learns).toHaveLength(learned);
+    await act(async () => { cam.answer!(false); });
+    expect(cam.learns).toHaveLength(learned);
+    expect(at("face-switch")!.checked).toBe(false);
+    fireEvent.click(at("face-switch")!);
+    await act(async () => { cam.answer!(true); });
+    await waitFor(() => expect(cam.learns).toHaveLength(learned + 1));
+  });
+  it("without the phone's lock it is the DTS password", async () => {
+    const learned = cam.learns.length;
+    await row("password");
+    fireEvent.change(at("face-password")!, { target: { value: "wrong" } });
+    await act(async () => { fireEvent.click(at("face-go")!); });
+    expect(at("face-said")!.textContent).toContain("not the password");
+    expect(cam.learns).toHaveLength(learned);
+    fireEvent.change(at("face-password")!, { target: { value: "right" } });
+    await act(async () => { fireEvent.click(at("face-go")!); });
+    await waitFor(() => expect(cam.learns).toHaveLength(learned + 1));
+    await act(async () => { cam.learns.at(-1)!.end("yes"); });
+    expect(knowsFace("boss")).toBe(true);
   });
 });

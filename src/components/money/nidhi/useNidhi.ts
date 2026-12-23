@@ -21,6 +21,8 @@ export interface NidhiRoomState {
   now?: boolean;
   /** Opened by a shortcut of the phone: no finger has touched the page yet, so the mic (or the camera) waits for one. */
   nudge?: "mic" | "camera";
+  /** With her menu open, where "Hey <her name>" is taught. */
+  hey?: boolean;
 }
 
 /** The screen of the phone, kept on; and the app's lock sees that somebody is there (`useAppLock`), though no finger touches anything. */
@@ -101,7 +103,7 @@ export function useNidhi(given: {
 
   const enter = useCallback((more: Omit<NidhiRoomState, "id">) => setRoom((r) => (r && !more.photo ? r : { id: ++openings.current, ...more })), []);
   /** Call it in the tap itself: a phone gives sound only to a finger. False: her part of the app could not be fetched; for a photo from another app (`now`) the page has another way. */
-  const start = useCallback((how: "look" | "talk", more: Omit<NidhiRoomState, "id"> = {}): Promise<boolean> => {
+  const start = useCallback((how: "look" | "talk", more: Omit<NidhiRoomState, "id"> = {}, called = false): Promise<boolean> => {
     hush(); // what she says from a recording and what she says herself are never heard together
     quietEar(); // one microphone at a time: hers opens in a moment
     if (how === "talk") wakeSound();
@@ -111,7 +113,7 @@ export function useNidhi(given: {
       if (!here.current) return true;
       if (latest.current.locked) { setLater(more); return true; }
       enter(more);
-      if (how === "talk" && document.visibilityState === "visible") nidhi.talk(); else nidhi.prepare();
+      if (how === "talk" && document.visibilityState === "visible") nidhi.talk(called); else nidhi.prepare();
       return true;
     }, () => { if (!more.now && here.current) latest.current.onTrouble(); return false; }).finally(() => setOpening(false));
   }, [load, enter]);

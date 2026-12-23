@@ -4,6 +4,33 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 — "Hey <name>" rewritten and measured with real voices; three holes in face unlock closed
+
+Owner: "Hey nidhi is not working well, make it world's best"; "complete all the pending works".
+
+**Why it worked badly** (measured with recordings of 36 real people, not with the computer voices it had been tuned on): 20 of the 36 were refused while teaching it. Of the 16 others it heard 98%
+in a quiet room, 83% of soft voices, 39% beside a fan, none beside a loud one, and 3% when another word came right before the name. Also: it did not listen in her own room, what was
+said after the name was lost and her hello spoken over it, and it was off and hard to find.
+**Now.** It compares what Google's small open speech network (speech_embedding, Apache-2.0) hears, in our own TypeScript with a 269-byte WebAssembly kernel, all on the phone; at every moment, not only
+from the beginning of what was said; with a limit for each person. The open microphone is handed to the talk, so "Hey Nidhi, petrol ki 500 cash" in one breath loses nothing; two soft notes and a short
+buzz say that she heard. It listens in her room too, and the bar offers it once.
+
+| 36 people, 4 calls each | before (the 16 it learned) | now (all 36) |
+|---|---|---|
+| quiet room | 98% | 97.9% |
+| soft voice | 83% | 97.9% |
+| fan (15 dB / 8 dB) | 39% / 0% | 97.9% / 94.4% |
+| right after another word / in one breath with what follows | 3% / – | 94.4% / 96.5% |
+
+The weakest voices are heard about 7 of 10 times. False wakes: about 0.37 in an hour of others talking without a pause (0.9 h of English read aloud; Telugu not measured). A phrase much like the name, in the
+same voice, still wakes her often. Whoever taught it before has to teach it once more.
+**Face unlock** (security review of `2d3d471`): a photo and a living stranger close behind it could have added up; leaving in the middle of a try was not counted; whoever held the open app could
+teach it their own face. Rules now: `money.md` (Lock).
+**Files.** `utils/{wakeWord,faceLock}`, `services/nidhi/{wake,sound,nidhi}`, `components/money/nidhi/{HeyRows,herName,NidhiBar,NidhiRoom,RoomMenu,engine,useNidhi}`, `bar.css`, `IncomeExpenses`, `src/money/{face,LockScreen,Settings}`,
+`public/dts-money/hey/1`, `money-sw.js`, `vercel.json`.
+**Tested.** The 53 test files of money, Nidhi and the lock (1,223 tests), type check 0 errors, build. In Chrome with a recorded voice as the microphone: taught in 10 s, called, and the talk opened and heard,
+also with the menu open (it stayed over her: put right); the offer at 320 and 390 px, light and dark. The offer first came on top of the welcome's own bubble: now only at a later opening (`shell.met`). **Not tried:** a real phone, a living face, a real room.
+
 ## 2026-12-23 (23:05) — Nidhi after the owner's first try on the phone: lips, a sturdier line, charts, face unlock, "Hey <name>", accounts
 
 Owner, on the phone: "I talk and it does not talk back, it only takes what I gave; it has to be live"; "no lip-sync at all, that is the biggest problem", also not in the

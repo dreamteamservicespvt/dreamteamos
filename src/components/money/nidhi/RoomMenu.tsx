@@ -13,9 +13,11 @@ import type { KeptReminder } from "@/utils/moneyReminders";
  * Her voice, what she keeps in mind, an empty talk, and where the words go. It comes up under her picture and never over it: a voice belongs to a face,
  * and her lips move with the one that is tried.
  */
-export default function RoomMenu({ box, live, canClear, today, reminders, onForgetReminder, onVoice, onQuiet, onSilence, onClear, onClose }: {
+export default function RoomMenu({ box, hey, live, canClear, today, reminders, onForgetReminder, onVoice, onQuiet, onSilence, onClear, onClose }: {
   /** The room: it is drawn inside it, and closes with it. */
   box: HTMLElement | null;
+  /** Opened to teach her name. */
+  hey?: boolean;
   /** She is talking herself: another voice begins with the next talk. */
   live: boolean;
   canClear: boolean; today: string; reminders: KeptReminder[];
@@ -46,7 +48,7 @@ export default function RoomMenu({ box, live, canClear, today, reminders, onForg
               <Voices test="nidhi-voice" silent={live} onPick={onVoice} />
               {/* Where the room is too low for the key beside this menu (`nidhi.css`). */}
               <label className="nd-row nd-sound"><span>Her sound</span><input type="checkbox" role="switch" className="mn-switch" checked={!quiet} onChange={onQuiet} data-test="nidhi-sound" /></label>
-              <HeyRows open={present} onSilence={onSilence} />
+              <HeyRows open={present} show={hey} onSilence={onSilence} />
               {reminders.length > 0 && (
                 <>
                   <h3>Reminders</h3>

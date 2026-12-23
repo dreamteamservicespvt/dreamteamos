@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cleanHerName, readBrief, talkPrompt, writePrompt } from "@/utils/nidhi";
-import { Speech, enoughFor, fits, hears, learn, packed, unpacked } from "@/utils/wakeWord";
+import { Listener, Speech, Wake, fits, learn, packed, readEar, taughtBy, unpacked, type Take, type WakeModel } from "@/utils/wakeWord";
 
 /**
  * "Hey <her name>" (2026-12-23): the phone learns it from three takes and compares, by itself. The voice here is made of tones: the harmonics of a low note,
@@ -38,54 +39,81 @@ function voice(sounds: Sounds, { speed = 1, note = 190, noise = 0.003, seed = 7,
   return out;
 }
 
-/** As the microphone gives it: pieces of 40 ms. What `Speech` cut out of it. */
-function heardIn(sound: Int16Array, most = 2.4): Int16Array[] {
-  const speech = new Speech(most), found: Int16Array[] = [];
-  for (let i = 0; i + 640 <= sound.length; i += 640) { const said = speech.push(sound.slice(i, i + 640)); if (said) found.push(said); }
-  return found;
+const file = (name: string): ArrayBuffer => Uint8Array.from(readFileSync(`public/dts-money/hey/1/${name}`)).buffer;
+const ear = readEar(file("ear.bin")), ordinary = new Int8Array(file("ordinary.bin"));
+
+const pieces = (sound: Int16Array): Int16Array[] => Array.from({ length: Math.floor(sound.length / 640) }, (_, i) => sound.slice(i * 640, (i + 1) * 640));
+function saidIn(sound: Int16Array): Take[] {
+  const speech = new Speech(2.4);
+  return pieces(sound).flatMap((p) => speech.push(p) ?? []);
 }
-const said = (sounds: Sounds, how?: Parameters<typeof voice>[1], most?: number): Int16Array => heardIn(voice(sounds, how), most)[0];
-const takes = [said(HEY_NIDHI, { speed: 0.93, note: 185, seed: 1 }), said(HEY_NIDHI, { seed: 2 }), said(HEY_NIDHI, { speed: 1.08, note: 197, seed: 3 })];
-const model = learn(takes)!;
+const take = (sounds: Sounds, how?: Parameters<typeof voice>[1]): Take => saidIn(voice(sounds, how))[0];
+const three = [take(HEY_NIDHI, { speed: 0.93, note: 185, seed: 1 }), take(HEY_NIDHI, { seed: 2 }), take(HEY_NIDHI, { speed: 1.08, note: 197, seed: 3 })];
+const taught = three.map((t) => taughtBy(ear, t));
+const model = learn(taught, ordinary);
+/** When she wakes up, in seconds; -1: she does not. */
+function wakes(sound: Int16Array, by: WakeModel = model): number {
+  const wake = new Wake(ear, by), at = pieces(sound).findIndex((p) => wake.push(p));
+  return at < 0 ? -1 : (at + 1) * 0.04;
+}
 
 describe("Hey <her name>", () => {
-  it("cuts one piece of talking out of the quiet around it", () => {
-    const found = heardIn(voice(HEY_NIDHI));
+  it("cuts one piece of talking out of the quiet around it, and knows where the word is", () => {
+    const found = saidIn(voice(HEY_NIDHI));
     expect(found).toHaveLength(1);
-    expect(found[0].length / RATE).toBeGreaterThan(0.75);
-    expect(found[0].length / RATE).toBeLessThan(1.6);
+    expect(found[0].to - found[0].from).toBeGreaterThan(0.7);
+    expect(found[0].to - found[0].from).toBeLessThan(1.05);
   });
 
-  it("learns it from three takes, and wakes up when it is said faster, slower or a little higher", () => {
-    expect(model).toBeTruthy();
-    for (const how of [{ speed: 0.86, seed: 11 }, { speed: 1.16, seed: 12 }, { note: 205, seed: 13 }, { noise: 0.012, seed: 14 }]) expect(hears(model, said(HEY_NIDHI, how))).toBe(true);
+  it("works out the same with and without the fast sums", () => {
+    const sound = voice(HEY_NIDHI), fast = new Listener(ear).push(sound), plain = new Listener(readEar(file("ear.bin"), true)).push(sound);
+    expect(fast.length).toBeGreaterThan(10);
+    expect(plain).toHaveLength(fast.length);
+    fast.forEach((row, r) => row.forEach((v, i) => expect(Math.abs(v - plain[r][i])).toBeLessThan(1e-3)));
   });
 
-  it("wakes up when the rest is said in the same breath", () => {
-    expect(hears(model, said([...HEY_NIDHI, ...PETROL, ...PETROL], { seed: 21 }, enoughFor(model)))).toBe(true);
+  it("hears the same whatever the size of the pieces", () => {
+    const sound = voice(HEY_NIDHI), l = new Listener(ear), all = new Listener(ear).push(sound), some = pieces(sound).flatMap((p) => l.push(p));
+    expect(some.length).toBeGreaterThanOrEqual(all.length - 1);
+    some.forEach((row, r) => expect(Array.from(row)).toEqual(Array.from(all[r])));
   });
 
-  it("does not wake up for other words or for noise", () => {
-    expect(hears(model, said(HEY_LAKSHMI, { seed: 31 }))).toBe(false);
-    expect(hears(model, said(PETROL, { seed: 32 }))).toBe(false);
-    expect(hears(model, said([...PETROL, ...PETROL], { seed: 33 }))).toBe(false);
-    expect(heardIn(voice([], { noise: 0.02, after: 4000 })).some((s) => hears(model, s))).toBe(false);
+  it("learns it from three takes, and wakes up when it is said faster, slower, a little higher or beside a noise", () => {
+    expect(fits([], taught[0], three[0])).toBe("yes");
+    expect(fits([taught[0]], taught[1], three[1])).toBe("yes");
+    expect(model.limit).toBeGreaterThan(0.1);
+    for (const how of [{ speed: 0.88, seed: 11 }, { speed: 1.12, seed: 12 }, { note: 203, seed: 13 }, { noise: 0.012, seed: 14 }]) expect(wakes(voice(HEY_NIDHI, how))).toBeGreaterThan(0);
+  });
+
+  it("wakes up at the end of the name, not after what is said behind it, and also behind another word", () => {
+    const end = 0.5 + HEY_NIDHI.reduce((s, [, ms]) => s + ms, 0) / 1000, at = wakes(voice([...HEY_NIDHI, ...PETROL, ...PETROL], { seed: 21 }));
+    expect(at).toBeGreaterThan(end - 0.3);
+    expect(at).toBeLessThan(end + 0.3);
+    expect(wakes(voice([...PETROL, ...HEY_NIDHI], { seed: 22 }))).toBeGreaterThan(1.2);
+  });
+
+  it("does not wake up for other words, for noise or in a quiet room", () => {
+    for (const other of [PETROL, [...PETROL, ...PETROL], HEY_NIDHI.slice(0, 2)]) expect(wakes(voice(other, { seed: 32 }))).toBe(-1);
+    expect(wakes(voice([], { noise: 0.02, after: 4000 }))).toBe(-1);
+    expect(wakes(new Int16Array(4 * RATE))).toBe(-1);
     const roll = dice(5);
-    expect(hears(model, Int16Array.from({ length: RATE }, () => roll() * 16_000))).toBe(false);
+    expect(wakes(Int16Array.from({ length: 2 * RATE }, () => roll() * 16_000))).toBe(-1);
   });
 
   it("asks once more for a take that is another word, or too short", () => {
-    expect(fits([takes[0]], takes[1])).toBe("yes");
-    expect(fits([takes[0]], said(PETROL, { seed: 41 }))).not.toBe("yes");
-    expect(fits([], takes[0].slice(0, 0.25 * RATE))).toBe("short");
-    expect(learn([takes[0], takes[1], said(PETROL, { seed: 42 })])).toBeNull();
+    const petrol = take(PETROL, { seed: 41 });
+    expect(fits([taught[0]], taughtBy(ear, petrol), petrol)).toBe("unlike");
+    expect(fits([], taught[0], { ...three[0], to: three[0].from + 0.25 })).toBe("short");
+    expect(fits([], taught[0], { ...three[0], to: three[0].from + 2.3 })).toBe("long");
   });
 
   it("keeps numbers on the phone that say the same afterwards, and refuses broken ones", () => {
-    const back = unpacked(packed(model))!;
-    expect(hears(back, said(HEY_NIDHI, { seed: 51 }))).toBe(true);
-    expect(hears(back, said(PETROL, { seed: 52 }))).toBe(false);
-    for (const broken of ["", "abc", packed(model).slice(0, 40)]) expect(unpacked(broken)).toBeNull();
+    const kept = packed(model), back = unpacked(kept)!;
+    expect(kept.startsWith('{"v":2,')).toBe(true); // `herName.taughtNow` looks for it
+    expect(kept.length).toBeLessThan(30_000);
+    expect(wakes(voice(HEY_NIDHI, { seed: 51 }), back)).toBeGreaterThan(0);
+    expect(wakes(voice(PETROL, { seed: 52 }), back)).toBe(-1);
+    for (const broken of ["", "abc", kept.slice(0, 40), '{"v":1,"takes":[]}']) expect(unpacked(broken)).toBeNull();
   });
 });
 

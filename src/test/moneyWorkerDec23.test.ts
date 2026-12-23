@@ -111,6 +111,9 @@ describe("without internet", () => {
     online = true;
     await visit("/dts-money/face/2/face-api.esm.js", "cors");
     expect(kept("dts-money-face")).toEqual(["/dts-money/face/2/face-api.esm.js"]);
+    server["/dts-money/hey/1/ear.bin"] = { body: "ear" };
+    await visit("/dts-money/hey/1/ear.bin", "cors");
+    expect(kept("dts-money-hey")).toEqual(["/dts-money/hey/1/ear.bin"]);
     expect(kept("dts-money-nidhi")).toEqual(["/dts-money/nidhi/1/still.webp"]);
   });
   it("the version file, the server and the install screen always come from the internet", async () => {

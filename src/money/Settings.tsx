@@ -17,7 +17,7 @@ import { isInstalled, isPhone, ownCheck } from "@/money/device";
 import { forgetFace, hasCamera, knowsFace, learnFace, type FaceEnd } from "@/money/face";
 import FaceRun, { FACE_SAID } from "@/money/FaceRun";
 import { useInstall } from "@/money/Install";
-import { keepLockAfter, lockAfter, phoneCanCheck, setPhoneLock, type LockKept } from "@/money/lock";
+import { keepLockAfter, lockAfter, openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
 import { pushState, thisToken, turnOnPush, type PushState } from "@/money/push";
 
 const RINGS: { key: keyof MoneyNotify; title: string; text: string }[] = [
@@ -105,7 +105,7 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
         {can && <Row icon={<Fingerprint size={18} />} on={lock.way === "phone"} busy={busy} onClick={withPhone} test="lock-way-phone">{ownCheck[0].toUpperCase() + ownCheck.slice(1)}</Row>}
         <Row icon={<KeyRound size={18} />} on={lock.way === "password"} onClick={() => onLock({ way: "password" })} test="lock-way-password">DTS password</Row>
         {!isPhone && <Row icon={<LockOpen size={18} />} on={lock.way === "off"} onClick={() => onLock({ way: "off" })} test="lock-way-off">No lock</Row>}
-        {lock.way !== "off" && hasCamera() && <FaceRow uid={user.uid} />}
+        {lock.way !== "off" && hasCamera() && <FaceRow key={lock.way} uid={user.uid} lock={lock} />}
         {lock.way !== "off" && (
           <label className="mn-field mn-choose"><Timer size={18} aria-hidden="true" /><span>Ask again after</span>
             <select value={after} onChange={(e) => { const m = readLockAfter(e.target.value); setAfter(m); keepLockAfter(m); }} data-test="lock-after">{LOCK_AFTER.map((m) => <option key={m} value={m}>{lockAfterWords(m)}</option>)}</select>
@@ -120,13 +120,40 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
 const here = isPhone ? "phone" : "computer";
 
 /** The app's own face check, beside the lock chosen above: most Android phones never let their own face unlock speak for an app. */
-function FaceRow({ uid }: { uid: string }) {
+export function FaceRow({ uid, lock }: { uid: string; lock: LockKept }) {
   const [on, setOn] = useState(() => knowsFace(uid));
-  const [learning, setLearning] = useState(false);
+  /** Whoever holds the open app could teach it their own face: first the lock is asked who they are. */
+  const [step, setStep] = useState<"off" | "phone" | "password" | "learn">("off");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const turn = (to: boolean) => {
-    setSaid(null); setLearning(to);
-    if (!to) { forgetFace(uid); setOn(false); }
+  const turns = useRef(0);
+  useEffect(() => () => { turns.current = -1; }, []);
+  const learning = step === "learn", setLearning = (yes: boolean) => setStep(yes ? "learn" : "off");
+  const turn = async (to: boolean) => {
+    const mine = ++turns.current;
+    setSaid(null); setPassword(""); setBusy(false);
+    if (!to) {
+      if (step === "phone") stopAsking();
+      setStep("off"); forgetFace(uid); setOn(false);
+      return;
+    }
+    if (lock.way !== "phone") { setStep("password"); return; }
+    setStep("phone");
+    const yes = await openWithPhone(lock.key!);
+    if (mine !== turns.current) return;
+    setStep(yes ? "learn" : "off");
+    if (!yes) setSaid(`The ${here} did not recognise you. Try again.`);
+  };
+  const prove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy || !password) return;
+    const mine = turns.current;
+    setBusy(true); setSaid(null);
+    const problem = await openWithPassword(password);
+    if (mine !== turns.current) return;
+    setBusy(false); setPassword("");
+    if (problem) setSaid(problem); else setStep("learn");
   };
   const done = (end: FaceEnd) => {
     setLearning(false); setOn(knowsFace(uid));
@@ -135,7 +162,13 @@ function FaceRow({ uid }: { uid: string }) {
   return (
     <>
       <label className="mn-field is-tall"><span>Face unlock<small>Kept on this {here} only. The {here}'s own lock is stronger.</small>{said && <small role="status" className="mn-look-said" data-test="face-said">{said}</small>}</span>
-        <input type="checkbox" role="switch" className="mn-switch" checked={on || learning} onChange={(e) => turn(e.target.checked)} data-test="face-switch" /></label>
+        <input type="checkbox" role="switch" className="mn-switch" checked={on || step !== "off"} onChange={(e) => void turn(e.target.checked)} data-test="face-switch" /></label>
+      {step === "password" && (
+        <form className="mn-field" onSubmit={prove} data-test="face-prove">
+          <input type="password" autoComplete="current-password" aria-label="DTS password" placeholder="DTS password, to be sure it is you" value={password} onChange={(e) => setPassword(e.target.value)} data-test="face-password" />
+          <button type="submit" className="mn-btn is-solid" disabled={busy || !password} data-test="face-go">{busy ? "Checking…" : "Next"}</button>
+        </form>
+      )}
       {learning && <div className="mn-look-box"><FaceRun uid={uid} run={learnFace} onEnd={done} /></div>}
     </>
   );

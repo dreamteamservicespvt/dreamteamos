@@ -6,7 +6,7 @@
  * It keeps the page together with the exact files that page asks for, read from the page itself, so nothing here changes with a deployment.
  * With internet the server's page always wins; a kept one only fills in when there is none, or when it is too slow.
  */
-const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts", NIDHI = "dts-money-nidhi", FACE = "dts-money-face";
+const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts", NIDHI = "dts-money-nidhi", FACE = "dts-money-face", HEY = "dts-money-hey";
 const PAGE = "/money", PICTURE = "/money/shared-picture";
 /** Longer than this for the page, and the kept one opens; the new one is ready for the next time. */
 const PATIENCE = 2500;
@@ -77,6 +77,7 @@ self.addEventListener("fetch", (event) => {
   if (here && request.mode === "navigate" && url.pathname === PAGE) return event.respondWith(openPage(event));
   if (here && /^\/dts-money\/nidhi\//.test(url.pathname)) return event.respondWith(openSet(request, NIDHI));
   if (here && /^\/dts-money\/face\//.test(url.pathname)) return event.respondWith(openSet(request, FACE));
+  if (here && /^\/dts-money\/hey\//.test(url.pathname)) return event.respondWith(openSet(request, HEY));
   if (here && /^\/(assets|dts-money)\//.test(url.pathname)) return event.respondWith(openFile(request, KEPT));
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return event.respondWith(openFile(request, FONTS));
   return undefined; // the version file, /api and Firebase: always the network itself

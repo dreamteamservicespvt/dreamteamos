@@ -15,6 +15,8 @@ export const FACE_NUMBERS = 128;
 
 /** The library's own line between two people is 0.6. Here a stranger let in is worse than one more try. */
 export const SAME_FACE = 0.45;
+/** Eyes shut or the head turned change the numbers of one's own face too: in such a frame it is still the same person up to the library's own line. */
+export const STILL_THEM = 0.6;
 
 export function faceDistance(a: ArrayLike<number>, b: ArrayLike<number>): number {
   if (a.length !== b.length || !a.length) return Infinity;
@@ -62,11 +64,13 @@ export const isStraight = (v: View): boolean => Math.abs(v.turn - 0.5) <= 0.17;
 
 /** Is it the face of the frame before, moved a little? A photo held up and then one's own face is two. */
 export const isStillThere = (before: View, now: View): boolean =>
-  Math.hypot(now.x - before.x, now.y - before.y) <= 0.6 * before.size && now.size <= before.size * 1.6 && now.size >= before.size / 1.6;
+  Math.hypot(now.x - before.x, now.y - before.y) <= 0.35 * before.size && now.size <= before.size * 1.3 && now.size >= before.size / 1.3;
 
 // ── Alive ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const SHUT = 0.74, OPEN = 0.88, TURNED = 0.14;
+/** So far from where the head stood first, a frame may become a part of a turn. */
+const TURNING = 0.05;
 const middle = (list: number[]): number => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
 /** The eyes closed and opened again: both measures fall together and come back. */
@@ -95,10 +99,12 @@ export type LookEnd = "nobody" | "other" | "still";
 
 /** The last frames are enough, and the sums stay small. */
 const REMEMBERED = 60;
+/** Between two frames that prove something, whose face it is is asked again after so many. */
+const ASKED_EVERY = 4;
 
 /**
- * Frame after frame: first the known face, then a sign of life of that same face without a break, then the known face once more. So a photo and
- * somebody's own blinking eyes, one after the other, do not add up to a person.
+ * Frame after frame: first the known face, then a sign of life of that same face without a break, then the known face once more. The frames that show
+ * the sign of life have to be the known face themselves: a photo and somebody's own blinking eyes, one after the other, do not add up to a person.
  */
 export class Look {
   private views: View[] = [];
@@ -106,10 +112,17 @@ export class Look {
   private alive = false;
   private strangers = 0;
   private wasSure = false;
+  private unasked = 0;
   constructor(private readonly known: readonly Face[]) {}
 
-  /** Working out the 128 numbers is the slow part: only for the frames that need them. */
-  get wantsNumbers(): boolean { return !this.sure || this.alive; }
+  /** Working out the 128 numbers is the slow part: only for the frames that need them. `view` null: already needed whatever the frame shows. */
+  wants(view: View | null): boolean { return !this.sure || this.alive || this.unasked + 1 >= ASKED_EVERY || (!!view && this.proves(view)); }
+
+  /** Eyes shut, open again after that, or the head on its way to a side: what `isAlive` is made of. */
+  private proves(view: View): boolean {
+    const eye = middle(this.views.map((v) => v.eye)), lid = middle(this.views.map((v) => v.lid)), shut = (v: View) => v.eye <= eye * SHUT && v.lid <= lid * SHUT;
+    return shut(view) || shut(this.views[this.views.length - 1]) || Math.abs(view.turn - this.views[0].turn) >= TURNING;
+  }
 
   /** `view` null = no face in this frame. True = open. */
   add(view: View | null, face: ArrayLike<number> | null): boolean {
@@ -121,9 +134,14 @@ export class Look {
       if (!same) { this.strangers += 1; return false; }
       this.sure = this.wasSure = true;
       this.views = [view];
+      this.unasked = 0;
       return false;
     }
     if (this.alive && same) return true;
+    if (face && nearest(this.known, face) > STILL_THEM) { this.strangers += 1; this.again(); return false; }
+    // It would prove something, and nobody knows whose face it is: it counts for nothing.
+    if (!face && this.proves(view)) return false;
+    this.unasked = face ? 0 : this.unasked + 1;
     this.views = [...this.views, view].slice(-REMEMBERED);
     this.alive ||= isAlive(this.views);
     return false;
