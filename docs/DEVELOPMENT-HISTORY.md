@@ -13,7 +13,8 @@ marked complete should pop up for the member; and one member's attendance, past 
 **Causes.** (1) The day filter added every open ad of other days on purpose. (2) An ad the member had finished stayed "active" until an admin
 verified it. (3) Attendance, read live and read only: in every pay period looked at (back to Dec 2025, before the member joined) the first two
 working days were Leave and the rest Absent, all as marks; the check-ins themselves are all there. That is what approving ONE leave request whose
-From year was mistyped (year 26) writes. The request itself was not seen: Leave history looked only at From dates, so it did not list it.
+From year was mistyped writes. Leave history looked only at From dates, so it did not list it; once live, the new one showed it at once: applied
+21 Dec, 23 Dec 2020 – 24 Dec 2026, 1,880 days, approved.
 
 **Built.** `utils/assignmentDays`; `AssignedDaysList` under `MemberWorkloadCard`; `activeCount` / `toVerifyCount`; `UnfinishedAdsPrompt` (popup kind
 `unfinished_ads`); the same day rule on `AdsStatusBoard` and in `MemberHistory`. Leave: `leaveDatesProblem` at the form, at saving and at approval; the

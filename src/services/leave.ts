@@ -149,9 +149,9 @@ function requestInWords(request: Pick<LeaveRequest, "fromDate" | "toDate" | "dur
 
 /**
  * ── Dates that cannot be a real leave (2026-12-23) ──
- * The form's date box takes a year typed as "26", which it stores as the year 0026. One such request, "0026 → 24 Dec
- * 2026", was approved; the approval wrote Leave on two days and Absent on every other working day of every pay period
- * up to that date, over months the member had checked in and been paid for. And because its From was centuries back, Leave
+ * A year is easily mistyped (and "26" is stored as the year 0026). One such request, 23 Dec 2020 → 24 Dec 2026, 1,880
+ * days, was approved; the approval wrote Leave on two days and Absent on every other working day of every pay period
+ * up to that date, over months the member had checked in and been paid for. And because its From was years back, Leave
  * history (which looked at From only) never showed it, so nobody could see why. A leave is therefore at most
  * MAX_LEAVE_SPAN days long, is asked for within MAX_LEAVE_PAST days of its first day, and starts within a year from now.
  * The form, the submit and the approval all ask here. Pure.

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * A leave whose From year was typed as "26" (stored as 0026) was approved and wrote Absent over months of checked-in days,
+ * A leave whose From year was mistyped (2020 for 2026; "26" is stored as 0026) was approved and wrote Absent over months of checked-in days,
  * and no screen could show or undo it. These hold the three ends shut: it cannot be asked for, it cannot be approved, and
  * one approved before can be seen and taken back.
  */

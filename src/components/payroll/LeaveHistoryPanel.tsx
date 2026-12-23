@@ -160,15 +160,19 @@ export default function LeaveHistoryPanel({ members, period }: { members: AppUse
                       <td className="pr-3 whitespace-nowrap text-xs">{leaveDurationLabel(r)}</td>
                       <td className="pr-3 text-right tabular-nums">{formatDayCount(leaveDaysShown(r))}</td>
                       <td className="pr-3 min-w-[160px] text-xs">{r.reason}</td>
-                      <td className="whitespace-nowrap">
+                      <td className="whitespace-nowrap py-1.5">
+                       <div className="flex items-center justify-between gap-3">
+                        <div>
                         <span className={cn("text-[11px] px-2 py-0.5 rounded-full", STATUS_TONE[r.status] ?? "bg-muted")}>{STATUS_LABEL[r.status] ?? r.status}</span>
                         {r.reviewedByName && <div className="text-[10px] text-muted-foreground mt-0.5">by {r.reviewedByName}</div>}
+                        </div>
                         {r.status === "approved" && (
                           <button type="button" onClick={() => handleUndo(r)} disabled={!!undoingId} data-test="leave-undo"
-                            className="mt-1 mb-1.5 inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-border px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
+                            className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg border border-border px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
                             {undoingId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Undo2 className="h-3 w-3" />} Undo
                           </button>
                         )}
+                       </div>
                       </td>
                     </tr>
                   ))}
