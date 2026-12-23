@@ -3,12 +3,12 @@ paths:
   - "src/components/{money,profit}/**"
   - "src/money/**"
   - "src/pages/shared/{IncomeExpenses,Profit}.tsx"
-  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,bankStatement,sheetFile,appLock,profitView,profitAnalytics}.ts"
-  - "src/utils/{nidhi*,tenglish,pcm}.ts"
+  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,bankStatement,sheetFile,appLock,faceLock,profitView,profitAnalytics}.ts"
+  - "src/utils/{nidhi*,tenglish,pcm,mouthShape,wakeWord}.ts"
   - "src/services/nidhi/**"
   - "src/services/{moneyBook,moneyAccounts,moneyAuto,moneyNews,moneyReceipt,statementFile,deploymentReload}.ts"
   - "src/hooks/{useMoneyRecords,useProfitRecords}.ts"
-  - "src/test/{money*,nidhi*,incomeExpenses*,bankStatement*,statementFile*,cashSale*,appLock*,profit*}"
+  - "src/test/{money*,nidhi*,incomeExpenses*,bankStatement*,statementFile*,cashSale*,appLock*,faceLock*,profit*}"
   - "api/{money,money-ai}.ts"
   - "money.html"
   - "public/{money-sw.js,money.webmanifest}"
@@ -30,10 +30,10 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 
 | Layer | Files |
 |---|---|
-| Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyHabits` (Add again) · `moneyReminders` · `moneyNews` (every notice's words) · `appLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
+| Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyHabits` (Add again) · `moneyReminders` · `moneyNews` (every notice's words) · `appLock`, `faceLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
-| Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm` · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`: `nb-*`, `nd-*`) |
+| Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` (her lips), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
 | Server | `api/money.ts` (who is told; two daily notices) · `api/money-ai.ts` (Nidhi's keys and answers) |
 
 **The book.** An expense is an `expenses` doc, an income an `other_income` doc (the two P&L reads); optional `paymentMode`, `party`,
@@ -89,7 +89,8 @@ why it was not saved through `moneyBook.whyNotSaved`: our own sentence, never th
 **The screen (2026-12-22; owner: "Apple graded, premium like an Apple app").** Its OWN scoped styles, light and dark: `money.css` (`.mn` tokens,
 `mn-*` classes; everything in a portal carries `mn`). Use those, not Tailwind / shadcn. Pieces: `IncomeExpenses` (data, layout: two columns
 from 980px of PAGE width, else a phone column with a bottom bar) · `BalanceHero` + `BalanceChart` (the balance day by day; drag or arrow keys) ·
-`AccountWallet` · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
+`AccountWallet` (two columns: a stack of cards; on the phone one panel: a bar of how the money is spread and a row for each account; **nothing is pushed
+sideways there**, owner 2026-12-23) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
 three kinds) · `AccountsSheet` · `StartSheet` · `CheckSheet` · `UsualBills` · `MoneyInsights` · `Breakdown` + `MonthBars` (shared with P&L) ·
 `MoneySheet` (the one sheet) · `MoneyAlert` + `screen.useQuestion` · `parts` (small ones) · `screen.ts` / `chartMath.ts` / `lineWords.ts` (no
 drawing) · `categoryStyle` / `accountStyle` (one colour each; white on it ≥ 3.5:1). **Keep:**
@@ -131,7 +132,11 @@ finger / PIN, news on top of the phone like Instagram's.
   allows) or the DTS password. Asked at every opening, after being away (at once / 1 / 5 / 15 / 60 min, usual 1) and after 10 idle minutes.
   It guards against somebody holding the phone; the data is guarded by the login and the rules. `leave.ts` clears everything on sign-out.
   One question to the phone at a time (`lock.put`); an iPhone can forget one, so it can be asked anew and never holds up the password. Coming back
-  from the phone's PIN screen does not lock again (3 s). What the PAGE was asking waits under the lock, with its figures; only the app's own
+  from the phone's PIN screen does not lock again (3 s). **Face unlock** (2026-12-23, owner; `money/face`, `FaceRun`, `utils/faceLock`): the app's own look through the
+  camera, a switch beside the phone's lock or the password, never alone. Five looks are learned as 128 numbers each, kept on this phone; it opens on a match (≤ 0.45), a
+  blink or a turn of the head, and a match again; 5 misses close it until the other way was used. It begins by itself only when the camera was allowed
+  before, never after "Lock it now". A phone tells a web app only "face or finger or PIN", not which: that is why this exists. A film of the face
+  could pass, so the phone's own lock is called the stronger one. Library and models: `public/dts-money/face/1` (8 MB, fetched at the first use, worker cache `dts-money-face`). What the PAGE was asking waits under the lock, with its figures; only the app's own
   question ("Sign out?") lies over it (`MoneyAlert overLock`).
 - **Bell and phone** (`useNews`, `Bell`, `push.ts`; 2026-12-23): a person's news with its amounts, and the phones it rings, are in
   `notification_state/{uid}` (`moneyNews.BELL`), which only that person can open: `moneyNews.<event>` (the last 60) and `moneyPhones.<device>` (own
@@ -195,11 +200,21 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
    questions about the whole book are answered (`lookupOfWords`): one unknown word, and it is a question for her.
 
 14. What a picture says is not what the person says: told of it aloud, she takes nothing back, drops nothing, notes no reminder and saves nothing until they speak
-   (`Exchange.shown`). An entry made with one tap goes out by its category when its words may be a name (`SavedLine.heard`).
+   (`Nidhi.unheard`). An entry made with one tap goes out by its category when its words may be a name (`SavedLine.heard`).
+
+15. **Her lips are moved by her voice (2026-12-23, owner: "no lip-sync, that is the biggest problem").** The films are silent and know nothing of the words. `sound.mouth()` / `say` read
+   how far open and how wide the mouth is out of the sound that is playing now (`mouthShape`), `lips.ts` draws her mouth and chin over the film (WebGL): 21 pictures of her own
+   mouth cut out of those films (`lips.webp`; `lips.json`: the points of each and where her face is in every frame of every film). A new film needs its frames in
+   `lips.json` too, and both files a new folder. Without WebGL she is seen as before. No looping "talking" film may stand for speech again.
+16. **Charts** (`charts.tsx`, in the answer's card): pie, bars, days or months, an account's balance as a line; what suits stands first, a tap shows another way, a slice or a day says its own
+   figure. `look_up` has `chart` for "show me a pie"; Google gets no more figures for it than before. "Pie chart chupinchu" is understood without her too.
+17. **Her name and "Hey <name>"** (`herName`, `HeyRows` in the room's menu, `services/nidhi/wake`, `utils/wakeWord`): any name of 2 to 14 letters (cleaned again on the server, it goes into her
+   instructions). Off until somebody says it three times; the phone keeps numbers of it, compares on the phone, sends nothing. It listens only while the page is in front
+   and nothing lies over it: a web app gets no microphone in the background, so not from the phone's home screen. One microphone at a time (`quietEar`).
 
 **Keys** (`api/money-ai`, `nidhiBrain.KeyRing`): the company's Gemini keys, on the server only. A key's free day holds about 20 spoken talks (per Google project), so
 any key may be used up at any moment: the next is asked at once, what was learned is remembered while the server runs, the device names the keys a talk was
-just refused with (`skip`). All of them used up: she says so and takes voice notes. A question may be handed to another model in the middle, so tool
+just refused with (`skip`), and keeps them for 45 minutes (`engine.refused`): without it a talk began with the day's used-up keys and fell into a voice note. All of them used up: she says so and takes voice notes. A question may be handed to another model in the middle, so tool
 calls go out with a neutral thought signature (`sealedFor`).
 
 **Around her.** `AddAgain` (tea, petrol, water: one tap, `moneyHabits`) · `Reminders` ("20th na GST gurthu cheyyi": `notification_state.moneyReminders`, told in the
@@ -247,10 +262,11 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - **Grows:** every opening reads every line since counting began. Cheap for the first months; with some thousand records (about spring 2027) it can use up
   the 50,000 free reads a day. Then: "Close a month" (the closing balance kept per account, older lines read when somebody asks for them).
 - **Nidhi:** about 20 spoken talks a day for each Google project with a working key (then voice notes); not tried on a real phone (its echo, its microphone question,
-  an iPhone's films); her lips follow the voice only roughly; the caption now and then differs from the entry.
+  an iPhone's films); the caption now and then differs from the entry.
+- **Not tried with a real person (2026-12-23):** face unlock with a living face and with somebody else's, "Hey <name>" with a real voice in a real room (with one of six computer voices "he needed it" woke her).
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
-  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
-  and line they share), `moneyTourDec23`.
+  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
+  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `nidhiWakeDec23`), `moneyTourDec23`.

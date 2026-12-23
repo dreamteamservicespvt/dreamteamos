@@ -4,6 +4,25 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-23 (23:05) — Nidhi after the owner's first try on the phone: lips, a sturdier line, charts, face unlock, "Hey <name>", accounts
+
+Owner, on the phone: "I talk and it does not talk back, it only takes what I gave; it has to be live"; "no lip-sync at all, that is the biggest problem", also not in the
+welcome; charts in the chat; unlock with my own face; a name of my own for her and "Hey <name>" like Hey Siri; the cards pushed sideways in Accounts are not nice.
+
+**Causes.** (1) Her films are silent and were only looped while she spoke: nothing joined them to the words. (2) Google's free keys hold about 20 talks a day each; the
+phone tried the used-up ones first, gave up after a few and fell into the voice note, which looks like "it only takes what I said".
+**Done.** (1) *Lips:* 21 pictures of her own mouth (seven steps open × three widths), cut out of her films with a face-landmark reader, are drawn over the running film by WebGL and
+bent, not faded, from one to the next; what they do is read out of the sound playing at that moment, so it holds for a talk, the welcome and the recorded lines
+alike. Where she bows her head the soft edge is drawn in. (2) *Line:* a refused key is passed over in 60 ms, remembered for 45 minutes on the phone, the next one is fetched
+ahead, up to 16 tries. (3) *Charts* in the answer's card. (4) *Face unlock* on the phone alone, beside the other way. (5) *Her name / "Hey <name>"*, taught by saying it
+three times. (6) *Accounts:* one panel on the phone. What each does and must keep: `money.md` §9.26.
+
+**Files.** `components/money/nidhi/{lips,charts,herName}.ts*`, `HeyRows`, `charts.css`, `hey.css`, `Face`, `cards`, `NidhiBar`, `NidhiRoom`, `RoomMenu`, `engine`, `say`; `services/nidhi/{live,nidhi,sound,wake,kept}`;
+`utils/{mouthShape,wakeWord,faceLock,nidhi,nidhiAtHand,nidhiLookup}`; `src/money/{face,FaceRun,LockScreen,Settings,MoneyApp,lock,useAppLock}`; `AccountWallet`, `money.css`; `public/dts-money/nidhi/1/lips.*`,
+`public/dts-money/face/1`, `money-sw.js`, `vercel.json`.
+**Tested.** 30 test files, 774 tests (all of Nidhi's, the money page's, the lock's); in Chrome with made-up data: ten pictures each of the welcome and of a talk while she speaks, the
+charts, the menu, the lock, the settings, the accounts. **Not tried:** a real phone, a living face, a real voice saying "Hey".
+
 ## 2026-12-23 (late night) — Nidhi, the AI of the money book; the first time in DTS Money
 
 Owner: "Ai ni pettu: image ichi koncham matter type chesina, leda mike on chesi cheppina teesukovali; voice record, and keep the voice record for that"; learn from

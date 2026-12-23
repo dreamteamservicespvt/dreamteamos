@@ -231,6 +231,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-23 (23:05) — **Nidhi after the owner's first try**: her lips follow her voice (talk, welcome, recorded lines), a used-up key no longer ends in a voice note, charts in her
+  answers, face unlock in DTS Money, a name of one's own and "Hey <name>", accounts on the phone as one panel (`money.md` §9.26). Owner to try on the phone: talk to her; Settings → Lock →
+  Face unlock; her room → ⋯ → "Hey"; "pie chart chupinchu".
+
 - 2026-12-23 (late night) — **Nidhi, the AI of the money book** (`money.md` §9.26): say it, show a bill or type it to her; she answers in Telugu, with feeling, and the
   recording stays with the entry; she saves nothing without a yes. DTS Money's **first-time welcome**, led by her, up to the first balances. The form chooses no
   category by itself any more. Owner to try on the phone: DTS Money → Start → … → type the balances → the mic: "petrol ki 500 cash" → "save chey" → open the entry and
@@ -285,7 +289,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 357 files, 5782 tests (2026-12-23; the full run had two outdated tests, repaired and run again alone). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx vitest run` ✅ 357 files, 5782 tests (2026-12-23; the full run had two outdated tests, repaired and run again alone); 23:04: the 30 files of money, Nidhi and the lock, 774 tests ✅. Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-23).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a
