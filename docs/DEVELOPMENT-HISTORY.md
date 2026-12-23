@@ -43,7 +43,7 @@ overlap query; Undo in Leave history, which gives back only what that approval w
 
 **Tested.** New: `assignmentDaysDec23`, `unfinishedAdsDec23`, `memberCardDaysDec23`, `leaveDatesDec23`; changed: `memberWorkload` (the new meaning of pending),
 `workFromHomeRequestNov30` (its clock is July now, its July dates are refused in December). In a browser on made-up data, phone and desktop
-widths, light and dark, Chrome and the iPhone engine. Not against live Firebase. **Open:** the live attendance has not been changed.
+widths, light and dark, Chrome and the iPhone engine. Not against live Firebase. **Live, 18:32 IST:** the approval was undone with the new Undo, the request rejected, 23 and 24 Dec 2026 marked Leave by hand; Aug to Dec read back right (20 and 28 Oct are holidays). The first Undo hung about 20 min on a lost Firestore connection with the laptop at full load; after a reload it finished within a minute.
 
 ## 2026-12-23 — Money, part 2: DTS Money on the phone, cash sales, a monthly balance check, Profit & Loss in the same design
 

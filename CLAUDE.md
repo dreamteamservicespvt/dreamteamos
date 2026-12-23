@@ -235,8 +235,8 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 
 - 2026-12-23 (evening) — **Work Assign**: a chosen date shows only that day's ads; the arrow on a member card opens date → ad names ✓ / ✗;
   pending = not completed by the member ("to verify" apart); a once-a-day popup for old ads not marked complete (`orders-work.md`).
-  **Leave**: impossible dates are refused and Leave history has Undo (`people.md` §9.13). **Open:** one member's attendance was overwritten by such
-  an approval; undo it in Team Attendance → Leave history, reject the request, ask for the right day again.
+  **Leave**: impossible dates are refused and Leave history has Undo (`people.md` §9.13). The one member's attendance
+  such an approval overwrote was put back on the live site the same evening.
 
 - 2026-12-23 — **Money, part 2** (`money.md` §9.26): **DTS Money**, Income & Expenses alone as an app on the phone (`dtsmoney.vercel.app`; own
   login, the phone's face / finger / PIN, news on top of the phone, two daily notices); **cash sales go to the Cash account**; the **monthly balance
