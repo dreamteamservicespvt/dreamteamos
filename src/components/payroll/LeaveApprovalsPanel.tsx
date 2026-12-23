@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { format, parse } from "date-fns";
 import { Check, Clock3, Loader2, Undo2, X } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
   approveLeaveRequest, approveWorkFromHome, isHalfDayLeave, isImpossibleLeave, isWorkFromHome, leaveDurationLabel, rejectLeaveRequest,
-  requestWorkingDates, undoLeaveDecision, watchPendingLeaveRequests,
+  printDay, requestWorkingDates, undoLeaveDecision, watchPendingLeaveRequests,
 } from "@/services/leave";
 import { splitLeaveDays, describeLeaveSplit, isWholeDaySplit } from "@/utils/leaveAllowance";
 import { formatDays } from "@/utils/payrollEngine";
@@ -142,7 +141,7 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
     }
   };
 
-  const day = (d: string) => format(parse(d, "yyyy-MM-dd", new Date()), "dd MMM");
+  const day = (d: string) => printDay(d);
 
   if (visible.length === 0 && !lastDecision) return null;
 

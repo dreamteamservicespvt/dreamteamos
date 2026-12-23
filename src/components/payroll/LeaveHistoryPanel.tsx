@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { format, subMonths } from "date-fns";
 import { ChevronDown, Download, History, Loader2, Undo2 } from "lucide-react";
-import { isImpossibleLeave, isWorkFromHome, leaveDaysShown, leaveDurationLabel, undoLeaveDecision, watchLeaveRequestsInRange } from "@/services/leave";
+import { isImpossibleLeave, isWorkFromHome, leaveDaysShown, leaveDurationLabel, printDay, undoLeaveDecision, watchLeaveRequestsInRange } from "@/services/leave";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -32,7 +32,7 @@ const STATUS_TONE: Record<string, string> = {
   rejected: "bg-red-500/10 text-red-600", cancelled: "bg-muted text-muted-foreground",
 };
 
-const shortDate = (d: string) => format(new Date(`${d}T00:00:00`), "dd MMM yyyy");
+const shortDate = (d: string) => printDay(d, "dd MMM yyyy");
 
 const datesOf = (r: LeaveRequest) =>
   r.fromDate === r.toDate ? shortDate(r.fromDate) : `${shortDate(r.fromDate)} – ${shortDate(r.toDate)}`;

@@ -16,7 +16,7 @@ vi.mock("@/store/authStore", () => ({
 }));
 
 const mem = await import("./memoryFirestore");
-const { approveLeaveRequest, isImpossibleLeave, leaveDatesProblem, submitLeaveRequest, undoLeaveDecision } = await import("@/services/leave");
+const { approveLeaveRequest, datesBetween, isImpossibleLeave, leaveDatesProblem, submitLeaveRequest, undoLeaveDecision } = await import("@/services/leave");
 const { default: LeaveHistoryPanel } = await import("@/components/payroll/LeaveHistoryPanel");
 const { default: LeaveApprovalsPanel } = await import("@/components/payroll/LeaveApprovalsPanel");
 import type { LeaveRequest } from "@/types/payroll";
@@ -52,6 +52,19 @@ describe("dates that cannot be a leave", () => {
     expect(isImpossibleLeave({ fromDate: "0026-12-24", toDate: "2026-12-24" })).toBe(true);
   });
 
+  it("says no to what is not a real day, instead of letting it through", async () => {
+    for (const [from, to] of [["", ""], ["2026-02-31", "2026-03-01"], ["2026-12-24", "24/12/2026"], ["2026-12-24", "zzzz"], ["NaN", "2026-12-24"]]) {
+      expect(leaveDatesProblem(from, to, TODAY)).toMatch(/Check the dates/);
+      expect(isImpossibleLeave({ fromDate: from, toDate: to })).toBe(true);
+      expect(datesBetween(from, to)).toEqual([]);
+    }
+    expect(isImpossibleLeave({} as LeaveRequest)).toBe(true);
+    // A request with no To date is its From day.
+    expect(isImpossibleLeave({ fromDate: "2026-12-24", toDate: "" })).toBe(false);
+    await expect(approveLeaveRequest(req("odd", "2026-12-24", "zzzz", { status: "pending" }), lead)).rejects.toThrow(/dates look wrong/);
+    expect(mem.__all("attendance")).toEqual([]);
+  });
+
   it("is refused at submit, for leave and for work from home, and nothing is stored", async () => {
     for (const type of [undefined, "work_from_home"] as const) {
       await expect(submitLeaveRequest({ uid: "asha", name: "Asha" },
@@ -63,6 +76,12 @@ describe("dates that cannot be a leave", () => {
   it("is refused at approval, and not one attendance day is written", async () => {
     await expect(approveLeaveRequest(req("bad", "0026-12-24", "2026-12-24", { status: "pending" }), lead)).rejects.toThrow(/dates look wrong/);
     expect(mem.__all("attendance")).toEqual([]);
+  });
+
+  it("one stored request with an unreadable date does not stop the lists", async () => {
+    seedReq(req("odd", "2026-12-24", "zzzz", { status: "pending" }));
+    render(<LeaveApprovalsPanel />);
+    expect(await screen.findByText(/The dates look wrong: 2026-12-24 to zzzz/)).toBeTruthy();
   });
 
   it("the approver sees what is wrong and cannot press Approve", async () => {

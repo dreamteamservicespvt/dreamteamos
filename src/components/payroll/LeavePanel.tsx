@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { format, parse } from "date-fns";
+import { format } from "date-fns";
 import { AlertTriangle, CalendarPlus, Check, Clock3, Loader2, X } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import {
   approvedLeaveOnRequests, cancelLeaveRequest, workFromHomeDaysFor, isHalfDayLeave, isWorkFromHome, leaveDatesProblem, leaveDaysShown, leaveWorkingDates, periodMonthFor,
-  requestWorkingDates, submitLeaveRequest, watchMemberLeaveRequests, workFromHomeQuotaOf, workFromHomeTaken,
+  printDay, requestWorkingDates, submitLeaveRequest, watchMemberLeaveRequests, workFromHomeQuotaOf, workFromHomeTaken,
 } from "@/services/leave";
 import { isSunday } from "@/services/techAttendance";
 import { isWholeDaySplit, splitLeaveDays, type LeaveSplit } from "@/utils/leaveAllowance";
@@ -238,7 +238,7 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
     }
   };
 
-  const day = (d: string) => format(parse(d, "yyyy-MM-dd", new Date()), "dd MMM");
+  const day = (d: string) => printDay(d);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border bg-card">

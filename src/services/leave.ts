@@ -1,6 +1,7 @@
 import {
   addDoc, collection, doc, getDoc, getDocs, getDocsFromServer, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch,
 } from "firebase/firestore";
+import { format, parse } from "date-fns";
 import { db } from "./firebase";
 import { recordAudit } from "./auditLog";
 import { sendNotification } from "./notifications";
@@ -159,22 +160,28 @@ export const MAX_LEAVE_SPAN = 62;
 export const MAX_LEAVE_PAST = 62;
 const MAX_LEAVE_AHEAD = 366;
 
-/** Days since 1970 of a yyyy-MM-dd, the year taken as written (`new Date(26, …)` would read year 26 as 1926). */
-function dayNumber(dateStr: string): number {
-  const [y, m, d] = dateStr.split("-").map(Number);
+/**
+ * Days since 1970 of a yyyy-MM-dd, the year taken as written (`new Date(26, …)` would read year 26 as 1926). NaN for
+ * anything that is not a real day ("", "2026-02-31", another format): the checks below must then say no, never yes.
+ */
+function dayNumber(dateStr: string | undefined): number {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr ?? "");
+  if (!parts) return NaN;
+  const [y, m, d] = parts.slice(1).map(Number);
   const t = new Date(0);
   t.setUTCFullYear(y, m - 1, d);
-  return Math.round(t.getTime() / 86_400_000);
+  return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? Math.round(t.getTime() / 86_400_000) : NaN;
 }
 
-/** Longer than any real leave: its days are never counted or written, only undone. */
+/** Longer than any real leave, or not real days at all: its days are never counted or written, only undone. */
 export const isImpossibleLeave = (r: Pick<LeaveRequest, "fromDate" | "toDate">): boolean =>
-  dayNumber(r.toDate || r.fromDate) - dayNumber(r.fromDate) + 1 > MAX_LEAVE_SPAN;
+  !(dayNumber(r.toDate || r.fromDate) - dayNumber(r.fromDate) + 1 <= MAX_LEAVE_SPAN);
 
 /** Why these dates cannot be asked for, in words for the member; null when they can. */
 export function leaveDatesProblem(fromDate: string, toDate: string, today: string): string | null {
   const from = dayNumber(fromDate);
   const now = dayNumber(today);
+  if (!Number.isFinite(from) || !Number.isFinite(dayNumber(toDate))) return "Check the dates: pick the From and To dates again.";
   if (now - from > MAX_LEAVE_PAST || from - now > MAX_LEAVE_AHEAD) {
     return `Check the year: the From date is ${fromDate}. Leave can start at most ${MAX_LEAVE_PAST} days back and within one year from today.`;
   }
@@ -183,6 +190,10 @@ export function leaveDatesProblem(fromDate: string, toDate: string, today: strin
   }
   return null;
 }
+
+/** A stored day for a list to print; one that is not a real day is printed as it is stored, so one bad record cannot stop the page. */
+export const printDay = (d: string, pattern = "dd MMM"): string =>
+  Number.isFinite(dayNumber(d)) ? format(parse(d, "yyyy-MM-dd", new Date()), pattern) : String(d ?? "");
 
 /** The days a request covers for a list to print; for impossible dates, the days its approval really recorded. */
 export const leaveDaysShown = (r: LeaveRequest): number =>
@@ -199,6 +210,8 @@ const localToday = (): string => {
 /** Every date in an inclusive range. */
 export function datesBetween(fromDate: string, toDate: string): string[] {
   const out: string[] = [];
+  // Not real days: no dates, rather than a loop that never reaches its end.
+  if (!Number.isFinite(dayNumber(fromDate)) || !Number.isFinite(dayNumber(toDate))) return out;
   const [fy, fm, fd] = fromDate.split("-").map(Number);
   const cursor = new Date(fy, fm - 1, fd);
   const pad = (n: number) => String(n).padStart(2, "0");
