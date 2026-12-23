@@ -98,9 +98,9 @@ leave — not approved yet", `smmAttendance.halfDayLeaveAskedOn`).
 
 **Leave dates are checked, and an approval can be undone later (2026-12-23).** A From date typed with a two-digit year ("26") is
 stored as year 0026; approving such a request writes Leave / Absent marks on every working day up to the To date, over the
-check-ins (a mark wins in `resolveStatus`). `leave.leaveDatesProblem` (at most 62 days long, 62 days back, 366 ahead) is asked by the form,
+check-ins (a mark wins in `resolveStatus`). `leave.leaveDatesProblem` (real days only, at most 62 days long, 62 days back, 366 ahead) is asked by the form,
 by `submitLeaveRequest` / `submitWorkFromHome` and again by `approveLeaveRequest`; `LeaveApprovalsPanel` shows such a request in red with
-Approve off. `watchLeaveRequestsInRange` finds requests that OVERLAP the range (it asked only for the From date, so the wrong one was
+Approve off (`isImpossibleLeave`: also a year outside 2000–2100 or a text that is no date; `datesBetween` counts by day number and lists none beyond a year). `watchLeaveRequestsInRange` finds requests that OVERLAP the range (it asked only for the From date, so the wrong one was
 invisible). **Leave history has Undo** on every approved request: `undoLeaveDecision` clears only marks that still hold what that approval
 wrote, gives back the days of the member's other approved requests, writes in batches of 400, and puts the request back to
 waiting. A mark an admin had set by hand BEFORE the approval was overwritten by it and does not come back.

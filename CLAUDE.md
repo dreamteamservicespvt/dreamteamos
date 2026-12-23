@@ -292,7 +292,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-23, 36 s: `index` 216 KB, `money` 42 KB, IncomeExpenses 132 KB; first load 387 KB zipped, DTS Money 457 KB; geminiService
   970 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 333 files, 5131 tests (2026-12-23). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx vitest run` ✅ 337 files, 5156 tests (2026-12-23). Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-23).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a
