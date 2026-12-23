@@ -14,7 +14,11 @@ const money = (n: number): string => `${n < 0 ? "\u2212" : ""}₹${amountDigits(
 /** One of several ways to say it, in turn. */
 const pick = (ways: string[], turn: number): string => ways[Math.abs(Math.trunc(turn)) % ways.length];
 
-export interface SavedLine { kind: DraftKind; amount: number; what: string; category: string; account: string; to?: string }
+export interface SavedLine {
+  kind: DraftKind; amount: number; what: string; category: string; account: string; to?: string;
+  /** What Google hears instead of `what`, when that may be somebody's name ("Auto Ramesh" → "Travel"). Absent: they said or wrote `what` to her themselves. */
+  heard?: string;
+}
 
 /**
  * After drafting: what it is, and shall it be saved. `missing`: the first thing that has to be known before. Never "raasanu" or "pettanu": that is heard as

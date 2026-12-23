@@ -194,6 +194,9 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
 13. Put right after it was saved: she is told to take that saving back first (`putsRight` → `undo_last`), or it stands in the book twice. Without her only plain
    questions about the whole book are answered (`lookupOfWords`): one unknown word, and it is a question for her.
 
+14. What a picture says is not what the person says: told of it aloud, she takes nothing back, drops nothing, notes no reminder and saves nothing until they speak
+   (`Exchange.shown`). An entry made with one tap goes out by its category when its words may be a name (`SavedLine.heard`).
+
 **Keys** (`api/money-ai`, `nidhiBrain.KeyRing`): the company's Gemini keys, on the server only. A key's free day holds about 20 spoken talks (per Google project), so
 any key may be used up at any moment: the next is asked at once, what was learned is remembered while the server runs, the device names the keys a talk was
 just refused with (`skip`). All of them used up: she says so and takes voice notes. A question may be handed to another model in the middle, so tool

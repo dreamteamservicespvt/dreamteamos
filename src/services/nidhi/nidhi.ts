@@ -8,7 +8,7 @@ import { Recorder, SPEECH, pictureOf, recordingOf, sourceOf, together, type Pict
 import type { NidhiBrief } from "@/utils/nidhi";
 import type { Part, Said, TalkKey, Turn } from "@/utils/nidhiBrain";
 import { draftOfWords, lookupOfWords } from "@/utils/nidhiAtHand";
-import { agrees, claimsSaved, draftProblem, keptDrafts, lookedUp, matchDrafts, missingIn, namesDropping, namesSaving, plainNo, readDrafts, sameDraft, saysSave, soundsSaved, yesOrNo, type Draft, type DraftBook } from "@/utils/nidhiDrafts";
+import { agrees, claimsSaved, draftProblem, keptDrafts, lookedUp, matchDrafts, missingIn, namesDropping, namesSaving, onlyEveryday, plainNo, readDrafts, sameDraft, saysSave, soundsSaved, yesOrNo, type Draft, type DraftBook } from "@/utils/nidhiDrafts";
 import { findEntries, lookUp, type AnswerCard, type LookBook } from "@/utils/nidhiLookup";
 import { askedToSave, numbersOf, saidAlone, saidDeaf, saidDrafts, saidDropped, saidReminder, saidSaved, saidTrouble, saidUndone, saidUnheard, saysNew, strangeFigures, type SavedLine } from "@/utils/nidhiWords";
 import { EchoGate, MIC_RATE, PIECE, loudness, toBase64 } from "@/utils/pcm";
@@ -118,6 +118,8 @@ interface Exchange {
   words: string;
   /** A picture without a word: nobody asked for anything to be done. */
   mute: boolean;
+  /** Aloud: she was just told what a picture says. A bill can say anything, so until the person speaks nothing is done to the book for it. */
+  shown: boolean;
   tools: string[];
   /** Something in the book or on the screen was changed by her: it is not asked for a second time. */
   changed: boolean;
@@ -165,7 +167,7 @@ const SILENCE = new Int16Array(PIECE);
 const rs = (n: number | null): string => (n === null ? "amount not said" : `₹${n.toLocaleString("en-IN")}`);
 const inLetters = (s: string): string => (hasTelugu(s) ? tenglish(s) : s);
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
-const told = (lines: SavedLine[]): string => lines.map((l) => `${l.what} ${rs(l.amount)}`).join(", ");
+const told = (lines: SavedLine[]): string => lines.map((l) => `${l.heard ?? l.what} ${rs(l.amount)}`).join(", ");
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** After a saving, to her. */
 const SAY_SAVED = "Say only that it is saved, in two or three words. The balance stands on the screen: do not say it.";
@@ -328,12 +330,13 @@ export class Nidhi {
   // ── One exchange ──
   private onList(): Set<number> { return new Set(this.s.drafts.map((d) => d.id ?? 0)); }
   private begins(more: Partial<Exchange> = {}): Exchange {
-    return { words: "", mute: false, tools: [], changed: false, saved: false, asked: this.asked, own: null, seen: this.onList(), hand: this.handNo, drafted: -1, ...more };
+    return { words: "", mute: false, shown: false, tools: [], changed: false, saved: false, asked: this.asked, own: null, seen: this.onList(), hand: this.handNo, drafted: -1, ...more };
   }
   /** The next one in the talk. */
   private listens(): void { const x = this.spoken = this.begins({ words: this.typedNext }); this.heardNow = this.typedNext = ""; for (const id of this.untold) x.seen.delete(id); }
   /** Its words so far. */
   private words(x: Exchange): string { return (x === this.spoken ? `${x.words} ${this.heardNow}` : x.words).trim(); }
+  private onlyShown(x: Exchange): boolean { return x.shown && !this.words(x); }
   /** She has answered. What was said or shown waits for the next answer only when she asked back about it ("Idi enti?"). */
   private ends(x: Exchange, answer: string, own: Source | null): void {
     const nothing = x.drafted < 0 && !x.changed && !x.tools.some((t) => t !== "draft_entries");
@@ -439,7 +442,9 @@ export class Nidhi {
       }
       // Somebody is talking with her: she says it herself.
       if (m.drafted >= 0) this.shownIn = this.spoken;
-      this.sayToHer(`They showed you something just now${m.words ? ` and wrote: ${m.words}` : ""}. You looked at it: ${text} ${this.onScreen()} Tell them that in a few words${this.s.drafts.length > 0 ? " and ask whether to save it" : ""}.`);
+      // The words are the picture's: no bracket of theirs may end the app's own note.
+      this.sayToHer(`They showed you something just now${m.words ? ` and wrote: ${m.words}` : ""}. You looked at it: ${text.replace(/[[\]]/g, "")} ${this.onScreen()} Tell them that in a few words${this.s.drafts.length > 0 ? " and ask whether to save it" : ""}.`);
+      if (m.own?.picture) this.spoken.shown = true;
     };
     try {
       if (!this.deps.book().online) throw new NidhiOut("offline");
@@ -531,7 +536,7 @@ export class Nidhi {
     this.aliveAt = this.now();
     const book = this.deps.book();
     // What is written in a picture is nobody's order.
-    if (x.mute && (name === "drop_drafts" || name === "undo_last" || name === "remind_me")) return { tell: { error: "They showed a picture and said nothing. Ask them first." } };
+    if ((x.mute || this.onlyShown(x)) && (name === "drop_drafts" || name === "undo_last" || name === "remind_me")) return { tell: { error: "They showed a picture and said nothing. Ask them first." } };
     switch (name) {
       case "draft_entries": return this.draft(args, x);
       case "save_drafts": return this.saveByHer(x);
@@ -696,6 +701,7 @@ export class Nidhi {
         const words = this.words(x);
         yes = saysSave(words) || (x === this.spoken || !words ? yesOrNo(words) !== "no" : agrees(words));
       }
+      if (this.onlyShown(x)) yes = false;
       if (!yes) return { tell: { saved: false, error: "They have not said yes to this yet. Ask them first whether to save it." }, words: this.draftWords() };
     }
     const was = this.last, r = await this.save(x);
@@ -846,6 +852,8 @@ export class Nidhi {
       this.after("[They tapped something usual.]", whyNotSaved(e), `They tapped something usual, but: ${whyNotSaved(e)} Tell them in a few words.`);
       return false;
     }
+    // Tapped, not told to her: a name in it stays on the phone.
+    for (const l of w.lines) if (!onlyEveryday(l.what)) l.heard = l.category;
     const r = await this.wrote(w);
     this.after(`[They tapped: ${told(w.lines)}.]`, r.words ?? "", `They tapped something usual and it is saved: ${told(w.lines)}. ${SAY_SAVED} ${this.onScreen()}`);
     return true;

@@ -32,7 +32,10 @@ its recording, a figure she had not looked up was said aloud.
 `utils/{nidhi*,tenglish,pcm,moneyHabits,moneyReminders}`, `public/dts-money/nidhi/1/*`. Changed: `IncomeExpenses`, the sheets of the money page, `MoneyApp` with its gate,
 lock and settings, `money-sw.js`, `api/money` (reminders), `services/cloudinary` (sound), `geminiModels`, `vercel.json`.
 
-**Tested.** 5,780 tests in 357 files, type check 0 errors, build. In Chrome and the Safari engine, light and dark, at phone and computer widths, with made-up data: the
+**After the push, the same night.** A security review found two more, both put right: a name in an entry made with one tap ("Auto Ramesh") reached Google, and the words
+on a photographed bill could have made her take the last entry back before the person had spoken.
+
+**Tested.** 5,782 tests in 357 files, type check 0 errors, build. In Chrome and the Safari engine, light and dark, at phone and computer widths, with made-up data: the
 welcome, a talk, a photo in the middle of a talk, a shared picture, a lost line, saving, taking back. With Google's real voice service: spoken Telugu to two entries, the right
 amounts and accounts, and a question about the month answered from the book. Not possible here: a real phone (its echo, its microphone question, an iPhone's films) and real logins.
 
