@@ -1,18 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronRight, Copy } from 'lucide-react';
+import { Check, ChevronDown, Copy } from 'lucide-react';
 import { formatCurrency } from '@/utils/formatters';
-import { assignedAtMs, isVerified } from '@/utils/memberWorkload';
+import { assignedAtMs } from '@/utils/memberWorkload';
+import { isPendingWork } from '@/utils/assignmentDays';
 import type { AppUser, DailyCheckin, WorkAssignment } from '@/types';
 import MemberAvatar from '@/components/MemberAvatar';
+import AssignedDaysList from './AssignedDaysList';
 
 /**
  * One member's workload, as a card in the Team Workload wall.
  *
  * The card answers one question — "who is this person working for right now?" — with the five
- * most recent businesses, each a tap-to-copy WhatsApp number. It deliberately shows nothing else:
- * a longer list, and the ad-ID chips that used to sit underneath, made the wall dense enough that
- * the one thing anybody came here to do (grab a number) got lost in it. The full record is one
- * click away on the member's own page.
+ * most recent businesses, each a tap-to-copy WhatsApp number. Closed, it deliberately shows nothing
+ * else: a longer list made the wall dense enough that the one thing anybody came here to do (grab a
+ * number) got lost in it. The arrow (owner, 2026-12-23) opens the member's ads date by date, each with
+ * a tick (handed in) or a cross (not yet); the name still opens the member's own page.
  */
 
 /** How many businesses a card shows before the rest collapse into a "+N". */
@@ -32,8 +34,12 @@ interface MemberWorkloadCardProps {
   member: AppUser;
   /** This member's recent assignments, any status (any order — the card sorts them newest-first). */
   assignments: WorkAssignment[];
-  /** How many are still live. Defaults to counting the list, which is right when it isn't capped. */
+  /** Every assignment on record, for the date-wise list. Defaults to `assignments`. */
+  allAssignments?: WorkAssignment[];
+  /** How many the member still owes. Defaults to counting the list, which is right when it isn't capped. */
   activeCount?: number;
+  /** Handed in, waiting for approval. */
+  toVerifyCount?: number;
   /** Rupee value of the live work. Defaults to the value of the assignments passed in. */
   activeValue?: number;
   /** Everything on record for the member, so the "+N" can account for work beyond the cap. */
@@ -45,9 +51,11 @@ interface MemberWorkloadCardProps {
 }
 
 export default function MemberWorkloadCard({
-  member, assignments, activeCount, activeValue, totalCount, checkin, showPricing = false, onOpen,
+  member, assignments, allAssignments, activeCount, toVerifyCount, activeValue, totalCount, checkin,
+  showPricing = false, onOpen,
 }: MemberWorkloadCardProps) {
   const [copiedBusiness, setCopiedBusiness] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   /** Newest work first, so the businesses a member is on *right now* lead the card. */
   const recentFirst = useMemo(
@@ -57,9 +65,10 @@ export default function MemberWorkloadCard({
 
   // The counts are supplied by the caller, which sees the member's whole history; falling back to
   // the passed list keeps the card usable standalone.
-  const live = activeCount ?? recentFirst.filter(a => !isVerified(a)).length;
+  const live = activeCount ?? recentFirst.filter(isPendingWork).length;
+  const toVerify = toVerifyCount ?? recentFirst.filter(a => a.status === 'completed').length;
   const liveValue = activeValue
-    ?? recentFirst.filter(a => !isVerified(a)).reduce((sum, a) => sum + (a.totalPrice || 0), 0);
+    ?? recentFirst.filter(isPendingWork).reduce((sum, a) => sum + (a.totalPrice || 0), 0);
   const total = totalCount ?? recentFirst.length;
 
   /**
@@ -98,12 +107,13 @@ export default function MemberWorkloadCard({
     <div className={`group flex flex-col rounded-xl border bg-background transition-all hover:border-primary/40 hover:shadow-md focus-within:border-primary/60 ${
       live > 0 ? 'border-border' : 'border-dashed border-border/70'
     }`}>
-      {/* Header — the card's primary action */}
+      {/* Header — the name opens the member's page, the arrow opens the date-wise list below */}
+      <div className="flex items-stretch">
       <button
         type="button"
         onClick={onOpen}
         aria-label={`Open ${member.name}'s assignments`}
-        className="flex w-full items-center gap-2.5 rounded-t-xl p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-tl-xl p-3 pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
         <MemberAvatar name={member.name} avatar={member.avatar} size={36} />
         <div className="min-w-0 flex-1">
@@ -118,9 +128,14 @@ export default function MemberWorkloadCard({
                 hiding that the member has finished work behind it. */}
             <span className={`text-[11px] ${live > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
               {live > 0
-                ? `${live} active`
-                : total > 0 ? 'No active work' : 'No work yet'}
+                ? `${live} pending`
+                : total > 0 ? 'Nothing pending' : 'No work yet'}
             </span>
+            {toVerify > 0 && (
+              <span className="text-[11px] font-medium text-green-600 dark:text-green-400" title="Finished by the member, waiting for your approval">
+                · {toVerify} to verify
+              </span>
+            )}
             {total > 0 && (
               <span className="text-[11px] text-muted-foreground">
                 · {total} video{total !== 1 ? 's' : ''}
@@ -131,11 +146,25 @@ export default function MemberWorkloadCard({
             )}
           </div>
         </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-all group-hover:translate-x-0.5 group-hover:text-primary" />
       </button>
+      {total > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(v => !v)}
+          aria-expanded={expanded}
+          aria-label={`${expanded ? 'Hide' : 'Show'} ${member.name}'s ads by date`}
+          title={expanded ? 'Hide the ads' : 'Ads by date'}
+          className="flex w-11 shrink-0 items-center justify-center rounded-tr-xl text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        </button>
+      )}
+      </div>
+
+      {expanded && <AssignedDaysList assignments={allAssignments ?? recentFirst} onOpenAll={onOpen} />}
 
       {/* Businesses — newest first. Tap a chip to copy that business's WhatsApp number. */}
-      {visibleBusinesses.length > 0 && (
+      {!expanded && visibleBusinesses.length > 0 && (
         <div className="flex flex-wrap gap-1.5 border-t border-border/60 px-3 py-2.5">
           {visibleBusinesses.map(([name, phone]) => {
             const copied = copiedBusiness === name;

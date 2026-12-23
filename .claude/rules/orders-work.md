@@ -161,6 +161,16 @@ Orders tabs (active / delivered history paged by `ORDER_HISTORY_PAGE = 300` / re
 `MemberWorkloadCard`), Work Done & Reports, member analytics, `AdsStatusBoard`. The board's "created straight from Work
 Assign with no sale behind it" count is `utils/adPipeline.standaloneCount` — only jobs with no `orderId`; a job whose order is
 off the active queue (delivered / cancelled) is `orderOffQueue`, still a sold ad (2026-10-18, audit D-06).
+**A chosen day is that day only; pending = not completed by the member (owner, 2026-12-23).** `utils/assignmentDays` answers
+both. A date, Today or a range on a member's page (`MemberAssignments`, both copies), in `MemberHistory` (My Team → member → Work
+history) and on `AdsStatusBoard` lists only the ads ASSIGNED then (`workCountsOn`); open ads of other days no longer ride along (the
+board says "N ads from other days still pending" on a button that opens them). `memberWorkload.activeCount` is what the member has not
+marked complete; a finished ad waiting for approval is `toVerifyCount`, shown apart as "to verify". SMM month job cards are in neither
+the popup nor the pending count.
+**The card's arrow** (`MemberWorkloadCard` on Work Assign: tech admin, team leader, junior lead) opens `AssignedDaysList` under the
+card: newest day first, the ads given that day by name, ✓ completed / ✗ not. The name still opens the member's page.
+**Old ads not marked complete:** `UnfinishedAdsPrompt` (tech members, mounted in `AppLayout`) lists the member's own open ads from
+earlier days with a Mark complete button; it waits for the check-in, shows once a day, and opens through `tryOpenPopup("unfinished_ads")`.
 **Days and ratios (2026-10-15):** a job counts on its assignment day (`workDates.workCountsOn`); a record with only an
 `assignedAtIso` instant now reads its LOCAL (India) day through `workDates.localDayOfInstant` (it took the UTC day, the
 day before for 00:00–05:30 IST) — also `performanceCycle.workDayOf` and `orders.findReconcilableOrders`. Work Done

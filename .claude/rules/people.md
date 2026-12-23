@@ -96,6 +96,15 @@ deductions, Payroll's deduction rows and CSV (two columns), Sales Payroll's brea
 Media TODAY board (`half_leave` / a pending half-day request → the away group, "Half-day leave" / "Asked for a half-day
 leave — not approved yet", `smmAttendance.halfDayLeaveAskedOn`).
 
+**Leave dates are checked, and an approval can be undone later (2026-12-23).** A From date typed with a two-digit year ("26") is
+stored as year 0026; approving such a request writes Leave / Absent marks on every working day up to the To date, over the
+check-ins (a mark wins in `resolveStatus`). `leave.leaveDatesProblem` (at most 62 days long, 62 days back, 366 ahead) is asked by the form,
+by `submitLeaveRequest` / `submitWorkFromHome` and again by `approveLeaveRequest`; `LeaveApprovalsPanel` shows such a request in red with
+Approve off. `watchLeaveRequestsInRange` finds requests that OVERLAP the range (it asked only for the From date, so the wrong one was
+invisible). **Leave history has Undo** on every approved request: `undoLeaveDecision` clears only marks that still hold what that approval
+wrote, gives back the days of the member's other approved requests, writes in batches of 400, and puts the request back to
+waiting. A mark an admin had set by hand BEFORE the approval was overwritten by it and does not come back.
+
 **Work from home (owner, 2026-11-30: "an option work from home … represented as W … two work from home per month";
 "sales vallaki kuda same").** Apply for leave (`LeavePanel`, tech and sales) offers **Full day / Half day / Work from
 home**. Work from home = ONE working date (no Sunday) + a **required** reason, saved in `leave_requests` as
@@ -226,7 +235,7 @@ incentive), PhonePe, UPI id, account name / number, IFSC, bank — each one tap 
 a laptop — `utils/salaryPayout.buildUpiLink`, `upiIdOf`: a PhonePe number → `<n>@ybl`); Mark paid → `markSalaryPaid` (same
 `payroll_lines` record as Payroll; "Salary Paid" notification), Undo. Import bank sheet → `payroll.importSheetAccounts`.
 Members see `SalaryCreditedBanner` on their dashboard once the period due is paid. Team Attendance also has a Full / Part-time
-filter (tech side) and `LeaveHistoryPanel` (every request of the team, read only, CSV).
+filter (tech side) and `LeaveHistoryPanel` (every request of the team, CSV; Undo on an approved one, 2026-12-23).
 
 **9.15 HR & documents** ✅. `pages/shared/HrCenter.tsx` (tabs: All documents / Missing paperwork /
 Agreements), `pages/shared/SendAgreement.tsx`, `components/hr/*`, `components/agreement/*`

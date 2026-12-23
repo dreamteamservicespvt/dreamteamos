@@ -229,6 +229,11 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-23 (evening) — **Work Assign**: a chosen date shows only that day's ads; the arrow on a member card opens date → ad names ✓ / ✗;
+  pending = not completed by the member ("to verify" apart); a once-a-day popup for old ads not marked complete (`orders-work.md`).
+  **Leave**: impossible dates are refused and Leave history has Undo (`people.md` §9.13). **Open:** one member's attendance was overwritten by such
+  an approval; undo it in Team Attendance → Leave history, reject the request, ask for the right day again.
+
 - 2026-12-23 — **Money, part 2** (`money.md` §9.26): **DTS Money**, Income & Expenses alone as an app on the phone (`dtsmoney.vercel.app`; own
   login, the phone's face / finger / PIN, news on top of the phone, two daily notices); **cash sales go to the Cash account**; the **monthly balance
   check**, typed or from the bank's statement (read on the device only); usual bills; a **light / dark switch for the money pages alone**;

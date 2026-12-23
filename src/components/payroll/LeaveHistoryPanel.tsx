@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { format, subMonths } from "date-fns";
-import { ChevronDown, Download, History } from "lucide-react";
-import { isHalfDayLeave, isWorkFromHome, leaveDurationLabel, requestWorkingDates, watchLeaveRequestsInRange } from "@/services/leave";
+import { ChevronDown, Download, History, Loader2, Undo2 } from "lucide-react";
+import { isImpossibleLeave, isWorkFromHome, leaveDaysShown, leaveDurationLabel, undoLeaveDecision, watchLeaveRequestsInRange } from "@/services/leave";
+import { useAuthStore } from "@/store/authStore";
+import { useToast } from "@/hooks/use-toast";
+import { useConfirm } from "@/hooks/useConfirm";
 import { formatDayCount } from "@/utils/payrollEngine";
 import { downloadText, toCsv } from "@/utils/salaryPayout";
 import type { AppUser } from "@/types";
@@ -12,9 +15,15 @@ import { cn } from "@/lib/utils";
  * Leave history (owner, 2026-12-10: "after leave is applied and approved, the tech lead and the tech admin
  * must be able to see who applied, which day, how many days, the reason"). Every request of the people this
  * person manages — pending, approved, rejected, withdrawn, work-from-home included — for this pay period or
- * the last 3 / 12 months (one range listener on `leave_requests.fromDate`), newest first, filtered by member and
- * status, with the days counted the way approval counts them (`requestWorkingDates`; a half day is ½) and a
- * CSV download. Read only: decisions stay in the approvals panel above.
+ * the last 3 / 12 months (one range listener, every request that touches the range), newest first, filtered by member and
+ * status, with the days counted the way approval counts them (`leaveDaysShown`; a half day is ½) and a
+ * CSV download. Decisions are made in the approvals panel above; an approved one can be taken back here.
+ *
+ * ── Undo on an approved request (2026-12-23) ──
+ * The approvals panel offers Undo only for the decision just made. A request approved with a wrong year put Absent on
+ * months of a member's checked-in days, and by the next day nothing in the app could take it back. Undo here removes the
+ * marks that approval wrote (each day returns to its check-in, or to another approved request's mark) and the request waits for a
+ * decision again. Dates that cannot be a real leave are shown in red.
  */
 type Range = "period" | "3m" | "12m";
 const STATUS_LABEL: Record<string, string> = { pending: "Waiting", approved: "Approved", rejected: "Rejected", cancelled: "Withdrawn" };
@@ -23,10 +32,10 @@ const STATUS_TONE: Record<string, string> = {
   rejected: "bg-red-500/10 text-red-600", cancelled: "bg-muted text-muted-foreground",
 };
 
-const daysOf = (r: LeaveRequest): number =>
-  isHalfDayLeave(r) ? 0.5 : requestWorkingDates(r).length;
-
 const shortDate = (d: string) => format(new Date(`${d}T00:00:00`), "dd MMM yyyy");
+
+const datesOf = (r: LeaveRequest) =>
+  r.fromDate === r.toDate ? shortDate(r.fromDate) : `${shortDate(r.fromDate)} – ${shortDate(r.toDate)}`;
 
 const appliedOn = (r: LeaveRequest): string => {
   const t = r.createdAt as { toDate?: () => Date } | undefined;
@@ -59,11 +68,37 @@ export default function LeaveHistoryPanel({ members, period }: { members: AppUse
     .filter(r => !status || r.status === status)
     .sort((a, b) => b.fromDate.localeCompare(a.fromDate)), [requests, ids, memberId, status]);
 
-  const approvedDays = shown.filter(r => r.status === "approved" && !isWorkFromHome(r)).reduce((s, r) => s + daysOf(r), 0);
+  const user = useAuthStore(s => s.user);
+  const { toast } = useToast();
+  const { confirm, ConfirmDialog } = useConfirm();
+  const [undoingId, setUndoingId] = useState<string | null>(null);
+
+  const handleUndo = async (r: LeaveRequest) => {
+    if (!user || undoingId) return;
+    const { confirmed } = await confirm({
+      title: `Undo ${r.memberName}'s approved ${isWorkFromHome(r) ? "work from home" : "leave"}?`,
+      description: `${datesOf(r)}. Its marks come off the attendance: each day goes back to the member's check-in, and their salary follows. Days changed by hand since stay as they are. The request waits for a decision again.`,
+      confirmText: "Undo approval",
+      variant: "destructive",
+    });
+    if (!confirmed) return;
+    setUndoingId(r.id);
+    try {
+      const n = await undoLeaveDecision(r, { uid: user.uid, name: user.name });
+      toast({ title: "Approval undone", description: `${r.memberName} · ${n} day${n === 1 ? "" : "s"} put back. The request is waiting again.` });
+    } catch (error) {
+      console.error("Failed to undo an approved leave:", error);
+      toast({ title: "Could not undo all of it", description: "Check the connection and press Undo again.", variant: "destructive" });
+    } finally {
+      setUndoingId(null);
+    }
+  };
+
+  const approvedDays = shown.filter(r => r.status === "approved" && !isWorkFromHome(r)).reduce((s, r) => s + leaveDaysShown(r), 0);
 
   const download = () => {
     const rows = shown.map(r => [
-      r.memberName, appliedOn(r), r.fromDate, r.toDate, leaveDurationLabel(r), daysOf(r), r.reason ?? "",
+      r.memberName, appliedOn(r), r.fromDate, r.toDate, leaveDurationLabel(r), leaveDaysShown(r), r.reason ?? "",
       STATUS_LABEL[r.status] ?? r.status, r.reviewedByName ?? "", r.reviewNote ?? "",
     ]);
     downloadText(`leave-history-${bounds.start}-to-${bounds.end}.csv`,
@@ -72,6 +107,7 @@ export default function LeaveHistoryPanel({ members, period }: { members: AppUse
 
   return (
     <div className="rounded-xl border border-border bg-card" data-test="leave-history">
+      {ConfirmDialog}
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
         className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left">
         <span className="flex items-center gap-2 font-semibold text-foreground"><History className="w-4 h-4 text-primary" /> Leave history</span>
@@ -117,13 +153,22 @@ export default function LeaveHistoryPanel({ members, period }: { members: AppUse
                     <tr key={r.id} className="border-b border-border/50 align-top" data-test="leave-row">
                       <td className="py-2 pr-3 font-medium text-foreground whitespace-nowrap">{r.memberName}</td>
                       <td className="pr-3 whitespace-nowrap text-xs text-muted-foreground">{appliedOn(r)}</td>
-                      <td className="pr-3 whitespace-nowrap">{r.fromDate === r.toDate ? shortDate(r.fromDate) : `${shortDate(r.fromDate)} – ${shortDate(r.toDate)}`}</td>
+                      <td className={cn("pr-3 whitespace-nowrap", isImpossibleLeave(r) && "text-destructive font-semibold")}>
+                        {datesOf(r)}
+                        {isImpossibleLeave(r) && <div className="text-[10px] font-normal">These dates look wrong</div>}
+                      </td>
                       <td className="pr-3 whitespace-nowrap text-xs">{leaveDurationLabel(r)}</td>
-                      <td className="pr-3 text-right tabular-nums">{formatDayCount(daysOf(r))}</td>
+                      <td className="pr-3 text-right tabular-nums">{formatDayCount(leaveDaysShown(r))}</td>
                       <td className="pr-3 min-w-[160px] text-xs">{r.reason}</td>
                       <td className="whitespace-nowrap">
                         <span className={cn("text-[11px] px-2 py-0.5 rounded-full", STATUS_TONE[r.status] ?? "bg-muted")}>{STATUS_LABEL[r.status] ?? r.status}</span>
                         {r.reviewedByName && <div className="text-[10px] text-muted-foreground mt-0.5">by {r.reviewedByName}</div>}
+                        {r.status === "approved" && (
+                          <button type="button" onClick={() => handleUndo(r)} disabled={!!undoingId} data-test="leave-undo"
+                            className="mt-1 mb-1.5 inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-border px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
+                            {undoingId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Undo2 className="h-3 w-3" />} Undo
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

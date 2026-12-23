@@ -44,6 +44,9 @@ import { format, subDays, startOfDay } from 'date-fns';
 import DashboardDateRangePicker from '@/components/dashboard/DateRangePicker';
 import type { WorkAssignment, AppUser } from '@/types';
 import { AttireType, ModelGender, ATTIRE_OPTIONS_BY_GENDER } from '@/types/aiPlatform';
+import { assignedOnDay } from '@/utils/assignmentDays';
+import { workCountsOn } from '@/utils/workDates';
+import { useToday } from '@/hooks/useToday';
 import { formatDateRangeLabel, isDateWithinRange, normalizeDateRange, parseQueryDate, parseQueryDateRange } from '@/utils/dateRange';
 
 const ASSIGNMENT_LANGUAGE_OPTIONS = ['Telugu', 'English', 'Hindi', 'Kannada', 'Custom'] as const;
@@ -130,7 +133,7 @@ export default function MemberAssignments() {
   const [openChatFor, setOpenChatFor] = useState<WorkAssignment | null>(null);
   const chatState = useOrderChatUnread(currentUser?.uid);
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [dayFilter, setDayFilter] = useState<string>('0');
+  const [dayFilter, setDayFilter] = useState<string>('all');
   const [selectedRange, setSelectedRange] = useState<DateRange | undefined>(undefined);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<{
@@ -150,9 +153,6 @@ export default function MemberAssignments() {
   const { toast } = useToast();
 
   const member = useMemo(() => allUsers.find(u => u.uid === memberId), [allUsers, memberId]);
-
-  // Show today's assignments + still-active from any date
-  const activeStatuses = ['assigned', 'in_progress', 'editing'];
 
   useEffect(() => {
     const statusParam = searchParams.get('status');
@@ -178,9 +178,10 @@ export default function MemberAssignments() {
 
     setSelectedRange(undefined);
     const dayParam = searchParams.get('day');
-    setDayFilter(isValidDayFilter(dayParam) ? dayParam : '0');
+    setDayFilter(isValidDayFilter(dayParam) ? dayParam : 'all');
   }, [searchParams, memberId]);
 
+  const todayStr = useToday();
   const recentDays = useMemo(() => {
     const days: { date: Date; dateStr: string; label: string }[] = [];
     for (let i = 0; i < 5; i++) {
@@ -193,7 +194,8 @@ export default function MemberAssignments() {
       days.push({ date: startOfDay(d), dateStr: format(d, 'yyyy-MM-dd'), label });
     }
     return days;
-  }, []);
+    // Rebuilt when the day turns over, so "Today" on a page left open overnight is today.
+  }, [todayStr]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Open verify dialog automatically if "verify" param exists in URL
   useEffect(() => {
@@ -219,17 +221,11 @@ export default function MemberAssignments() {
 
     // Date filter
     if (selectedRange?.from) {
-      result = result.filter(a => isDateWithinRange(a.date, selectedRange));
+      result = result.filter(a => isDateWithinRange(workCountsOn(a), selectedRange));
     } else if (dayFilter !== 'all') {
-      const dayIndex = parseInt(dayFilter);
-      const dayDateStr = recentDays[dayIndex]?.dateStr;
-      if (dayIndex === 0) {
-        const todayTasks = result.filter(a => a.date === dayDateStr);
-        const incomingPast = result.filter(a => a.date !== dayDateStr && activeStatuses.includes(a.status));
-        result = [...todayTasks, ...incomingPast];
-      } else if (dayDateStr) {
-        result = result.filter(a => a.date === dayDateStr);
-      }
+      // That day's ads and nothing else: "Today" used to add every open ad of earlier days.
+      const dayDateStr = recentDays[parseInt(dayFilter)]?.dateStr;
+      if (dayDateStr) result = assignedOnDay(result, dayDateStr);
     }
 
     return result.sort((a, b) => (b.assignedAt?.seconds || 0) - (a.assignedAt?.seconds || 0));
@@ -646,7 +642,7 @@ export default function MemberAssignments() {
           )}
           <DashboardDateRangePicker value={selectedRange} onSelect={(range) => { setSelectedRange(normalizeDateRange(range)); if (range?.from) setDayFilter('all'); }} />
           {(selectedRange?.from || dayFilter !== 'all') && (
-            <button onClick={() => { setSelectedRange(undefined); setDayFilter('0'); }} className="text-xs text-muted-foreground hover:text-foreground">Clear</button>
+            <button onClick={() => { setSelectedRange(undefined); setDayFilter('all'); }} className="text-xs text-muted-foreground hover:text-foreground">Clear</button>
           )}
           <button
             onClick={() => handleVerifyAll(completedVisibleAssignments)}
@@ -668,7 +664,7 @@ export default function MemberAssignments() {
             : dayFilter === 'all'
               ? 'Showing all assignments'
               : dayFilter === '0'
-                ? 'Showing today\'s assignments + active items from past days'
+                ? 'Showing assignments from today'
                 : `Showing assignments from ${recentDays[parseInt(dayFilter)]?.label}`}
         </p>
         <ViewToggle mode={view} onChange={setView} />

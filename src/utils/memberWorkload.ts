@@ -1,4 +1,5 @@
 import type { AppUser, WorkAssignment } from '@/types';
+import { isPendingWork } from '@/utils/assignmentDays';
 
 /**
  * The Team Workload wall, built once and shared by the tech admin's and the team leader's Work
@@ -13,8 +14,10 @@ import type { AppUser, WorkAssignment } from '@/types';
  *     or verified — it all shows. Hiding verified work made a busy member's card empty out the
  *     moment their ads were approved, which read as "this person did nothing".
  *
- * The live/verified distinction is still carried, as counts, so the card can lead with what still
- * needs doing without pretending finished work never happened.
+ * What is still owed is carried as counts, so the card can lead with it without pretending finished
+ * work never happened. Owed = the member has not handed it in (`assignmentDays.isPendingWork`); work
+ * waiting for approval is counted apart (`toVerifyCount`). Until 2026-12-23 it was counted as active, so
+ * a member who had finished everything still showed pending ads.
  */
 
 /** How many of a member's most recent assignments a card lists before collapsing into a "+N". */
@@ -43,15 +46,16 @@ export function assignedAtMs(a: WorkAssignment): number {
   return Number.isFinite(day) ? day : 0;
 }
 
-/** Work that has left the queue. Everything else is still someone's job to finish. */
-export const isVerified = (a: WorkAssignment) => a.status === 'verified';
-
 export interface MemberWorkload {
   member: AppUser;
   /** The member's most recent work, newest first, whatever its status. */
   assignments: WorkAssignment[];
-  /** How many of the member's assignments are still live (not yet verified). */
+  /** Everything on record for the member, newest first: the card's date-wise list. */
+  all: WorkAssignment[];
+  /** How many ads the member still owes (not handed in yet). */
   activeCount: number;
+  /** Handed in, waiting for the admin's or team leader's approval. */
+  toVerifyCount: number;
   /** Rupee value of that live work — what this member is currently holding. */
   activeValue: number;
   /** Everything on record for the member, so a card can say how much sits behind the cap. */
@@ -80,11 +84,13 @@ export function buildMemberWorkload(
   return members
     .map(member => {
       const all = [...(byMember.get(member.uid) ?? [])].sort((x, y) => assignedAtMs(y) - assignedAtMs(x));
-      const live = all.filter(a => !isVerified(a));
+      const live = all.filter(isPendingWork);
       return {
         member,
         assignments: all.slice(0, limit),
+        all,
         activeCount: live.length,
+        toVerifyCount: all.filter(a => a.status === 'completed').length,
         activeValue: live.reduce((sum, a) => sum + (a.totalPrice || 0), 0),
         totalCount: all.length,
       };

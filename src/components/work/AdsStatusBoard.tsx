@@ -23,27 +23,29 @@ import type { AppUser, Order, WorkAssignment } from '@/types';
  */
 
 type StatusKey = 'unassigned' | 'assigned' | 'in_progress' | 'completed' | 'verified';
-/** `all` is the Total tile — every ad in the period, so a total can always be checked. */
-type BucketKey = StatusKey | 'all';
+/**
+ * `all` is the Total tile — every ad in the period, so a total can always be checked. `older` is the
+ * work still open from outside the chosen date (the line under the tiles' explanation).
+ */
+type BucketKey = StatusKey | 'all' | 'older';
 
 /**
  * Each tile answers one of two different questions, and which one is not a detail — it is the
  * whole meaning of the number.
  *
- *   'period' — what HAPPENED in the selected span. Total, Completed and Verified: "how did today go".
- *   'all'    — what is STILL OWED, whatever date is showing. Not assigned, Assigned, In progress.
+ *   'period' — the ads handed out in the selected span, by how far they got.
+ *   'all'    — orders nobody is on yet, whatever date is showing: they were never handed out on any day.
  *
- * Outstanding work must never hide behind a date: an order that came in on Tuesday and still has
- * nobody on it is exactly the thing a lead opens this board to find, and filtering it to "today"
- * is how it goes unnoticed for a week. Equally, "Completed" filtered to all-time would just be a
- * lifetime tally and tell you nothing about the day.
+ * Assigned and In progress follow the date since 2026-12-23 (owner): choosing Today showed every open ad
+ * of every earlier day, so "what did we give today?" had no answer. Outstanding work must still never
+ * hide behind a date, so the open ads from other days are one tap away in the line above the tiles.
  */
 type TileScope = 'period' | 'all';
 
 const BUCKETS: { key: StatusKey; label: string; hint: string; icon: any; tone: string; scope: TileScope }[] = [
   { key: 'unassigned', label: 'Not assigned', scope: 'all', hint: 'Waiting in Orders — nobody is on them yet. Everything outstanding, whatever date is showing.', icon: Inbox, tone: 'text-amber-500 border-amber-500/30 bg-amber-500/10' },
-  { key: 'assigned', label: 'Assigned', scope: 'all', hint: 'Handed out, not started. Everything outstanding, whatever date is showing.', icon: ClipboardList, tone: 'text-blue-500 border-blue-500/30 bg-blue-500/10' },
-  { key: 'in_progress', label: 'In progress', scope: 'all', hint: 'Being worked on right now. Everything outstanding, whatever date is showing.', icon: Clock, tone: 'text-yellow-500 border-yellow-500/30 bg-yellow-500/10' },
+  { key: 'assigned', label: 'Assigned', scope: 'period', hint: 'Handed out in this period, not started yet', icon: ClipboardList, tone: 'text-blue-500 border-blue-500/30 bg-blue-500/10' },
+  { key: 'in_progress', label: 'In progress', scope: 'period', hint: 'Handed out in this period, being worked on', icon: Clock, tone: 'text-yellow-500 border-yellow-500/30 bg-yellow-500/10' },
   { key: 'completed', label: 'Completed', scope: 'period', hint: 'Delivered in this period, awaiting your approval', icon: CheckCircle2, tone: 'text-green-500 border-green-500/30 bg-green-500/10' },
   { key: 'verified', label: 'Verified', scope: 'period', hint: 'Approved and closed in this period', icon: ShieldCheck, tone: 'text-emerald-500 border-emerald-500/30 bg-emerald-500/10' },
 ];
@@ -110,7 +112,9 @@ export default function AdsStatusBoard({
   /** Work with no sale behind it: the one honest reason this board and Orders can differ. */
   const standalone = useMemo(() => standaloneCount(pipeline), [pipeline]);
 
-  const buckets = useMemo(() => {
+  const { buckets, older } = useMemo(() => {
+    /** Open work from outside the chosen date. */
+    const older: BucketItem[] = [];
     const out: Record<StatusKey, BucketItem[]> = {
       unassigned: [], assigned: [], in_progress: [], completed: [], verified: [],
     };
@@ -128,10 +132,10 @@ export default function AdsStatusBoard({
       const orderMs = o?.createdAt?.seconds ? o.createdAt.seconds * 1000 : undefined;
       const day = a ? workCountsOn(a) : orderMs ? format(new Date(orderMs), 'yyyy-MM-dd') : undefined;
 
-      // Still-owed tiles ignore the date; finished tiles are what the date is for.
-      if (SCOPE_OF.get(key) === 'period' && !withinPeriod(day, period)) continue;
+      const outside = SCOPE_OF.get(key) === 'period' && !withinPeriod(day, period);
+      if (outside && key !== 'assigned' && key !== 'in_progress') continue;
 
-      out[key].push({
+      (outside ? older : out[key]).push({
         id: rec.id,
         business: a?.businessName || a?.clientName || a?.displayTitle || o?.businessName || 'Unnamed client',
         category: a?.category || o?.category || '',
@@ -154,8 +158,9 @@ export default function AdsStatusBoard({
     for (const key of Object.keys(out) as StatusKey[]) {
       out[key].sort((x, y) => (x.takenAtMs ?? 0) - (y.takenAtMs ?? 0));
     }
+    older.sort((x, y) => (x.takenAtMs ?? 0) - (y.takenAtMs ?? 0));
 
-    return out;
+    return { buckets: out, older };
   }, [pipeline, period, nameOf]);
 
   const counts = useMemo(
@@ -166,9 +171,9 @@ export default function AdsStatusBoard({
   /**
    * Total is "ads that landed in this period" — every status, but only inside the date.
    *
-   * Deliberately NOT the sum of the tiles. Three of them are all-time, so adding them up produced
-   * today's finished work plus every pending job ever, which is not a total of anything. It is
-   * recomputed from the same lists instead, so the number always means one clear thing.
+   * Deliberately NOT the sum of the tiles: Not assigned is all-time, so adding it up would mix today's
+   * ads with every waiting order. It is recomputed from the same lists instead, so the number always
+   * means one clear thing.
    */
   const allItems = useMemo(() => {
     const items = BUCKETS.flatMap(b => buckets[b.key]).filter(i => withinPeriod(i.when, period));
@@ -178,8 +183,10 @@ export default function AdsStatusBoard({
 
   const open = openBucket === 'all'
     ? { key: 'all' as const, label: 'All ads', hint: 'Everything that landed in this period', icon: Activity }
-    : openBucket ? BUCKETS.find(b => b.key === openBucket)! : null;
-  const openItems = openBucket === 'all' ? allItems : openBucket ? buckets[openBucket] : [];
+    : openBucket === 'older'
+      ? { key: 'older' as const, label: 'Pending from other days', hint: 'Assigned outside the selected date and not finished yet', icon: Clock }
+      : openBucket ? BUCKETS.find(b => b.key === openBucket)! : null;
+  const openItems = openBucket === 'all' ? allItems : openBucket === 'older' ? older : openBucket ? buckets[openBucket] : [];
 
   return (
     <div className="rounded-2xl border border-border/70 bg-card/80 p-3 md:p-4 shadow-sm space-y-3">
@@ -209,13 +216,18 @@ export default function AdsStatusBoard({
       {/* Says once, plainly, which tiles follow the date and which do not — a number that ignores
           the filter above it looks like a bug until you know why. */}
       <p data-test="scope-note" className="text-[11px] leading-relaxed text-muted-foreground">
-        <span className="font-medium text-foreground">Total</span>,{' '}
-        <span className="font-medium text-foreground">Completed</span> and{' '}
-        <span className="font-medium text-foreground">Verified</span> are for the selected date.{' '}
-        <span className="font-medium text-amber-600 dark:text-amber-400">Not assigned</span>,{' '}
-        <span className="font-medium text-amber-600 dark:text-amber-400">Assigned</span> and{' '}
-        <span className="font-medium text-amber-600 dark:text-amber-400">In progress</span> show
-        everything still pending, so nothing from an earlier day is missed.
+        The numbers are the ads assigned on the selected date.{' '}
+        <span className="font-medium text-amber-600 dark:text-amber-400">Not assigned</span> shows every
+        waiting order, whatever the date.
+        {older.length > 0 && (
+          <>
+            {' '}
+            <button type="button" data-test="older-pending" onClick={() => setOpenBucket('older')}
+              className="font-medium text-amber-600 underline underline-offset-2 hover:no-underline dark:text-amber-400">
+              {older.length} {older.length === 1 ? 'ad' : 'ads'} from other days still pending
+            </button>
+          </>
+        )}
         {/* The only way these tiles can differ from the Orders queue, said out loud so the gap is
             never a mystery someone has to reverse-engineer. */}
         {standalone > 0 && (
@@ -294,7 +306,7 @@ export default function AdsStatusBoard({
                         {categoryLabel(item.category)}
                       </span>
                       {/* In the Total view the status is the whole point, so it's always shown. */}
-                      {openBucket === 'all' && (
+                      {(openBucket === 'all' || openBucket === 'older') && (
                         <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${meta.tone}`}>
                           {meta.label}
                         </span>

@@ -1,11 +1,11 @@
 import {
-  addDoc, collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where,
+  addDoc, collection, doc, getDoc, getDocs, getDocsFromServer, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { recordAudit } from "./auditLog";
 import { sendNotification } from "./notifications";
 import { fetchPayrollConfig } from "./payroll";
-import { attendanceKey, clearAttendanceOverride, isSunday, setAttendanceOverride, type AttendanceStatus } from "./techAttendance";
+import { attendanceKey, isSunday, setAttendanceOverride, type AttendanceStatus } from "./techAttendance";
 import { formatDayCount, payPeriodForDate, payPeriodForMonth, periodDates } from "@/utils/payrollEngine";
 import {
   splitLeaveDays, describeLeaveSplit, isWholeDaySplit, type LeaveMark, type LeaveSplit,
@@ -146,6 +146,56 @@ function requestInWords(request: Pick<LeaveRequest, "fromDate" | "toDate" | "dur
   return `leave ${request.fromDate}${request.toDate !== request.fromDate ? ` → ${request.toDate}` : ""}`;
 }
 
+/**
+ * ── Dates that cannot be a real leave (2026-12-23) ──
+ * The form's date box takes a year typed as "26", which it stores as the year 0026. One such request, "0026 → 24 Dec
+ * 2026", was approved; the approval wrote Leave on two days and Absent on every other working day of every pay period
+ * up to that date, over months the member had checked in and been paid for. And because its From was centuries back, Leave
+ * history (which looked at From only) never showed it, so nobody could see why. A leave is therefore at most
+ * MAX_LEAVE_SPAN days long, is asked for within MAX_LEAVE_PAST days of its first day, and starts within a year from now.
+ * The form, the submit and the approval all ask here. Pure.
+ */
+export const MAX_LEAVE_SPAN = 62;
+export const MAX_LEAVE_PAST = 62;
+const MAX_LEAVE_AHEAD = 366;
+
+/** Days since 1970 of a yyyy-MM-dd, the year taken as written (`new Date(26, …)` would read year 26 as 1926). */
+function dayNumber(dateStr: string): number {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const t = new Date(0);
+  t.setUTCFullYear(y, m - 1, d);
+  return Math.round(t.getTime() / 86_400_000);
+}
+
+/** Longer than any real leave: its days are never counted or written, only undone. */
+export const isImpossibleLeave = (r: Pick<LeaveRequest, "fromDate" | "toDate">): boolean =>
+  dayNumber(r.toDate || r.fromDate) - dayNumber(r.fromDate) + 1 > MAX_LEAVE_SPAN;
+
+/** Why these dates cannot be asked for, in words for the member; null when they can. */
+export function leaveDatesProblem(fromDate: string, toDate: string, today: string): string | null {
+  const from = dayNumber(fromDate);
+  const now = dayNumber(today);
+  if (now - from > MAX_LEAVE_PAST || from - now > MAX_LEAVE_AHEAD) {
+    return `Check the year: the From date is ${fromDate}. Leave can start at most ${MAX_LEAVE_PAST} days back and within one year from today.`;
+  }
+  if (isImpossibleLeave({ fromDate, toDate })) {
+    return `Check the dates: ${fromDate} to ${toDate} is longer than ${MAX_LEAVE_SPAN} days. Ask for a longer leave in parts.`;
+  }
+  return null;
+}
+
+/** The days a request covers for a list to print; for impossible dates, the days its approval really recorded. */
+export const leaveDaysShown = (r: LeaveRequest): number =>
+  isHalfDayLeave(r) ? 0.5
+    : isImpossibleLeave(r) ? (r.leaveDates?.length ?? 0) + (r.absentDates?.length ?? 0)
+      : requestWorkingDates(r).length;
+
+/** Today as yyyy-MM-dd on this device. */
+const localToday = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 /** Every date in an inclusive range. */
 export function datesBetween(fromDate: string, toDate: string): string[] {
   const out: string[] = [];
@@ -203,15 +253,18 @@ export function watchPendingLeaveRequests(cb: (requests: LeaveRequest[]) => void
   );
 }
 
-/** Live leave requests across all members for a given pay period. */
+/**
+ * Live leave requests across all members that touch a range of days. Asked by `toDate` and trimmed by `fromDate`, so a
+ * request that began before the range but reaches into it is listed too (until 2026-12-23 it was not).
+ */
 export function watchLeaveRequestsInRange(
   startDate: string,
   endDate: string,
   cb: (requests: LeaveRequest[]) => void,
 ): () => void {
   return onSnapshot(
-    query(collection(db, "leave_requests"), where("fromDate", ">=", startDate), where("fromDate", "<=", endDate)),
-    snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() } as LeaveRequest))),
+    query(collection(db, "leave_requests"), where("toDate", ">=", startDate)),
+    snap => cb(snap.docs.map(d => ({ id: d.id, ...d.data() } as LeaveRequest)).filter(r => r.fromDate <= endDate)),
     error => {
       console.error("Leave range listener failed:", error);
       cb([]);
@@ -287,6 +340,9 @@ async function submitWorkFromHome(member: Pick<AppUser, "uid" | "name">, input: 
   const reason = input.reason.trim();
   if (!reason) throw new Error("Write a reason for working from home.");
 
+  const impossible = leaveDatesProblem(input.fromDate, input.toDate || input.fromDate, localToday());
+  if (impossible) throw new Error(impossible);
+
   const policy = await fetchPayrollConfig();
   const quota = workFromHomeQuotaOf(policy);
   // One rule with the form: every day in range, each within its own pay period's quota (2026-12-16).
@@ -328,6 +384,8 @@ export async function submitLeaveRequest(
   const halfDay = input.duration === "half_day";
   // A half day is one date: the day the member works half of.
   const toDate = halfDay ? input.fromDate : input.toDate;
+  const impossible = leaveDatesProblem(input.fromDate, toDate, localToday());
+  if (impossible) throw new Error(impossible);
   const days = leaveWorkingDates(input.fromDate, toDate);
   if (days.length === 0) {
     throw new Error(halfDay
@@ -388,7 +446,7 @@ export function approvedLeaveOnRequests(requests: LeaveRequest[], excludeRequest
   const out: LeaveOnRecord = { full: [], half: [] };
   for (const r of requests) {
     // A work-from-home day (2026-11-30) is not leave.
-    if (r.status !== "approved" || r.id === excludeRequestId || isWorkFromHome(r)) continue;
+    if (r.status !== "approved" || r.id === excludeRequestId || isWorkFromHome(r) || isImpossibleLeave(r)) continue;
     // Days this request itself booked as absence are not leave and never were.
     const absent = new Set(r.absentDates || []);
     const days = requestWorkingDates(r).filter(date => !absent.has(date));
@@ -485,6 +543,10 @@ export async function approveLeaveRequest(
 ): Promise<LeaveSplit> {
   // Never settle a work-from-home day against the leave allowance — it has its own approval.
   if (isWorkFromHome(request)) throw new Error("A work-from-home request is approved with approveWorkFromHome.");
+  // A request already in the list may predate the check at submit, or come from an old app on somebody's phone.
+  if (isImpossibleLeave(request)) {
+    throw new Error(`The dates look wrong (${request.fromDate} to ${request.toDate}). Reject it and ask for a new request.`);
+  }
   const halfDay = isHalfDayLeave(request);
   const days = requestWorkingDates(request);
   const [policy, used, link] = await Promise.all([
@@ -686,26 +748,19 @@ export function approvalMarks(
  * leave phantom leave days silently reducing someone's salary — but ONLY a day still holding the
  * mark the approval put there. It used to clear every day of the request, so a day an admin had
  * since corrected by hand (Leave → Present, say) was wiped back to whatever the check-ins said.
- * If a day cannot be read, it is cleared, as before. A half-day request's day is cleared only while it
- * still holds the `half_leave` or `half` its approval wrote (`approvalMarks` reads `duration`).
+ *
+ * A day that ANOTHER approved request also covers goes back to that request's own mark, not to the check-in: the
+ * approval being undone had written over it (2026-12-23). The member's marks are read once, from the server (a
+ * half-loaded cache would undo half a request), and written in batches; the request turns pending only after all of
+ * them, so an undo that fails part-way can simply be pressed again.
+ *
+ * Returns how many days it took back.
  */
 export async function undoLeaveDecision(
   request: LeaveRequest,
   actor: { uid: string; name?: string },
-): Promise<void> {
-  if (request.status === "approved") {
-    const marks = approvalMarks(request);
-    await Promise.all([...marks].map(async ([date, wrote]) => {
-      try {
-        const snap = await getDoc(doc(db, "attendance", attendanceKey(request.memberId, date)));
-        if (!snap.exists()) return;
-        if ((snap.data() as { status?: string }).status !== wrote) return; // changed by hand since — keep it
-      } catch {
-        // Unreadable: clear it, the old behaviour — a phantom leave day costs someone pay.
-      }
-      await clearAttendanceOverride(request.memberId, date);
-    }));
-  }
+): Promise<number> {
+  const undone = request.status === "approved" ? await takeBackMarks(request, actor) : 0;
 
   await updateDoc(doc(db, "leave_requests", request.id), {
     status: "pending" satisfies LeaveStatus,
@@ -719,8 +774,52 @@ export async function undoLeaveDecision(
     month: request.month,
     summary: `Undid the ${request.status} decision on ${request.memberName}'s ${requestNoun(request)} ${request.fromDate}`,
     before: { status: request.status },
-    after: { status: "pending" },
+    after: { status: "pending", daysTakenBack: undone },
   });
+  return undone;
+}
+
+/** The mark the approval of `request` wrote on `date` — `approvalMarks` for one day, without walking the whole range. */
+function markWrittenOn(request: LeaveRequest, absent: ReadonlySet<string>, date: string): AttendanceStatus | null {
+  const lastDate = isHalfDayLeave(request) ? request.fromDate : request.toDate;
+  if (date < request.fromDate || date > lastDate || isSunday(date)) return null;
+  if (isWorkFromHome(request)) return "work_from_home";
+  if (isHalfDayLeave(request)) return absent.has(date) ? "half" : "half_leave";
+  return absent.has(date) ? "absent" : "leave";
+}
+
+async function takeBackMarks(request: LeaveRequest, actor: { uid: string; name?: string }): Promise<number> {
+  const [marks, requests] = await Promise.all([
+    getDocsFromServer(query(collection(db, "attendance"), where("memberId", "==", request.memberId))),
+    memberRequests(request.memberId),
+  ]);
+  const absent = new Set(request.absentDates || []);
+  const days = marks.docs
+    .map(d => d.data() as { date?: string; status?: string })
+    .filter(m => !!m.date && m.status === markWrittenOn(request, absent, m.date))
+    .map(m => m.date as string);
+
+  const others = new Map<string, AttendanceStatus>();
+  for (const r of requests) {
+    if (r.id === request.id || r.status !== "approved" || isImpossibleLeave(r)) continue;
+    approvalMarks(r).forEach((status, date) => others.set(date, status));
+  }
+
+  // 500 writes is a batch's limit.
+  for (let i = 0; i < days.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const date of days.slice(i, i + 400)) {
+      const ref = doc(db, "attendance", attendanceKey(request.memberId, date));
+      const other = others.get(date);
+      if (!other) batch.delete(ref);
+      else batch.set(ref, {
+        memberId: request.memberId, memberName: request.memberName || "", date, month: date.slice(0, 7), status: other,
+        markedBy: actor.uid, markedByName: actor.name || "", markedAt: serverTimestamp(),
+      }, { merge: true });
+    }
+    await batch.commit();
+  }
+  return days.length;
 }
 
 /** Employee withdraws their own request before it's decided. */

@@ -23,6 +23,7 @@ import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 const VideoCallManager = lazy(() => import("@/components/chat/VideoCallManager"));
 const DailyCheckinPrompt = lazy(() => import("@/components/attendance/DailyCheckinPrompt"));
 const DailyOpsPrompt = lazy(() => import("@/components/daily-ops/DailyOpsPrompt"));
+const UnfinishedAdsPrompt = lazy(() => import("@/components/work/UnfinishedAdsPrompt"));
 const ProfileCompletionPrompt = lazy(() => import("@/components/profile/ProfileCompletionPrompt"));
 const MandatoryAgreementGate = lazy(() => import("@/components/agreement/MandatoryAgreementGate"));
 const UpdatePopup = lazy(() => import("@/components/layout/UpdatePopup"));
@@ -168,6 +169,8 @@ export default function AppLayout({ allowedRoles }: AppLayoutProps) {
             {user.role === "tech_member" && !user.externalCreator && <DailyCheckinPrompt />}
             {/* Daily Operations (2026-12-05): the morning plan, after the check-in; it decides who it is for. */}
             {(user.role === "tech_member" || user.role === "tech_team_leader") && !user.externalCreator && <DailyOpsPrompt />}
+            {/* Ads from earlier days still not marked complete (2026-12-23): once a day, after the check-in. */}
+            {user.role === "tech_member" && !user.externalCreator && <UnfinishedAdsPrompt />}
             {/* Asks employees once a day for whatever the company still needs from them, until it
                 has it all. Decides for itself who it applies to — see utils/profileCompletion. */}
             <ProfileCompletionPrompt />

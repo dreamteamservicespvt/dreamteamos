@@ -5,7 +5,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
-  approveLeaveRequest, approveWorkFromHome, isHalfDayLeave, isWorkFromHome, leaveDurationLabel, rejectLeaveRequest,
+  approveLeaveRequest, approveWorkFromHome, isHalfDayLeave, isImpossibleLeave, isWorkFromHome, leaveDurationLabel, rejectLeaveRequest,
   requestWorkingDates, undoLeaveDecision, watchPendingLeaveRequests,
 } from "@/services/leave";
 import { splitLeaveDays, describeLeaveSplit, isWholeDaySplit } from "@/utils/leaveAllowance";
@@ -182,9 +182,11 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
           {visible.map(request => {
             const half = isHalfDayLeave(request);
             const wfh = isWorkFromHome(request);
-            const days = requestWorkingDates(request);
+            // A year typed wrong (2026-12-23): nothing is counted, Approve is off, and the full dates say what is wrong.
+            const impossible = isImpossibleLeave(request);
+            const days = impossible ? [] : requestWorkingDates(request);
             // Work from home uses no allowance, so it has no paid / unpaid split to warn about.
-            const split = wfh ? null : splitFor(request);
+            const split = wfh || impossible ? null : splitFor(request);
             const busy = busyId === request.id;
             return (
               <div key={request.id} data-test="leave-approval-row" className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
@@ -206,7 +208,7 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
                         {day(request.fromDate)}
                         {!half && !wfh && request.toDate !== request.fromDate && ` – ${day(request.toDate)}`}
                       </span>
-                      {wfh ? " · works from home that day" : half ? " · one half of the day off" : <>{" · "}{days.length} working day{days.length === 1 ? "" : "s"}</>}
+                      {wfh ? " · works from home that day" : half ? " · one half of the day off" : impossible ? null : <>{" · "}{days.length} working day{days.length === 1 ? "" : "s"}</>}
                       {split && split.unpaidDays > 0 && (
                         <>
                           {" · "}
@@ -220,6 +222,11 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
                       )}
                     </span>
                   </p>
+                  {impossible && (
+                    <p data-test="leave-impossible" className="mt-0.5 text-xs font-semibold text-destructive">
+                      The dates look wrong: {request.fromDate} to {request.toDate}. Reject it and ask for a new request.
+                    </p>
+                  )}
                   {request.reason && (
                     <p className="mt-0.5 text-xs text-muted-foreground">{request.reason}</p>
                   )}
@@ -233,7 +240,7 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
                     <X className="h-3.5 w-3.5" /> Reject
                   </button>
                   <button
-                    onClick={() => handleApprove(request)} disabled={busy}
+                    onClick={() => handleApprove(request)} disabled={busy || impossible}
                     className="flex h-9 items-center gap-1.5 rounded-xl bg-success px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                   >
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}

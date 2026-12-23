@@ -33,6 +33,8 @@ export type PopupKind =
   | "agreement"
   /** Daily Operations: the morning plan (2026-12-05), after the check-in. */
   | "daily_ops"
+  /** Ads from earlier days the member never marked complete (2026-12-23), once a day after the check-in. */
+  | "unfinished_ads"
   | "profile"
   | "update"
   | "birthday"

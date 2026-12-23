@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarPlus, Check, Clock3, Loader2, X } from "lucide-r
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import {
-  approvedLeaveOnRequests, cancelLeaveRequest, workFromHomeDaysFor, isHalfDayLeave, isWorkFromHome, leaveWorkingDates, periodMonthFor,
+  approvedLeaveOnRequests, cancelLeaveRequest, workFromHomeDaysFor, isHalfDayLeave, isWorkFromHome, leaveDatesProblem, leaveDaysShown, leaveWorkingDates, periodMonthFor,
   requestWorkingDates, submitLeaveRequest, watchMemberLeaveRequests, workFromHomeQuotaOf, workFromHomeTaken,
 } from "@/services/leave";
 import { isSunday } from "@/services/techAttendance";
@@ -144,6 +144,10 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
    */
   const preview = useMemo(() => {
     if (!form.fromDate) return null;
+    // A year typed as "26" is the year 0026 (2026-12-23). Asked before any day is listed: the range could be centuries.
+    const lastDate = halfDay ? form.fromDate : (form.toDate || form.fromDate);
+    const impossible = leaveDatesProblem(form.fromDate, lastDate, format(new Date(), "yyyy-MM-dd"));
+    if (impossible) return { days: [] as string[], split: null, invalid: impossible };
     // Work from home: one working day, within the period's two (pending requests count).
     if (wfh) {
       // From → To (2026-12-16): the same rule the submit uses, each day in its own pay period.
@@ -388,20 +392,20 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
       ) : (
         <div className="divide-y divide-border">
           {requests.slice(0, 6).map(r => {
-            const days = requestWorkingDates(r);
+            const count = leaveDaysShown(r);
             return (
               <div key={r.id} data-test="leave-history-row" className="flex flex-wrap items-center gap-3 px-4 py-3 md:px-5">
                 <div className="min-w-0 flex-1">
                   {isWorkFromHome(r) ? (
                     <p className="text-sm font-medium text-foreground">Work from home · {day(r.fromDate)}{r.toDate && r.toDate !== r.fromDate ? ` – ${day(r.toDate)}` : null}
-                      {days.length > 1 && <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">{days.length} days</span>}</p>
+                      {count > 1 && <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">{count} days</span>}</p>
                   ) : isHalfDayLeave(r) ? (
                     <p className="text-sm font-medium text-foreground">Half day · {day(r.fromDate)}</p>
                   ) : (
                     <p className="text-sm font-medium text-foreground">
                       {day(r.fromDate)}{r.toDate !== r.fromDate && ` – ${day(r.toDate)}`}
                       <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
-                        {days.length} day{days.length === 1 ? "" : "s"}
+                        {count} day{count === 1 ? "" : "s"}
                       </span>
                     </p>
                   )}

@@ -910,7 +910,7 @@ export default function WorkAssign() {
           <div className="flex items-center gap-2 mb-2">
             <Users className="w-4 h-4 text-muted-foreground" />
             <h3 className="font-semibold text-foreground text-sm">Team Workload</h3>
-            <span className="text-[10px] text-muted-foreground">{totalActive} active across {memberWorkload.length} members</span>
+            <span className="text-[10px] text-muted-foreground">{totalActive} pending across {memberWorkload.length} members</span>
             <button onClick={() => navigate('/tech-admin/work-reports')}
               className="ml-auto flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg border bg-background text-muted-foreground border-border hover:text-foreground hover:bg-accent/50 transition-colors">
               <History className="w-3.5 h-3.5" />
@@ -935,7 +935,9 @@ export default function WorkAssign() {
                 key={w.member.uid}
                 member={w.member}
                 assignments={w.assignments}
+                allAssignments={w.all}
                 activeCount={w.activeCount}
+                toVerifyCount={w.toVerifyCount}
                 activeValue={w.activeValue}
                 totalCount={w.totalCount}
                 checkin={todayCheckins.get(w.member.uid)}

@@ -4,6 +4,25 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-23 (evening) — Work Assign: a date means that day, the card opens its days, true pending; leave dates that cannot be
+
+Owner (spoken, with two team members): on Work Assign "Today" listed everything, not what was given today; the arrow on a member's card should
+open downwards, date by date, with the ad names and a tick or a cross; people with nothing left still showed a pending count; old videos never
+marked complete should pop up for the member; and one member's attendance, past months too, had turned to Absent though they had checked in.
+
+**Causes.** (1) The day filter added every open ad of other days on purpose. (2) An ad the member had finished stayed "active" until an admin
+verified it. (3) Attendance, read live and read only: in every pay period looked at (back to Dec 2025, before the member joined) the first two
+working days were Leave and the rest Absent, all as marks; the check-ins themselves are all there. That is what approving ONE leave request whose
+From year was mistyped (year 26) writes. The request itself was not seen: Leave history looked only at From dates, so it did not list it.
+
+**Built.** `utils/assignmentDays`; `AssignedDaysList` under `MemberWorkloadCard`; `activeCount` / `toVerifyCount`; `UnfinishedAdsPrompt` (popup kind
+`unfinished_ads`); the same day rule on `AdsStatusBoard` and in `MemberHistory`. Leave: `leaveDatesProblem` at the form, at saving and at approval; the
+overlap query; Undo in Leave history, which gives back only what that approval wrote.
+
+**Tested.** New: `assignmentDaysDec23`, `unfinishedAdsDec23`, `memberCardDaysDec23`, `leaveDatesDec23`; changed: `memberWorkload` (the new meaning of pending),
+`workFromHomeRequestNov30` (its clock is July now, its July dates are refused in December). In a browser on made-up data, phone and desktop
+widths, light and dark, Chrome and the iPhone engine. Not against live Firebase. **Open:** the live attendance has not been changed.
+
 ## 2026-12-23 — Money, part 2: DTS Money on the phone, cash sales, a monthly balance check, Profit & Loss in the same design
 
 Owner (22 Dec, then away: "do everything and push"): a sale paid in cash must go to the Cash account; once a month the balance is checked against

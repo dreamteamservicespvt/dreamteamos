@@ -11,6 +11,7 @@ import { ArrowLeft, BarChart3, FileText, Loader2, TrendingUp, IndianRupee, Video
 import DashboardDayPicker from "@/components/dashboard/DayPicker";
 import { formatCurrency, formatDate, formatTime } from "@/utils/formatters";
 import { salaryFor, termsPeriodOn } from "@/utils/payTerms";
+import { assignedOnDay } from "@/utils/assignmentDays";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 
@@ -65,7 +66,6 @@ export default function TechAdminMemberHistory() {
   }, [memberId]);
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  const activeStatuses = ['assigned', 'in_progress', 'editing'];
 
   const recentDays = useMemo(() => {
     const days: { date: Date; dateStr: string; label: string }[] = [];
@@ -98,23 +98,12 @@ export default function TechAdminMemberHistory() {
   }, [checkins, checkinDayFilter, checkinCalDate, todayStr, recentDays]);
 
   const filteredAssignments = useMemo(() => {
-    let result = [...assignments];
-    if (assignCalDate) {
-      const dateStr = format(assignCalDate, "yyyy-MM-dd");
-      return result.filter((a) => a.date === dateStr);
-    }
-    if (assignDayFilter === "all") return result;
-    const dayIndex = parseInt(assignDayFilter);
-    const dayDateStr = recentDays[dayIndex]?.dateStr;
-    if (dayIndex === 0) {
-      // Today + active from any date
-      const todayTasks = result.filter((a) => a.date === dayDateStr);
-      const activePast = result.filter((a) => a.date !== dayDateStr && activeStatuses.includes(a.status));
-      return [...todayTasks, ...activePast];
-    }
-    if (dayDateStr) return result.filter((a) => a.date === dayDateStr);
-    return result;
-  }, [assignments, assignDayFilter, assignCalDate, recentDays, activeStatuses]);
+    // That day's ads and nothing else: "Today" used to add every open ad of earlier days (2026-12-23).
+    if (assignCalDate) return assignedOnDay(assignments, format(assignCalDate, "yyyy-MM-dd"));
+    if (assignDayFilter === "all") return assignments;
+    const dayDateStr = recentDays[parseInt(assignDayFilter)]?.dateStr;
+    return dayDateStr ? assignedOnDay(assignments, dayDateStr) : assignments;
+  }, [assignments, assignDayFilter, assignCalDate, recentDays]);
 
   const approvedCount = checkins.filter((c) => c.status === "approved").length;
   const totalHours = checkins

@@ -293,6 +293,8 @@ tech admin too).
   mobile drawer, logout) + `Topbar` (notification bell, profile) + `<Suspense><Outlet/></Suspense>`
   + lazy overlays: `VideoCallManager`, `DailyCheckinPrompt` (tech members only),
   `ProfileCompletionPrompt`, `MandatoryAgreementGate`, `UpdatePopup`, `BirthdayGreeting`, `SmmRenewalPopup` (sales members, z-[42]),
+  `UnfinishedAdsPrompt` (tech members, not external creators: ads of earlier days not marked complete, once a day after the
+  check-in, 2026-12-23; `orders-work.md`),
   `SmmStatusCheckPopup` (tech roles — not for people SMM Delivery Control covers, 2026-10-15), and in its own error boundary
   `SmmAlertHost` (the six SMM roles; a light gate that lazy-loads `LiveAlertHost` only while Delivery Control is Live for the
   person: the full-screen SMM alerts, the red bar / studio strip — through the popup coordinator, `urgent` for a critical). It also

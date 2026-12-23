@@ -42,8 +42,13 @@ const wfh = (id: string, fromDate: string, extra: Partial<LeaveRequest> = {}): L
 const mark = (date: string, status: string) =>
   mem.__seed(`attendance/asha_${date}`, { memberId: "asha", date, month: date.slice(0, 7), status });
 
-beforeEach(() => { mem.__reset(); notify.mockClear(); audit.mockClear(); });
-afterEach(() => cleanup());
+beforeEach(() => {
+  // The requests below are for July 2026; since 2026-12-23 a request months away from today is refused.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 6, 13, 11, 0));
+  mem.__reset(); notify.mockClear(); audit.mockClear();
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("the rules", () => {
   it("counts pending + approved work-from-home days per pay period, never leave or rejected ones", () => {

@@ -60,7 +60,9 @@ describe("buildMemberWorkload — the roster", () => {
     );
 
     expect(workload[0].assignments).toHaveLength(4);
-    expect(workload[0].activeCount).toBe(3); // everything except verified
+    // Handed in = not pending any more, approved or not (owner, 2026-12-23).
+    expect(workload[0].activeCount).toBe(2);
+    expect(workload[0].toVerifyCount).toBe(1);
   });
 
   it("counts and prices only live work as active", () => {
