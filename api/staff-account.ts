@@ -15,6 +15,13 @@
  * The caller must be an active staff member. Answers `{ uid }`, or `{ error, code }` with Firebase's client error codes
  * (`auth/email-already-in-use`, `auth/weak-password`, `auth/invalid-email`) so the screens' messages keep working.
  * Only the login is made here; the screens still write `users/{uid}` and the stored password, as before.
+ *
+ * ── One person, two logins (owner, 2026-12-23) ────────────────────────────────────────────────────
+ * A Team Lead login linked to the same person's personal account. `{ action }` instead of a new account:
+ *   `link` `{ leadUid, memberUid }` / `unlink` `{ leadUid }` — a tech admin, both logins in their own team.
+ *   `switch` — a linked person; answers a one-time sign-in for their OTHER login, and only that one.
+ * The link that signs somebody in lives in Firebase Auth (the `dtsLink` claim on both logins), which no browser can
+ * write; `users.personalUid` / `leadUid` are its copy for the screens and are never trusted here.
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import admin from "firebase-admin";
@@ -40,6 +47,80 @@ function clientCode(code: string): string {
   return code || "auth/internal-error";
 }
 
+type Answer = { status: number; body: Record<string, unknown> };
+const refuse = (status: number, error: string, code = "permission-denied"): Answer => ({ status, body: { error, code } });
+
+const LINK_CLAIM = "dtsLink";
+
+/** Sets (or with null removes) the link on a login, keeping any other claim. A login that is gone has nothing to clear. */
+async function setLink(uid: string, other: string | null): Promise<void> {
+  try {
+    const { [LINK_CLAIM]: _old, ...rest } = (await admin.auth().getUser(uid)).customClaims ?? {};
+    await admin.auth().setCustomUserClaims(uid, other ? { ...rest, [LINK_CLAIM]: other } : rest);
+  } catch (err) {
+    if (other || (err as { code?: string }).code !== "auth/user-not-found") throw err;
+  }
+}
+
+const linkOf = async (uid: string): Promise<string> => String((await admin.auth().getUser(uid)).customClaims?.[LINK_CLAIM] ?? "");
+
+/** link / unlink / switch. `null` = not one of these. */
+async function linkedAccounts(action: string, callerUid: string, body: Record<string, unknown>): Promise<Answer | null> {
+  if (!["link", "unlink", "switch"].includes(action)) return null;
+  const db = admin.firestore();
+  const read = async (uid: string) => (uid ? (await db.collection("users").doc(uid).get()).data() : undefined);
+  const caller = await read(callerUid);
+  if (!caller || caller.isActive === false) return refuse(403, "Your account is not active.");
+
+  if (action === "switch") {
+    const target = await linkOf(callerUid);
+    // Both logins must still point at each other, be active, and be one lead and one member of one team.
+    const other = target && (await linkOf(target).catch(() => "")) === callerUid ? await read(target) : undefined;
+    const roles = [caller.role, other?.role].sort().join();
+    if (!other || other.isActive === false || roles !== "tech_member,tech_team_leader" || !caller.createdBy || other.createdBy !== caller.createdBy) {
+      return refuse(403, "This login is not linked to another account. Ask the Tech Admin.");
+    }
+    return { status: 200, body: { uid: target, token: await admin.auth().createCustomToken(target) } };
+  }
+
+  if (caller.role !== "tech_admin") return refuse(403, "Only the Tech Admin can link accounts.");
+  const leadUid = String(body.leadUid ?? "");
+  const lead = await read(leadUid);
+  if (!lead || lead.role !== "tech_team_leader" || lead.createdBy !== callerUid) return refuse(404, "This Team Lead is not in your team.", "not-found");
+
+  if (action === "unlink") {
+    const memberUid = String(lead.personalUid ?? "") || (await linkOf(leadUid).catch(() => ""));
+    const member = await read(memberUid);
+    // The sign-in goes first: if anything fails after it, the worst case is a button that says "not linked".
+    await setLink(leadUid, null);
+    if (memberUid && member?.createdBy === callerUid) await setLink(memberUid, null);
+    const batch = db.batch();
+    batch.update(db.collection("users").doc(leadUid), { personalUid: null });
+    if (member && member.leadUid === leadUid) batch.update(db.collection("users").doc(memberUid), { leadUid: null });
+    await batch.commit();
+    return { status: 200, body: { ok: true } };
+  }
+
+  const memberUid = String(body.memberUid ?? "");
+  const member = await read(memberUid);
+  if (!member || member.role !== "tech_member" || member.createdBy !== callerUid || member.externalCreator) {
+    return refuse(404, "This member is not in your team.", "not-found");
+  }
+  if (lead.isActive === false || member.isActive === false) return refuse(409, "Both accounts must be active.", "failed-precondition");
+  // A link to a Team Lead login that was deleted, or that points elsewhere, holds nobody.
+  const memberBusy = !!member.leadUid && member.leadUid !== leadUid && (await read(String(member.leadUid)))?.personalUid === memberUid;
+  if (memberBusy || (lead.personalUid && lead.personalUid !== memberUid)) {
+    return refuse(409, "One of these accounts is already linked. Unlink it first.", "failed-precondition");
+  }
+  await setLink(leadUid, memberUid);
+  await setLink(memberUid, leadUid);
+  const batch = db.batch();
+  batch.update(db.collection("users").doc(leadUid), { personalUid: memberUid });
+  batch.update(db.collection("users").doc(memberUid), { leadUid });
+  await batch.commit();
+  return { status: 200, body: { ok: true } };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const origin = String(req.headers.origin || "");
   if (ALLOWED_ORIGINS.includes(origin)) {
@@ -61,6 +142,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const body = (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body ?? {}) as Record<string, unknown>;
+  if (body.action) {
+    try {
+      const answer = await linkedAccounts(String(body.action), callerUid, body) ?? refuse(400, "Unknown request.", "invalid-argument");
+      return res.status(answer.status).json(answer.body);
+    } catch (err) {
+      console.error("[staff-account] linked accounts failed:", err);
+      return res.status(500).json({ error: "Could not finish it. Please try again.", code: "internal" });
+    }
+  }
+
   const email = String(body.email ?? "").trim().toLowerCase();
   const password = String(body.password ?? "");
   const role = String(body.role ?? "");

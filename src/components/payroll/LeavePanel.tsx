@@ -10,6 +10,8 @@ import {
 import { isSunday } from "@/services/techAttendance";
 import { isWholeDaySplit, splitLeaveDays, type LeaveSplit } from "@/utils/leaveAllowance";
 import { formatDayCount, formatDays, paidLeaveUsed } from "@/utils/payrollEngine";
+import { notifyLeaveToday } from "@/services/leaveNotice";
+import type { AppUser } from "@/types";
 import type { LeaveDuration, LeaveRequest, LeaveStatus, PayrollConfig, SalaryComputation } from "@/types/payroll";
 
 /**
@@ -99,18 +101,29 @@ interface LeavePanelProps {
    * if the allowance were untouched — while the approval itself counts the attendance record.
    */
   computation: SalaryComputation;
+  /**
+   * Whose leave this is; the signed-in person when absent. A Team Lead applies for their linked personal account
+   * (2026-12-23, `hooks/useAttendancePerson`).
+   */
+  member?: AppUser;
+  /**
+   * The check-in popup's "I'm on leave today" (2026-12-23): only the form, already open on `today`, with no Cancel and
+   * no history. `onSent` is told whether the request makes today a day off; if not, the popup still asks to check in.
+   */
+  today?: { date: string; onSent: (dayOff: boolean) => void };
 }
 
-export default function LeavePanel({ month, config, computation }: LeavePanelProps) {
-  const user = useAuthStore(s => s.user);
+export default function LeavePanel({ month, config, computation, member, today }: LeavePanelProps) {
+  const signedIn = useAuthStore(s => s.user);
+  const user = member ?? signedIn;
   const { toast } = useToast();
 
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!today);
   const [submitting, setSubmitting] = useState(false);
   /** A second tap while the first request is still being written must not send it twice. */
   const inFlight = useRef(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState(() => (today ? { ...EMPTY_FORM, fromDate: today.date } : EMPTY_FORM));
   const halfDay = form.duration === "half_day";
   const wfh = form.duration === "work_from_home";
   /** A half day is one date — no To field. Work from home has From / To since 2026-12-16. */
@@ -199,13 +212,14 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
     inFlight.current = true;
     setSubmitting(true);
     try {
-      await submitLeaveRequest(
+      const toDate = halfDay ? form.fromDate : (form.toDate || form.fromDate);
+      const requestId = await submitLeaveRequest(
         { uid: user.uid, name: user.name },
         wfh
-          ? { fromDate: form.fromDate, toDate: form.toDate || form.fromDate, reason: form.reason, type: "work_from_home" }
+          ? { fromDate: form.fromDate, toDate, reason: form.reason, type: "work_from_home" }
           : {
             fromDate: form.fromDate,
-            toDate: halfDay ? form.fromDate : (form.toDate || form.fromDate),
+            toDate,
             reason: form.reason,
             duration: form.duration as LeaveDuration,
           },
@@ -214,8 +228,21 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
         title: wfh ? "Work from home requested" : halfDay ? "Half-day leave requested" : "Leave requested",
         description: "Your admin or team lead will review it.",
       });
-      setForm(EMPTY_FORM);
-      setOpen(false);
+      const now = format(new Date(), "yyyy-MM-dd");
+      // Leave for today reaches the people planning the day at once (tech side; a sales member's day is not planned here).
+      if (user.role === "tech_member") {
+        void notifyLeaveToday(user, {
+          id: requestId, fromDate: form.fromDate, toDate, reason: form.reason,
+          what: wfh ? "work from home" : halfDay ? "half-day leave" : "leave",
+        }, now);
+      }
+      if (today) {
+        today.onSent(!wfh && !halfDay && form.fromDate <= today.date && toDate >= today.date);
+        setForm({ ...EMPTY_FORM, fromDate: today.date });
+      } else {
+        setForm(EMPTY_FORM);
+        setOpen(false);
+      }
     } catch (error) {
       toast({
         title: "Could not submit",
@@ -262,17 +289,19 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
             Work from home: {wfhUsed} of {wfhQuota} used
           </span>
         </div>
-        <button
-          onClick={() => setOpen(v => !v)}
-          className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          {open ? "Cancel" : "Apply for leave"}
-        </button>
+        {!today && (
+          <button
+            onClick={() => setOpen(v => !v)}
+            className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            {open ? "Cancel" : "Apply for leave"}
+          </button>
+        )}
       </header>
 
       {/* Request form */}
       {open && (
-        <div className="space-y-3 border-b border-border bg-accent/20 px-4 py-4 md:px-5">
+        <div className={`space-y-3 bg-accent/20 px-4 py-4 md:px-5 ${today ? "" : "border-b border-border"}`}>
           {/* How much of a day — asked first, because it decides which dates the form wants. */}
           <div>
             <p id="leave-duration-label" className="mb-1.5 text-[11px] font-medium text-muted-foreground">How long</p>
@@ -384,8 +413,8 @@ export default function LeavePanel({ month, config, computation }: LeavePanelPro
         </div>
       )}
 
-      {/* History */}
-      {requests.length === 0 ? (
+      {/* History: not in the check-in popup, which only takes today's request. */}
+      {today ? null : requests.length === 0 ? (
         <p className="px-4 py-8 text-center text-sm text-muted-foreground md:px-5">
           No leave requests yet.
         </p>

@@ -166,7 +166,8 @@ export default function AppLayout({ allowedRoles }: AppLayoutProps) {
         <ErrorBoundary fallback={null}>
           <Suspense fallback={null}>
             <VideoCallManager />
-            {user.role === "tech_member" && !user.externalCreator && <DailyCheckinPrompt />}
+            {/* A Team Lead linked to their personal account checks in for it here (2026-12-23). */}
+            {((user.role === "tech_member" && !user.externalCreator) || (user.role === "tech_team_leader" && !!user.personalUid)) && <DailyCheckinPrompt />}
             {/* Daily Operations (2026-12-05): the morning plan, after the check-in; it decides who it is for. */}
             {(user.role === "tech_member" || user.role === "tech_team_leader") && !user.externalCreator && <DailyOpsPrompt />}
             {/* Ads from earlier days still not marked complete (2026-12-23): once a day, after the check-in. */}

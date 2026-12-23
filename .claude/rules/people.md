@@ -13,7 +13,7 @@ paths:
   - "src/pages/sales-member/{MySalary,Settlements,MyProfile}.tsx"
   - "src/pages/tech-member/{MySalaryDashboard,MyProfile}.tsx"
   - "src/services/{hr,hrDocuments,agreements,companyAssets,publicBadge,onboarding,onboardingGuest,payroll,payrollRun,leave,settlements,techAttendance,salesCheckin,employment,salaryReceipts}.ts"
-  - "src/hooks/{useMonthPayroll,useSalaryMonth,useSalesEarnings,useSalesMemberPay,useTechProductivity,useEmployeeProfile,useCompany,useCompanyLogo,usePrintDocument,useToday,usePayrollConfig,useSalaryPayments}.ts"
+  - "src/hooks/{useAttendancePerson,useLeaveToday,useMonthPayroll,useSalaryMonth,useSalesEarnings,useSalesMemberPay,useTechProductivity,useEmployeeProfile,useCompany,useCompanyLogo,usePrintDocument,useToday,usePayrollConfig,useSalaryPayments}.ts"
   - "src/types/{hr,payroll,onboarding}.ts"
   - "api/onboarding.ts"
   - "docs/firestore-rules-onboarding.md"
@@ -104,6 +104,23 @@ Approve off (`isImpossibleLeave`: also a year outside 2000–2100 or a text that
 invisible). **Leave history has Undo** on every approved request: `undoLeaveDecision` clears only marks that still hold what that approval
 wrote, gives back the days of the member's other approved requests, writes in batches of 400, and puts the request back to
 waiting. A mark an admin had set by hand BEFORE the approval was overwritten by it and does not come back.
+
+**Check in, or leave (owner, 2026-12-23).** The morning popup asks both: **Check In Now** / **I'm on leave today**. Leave opens
+`LeaveTodayStep` in the same box (the ordinary `LeavePanel`, `today` mode, today filled in): the only ways on are Submit and
+Back, so nobody goes in without one of the two. A full-day request covering today, waiting or approved, or a day an admin marked as leave,
+answers the popup (`hooks/useLeaveToday`, `leave.fullDayLeaveOn`); refused or withdrawn = asked again; a half day or work from home
+still checks in. The admin and team leads are told at once (`services/leaveNotice.notifyLeaveToday`). The dashboard shows
+"You asked for leave today" with **I'm working today** (`OnLeaveToday`: withdraws a waiting request, then checks in).
+`attendance.performCheckIn` writes `daily_checkins/{uid}_{date}` in a transaction only when it is missing. Sales check-in is unchanged.
+
+**One person, two logins (owner, 2026-12-23).** A Team Lead login linked to the person's own tech account
+(`users.personalUid` ⇄ `leadUid`, `backend-security.md`) does that account's attendance: `hooks/useAttendancePerson` gives the account
+every attendance screen works on (the linked one for a lead; null for an unlinked lead or a stale link). So the check-in popup, check-out, undo,
+leave / work from home, the calendar (**My Attendance**, `/team-leader/my-day` = the member's Dashboard) and the Daily Operations plan
+are saved under the PERSONAL uid; salary, grid and payroll read what they always read. Done in one login = never asked in the other. **Nobody
+decides about themself:** `services/ownAccount` refuses a linked lead approving / refusing / undoing their own leave, marking their own day
+and verifying their own ads (`verifyAssignments` passes the others, then throws `OwnAccountError`); the screens say the Tech Admin decides.
+Checks in the browser, like the rest of attendance (§8.1). Tests: `linkedAccountDec23`, `linkedAccountApiDec23`, `checkinDayOff`.
 
 **Work from home (owner, 2026-11-30: "an option work from home … represented as W … two work from home per month";
 "sales vallaki kuda same").** Apply for leave (`LeavePanel`, tech and sales) offers **Full day / Half day / Work from
@@ -333,6 +350,9 @@ assignment day (`workDates.workCountsOn`; a bulk slot on `slot.assignedAt`, else
   from Apply for leave; at most two per pay period, requests still waiting included. Approved, the day is W on every
   calendar and paid like a normal working day; it is never leave and never uses the two paid leaves. "Worked on
   holiday" is shown as HW.
+- **Check in or leave (owner, 2026-12-23):** the check-in popup always offers leave; whoever is on leave applies there and is never counted
+  present. A person with a linked Team Lead login has ONE attendance, on the personal account, whichever login they use, and never decides
+  about their own leave, attendance or ads.
 - **Check-out** requires the Drive-upload declaration first; the daily check-in prompt cannot be
   dismissed on a working day, and does not appear on a Sunday or an announced holiday. A member SMM Delivery Control
   covers (Live) gives a reason for each social-media piece of theirs that is due, late or behind before checking out

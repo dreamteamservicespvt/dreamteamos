@@ -4,6 +4,27 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-23 (night) — Check in OR leave; a Team Lead login linked to the person's own account
+
+Owner (spoken, with a screenshot of the popup): some tech members got a second, Team Lead login; the check-in still came only in their personal login, so
+they opened it every day just for attendance. "Bind" the two. And first: somebody who opened the app to apply for leave could only press Check In Now.
+
+**Built.** (1) The popup asks **Check In Now / I'm on leave today**; leave opens the form at once and holds until it is sent. (2) My Team → link icon: Team Lead login ⇄
+personal account. (3) Check-in, check-out, leave, work from home and the calendar in the Team Lead login (**My Attendance**), saved on the personal account; once a day,
+whichever login. (4) One Daily Operations plan. (5) "My work: N to start" and **Open my account**, one tap, no password, both ways. (6) A linked lead cannot approve
+their own leave, mark their own day or verify their own ads.
+
+**Decisions.** Attendance stays under the personal uid, so salary, grid and payroll did not change. The sign-in link is an Auth custom claim only the server writes, because
+`users` can be written by staff. The check-in is one document per person per day (`{uid}_{date}`), created only when missing. **Found by an older test:** an unlinked
+leader with every page switched off landed on My Attendance, which sent them home again, in a loop; it is never a landing page now.
+
+**Files.** New: `services/{ownAccount,linkedAccount,session,leaveNotice}`, `hooks/{useAttendancePerson,useLeaveToday}`, `utils/linkedAccounts`,
+`components/attendance/{LeaveTodayStep,OnLeaveToday,LinkedAccountPanels}`, `components/team/{LinkAccountModal,OpenLinkedAccountButton}`. Changed: the check-in, check-out,
+Daily Operations, leave and Team Attendance screens, `tech-member/Dashboard`, `tech-admin/MyTeam`, `Sidebar`, `AppLayout`, `api/staff-account`.
+
+**Tested.** New `linkedAccountDec23` (15), `linkedAccountApiDec23` (7), `checkinDayOff` (+3); 34 rules cases on the emulator; the real app on made-up data in Chrome (390,
+1440) and the iPhone engine (360, 412, 430), light and dark. Not against live Firebase or the deployed `/api`. **Open:** publish the rules, then deploy; sales check-in still has no leave choice.
+
 ## 2026-12-23 (evening) — Work Assign: a date means that day, the card opens its days, true pending; leave dates that cannot be
 
 Owner (spoken, with two team members): on Work Assign "Today" listed everything, not what was given today; the arrow on a member's card should

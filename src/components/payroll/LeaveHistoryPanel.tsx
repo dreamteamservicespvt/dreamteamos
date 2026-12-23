@@ -4,6 +4,7 @@ import { ChevronDown, Download, History, Loader2, Undo2 } from "lucide-react";
 import { isImpossibleLeave, isWorkFromHome, leaveDaysShown, leaveDurationLabel, printDay, undoLeaveDecision, watchLeaveRequestsInRange } from "@/services/leave";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
+import { isMyPersonalAccount } from "@/services/ownAccount";
 import { useConfirm } from "@/hooks/useConfirm";
 import { formatDayCount } from "@/utils/payrollEngine";
 import { downloadText, toCsv } from "@/utils/salaryPayout";
@@ -166,7 +167,7 @@ export default function LeaveHistoryPanel({ members, period }: { members: AppUse
                         <span className={cn("text-[11px] px-2 py-0.5 rounded-full", STATUS_TONE[r.status] ?? "bg-muted")}>{STATUS_LABEL[r.status] ?? r.status}</span>
                         {r.reviewedByName && <div className="text-[10px] text-muted-foreground mt-0.5">by {r.reviewedByName}</div>}
                         </div>
-                        {r.status === "approved" && (
+                        {r.status === "approved" && !isMyPersonalAccount(r.memberId) && (
                           <button type="button" onClick={() => handleUndo(r)} disabled={!!undoingId} data-test="leave-undo"
                             className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg border border-border px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
                             {undoingId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Undo2 className="h-3 w-3" />} Undo

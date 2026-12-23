@@ -7,7 +7,7 @@ import { cleanup, render, screen } from "@testing-library/react";
  */
 
 /** What the fake Firestore answers: is today's holiday doc there, and has the member checked in. */
-const state = { holiday: false, checkedIn: false };
+const state = { holiday: false, checkedIn: false, leave: [] as Record<string, unknown>[], mark: "" };
 
 vi.mock("firebase/firestore", () => ({
   collection: (_db: unknown, name: string) => ({ name }),
@@ -17,6 +17,8 @@ vi.mock("firebase/firestore", () => ({
   onSnapshot: (ref: { name: string }, next: (snap: any) => void) => {
     if (ref.name === "holidays") next({ exists: () => state.holiday });
     else if (ref.name === "daily_checkins") next({ empty: !state.checkedIn });
+    else if (ref.name === "attendance") next({ exists: () => !!state.mark, data: () => ({ status: state.mark }) });
+    else if (ref.name === "leave_requests") next({ docs: state.leave.map((data, i) => ({ id: `r${i}`, data: () => data })) });
     else next({ docs: [] });
     return () => {};
   },
@@ -45,6 +47,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   state.holiday = false;
   state.checkedIn = false;
+  state.leave = [];
+  state.mark = "";
 });
 
 afterEach(() => {
@@ -68,6 +72,35 @@ describe("the daily check-in prompt", () => {
   it("stays away on an announced holiday", () => {
     vi.setSystemTime(new Date("2026-09-22T09:30:00"));
     state.holiday = true;
+    render(<DailyCheckinPrompt />);
+    expect(prompt()).toBeNull();
+  });
+
+  it("stays away while today's leave is waiting or approved, and asks again when it is refused (2026-12-23)", () => {
+    vi.setSystemTime(new Date("2026-09-22T09:30:00"));
+    const leave = { memberId: "m1", fromDate: "2026-09-21", toDate: "2026-09-23", duration: "full_day" };
+    for (const [status, asked] of [["pending", false], ["approved", false], ["rejected", true], ["cancelled", true]] as const) {
+      state.leave = [{ ...leave, status }];
+      render(<DailyCheckinPrompt />);
+      expect(!!prompt(), status).toBe(asked);
+      cleanup();
+    }
+  });
+
+  it("still asks on a half day, a work-from-home day and leave for another day", () => {
+    vi.setSystemTime(new Date("2026-09-22T09:30:00"));
+    const today = { memberId: "m1", fromDate: "2026-09-22", toDate: "2026-09-22", status: "approved" };
+    for (const r of [{ ...today, duration: "half_day" }, { ...today, type: "work_from_home" }, { ...today, fromDate: "2026-09-23", toDate: "2026-09-23" }]) {
+      state.leave = [r];
+      render(<DailyCheckinPrompt />);
+      expect(prompt()).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("stays away when an admin already marked the day as leave", () => {
+    vi.setSystemTime(new Date("2026-09-22T09:30:00"));
+    state.mark = "leave";
     render(<DailyCheckinPrompt />);
     expect(prompt()).toBeNull();
   });

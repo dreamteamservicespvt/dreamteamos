@@ -440,9 +440,17 @@ service cloud.firestore {
     function techLead()  { return role() in ['tech_admin', 'tech_team_leader']; }
     match /daily_ops/{id} {
       // Your own day, written only under your own id; read by you and your team's leader / admin.
-      allow read:  if techRole() && (resource.data.uid == request.auth.uid || (techLead() && resource.data.teamAdminUid == myTeam()));
-      allow create, update: if techRole() && request.resource.data.uid == request.auth.uid
-        && id == request.auth.uid + '_' + request.resource.data.date
+      // Since 2026-12-23 also the personal account a Team Lead login is linked to: one person, one plan. Such a day is
+      // looked up before it exists, so its missing document may be read too.
+      function linkedTo(uid) {
+        return role() == 'tech_team_leader'
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('personalUid', '') == uid;
+      }
+      function mineOrLinked(uid) { return uid == request.auth.uid || linkedTo(uid); }
+      allow read:  if techRole() && (resource == null || resource.data.uid == request.auth.uid
+        || (techLead() && resource.data.teamAdminUid == myTeam()));
+      allow create, update: if techRole() && mineOrLinked(request.resource.data.uid)
+        && id == request.resource.data.uid + '_' + request.resource.data.date
         && request.resource.data.teamAdminUid == myTeam();
     }
     match /ai_influencers/{id} {
@@ -497,9 +505,10 @@ service cloud.firestore {
     match /users/{uid} {
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       allow read:   if isStaff();
-      allow create: if isStaff() && (!('menuAccess' in request.resource.data) || role() == 'tech_admin');
+      // `personalUid` / `leadUid` link one person's two logins (2026-12-23): attendance is recorded across the link.
+      allow create: if isStaff() && (!request.resource.data.keys().hasAny(['menuAccess', 'personalUid', 'leadUid']) || role() == 'tech_admin');
       allow update: if isStaff()
-        && (!changed().hasAny(['menuAccess']) || role() == 'tech_admin')
+        && (!changed().hasAny(['menuAccess', 'personalUid', 'leadUid']) || role() == 'tech_admin')
         && (!changed().hasAny(['role']) || (uid != request.auth.uid && role() in ['main_admin', 'tech_admin', 'sales_admin']));
       allow delete: if isStaff() && uid != request.auth.uid;
     }
@@ -651,6 +660,10 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**2026-12-23 (night), NOT PUBLISHED — publish BEFORE the app with linked Team Lead logins goes live:** `daily_ops` (a team leader may also write the plan of the
+personal account they are linked to; a day that does not exist yet may be read) and `users` (`personalUid` / `leadUid` are set only by the tech admin). 34 emulator
+cases passed. The app that is live now works the same under these rules. Without them a linked lead's Daily Operations plan is refused; everything else works.
 
 **2026-12-23, nothing to publish:** `notification_state/{uid}` now also holds the person's money news (with amounts) and the phones of the DTS Money
 app (`utils/moneyNews.BELL`). The published rule already keeps that document to its person; the server writes it with the Admin SDK.

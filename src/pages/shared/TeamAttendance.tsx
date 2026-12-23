@@ -8,6 +8,7 @@ import { format } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
 import { CalendarDays, ChevronLeft, ChevronRight, PartyPopper, Trash2, Users, X, CheckCircle2, User, CalendarClock, Clock3, UserCheck, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { isMyPersonalAccount, OWN_ACCOUNT_MESSAGE } from "@/services/ownAccount";
 import type { AppUser } from "@/types";
 import {
   ATTENDANCE_META,
@@ -257,6 +258,10 @@ export default function TeamAttendance() {
   };
 
   const toggleEmployment = async (member: AppUser) => {
+    if (isMyPersonalAccount(member.uid)) {
+      toast({ title: "Your own account", description: OWN_ACCOUNT_MESSAGE });
+      return;
+    }
     const next = employmentOf(member.employmentType) === "full_time" ? "part_time" : "full_time";
     try {
       await setEmploymentType(member.uid, next);
@@ -412,7 +417,9 @@ export default function TeamAttendance() {
           isHoliday={(d) => holidays.has(d)}
           statusFor={statusFor}
           isOverride={(m, d) => overrides.has(attendanceKey(m.uid, d))}
-          onCellClick={(member, date, current) => setEditing({ member, date, current })}
+          onCellClick={(member, date, current) => (isMyPersonalAccount(member.uid)
+            ? toast({ title: "Your own attendance", description: OWN_ACCOUNT_MESSAGE })
+            : setEditing({ member, date, current }))}
           payrollConfig={payrollConfig}
           renderPay={showPay ? (m) => {
             const pay = payFor(m);

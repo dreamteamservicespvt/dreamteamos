@@ -3,6 +3,7 @@ import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { format } from "date-fns";
 import { ListChecks, Loader2 } from "lucide-react";
 import { db } from "@/services/firebase";
+import { useAttendancePerson } from "@/hooks/useAttendancePerson";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { usePopupClaim } from "@/hooks/usePopupClaim";
@@ -10,7 +11,7 @@ import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
 import { saveDailyPlan, watchDailyOpsDay, type DailyOpsDay } from "@/services/dailyOps";
 import { buildPlanMessage, longDate, usableItems, type DailyOpsItem } from "@/utils/dailyOps";
 import { MessageCopy, PlanEditor, blankItems } from "./DailyOpsParts";
-import type { WorkAssignment } from "@/types";
+import type { AppUser, WorkAssignment } from "@/types";
 
 /**
  * The morning Daily Operations popup (2026-12-05, owner): "check-in avvagane popup raavali".
@@ -21,6 +22,9 @@ import type { WorkAssignment } from "@/types";
  * for this browser session; the plan can always be written from Daily Operations.
  *
  * After Submit it shows the WhatsApp message with Copy.
+ *
+ * One person, one plan (2026-12-23): a Team Lead linked to their personal account writes the personal account's plan,
+ * after its check-in, so neither login asks again.
  */
 const LATER_KEY = (uid: string, date: string) => `dailyOpsLater_${uid}_${date}`;
 
@@ -32,12 +36,20 @@ export function assignmentSuggestions(assignments: WorkAssignment[]): string[] {
 }
 
 export default function DailyOpsPrompt() {
-  const user = useAuthStore((s) => s.user);
-  const access = useDailyOpsAccess();
+  const signedIn = useAuthStore((s) => s.user);
+  const { person, linked, loading } = useAttendancePerson();
+  // Keyed by the person: the linked account arrives a moment after the login, and nothing of one may stay for the other.
+  if (loading || !signedIn) return null;
+  const user = (linked && person) || signedIn;
+  return <PlanPrompt key={user.uid} user={user} />;
+}
+
+function PlanPrompt({ user }: { user: AppUser }) {
+  const access = useDailyOpsAccess(user);
   const { toast } = useToast();
   const today = format(new Date(), "yyyy-MM-dd");
   const isSunday = new Date(`${today}T00:00:00`).getDay() === 0;
-  const isMember = user?.role === "tech_member";
+  const isMember = user.role === "tech_member";
   const writer = access === true && (user?.role === "tech_member" || user?.role === "tech_team_leader");
 
   const [day, setDay] = useState<DailyOpsDay | null | undefined>(undefined);

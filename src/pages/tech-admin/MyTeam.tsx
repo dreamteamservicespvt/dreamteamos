@@ -12,7 +12,7 @@ import { useAuthStore } from "@/store/authStore";
 import { normalizePhone, formatPhoneDisplay, getWhatsAppUrl, getCallUrl, phoneMatchesQuery } from "@/utils/phone";
 import type { AppUser, DailyCheckin, WorkAssignment } from "@/types";
 import { formatCurrency } from "@/utils/formatters";
-import { Users, Plus, X, Loader2, Eye, EyeOff, UserCheck, UserX, Trash2, Phone, MessageCircle, Pencil, Share2, Search, LogIn, LogOut, Sparkles, BarChart3, Wand2, Film, ExternalLink, KeyRound, Megaphone, LayoutGrid } from "lucide-react";
+import { Users, Plus, X, Loader2, Eye, EyeOff, UserCheck, UserX, Trash2, Phone, MessageCircle, Pencil, Share2, Search, LogIn, LogOut, Sparkles, BarChart3, Wand2, Film, ExternalLink, KeyRound, Megaphone, LayoutGrid, Link2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import EditMemberModal from "@/components/EditMemberModal";
@@ -32,6 +32,7 @@ import { defaultPeriodFilter, periodLabel, withinPeriod, type PeriodFilter } fro
 import { workCountsOn } from "@/utils/workDates";
 import { LEADER_DEFAULT_MENU } from "@/utils/leaderMenu";
 import LeaderMenuModal from "@/components/team/LeaderMenuModal";
+import LinkAccountModal from "@/components/team/LinkAccountModal";
 import MemberAvatar from "@/components/MemberAvatar";
 
 export default function TechAdminMyTeam() {
@@ -273,6 +274,7 @@ export default function TechAdminMyTeam() {
   const [adsHistoryMember, setAdsHistoryMember] = useState<AppUser | null>(null);
   /** The team leader whose menu switches are open (2026-12-10). */
   const [menuMember, setMenuMember] = useState<AppUser | null>(null);
+  const [linkLeader, setLinkLeader] = useState<AppUser | null>(null);
 
   const handleDelete = async (member: AppUser) => {
     setDeletingId(member.uid);
@@ -509,6 +511,12 @@ export default function TechAdminMyTeam() {
                           <LayoutGrid size={13} />
                         </button>
                       )}
+                      {m.role === "tech_team_leader" && (
+                        <button onClick={() => setLinkLeader(m)} data-test="link-account-button" title={m.personalUid ? "Personal account linked" : "Link personal account"} aria-label="Link personal account"
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg border border-border hover:bg-primary/10 hover:text-primary ${m.personalUid ? "bg-primary/10 text-primary" : "text-muted-foreground"}`}>
+                          <Link2 size={13} />
+                        </button>
+                      )}
                       {!m.externalCreator && (
                         <button onClick={() => navigate(`/tech-admin/team/${m.uid}/analytics`)} title="Analytics"
                           className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-primary/10 hover:text-primary">
@@ -638,6 +646,13 @@ export default function TechAdminMyTeam() {
                             title="Menu: switch this team leader's pages on / off"
                             className="w-8 h-8 rounded-md inline-flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
                             <LayoutGrid size={15} />
+                          </button>
+                        )}
+                        {m.role === "tech_team_leader" && (
+                          <button onClick={() => setLinkLeader(m)} data-test="link-account-button" aria-label="Link personal account"
+                            title={m.personalUid ? "Personal account linked" : "Link personal account: check in, check out and leave from the Team Lead login"}
+                            className={`w-8 h-8 rounded-md inline-flex items-center justify-center transition-colors hover:text-primary hover:bg-primary/10 ${m.personalUid ? "text-primary bg-primary/10" : "text-muted-foreground"}`}>
+                            <Link2 size={15} />
                           </button>
                         )}
                         {m.role === "tech_member" && (
@@ -795,6 +810,10 @@ export default function TechAdminMyTeam() {
       {menuMember && (
         <LeaderMenuModal member={menuMember} onClose={() => setMenuMember(null)}
           onSaved={(menuAccess) => setMembers((prev) => prev.map((m) => m.uid === menuMember.uid ? { ...m, menuAccess } : m))} />
+      )}
+
+      {linkLeader && (
+        <LinkAccountModal leader={linkLeader} team={members} onClose={() => setLinkLeader(null)} />
       )}
 
       {adsHistoryMember && (

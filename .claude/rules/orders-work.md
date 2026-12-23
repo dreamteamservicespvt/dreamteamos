@@ -67,6 +67,8 @@ Completed / Not completed; a not-completed one needs a remark; Submit saves and 
 not completed with 💬 remark, "Completed X of Y"). The page: My day (today editable until reported; past days read only
 from the calendar, days with a plan underlined) and Team (leader / admin: everyone's plan for the date — the leader
 first — and who wrote none; part-time people left out). Storage `daily_ops/{uid}_{date}` (`services/dailyOps`).
+**A Team Lead linked to a personal account (2026-12-23)** has ONE plan, the personal account's: the popup (after that account's check-in), the page and the
+check-out report all use it in both logins; Team shows the pair once ("Name · Team Leader"); days the lead login wrote before the link still show.
 
 ## 16. TASK MANAGEMENT (work assignments + orders)
 

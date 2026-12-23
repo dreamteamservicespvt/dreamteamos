@@ -15,6 +15,7 @@ import {
   isRestorableOrder, purgeOrders, canPurgeOrders, ORDER_HISTORY_PAGE,
 } from "@/services/orders";
 import { verifyAssignments } from "@/services/workVerify";
+import { OwnAccountError } from "@/services/ownAccount";
 import { requirementSummary } from "@/utils/adRequirement";
 import { useToast } from "@/hooks/use-toast";
 import { useViewMode } from "@/hooks/useViewMode";
@@ -564,8 +565,8 @@ export default function Orders() {
         description: `"${verifyFor.businessName || "This order"}" is delivered. It moves to the Delivered tab and onto the client's record.`,
       });
       setVerifyFor(null);
-    } catch {
-      toast({ title: "Error", description: "Couldn't verify this order. Try again.", variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Not verified", description: err instanceof OwnAccountError ? err.message : "Couldn't verify this order. Try again.", variant: "destructive" });
     } finally {
       setVerifying(false);
     }

@@ -229,6 +229,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-23 (night) — **Check in or leave** in the morning popup, and a **Team Lead login linked to the personal account** (My Team → link icon): attendance, leave
+  and the day's plan from either login, one tap between them (`people.md` §9.13). **Publish the rules in `docs/firestore-rules.md` before deploying.** Owner to try: link one lead, open
+  that login in the morning, Check In Now; look at the member's day in Attendance.
+
 - 2026-12-23 (evening) — **Work Assign**: a chosen date shows only that day's ads; the arrow on a member card opens date → ad names ✓ / ✗;
   pending = not completed by the member ("to verify" apart); a once-a-day popup for old ads not marked complete (`orders-work.md`).
   **Leave**: impossible dates are refused and Leave history has Undo (`people.md` §9.13). **Open:** one member's attendance was overwritten by such

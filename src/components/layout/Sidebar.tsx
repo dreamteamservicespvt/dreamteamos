@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
 import { signOut } from "firebase/auth";
-import { collection, query, where, getDocs, updateDoc, doc, serverTimestamp } from "firebase/firestore";
-import { auth, db } from "@/services/firebase";
+import { auth } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { useSidebarStore } from "@/store/sidebarStore";
 import {
@@ -12,14 +11,17 @@ import {
 import { ChevronLeft, ChevronRight, ChevronDown, LogOut, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { deleteFCMToken } from "@/services/fcm";
-import { clearWorkUnlocks } from "@/utils/workUnlock";
+import { endSessionOnThisDevice, forgetWorkUnlocks } from "@/services/session";
+import OpenLinkedAccountButton from "@/components/team/OpenLinkedAccountButton";
 import InstallAppButton from "@/components/layout/InstallAppButton";
 import MemberAvatar from "@/components/MemberAvatar";
 import BrandLogo from "@/components/common/BrandLogo";
 import { useMyDesignation } from "@/hooks/useEmployeeProfile";
 import { useInvoiceAccess } from "@/hooks/useInvoiceSettings";
 import type { AppUser } from "@/types";
+
+/** One person, two logins (2026-12-23): shown only on a linked login, above the name. */
+const LINKED_BUTTON = "flex h-10 w-full items-center gap-2 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60";
 
 interface SidebarProps {
   mobileOpen: boolean;
@@ -65,40 +67,9 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const homeRoute = defaultRouteForUser(user);
 
   const handleLogout = async () => {
-    if (user) {
-      try {
-        const sessionsQuery = query(
-          collection(db, "sessions"),
-          where("userId", "==", user.uid),
-          where("logoutAt", "==", null)
-        );
-        const snap = await getDocs(sessionsQuery);
-        if (!snap.empty) {
-          const now = new Date();
-          const updates = snap.docs.map((sessionDoc) => {
-            const loginAt = sessionDoc.data().loginAt;
-            const durationMinutes = loginAt?.seconds
-              ? Math.round((now.getTime() / 1000 - loginAt.seconds) / 60)
-              : 0;
-            return updateDoc(doc(db, "sessions", sessionDoc.id), {
-              logoutAt: serverTimestamp(),
-              duration: durationMinutes,
-            });
-          });
-          await Promise.all(updates);
-        }
-      } catch (e) {
-        console.error("Failed to update session on logout:", e);
-      }
-    }
-    // The push registration goes BEFORE sign-out: removing this device's `fcmTokens` rows is a read + delete that needs
-    // the member still signed in. After sign-out it was refused (once the rules are published) and swallowed, so a shared
-    // Android phone kept the departed person's row — and their sales, chat, call and SMM pushes (2026-10-18 rules audit).
-    await deleteFCMToken(user.uid).catch(() => {});
+    await endSessionOnThisDevice(user.uid);
     await signOut(auth);
-    // Access codes proven on this device are forgotten with the session. They are remembered per
-    // person, but a shared phone should not carry one member's unlocked jobs into the next login.
-    clearWorkUnlocks();
+    forgetWorkUnlocks();
     setUser(null);
     navigate("/login");
   };
@@ -189,6 +160,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
             </nav>
             <div className="border-t border-border p-3 shrink-0 space-y-2">
               <InstallAppButton />
+              <OpenLinkedAccountButton className={LINKED_BUTTON} />
               <div className="flex items-center gap-3">
                 <UserBlock user={user} onNavigate={handleNavClick} />
                 <button onClick={handleLogout} className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors" title="Logout">
@@ -308,6 +280,7 @@ export default function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
       </nav>
       <div className="border-t border-border p-3 space-y-2">
         <InstallAppButton collapsed={collapsed} />
+        <OpenLinkedAccountButton iconOnly={collapsed} className={collapsed ? `${LINKED_BUTTON} justify-center px-0` : LINKED_BUTTON} />
         {!collapsed ? (
           <div className="flex items-center gap-3">
             <UserBlock user={user} />

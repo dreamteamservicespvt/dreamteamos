@@ -78,6 +78,10 @@ tech admin). Filters like `u.createdBy === teamAdminUid` recur across pages.
   Menu window asks **Only attendance** / **Full, with salary**; Full stores the token `LEADER_PAY_TOKEN`
   ("pay:attendance-salary", never a page) in `menuAccess`; `leaderMenu.leaderSeesPay` gates Team Attendance's salary
   line (and its `payroll_lines` listener). No list (old leaders) = Full; new / reset = Only attendance.
+- **Team Lead login linked to a personal account** (2026-12-23, owner) — My Team → the lead's card or row → the link icon
+  (`components/team/LinkAccountModal`): the tech admin picks which tech member is the same person (same phone / name first), or unlinks. One to one, same
+  team. The lead login gets **My Attendance** (`/team-leader/my-day`, `requiresLinkedAccount`, never switchable; without a link it goes home) and both logins
+  get **Open my account** / **Open Team Lead login** (`OpenLinkedAccountButton`, sidebar and My Attendance): one tap, no password. What it does: `people.md` §9.13.
 - **Invoice Builder switch** (2026-10-08) — not a per-user flag: ONE company-wide setting,
   `invoice_settings/access.teamLeadersEnabled`, decides whether Tech Team Leaders may use `/invoices`. Set by
   the tech admin or main admin in Settings → Invoice Builder (`InvoiceAccessCard`). See `invoices.md` §9.22.

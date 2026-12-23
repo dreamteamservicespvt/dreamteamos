@@ -209,6 +209,10 @@ export default function TeamLeaderMemberAssignments() {
     try {
       await verifyAssignments(verifyDialog.items);
       setVerifyDialog(null);
+    } catch (err) {
+      // The one thing verifyAssignments throws: a linked Team Lead's own ads wait for the Tech Admin (2026-12-23).
+      setVerifyDialog(null);
+      toast({ title: "Your own ads were not verified", description: err instanceof Error ? err.message : undefined, variant: "destructive" });
     } finally {
       setVerifyingAll(false);
     }

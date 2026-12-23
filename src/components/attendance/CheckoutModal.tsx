@@ -56,7 +56,7 @@ export default function CheckoutModal({ user, todayCheckin, assignments, onClose
    * check-out opens on it first. Until the plan is read (or for anyone without the section) the upload step
    * shows as before.
    */
-  const opsAccess = useDailyOpsAccess();
+  const opsAccess = useDailyOpsAccess(user);
   const [opsDay, setOpsDay] = useState<DailyOpsDay | null>(null);
   const [opsDone, setOpsDone] = useState(false);
   useEffect(() => {
@@ -151,7 +151,7 @@ export default function CheckoutModal({ user, todayCheckin, assignments, onClose
   // ── Step 1 · Upload the day's work ──────────────────────────────────────────
   if (step === "upload") {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={onClose}>
         <div
           className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-xl border border-border bg-card p-5"
           onClick={(e) => e.stopPropagation()}
@@ -363,7 +363,7 @@ export default function CheckoutModal({ user, todayCheckin, assignments, onClose
 
         {/* The last chance to notice a monthly client's post is due tomorrow — the same list the
             check-in prompt showed this morning, when there was still a whole day to make it. */}
-        <SmmDueCard onNavigate={onClose} />
+        <SmmDueCard person={user} onNavigate={onClose} />
 
         {/* Only editable field: Note */}
         <div>

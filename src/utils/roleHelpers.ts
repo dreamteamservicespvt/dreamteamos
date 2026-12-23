@@ -26,6 +26,8 @@ export interface NavItem {
    * Products (2026-12-05). The Sidebar passes `access.dailyOps` from hooks/useDailyOpsAccess.
    */
   requiresDailyOps?: boolean;
+  /** Shown only to a Team Lead linked to their personal account (`users.personalUid`, 2026-12-23). */
+  requiresLinkedAccount?: boolean;
 }
 
 /**
@@ -267,6 +269,8 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Activity History", path: "/team-leader/activity", icon: History },
     { title: "Tools", path: "/team-leader/tools", icon: Wrench },
     { title: "AI Accounts", path: "/team-leader/ai-accounts", icon: KeyRound },
+    // Their personal account's attendance, kept from this login (2026-12-23).
+    { title: "My Attendance", path: "/team-leader/my-day", icon: Clock, requiresLinkedAccount: true },
     // A team leader is an employee too: their own employment record and documents to sign.
     { title: "My Profile", path: "/team-leader/profile", icon: User },
   ],
@@ -349,7 +353,7 @@ export function getSalaryRoute(role?: UserRole | null): string {
 
 export function getNavItems(
   role: UserRole,
-  user?: Pick<AppUser, "externalCreator" | "menuAccess"> | null,
+  user?: Pick<AppUser, "externalCreator" | "menuAccess" | "personalUid"> | null,
   access?: { invoiceBuilder?: boolean; dailyOps?: boolean },
 ): NavItem[] {
   if (user?.externalCreator) return EXTERNAL_CREATOR_NAV;
@@ -357,6 +361,7 @@ export function getNavItems(
   // The switches apply to a link wherever it sits, also inside a dropdown (the tech admin's "More" holds Daily Operations
   // and Invoices); a dropdown left with no link is dropped.
   const allowed = (i: NavItem) => (access?.invoiceBuilder || !i.requiresInvoiceSwitch) && (access?.dailyOps || !i.requiresDailyOps)
+    && (!!user?.personalUid || !i.requiresLinkedAccount)
     // The Tech Admin's per-leader menu switches (utils/leaderMenu, 2026-12-10).
     && (!i.path || leaderMenuAllows({ role, menuAccess: user?.menuAccess }, i.path));
   return items
@@ -460,7 +465,7 @@ export function defaultRouteForUser(user: Pick<AppUser, "role" | "externalCreato
   const home = getDefaultRoute(user.role);
   // A team leader whose Work Assign is switched off lands on their first page that is on.
   if (user.role === "tech_team_leader" && !leaderMenuAllows(user, home)) {
-    const first = NAV.tech_team_leader.find((i) => i.path && leaderMenuAllows(user, i.path) && !i.requiresInvoiceSwitch && !i.requiresDailyOps);
+    const first = NAV.tech_team_leader.find((i) => i.path && leaderMenuAllows(user, i.path) && !i.requiresInvoiceSwitch && !i.requiresDailyOps && !i.requiresLinkedAccount);
     return first?.path || "/team-leader/profile";
   }
   return home;

@@ -7,6 +7,7 @@ import { recordAudit } from "./auditLog";
 import { sendNotification } from "./notifications";
 import { fetchPayrollConfig } from "./payroll";
 import { attendanceKey, isSunday, setAttendanceOverride, type AttendanceStatus } from "./techAttendance";
+import { assertNotMyPersonalAccount } from "./ownAccount";
 import { formatDayCount, payPeriodForDate, payPeriodForMonth, periodDates } from "@/utils/payrollEngine";
 import {
   splitLeaveDays, describeLeaveSplit, isWholeDaySplit, type LeaveMark, type LeaveSplit,
@@ -199,6 +200,17 @@ export function leaveDatesProblem(fromDate: string, toDate: string, today: strin
     return `Check the dates: ${fromDate} to ${toDate} is longer than ${MAX_LEAVE_SPAN} days. Ask for a longer leave in parts.`;
   }
   return null;
+}
+
+/**
+ * The full-day leave this person has asked for (waiting) or been given on `date`; null when they are expected at work.
+ * The check-in question stays away for it (2026-12-23). A half day and a work-from-home day are worked days, and a
+ * request with impossible dates covers nothing.
+ */
+export function fullDayLeaveOn(requests: readonly LeaveRequest[], date: string): LeaveRequest | null {
+  const covers = requests.filter((r) => !isWorkFromHome(r) && !isHalfDayLeave(r) && !isImpossibleLeave(r)
+    && r.fromDate <= date && (r.toDate || r.fromDate) >= date);
+  return covers.find((r) => r.status === "approved") ?? covers.find((r) => r.status === "pending") ?? null;
 }
 
 /** A stored day for a list to print; one that is not a real day is printed as it is stored, so one bad record cannot stop the page. */
@@ -559,6 +571,7 @@ export async function approveLeaveRequest(
   request: LeaveRequest,
   actor: { uid: string; name?: string },
 ): Promise<LeaveSplit> {
+  assertNotMyPersonalAccount(request.memberId);
   // Never settle a work-from-home day against the leave allowance — it has its own approval.
   if (isWorkFromHome(request)) throw new Error("A work-from-home request is approved with approveWorkFromHome.");
   // A request already in the list may predate the check at submit, or come from an old app on somebody's phone.
@@ -645,6 +658,7 @@ export async function approveWorkFromHome(
   request: LeaveRequest,
   actor: { uid: string; name?: string },
 ): Promise<void> {
+  assertNotMyPersonalAccount(request.memberId);
   const dates = requestWorkingDates(request);
   const date = dates.join(", ");
   const [policy, link, marks] = await Promise.all([
@@ -709,6 +723,7 @@ export async function rejectLeaveRequest(
   note: string,
   actor: { uid: string; name?: string },
 ): Promise<void> {
+  assertNotMyPersonalAccount(request.memberId);
   await updateDoc(doc(db, "leave_requests", request.id), {
     status: "rejected" satisfies LeaveStatus,
     reviewedBy: actor.uid,
@@ -778,6 +793,7 @@ export async function undoLeaveDecision(
   request: LeaveRequest,
   actor: { uid: string; name?: string },
 ): Promise<number> {
+  assertNotMyPersonalAccount(request.memberId);
   const undone = request.status === "approved" ? await takeBackMarks(request, actor) : 0;
 
   await updateDoc(doc(db, "leave_requests", request.id), {

@@ -116,6 +116,14 @@ export interface AppUser {
    * purpose.
    */
   smmLeader?: boolean;
+  /**
+   * Tech Team Leader only (2026-12-23): the personal tech-member account of the same person. Set, the lead login does
+   * that account's check-in, check-out and leave (`hooks/useAttendancePerson`). Written only by `api/staff-account`
+   * for the Tech Admin (My Team → Link); the link that lets a person switch login is in Firebase Auth, not here.
+   */
+  personalUid?: string;
+  /** The other side of `personalUid`: this tech member's Team Lead login. */
+  leadUid?: string;
   /** false = never ask this member for their personal details (set when the login is made / in Edit member). Absent = ask. */
   profilePromptEnabled?: boolean;
   /** DTS Money: what rings this admin's phone (`utils/moneyNews`). Absent = everything. */

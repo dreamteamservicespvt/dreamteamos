@@ -19,9 +19,15 @@ import { useSmmCampaigns } from "@/hooks/useSmmCampaigns";
 import { notifySmmDueOnOpen } from "@/services/smm";
 import { isoDay } from "@/utils/smmPlan";
 import { dueItemsFor, dueLabel } from "@/utils/smmReminders";
+import type { AppUser } from "@/types";
 
-export default function SmmDueCard({ onNavigate }: { onNavigate?: () => void }) {
-  const user = useAuthStore((s) => s.user);
+export default function SmmDueCard({ onNavigate, person }: {
+  onNavigate?: () => void;
+  /** Whose posts; the signed-in person when absent. A Team Lead checking in for their personal account passes it (2026-12-23). */
+  person?: AppUser;
+}) {
+  const signedIn = useAuthStore((s) => s.user);
+  const user = person ?? signedIn;
   const { campaigns, loading } = useSmmCampaigns(user);
   const today = isoDay(new Date());
   const swept = useRef(false);

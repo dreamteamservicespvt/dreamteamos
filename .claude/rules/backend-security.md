@@ -112,6 +112,12 @@ Why: browser account creation needs Firebase's PUBLIC sign-up on, and with it on
 rules treat as staff (rules audit G1). **Owner:** once deployed, switch public sign-up OFF (Firebase console →
 Authentication → Settings → User actions → untick "Enable create (sign-up)"). Test: `staffAccountOct18` (14).
 
+**Linked logins (2026-12-23)**, same function, `{ action }`: `link` {leadUid, memberUid} / `unlink` {leadUid} — an active tech_admin, on a team leader
+and a tech member they both created, active, one to one; `switch` — the caller gets a one-time sign-in (`createCustomToken`) for their OTHER login. Which one is
+read from the Firebase Auth custom claim **`dtsLink`** on both accounts (only the server writes it), never from the request or from `users.personalUid` / `leadUid`
+(copies for the screens). Both claims must point at each other, both people active, same team, one leader + one member. `services/linkedAccount` asks first, then
+closes the old session (`services/session`), signs in and reloads. Vite dev has no `/api`, so it fails there. Test: `linkedAccountApiDec23`.
+
 ### `POST /api/onboarding` (`api/onboarding.ts`), `{ action, inviteId, code, ... }`
 Actions `open` · `accept-offer` (signature URL) · `accept-joining` (creates the account) ·
 `decline` (reason). Every call re-checks the 4-digit code (lockout after 5 tries for 15 minutes; 410

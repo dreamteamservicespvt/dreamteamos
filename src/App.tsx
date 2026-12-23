@@ -429,6 +429,8 @@ const App = () => (
             <Route path="/team-leader/agreements" element={<HrCenter />} />
             {/* A team leader is an employee too — they have HR documents of their own to sign. */}
             <Route path="/team-leader/profile" element={<TechMemberProfile />} />
+            {/* A lead linked to their personal account: its check-in, check-out, leave and calendar (2026-12-23). */}
+            <Route path="/team-leader/my-day" element={<TechMemberDashboard />} />
             <Route path="/team-leader/tools" element={<Tools />} />
             {/* Team leaders manage every account type alongside the tech admin. */}
             <Route path="/team-leader/ai-accounts" element={<AiAccounts />} />

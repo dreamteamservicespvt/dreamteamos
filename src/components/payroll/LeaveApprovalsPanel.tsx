@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, Clock3, Loader2, Undo2, X } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
+import { isMyPersonalAccount } from "@/services/ownAccount";
 import { useConfirm } from "@/hooks/useConfirm";
 import {
   approveLeaveRequest, approveWorkFromHome, isHalfDayLeave, isImpossibleLeave, isWorkFromHome, leaveDurationLabel, rejectLeaveRequest,
@@ -231,6 +232,9 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
                   )}
                 </div>
 
+                {isMyPersonalAccount(request.memberId) ? (
+                  <p className="text-xs font-medium text-muted-foreground" data-test="own-leave-request">Your own request. The Tech Admin decides it.</p>
+                ) : (
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     onClick={() => handleReject(request)} disabled={busy}
@@ -246,6 +250,7 @@ export default function LeaveApprovalsPanel({ visibleMemberIds }: LeaveApprovals
                     Approve
                   </button>
                 </div>
+                )}
               </div>
             );
           })}

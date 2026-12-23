@@ -2,7 +2,11 @@ import SalaryCreditedBanner from "@/components/payroll/SalaryCreditedBanner";
 import { useState, useEffect, useMemo } from "react";
 import { collection, query, where, onSnapshot, updateDoc, deleteDoc, doc } from "firebase/firestore";
 import { db } from "@/services/firebase";
-import { useAuthStore } from "@/store/authStore";
+import { Navigate } from "react-router-dom";
+import { useAttendancePerson } from "@/hooks/useAttendancePerson";
+import { useLeaveToday } from "@/hooks/useLeaveToday";
+import OnLeaveToday from "@/components/attendance/OnLeaveToday";
+import { LinkedLeave, MyWorkCard } from "@/components/attendance/LinkedAccountPanels";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import type { DailyCheckin, WorkAssignment } from "@/types";
@@ -44,8 +48,13 @@ const greeting = (hour: number) => {
   return { text: "Good evening", Icon: Moon };
 };
 
+/**
+ * A tech member's attendance page. Also "My Attendance" of a Team Lead linked to their personal account (2026-12-23):
+ * the same page, for the personal account (`useAttendancePerson`), with its leave form and open work added.
+ */
 export default function TechMemberDashboard() {
-  const user = useAuthStore((s) => s.user);
+  const { person: user, linked, loading: findingPerson } = useAttendancePerson();
+  const uid = user?.uid;
   const { toast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
   const [todayCheckin, setTodayCheckin] = useState<DailyCheckin | null>(null);
@@ -69,22 +78,23 @@ export default function TechMemberDashboard() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!uid) return;
     const unsubs = [
       onSnapshot(
-        query(collection(db, "daily_checkins"), where("memberId", "==", user.uid), where("date", "==", todayStr)),
+        query(collection(db, "daily_checkins"), where("memberId", "==", uid), where("date", "==", todayStr)),
         (snap) => {
           setTodayCheckin(!snap.empty ? ({ id: snap.docs[0].id, ...snap.docs[0].data() } as DailyCheckin) : null);
           setLoading(false);
         }
       ),
       onSnapshot(
-        query(collection(db, "work_assignments"), where("assignedTo", "==", user.uid)),
+        query(collection(db, "work_assignments"), where("assignedTo", "==", uid)),
         (snap) => setAssignments(snap.docs.map((d) => ({ id: d.id, ...d.data() } as WorkAssignment)))
       ),
     ];
     return () => unsubs.forEach((u) => u());
-  }, [user, todayStr]);
+  }, [uid, todayStr]);
+  const leaveToday = useLeaveToday(uid, todayStr);
 
   useEffect(() => {
     const month = todayMonth();
@@ -157,6 +167,9 @@ export default function TechMemberDashboard() {
     }
   };
 
+  // The link was taken away, or the account behind it left the team.
+  if (!findingPerson && !user) return <Navigate to="/" replace />;
+
   if (loading || !user) {
     return (
       <div className="space-y-6">
@@ -172,7 +185,8 @@ export default function TechMemberDashboard() {
   return (
     <div className="space-y-6 max-w-3xl mx-auto">
       {ConfirmDialog}
-      <SalaryCreditedBanner />
+      {/* It reads the signed-in person's own salary, which a Team Lead login does not have. */}
+      {!linked && <SalaryCreditedBanner />}
 
       {/* Greeting header */}
       <div className="flex items-end justify-between gap-3 flex-wrap">
@@ -181,6 +195,7 @@ export default function TechMemberDashboard() {
             <GreetIcon size={13} /> {greetText}
           </p>
           <h1 className="font-display text-2xl font-bold text-foreground">{user.name}</h1>
+          {linked && <p className="text-xs text-muted-foreground">Saved to your personal account</p>}
         </div>
         <div className="text-right">
           <p className="font-mono text-lg font-bold text-foreground tabular-nums">{format(now, "hh:mm:ss a")}</p>
@@ -196,7 +211,13 @@ export default function TechMemberDashboard() {
         <div className={cnPhase(phase)} />
         <div className="relative p-6 sm:p-7">
           <AnimatePresence mode="wait">
-            {phase === "pre" && (
+            {phase === "pre" && leaveToday.onLeave && (
+              <motion.div key="leave" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <OnLeaveToday person={user} request={leaveToday.request} onWorking={handleCheckIn} />
+              </motion.div>
+            )}
+
+            {phase === "pre" && !leaveToday.onLeave && (
               <motion.div key="pre" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                 className="flex flex-col sm:flex-row items-center sm:items-center justify-between gap-5 text-center sm:text-left">
                 <div>
@@ -267,6 +288,8 @@ export default function TechMemberDashboard() {
         </div>
       </motion.div>
 
+      {linked && <MyWorkCard assignments={assignments} />}
+
       {/* The day's Drive upload — the standing instruction, where the day starts */}
       <DailyDriveCard user={user} uploaded={!!todayCheckin?.workUploadedConfirmed} />
 
@@ -285,6 +308,8 @@ export default function TechMemberDashboard() {
       {showCheckout && user && todayCheckin && (
         <CheckoutModal user={user} todayCheckin={todayCheckin} assignments={assignments} onClose={() => setShowCheckout(false)} />
       )}
+
+      {linked && <LinkedLeave person={user} />}
 
       {/* Full attendance history & calendar */}
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }}>

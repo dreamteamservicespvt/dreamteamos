@@ -4,6 +4,7 @@ import { db } from "@/services/firebase";
 import { format, getDay } from "date-fns";
 import { tallyAttendance } from "@/utils/payrollEngine";
 import { sendNotification } from "@/services/notifications";
+import { assertNotMyPersonalAccount } from "@/services/ownAccount";
 import { getSalaryRoute } from "@/utils/roleHelpers";
 import type { PayrollConfig, ResolvedDay } from "@/types/payroll";
 import type { UserRole } from "@/types";
@@ -124,6 +125,8 @@ export async function setAttendanceOverride(
   status: AttendanceStatus,
   by: { uid: string; name?: string },
 ): Promise<void> {
+  // A linked Team Lead never marks their own day (services/ownAccount, 2026-12-23).
+  assertNotMyPersonalAccount(member.uid);
   await setDoc(
     doc(db, "attendance", attendanceId(member.uid, dateStr)),
     {
@@ -167,6 +170,7 @@ export async function applyCompOff(
 
 /** Remove a manual override so the day falls back to the auto (check-in derived) status. */
 export async function clearAttendanceOverride(memberId: string, dateStr: string): Promise<void> {
+  assertNotMyPersonalAccount(memberId);
   await deleteDoc(doc(db, "attendance", attendanceId(memberId, dateStr)));
 }
 

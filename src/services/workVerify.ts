@@ -4,6 +4,7 @@ import { sendNotification } from "./notifications";
 import { upsertClientOnWorkVerify } from "./clients";
 import { syncOrderChatWorkStatus } from "./orderChat";
 import { orderChatIdOf } from "@/utils/orderChatId";
+import { isMyPersonalAccount, OwnAccountError } from "./ownAccount";
 import { logTechActivity, type ActivityActor } from "./activityLog";
 import type { WorkAssignment } from "@/types";
 
@@ -15,7 +16,7 @@ import type { WorkAssignment } from "@/types";
  * record the delivery against the client.
  *
  * Failures are logged and swallowed per the existing UI contract — the live Firestore listener
- * reflects whatever actually succeeded.
+ * reflects whatever actually succeeded. The one thing thrown is `OwnAccountError`, after the rest is done.
  */
 export async function verifyAssignments(
   items: WorkAssignment[],
@@ -28,8 +29,10 @@ export async function verifyAssignments(
    */
   actor?: ActivityActor | null,
 ): Promise<void> {
+  // A linked Team Lead does not pass their own ads (2026-12-23): the others go through, then the caller is told.
   try {
     for (const assignment of items) {
+      if (isMyPersonalAccount(assignment.assignedTo)) continue;
       await updateDoc(doc(db, "work_assignments", assignment.id), {
         status: "verified",
         verifiedAt: serverTimestamp(),
@@ -72,6 +75,7 @@ export async function verifyAssignments(
   } catch (error) {
     console.error("Failed to verify assignment(s):", error);
   }
+  if (items.some((a) => isMyPersonalAccount(a.assignedTo))) throw new OwnAccountError();
 }
 
 /** Work that has been delivered and is waiting on an approval decision. */

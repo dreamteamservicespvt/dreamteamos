@@ -1,4 +1,4 @@
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { format } from "date-fns";
 import { db } from "@/services/firebase";
 import { sendNotification } from "@/services/notifications";
@@ -83,28 +83,39 @@ export function buildCheckoutMessage(r: CheckoutReport): string {
  * Shared check-in routine: creates today's daily_checkins doc with a work
  * snapshot, notifies the tech admin in-app, and returns the WhatsApp URL
  * with the prefilled attendance message (caller opens it).
+ *
+ * One record per person per day (2026-12-23): the id is `{uid}_{date}` and it is written only when it is not there, so a
+ * check-in from the Team Lead login and one from the personal login (or two quick taps) make one check-in and one
+ * notification. Older records have random ids; every screen finds a day by `memberId` + `date`, not by id.
  */
 export async function performCheckIn(user: AppUser, assignments: WorkAssignment[]): Promise<string> {
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const stats = getTodayWorkStats(assignments, todayStr);
 
-  await addDoc(collection(db, "daily_checkins"), {
-    memberId: user.uid,
-    memberName: user.name,
-    date: todayStr,
-    checkedInAt: serverTimestamp(),
-    status: "checked_in",
-    checkinPendingTasks: stats.pending,
-    checkinInProgressTasks: stats.inProgress,
+  const ref = doc(db, "daily_checkins", `${user.uid}_${todayStr}`);
+  const isNew = await runTransaction(db, async (tx) => {
+    if ((await tx.get(ref)).exists()) return false;
+    tx.set(ref, {
+      memberId: user.uid,
+      memberName: user.name,
+      date: todayStr,
+      checkedInAt: serverTimestamp(),
+      status: "checked_in",
+      checkinPendingTasks: stats.pending,
+      checkinInProgressTasks: stats.inProgress,
+    });
+    return true;
   });
 
-  await sendNotification({
-    userId: user.createdBy,
-    type: "check_in",
-    title: "Team Check-In",
-    message: `${user.name} has checked in for today.`,
-    link: `/tech-admin/team/${user.uid}`,
-  });
+  if (isNew) {
+    await sendNotification({
+      userId: user.createdBy,
+      type: "check_in",
+      title: "Team Check-In",
+      message: `${user.name} has checked in for today.`,
+      link: `/tech-admin/team/${user.uid}`,
+    });
+  }
 
   return getWhatsAppUrl(ADMIN_WHATSAPP, buildCheckinMessage(user.name, todayStr, stats));
 }

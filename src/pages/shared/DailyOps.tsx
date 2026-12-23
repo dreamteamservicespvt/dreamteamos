@@ -4,6 +4,7 @@ import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { addDays, format } from "date-fns";
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, ListChecks, Loader2, Pencil, Users, XCircle } from "lucide-react";
 import { db } from "@/services/firebase";
+import { useAttendancePerson } from "@/hooks/useAttendancePerson";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
@@ -34,13 +35,24 @@ export default function DailyOps() {
   const overseer = user?.role === "tech_team_leader" || user?.role === "tech_admin";
   const [tab, setTab] = useState<"mine" | "team">(writer ? "mine" : "team");
 
+  // One person, one plan (2026-12-23): a linked Team Lead's day is the personal account's. The days written under the
+  // Team Lead login before the link stay readable.
+  const { person, linked, loading: findingPerson } = useAttendancePerson();
+  const writesFor = (linked && person) || user;
   const [myDays, setMyDays] = useState<DailyOpsDay[]>([]);
-  useEffect(() => (user && writer ? watchMyDailyOps(user.uid, setMyDays) : undefined), [user?.uid, writer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [leadDays, setLeadDays] = useState<DailyOpsDay[]>([]);
+  useEffect(() => (writesFor && writer && !findingPerson ? watchMyDailyOps(writesFor.uid, setMyDays) : undefined), [writesFor?.uid, writer, findingPerson]); // eslint-disable-line react-hooks/exhaustive-deps
+  const alsoLead = !!user && !!writesFor && writesFor.uid !== user.uid;
+  useEffect(() => {
+    setLeadDays([]);
+    return alsoLead && user ? watchMyDailyOps(user.uid, setLeadDays) : undefined;
+  }, [alsoLead, user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wroteAsLead = date !== today && leadDays.some((d) => d.date === date) && !myDays.some((d) => d.date === date);
 
-  if (access === null) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-muted-foreground" /></div>;
+  if (access === null || findingPerson) return <div className="flex justify-center p-10"><Loader2 className="animate-spin text-muted-foreground" /></div>;
   if (!user || !access) return <Navigate to="/" replace />;
 
-  const daysWithPlan = myDays.map((d) => new Date(`${d.date}T00:00:00`));
+  const daysWithPlan = [...myDays, ...leadDays].map((d) => new Date(`${d.date}T00:00:00`));
   const shift = (n: number) => setDate((d) => {
     const next = format(addDays(new Date(`${d}T00:00:00`), n), "yyyy-MM-dd");
     return next > today ? d : next;
@@ -87,7 +99,7 @@ export default function DailyOps() {
         </div>
       )}
 
-      {tab === "mine" && writer ? <MyDay user={user} date={date} today={today} /> : <TeamDay user={user} date={date} />}
+      {tab === "mine" && writer ? <MyDay user={wroteAsLead || !writesFor ? user : writesFor} date={date} today={today} /> : <TeamDay user={user} date={date} />}
     </div>
   );
 }
@@ -185,11 +197,16 @@ function TeamDay({ user, date }: { user: AppUser; date: string }) {
 
   const missing = useMemo(() => people.filter((p) =>
     (p.role === "tech_member" || p.role === "tech_team_leader") && p.isActive !== false && !p.externalCreator
-    && p.employmentType !== "part_time" && !(days || []).some((d) => d.uid === p.uid),
+    && p.employmentType !== "part_time" && !(days || []).some((d) => d.uid === p.uid)
+    // Two linked logins are one person: listed once, under the personal account, and not when either wrote.
+    && !(p.personalUid && people.some((q) => q.uid === p.personalUid && q.isActive !== false))
+    && !(p.leadUid && (days || []).some((d) => d.uid === p.leadUid)),
   ), [people, days]);
 
   if (!days) return <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>;
-  const sorted = [...days].sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === "tech_team_leader" ? -1 : 1));
+  /** Wrote it as a Team Lead, or for the personal account of one. */
+  const isLead = (d: DailyOpsDay) => d.role === "tech_team_leader" || people.some((p) => p.personalUid === d.uid && p.isActive !== false);
+  const sorted = [...days].sort((a, b) => Number(isLead(b)) - Number(isLead(a)) || a.name.localeCompare(b.name));
 
   return (
     <div className="space-y-3" data-test="daily-ops-team">
@@ -198,7 +215,7 @@ function TeamDay({ user, date }: { user: AppUser; date: string }) {
         const list = usableItems(d.items);
         const c = reportCount(list);
         return (
-          <Card key={d.id} title={`${d.name}${d.role === "tech_team_leader" ? " · Team Leader" : ""}`}
+          <Card key={d.id} title={`${d.name}${isLead(d) ? " · Team Leader" : ""}`}
             subtitle={d.reportSubmittedAt ? `${c.done} of ${c.total} completed` : `${c.total} planned · report not sent yet`}>
             <ItemList items={list} />
           </Card>
