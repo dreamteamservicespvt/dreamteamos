@@ -661,7 +661,7 @@ service cloud.firestore {
 
 ## Status
 
-**2026-12-23 (night), NOT PUBLISHED — publish BEFORE the app with linked Team Lead logins goes live:** `daily_ops` (a team leader may also write the plan of the
+**Published 2026-12-23 (18:05 IST), by the Firebase CLI as manaclgs@gmail.com (compiled, released; anonymous `users`, `daily_ops`, `daily_checkins`, `payroll_lines` → 403, `public_badges` → 200; not tried with real logins):** `daily_ops` (a team leader may also write the plan of the
 personal account they are linked to; a day that does not exist yet may be read) and `users` (`personalUid` / `leadUid` are set only by the tech admin). 34 emulator
 cases passed. The app that is live now works the same under these rules. Without them a linked lead's Daily Operations plan is refused; everything else works.
 

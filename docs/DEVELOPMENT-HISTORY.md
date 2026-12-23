@@ -23,7 +23,7 @@ leader with every page switched off landed on My Attendance, which sent them hom
 Daily Operations, leave and Team Attendance screens, `tech-member/Dashboard`, `tech-admin/MyTeam`, `Sidebar`, `AppLayout`, `api/staff-account`.
 
 **Tested.** New `linkedAccountDec23` (15), `linkedAccountApiDec23` (7), `checkinDayOff` (+3); 34 rules cases on the emulator; the real app on made-up data in Chrome (390,
-1440) and the iPhone engine (360, 412, 430), light and dark. Not against live Firebase or the deployed `/api`. **Open:** publish the rules, then deploy; sales check-in still has no leave choice.
+1440) and the iPhone engine (360, 412, 430), light and dark. Not against live Firebase or the deployed `/api`. Rules published 2026-12-23, before the push. **Open:** sales check-in still has no leave choice.
 
 ## 2026-12-23 (evening) — Work Assign: a date means that day, the card opens its days, true pending; leave dates that cannot be
 
