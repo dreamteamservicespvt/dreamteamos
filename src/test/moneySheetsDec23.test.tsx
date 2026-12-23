@@ -52,6 +52,7 @@ const details = async (name: RegExp) => { fireEvent.click(within(tid("money-list
 async function addExpense(amount: string) {
   fireEvent.click(tid("add-expense"));
   fireEvent.change(await waitFor(() => tid("amount")), { target: { value: amount } });
+  fireEvent.click(button("Rent", screen.getByRole("group", { name: "Category" })));
 }
 const editAccount = async (name: string) => {
   fireEvent.click(tid("manage-accounts"));

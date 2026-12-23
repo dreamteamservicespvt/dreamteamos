@@ -18,9 +18,10 @@
     { "src": "/dts-money/badge-96.png", "sizes": "96x96", "type": "image/png", "purpose": "monochrome" }
   ],
   "shortcuts": [
+    { "name": "Tell Nidhi", "short_name": "Tell Nidhi", "url": "/money?ask=talk", "icons": [{ "src": "/dts-money/shortcut-talk-96.png", "sizes": "96x96", "type": "image/png" }] },
     { "name": "Add an expense", "short_name": "Expense", "url": "/money?add=expense", "icons": [{ "src": "/dts-money/shortcut-expense-96.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Add an income", "short_name": "Income", "url": "/money?add=income", "icons": [{ "src": "/dts-money/shortcut-income-96.png", "sizes": "96x96", "type": "image/png" }] },
-    { "name": "Transfer between accounts", "short_name": "Transfer", "url": "/money?add=transfer", "icons": [{ "src": "/dts-money/shortcut-transfer-96.png", "sizes": "96x96", "type": "image/png" }] }
+    { "name": "Show Nidhi a bill", "short_name": "Show a bill", "url": "/money?ask=picture", "icons": [{ "src": "/dts-money/shortcut-photo-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Add an income", "short_name": "Income", "url": "/money?add=income", "icons": [{ "src": "/dts-money/shortcut-income-96.png", "sizes": "96x96", "type": "image/png" }] }
   ],
   "share_target": {
     "action": "/money/share",

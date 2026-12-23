@@ -3,7 +3,7 @@ import { categoryLabel } from "./serviceCatalog.js";
 import { collectionKey, paymentEvents, saleItemsOf } from "./salePayments.js";
 import { saleIdOf } from "./saleIdentity.js";
 import { isApprovedSale, isAwaitingApproval } from "./salesRevenue.js";
-import type { MoneyEntry } from "./moneyBook.js";
+import { inCalendar, readVoice, type MoneyEntry, type VoiceNote } from "./moneyBook.js";
 import type { CommissionSettlement, Lead, PaidBy, SaleDetail } from "../types/index.js";
 import type { PayrollLine } from "../types/payroll.js";
 
@@ -91,6 +91,9 @@ export interface Transfer {
   toId: string;
   note?: string;
   addedBy?: string;
+  /** The picture and the words it was made from, when it was told to Nidhi (`MoneyEntry` has the same two). */
+  receiptUrl?: string;
+  voice?: VoiceNote;
   createdAtSec: number;
 }
 
@@ -193,6 +196,8 @@ export function toTransfer(id: string, raw: Record<string, unknown>): Transfer {
     toId: typeof raw.toId === "string" ? raw.toId : "",
     note: typeof raw.note === "string" && raw.note.trim() ? raw.note.trim() : undefined,
     addedBy: typeof raw.addedBy === "string" ? raw.addedBy : undefined,
+    receiptUrl: typeof raw.receiptUrl === "string" && raw.receiptUrl ? raw.receiptUrl : undefined,
+    voice: readVoice(raw.voice),
     createdAtSec: typeof created?.seconds === "number" ? created.seconds : 0,
   };
 }
@@ -200,7 +205,7 @@ export function toTransfer(id: string, raw: Record<string, unknown>): Transfer {
 export interface TransferInput { date: string; amount: number; fromId: string; toId: string; note?: string }
 
 export function validateTransfer(input: TransferInput, today: string): string | null {
-  if (!DATE_RE.test(input.date)) return "Pick the date.";
+  if (!inCalendar(input.date)) return "Pick the date.";
   if (input.date > today) return "The date cannot be in the future.";
   if (!input.fromId) return "Choose where the money comes from.";
   if (!input.toId) return "Choose where the money goes.";

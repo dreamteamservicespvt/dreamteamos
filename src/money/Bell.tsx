@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import { formatDistanceToNowStrict } from "date-fns";
-import { ArrowLeftRight, BadgeCheck, Bell as BellIcon, BellRing, ChevronRight, CircleAlert, MoonStar, ReceiptText, Trash2, Wallet } from "lucide-react";
+import { AlarmClock, ArrowLeftRight, BadgeCheck, Bell as BellIcon, BellRing, ChevronRight, CircleAlert, MoonStar, ReceiptText, Trash2, Wallet } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { CategoryTile, Waiting } from "@/components/money/parts";
 import { liftSpeed, type Trail } from "@/components/money/screen";
@@ -12,7 +12,7 @@ import { pushState, turnOnPush, type PushState } from "@/money/push";
 
 const SIGNS: Record<string, [typeof BellIcon, string]> = {
   money_deleted: [Trash2, "#6b6b73"], money_balance: [Wallet, "#1c763b"], money_check: [BadgeCheck, "#1c763b"], money_check_due: [CircleAlert, "#b4430a"],
-  money_evening: [MoonStar, "#3f4bb8"], money_bills: [ReceiptText, "#b4430a"],
+  money_evening: [MoonStar, "#3f4bb8"], money_bills: [ReceiptText, "#b4430a"], money_asked: [AlarmClock, "#b4430a"],
 };
 function Sign({ news }: { news: News }) {
   if (news.category && news.type !== "money_deleted") return <CategoryTile category={news.category} />;

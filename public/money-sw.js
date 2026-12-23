@@ -6,7 +6,7 @@
  * It keeps the page together with the exact files that page asks for, read from the page itself, so nothing here changes with a deployment.
  * With internet the server's page always wins; a kept one only fills in when there is none, or when it is too slow.
  */
-const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts";
+const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts", NIDHI = "dts-money-nidhi";
 const PAGE = "/money", PICTURE = "/money/shared-picture";
 /** Longer than this for the page, and the kept one opens; the new one is ready for the next time. */
 const PATIENCE = 2500;
@@ -62,17 +62,26 @@ async function openFile(request, name) {
   return answer;
 }
 
+/** Nidhi's films and hellos: a few MB that no page names, so they have a place of their own. A new set has a new folder number, and the old one goes. */
+async function openNidhi(request) {
+  const answer = await openFile(request, NIDHI), folder = new URL(request.url).pathname.split("/").slice(0, 4).join("/") + "/";
+  const cache = await caches.open(NIDHI);
+  await Promise.all((await cache.keys()).map((r) => (new URL(r.url).pathname.startsWith(folder) ? undefined : cache.delete(r))));
+  return answer;
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event, url = new URL(request.url), here = url.origin === self.location.origin;
   if (here && request.method === "POST" && url.pathname === "/money/share") return event.respondWith(takePicture(request));
   if (request.method !== "GET") return undefined;
   if (here && request.mode === "navigate" && url.pathname === PAGE) return event.respondWith(openPage(event));
+  if (here && /^\/dts-money\/nidhi\//.test(url.pathname)) return event.respondWith(openNidhi(request));
   if (here && /^\/(assets|dts-money)\//.test(url.pathname)) return event.respondWith(openFile(request, KEPT));
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return event.respondWith(openFile(request, FONTS));
   return undefined; // the version file, /api and Firebase: always the network itself
 });
 
-/** "Share" in another app → DTS Money: the picture waits here, and the page opens with the form it belongs in (`src/money/shared.ts`). */
+/** "Share" in another app → DTS Money: the picture waits here, and the page opens and shows it to Nidhi, or puts it into the form (`src/money/shared.ts`). */
 async function takePicture(request) {
   try {
     const picture = (await request.formData()).get("picture");

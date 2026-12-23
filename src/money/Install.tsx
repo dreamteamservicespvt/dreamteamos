@@ -52,11 +52,11 @@ export default function Install({ onSkip }: { onSkip: () => void }) {
     );
   }
   if (done) {
-    return <Gate title="It is on your phone" text={<>Close this page and open <b>{MONEY_APP_NAME}</b> from the home screen. It can take a moment to appear there.</>} test="install-done" foot={skip} />;
+    return <Gate title="It is on your phone" text={<>Close this page and open <b>{MONEY_APP_NAME}</b> from the home screen. It can take a moment to appear there.</>} test="install-done" row={skip} />;
   }
   if (isApple) {
     return (
-      <Gate title={MONEY_APP_NAME} text="Put it on your home screen first. From there it opens like any app, with your face, and it can tell you when money moves." test="install-apple" foot={skip}>
+      <Gate title={MONEY_APP_NAME} text="Put it on your home screen first. From there it opens like any app, with your face, and it can tell you when money moves." test="install-apple" row={skip}>
         <Steps steps={[
           <>Tap <Share size={18} strokeWidth={2.1} aria-label="the Share sign" /> <b>Share</b>. On a newer iPhone it is behind the three dots.</>,
           <>Scroll down and tap <SquarePlus size={18} strokeWidth={2.1} aria-hidden="true" /> <b>Add to Home Screen</b>, then <b>Add</b>.</>,
@@ -67,7 +67,7 @@ export default function Install({ onSkip }: { onSkip: () => void }) {
   }
   return (
     <Gate title={MONEY_APP_NAME} text="Income and expenses, on your phone. It opens with your face or finger, and tells you when money moves." test="install-android"
-      foot={<>{canInstall && <BigButton busy={busy} data-test="install" onClick={async () => { setBusy(true); try { await install(); } catch { /* the steps below stay */ } finally { setBusy(false); } }}>Install</BigButton>}{skip}</>}>
+      foot={canInstall && <BigButton busy={busy} data-test="install" onClick={async () => { setBusy(true); try { await install(); } catch { /* the steps below stay */ } finally { setBusy(false); } }}>Install</BigButton>} row={skip}>
       {!canInstall && (
         <Steps steps={[
           <>Tap <EllipsisVertical size={18} strokeWidth={2.3} aria-label="the three dots" /> at the top right of the browser.</>,

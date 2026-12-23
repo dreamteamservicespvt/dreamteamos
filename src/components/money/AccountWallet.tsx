@@ -52,7 +52,7 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
       <div className="mn-bar-row">
         <h2 className="mn-h2">Accounts</h2>
         <div className="mn-links">
-          {onCheck && <button type="button" className="mn-link" onClick={onCheck} data-test="check-balances" aria-label="Check the balances against the bank">Check</button>}
+          {onCheck && <button type="button" className="mn-link" onClick={onCheck} data-test="check-balances" aria-label="Check balance: the bank against the app">Check balance</button>}
           {onEdit && <button type="button" className="mn-link" onClick={onEdit} data-test="manage-accounts" aria-label="Edit accounts">Edit</button>}
         </div>
       </div>

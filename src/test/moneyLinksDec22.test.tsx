@@ -17,6 +17,8 @@ vi.mock("@/services/firebase", () => ({ db: {}, auth: {} }));
 vi.mock("@/services/moneyReceipt", () => ({ attachReceipt: vi.fn(async () => ({ url: "https://pictures/1.jpg", found: null })) }));
 vi.mock("@/services/moneyNews", () => ({ tellMoney: told, holdMoneyNews: told, sendMoneyNews: sent, forgetMoneyNews: forgotten, startMoneyNews: () => () => {} }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }), toast }));
+/** Nidhi's part of the app cannot be fetched: the page works without her. (With her: `nidhiWiringDec23`.) */
+vi.mock("@/components/money/nidhi/engine", () => ({ makeNidhi: () => { throw new Error("not loaded"); } }));
 
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 const mem = await import("./memoryFirestore");
@@ -63,9 +65,11 @@ describe("a link into the page", () => {
     go("/money?entry=expense%23e1");
     await waitFor(() => expect(sheet()?.textContent).toContain("Petrol"));
   });
-  it("says so when the entry is not there any more", async () => {
-    start("/money?entry=expense%23gone");
-    await waitFor(() => expect(titles()).toContain("That entry is not in the list"), { timeout: 9000 });
+  it("says so when the entry is not there any more, also when the page is drawn again meanwhile", async () => {
+    const { rerender } = start("/money?entry=expense%23gone");
+    await ready();
+    const again = setInterval(() => rerender(<MemoryRouter initialEntries={["/money"]}><Where /><IncomeExpenses /></MemoryRouter>), 1500);
+    await waitFor(() => expect(titles()).toContain("That entry is not in the list"), { timeout: 9500 }).finally(() => clearInterval(again));
     expect(address).toBe("/money");
     expect(sheet()).toBeNull();
   }, 12000);

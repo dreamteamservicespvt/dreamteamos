@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CircleAlert, LoaderCircle, Plus } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { AccountBadge, AmountField, Rupees, Segmented } from "@/components/money/parts";
 import { accountSkins } from "@/components/money/accountStyle";
 import { emsOf, fitVars } from "@/components/money/screen";
+import { holdUpdates } from "@/services/appUpdate";
 import { formatMoney } from "@/utils/formatters";
 import { ACCOUNT_KINDS, validateAccount, type AccountEdit, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
 import { whyNotSaved } from "@/utils/moneyBook";
@@ -14,7 +16,12 @@ import { whyNotSaved } from "@/utils/moneyBook";
  * and one tap, instead of three forms. Later it is the same sheet with the accounts there are, to type all the balances again.
  *
  * A blank amount is an account left alone. A typed ₹0 is an answer: an empty cash box.
+ *
+ * The first time in the app it is no sheet but the last screen of the welcome (`frame`): Nidhi asks, and the rows, the total and the button are the same.
  */
+
+/** A whole screen round the rows (`MoneyApp`). Without `text` she says it. */
+export type StartFrame = (parts: { title: string; text?: string; children: React.ReactNode; foot: React.ReactNode; row: React.ReactNode }) => React.ReactNode;
 
 interface Row { id: string; existing?: MoneyAccount; name: string; kind: AccountKind; amount: string; /** Added here by hand, so its kind is asked. */ extra?: boolean }
 
@@ -26,13 +33,16 @@ const FIRST: Row[] = [
 ];
 const rowsOf = (accounts: MoneyAccount[]): Row[] => accounts.map((a) => ({ id: a.id, existing: a, name: a.name, kind: a.kind, amount: "" }));
 
-export default function StartSheet({ accounts, balances, today, newId, onSave, onClose }: {
+export default function StartSheet({ accounts, balances, today, newId, frame, shut = false, onSave, onClose }: {
   /** Every account, archived ones too (a new name may not repeat theirs). */
   accounts: MoneyAccount[];
   /** What the app says each holds. */
   balances: Map<string, number>;
   today: string;
   newId: () => string;
+  frame?: StartFrame;
+  /** With `frame`: the app is locked. Nothing of it is seen, and what was typed stays: who looks a balance up in the bank's app comes back to the lock. */
+  shut?: boolean;
   onSave: (edits: AccountEdit[]) => Promise<void>;
   onClose: () => void;
 }) {
@@ -54,6 +64,8 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
 
   const change = (id: string, part: Partial<Row>) => { setRows((all) => all.map((r) => (r.id === id ? { ...r, ...part } : r))); setError(null); };
   const typed = (r: Row) => r.amount.trim() !== "" && r.amount !== "-";
+  const begun = rows.some(typed);
+  useEffect(() => (begun ? holdUpdates() : undefined), [begun]); // nor does a new version of the app load itself meanwhile
   /** Where approved sales go: the account marked for it; at the start the first bank that got a balance, else the first personal account. */
   const marked = live.find((a) => a.salesLand)?.id;
   const bankFirst = (list: Row[]) => (list.find((r) => r.kind === "bank") ?? list.find((r) => r.kind === "personal"))?.id;
@@ -85,20 +97,18 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
     finally { busy.current = false; setSaving(false); }
   };
 
-  return (
-    <MoneySheet title={starting ? "Start the count" : "Type the balances"} onClose={onClose} locked={saving} onSubmit={submit} focusRef={first}
-      footer={(
-        <>
-          {error && <p className="mn-error" role="alert" data-test="start-error"><CircleAlert size={17} strokeWidth={2.3} aria-hidden="true" /><span>{error}</span></p>}
-          <p className="mn-sum" data-test="start-total"><span>Together</span><b className="mn-num" style={fitVars(emsOf(formatMoney(together)))}><Rupees value={together} /></b></p>
-          <button type="submit" className="mn-btn is-big is-solid" disabled={saving} data-test="save-start">
-            {saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}{saving ? "Saving…" : starting ? "Start counting" : "Save"}
-          </button>
-        </>
-      )}>
-      <p className="mn-tip is-lead" data-test={overtaken ? "overtaken" : undefined}>{overtaken ? "Somebody else has typed the balances just now. Type one again only where it is wrong." : starting
-        ? "Open the bank app, count the cash, and type what each one holds right now. From this moment every sale, salary and entry moves it by itself."
-        : "Type what each one really holds right now. An account you leave empty stays as it is."}</p>
+  const foot = (
+    <>
+      {error && <p className="mn-error" role="alert" data-test="start-error"><CircleAlert size={17} strokeWidth={2.3} aria-hidden="true" /><span>{error}</span></p>}
+      <p className="mn-sum" data-test="start-total"><span>Total</span><b className="mn-num" style={fitVars(emsOf(formatMoney(together)))}><Rupees value={together} /></b></p>
+      <button type="submit" className="mn-btn is-big is-solid" disabled={saving} data-test="save-start">
+        {saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}{saving ? "Saving…" : starting ? "Start counting" : "Save"}
+      </button>
+    </>
+  );
+  const late = overtaken ? "Somebody else has typed the balances just now. Type one again only where it is wrong." : undefined;
+  const list = (
+    <>
       <div className="mn-block mn-group">
         {rows.map((r, i) => (
           <div key={r.id} className="mn-open" data-extra={r.extra || undefined}>
@@ -117,7 +127,24 @@ export default function StartSheet({ accounts, balances, today, newId, onSave, o
           <Plus size={20} strokeWidth={2.3} aria-hidden="true" /> Another account
         </button>
       </div>
-      <p className="mn-tip">{starting ? "Leave one empty if you do not use it. A name can be changed: tap it. Anything older than now is left out." : "The count goes on from what you type. The entries stay in the list."}</p>
+      <p className="mn-tip">{starting ? "Leave empty what you do not use. Old payments are not counted." : "The count goes on from what you type. The entries stay in the list."}</p>
+    </>
+  );
+
+  if (frame) {
+    return shut ? null : createPortal(
+      <form noValidate onSubmit={submit}>
+        {frame({
+          title: "Start with what you have", text: late, children: list, foot,
+          row: <button type="button" className="mn-link" onClick={onClose} disabled={saving} data-test="start-later">Not now</button>,
+        })}
+      </form>, document.body);
+  }
+  return (
+    <MoneySheet title={starting ? "Start with what you have" : "Type the balances"} onClose={onClose} locked={saving} onSubmit={submit} focusRef={first} footer={foot}>
+      <p className="mn-tip is-lead" data-test={overtaken ? "overtaken" : undefined}>{late ?? (starting ? "Type how much is in the bank and in your hand now. After that the app counts by itself."
+        : "Type how much each one has now. Leave a row empty to keep it as it is.")}</p>
+      {list}
     </MoneySheet>
   );
 }

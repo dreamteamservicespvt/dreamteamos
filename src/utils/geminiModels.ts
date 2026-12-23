@@ -188,7 +188,9 @@ export const readGeminiError = (error: unknown, model = ''): GeminiErrorInfo => 
     "reported as leaked". Read as a 403 for one model it was asked again on each of the eight models, by every call and
     on every page load, and the member saw Google's JSON.
   */
-  if (/API_KEY_INVALID|API key not valid|API_KEY_EXPIRED|API key expired|reported as leaked|SERVICE_DISABLED|has not been used in project|CONSUMER_SUSPENDED|has been suspended|has been denied access/i.test(text)) {
+  // 402 "Your prepayment credits are depleted" (2026-12-23, live): the key's project was put on prepaid billing and is empty. Read as
+  // "the request itself is wrong", it stopped every call that happened to start on this key while eighteen others were free.
+  if (status === 402 || /API_KEY_INVALID|API key not valid|API_KEY_EXPIRED|API key expired|reported as leaked|SERVICE_DISABLED|has not been used in project|CONSUMER_SUSPENDED|has been suspended|has been denied access/i.test(text)) {
     return info('dead_key');
   }
   if (status === 400 && /thinking/i.test(message)) return info('thinking_unsupported');
@@ -248,6 +250,13 @@ const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'n
 /** "41s", "12 min", "until 12:30 PM" — for the console. */
 export const describeRest = (ms: number, now: number, formatTime: (ms: number) => string = clockTime): string =>
   ms < 90_000 ? `${Math.ceil(ms / 1000)}s` : ms < 90 * 60_000 ? `${Math.round(ms / 60_000)} min` : `until ${formatTime(now + ms)}`;
+
+/** A short, one-way fingerprint of a key (for logs and the lists of dead keys — never the key). */
+export function keyFingerprint(key: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return `k${(h >>> 0).toString(16).padStart(8, "0")}`;
+}
 
 // ── When nothing can answer ──────────────────────────────────────────────────────────────────────
 

@@ -3,16 +3,18 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Fingerprint, KeyRound, LoaderCircle, LockKeyhole, ScanFace } from "lucide-react";
 import { buzz } from "@/components/money/screen";
 import { MONEY_APP_NAME } from "@/utils/moneyApp";
-import Gate, { AppIcon, BigButton, Problem } from "@/money/Gate";
+import { LINES } from "@/components/money/nidhi/lines";
+import Gate, { AppIcon, BigButton, Problem, Words } from "@/money/Gate";
 import { isApple, isPhone, ownCheck } from "@/money/device";
 import { openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
+import type { TourStep } from "@/money/tour";
 
 const Sign = isApple ? ScanFace : Fingerprint;
 const Badge = () => <span className="mn-gate-sign" aria-hidden="true"><Sign size={42} strokeWidth={1.7} /></span>;
 export interface Who { uid: string; name: string; email: string }
 
 /** The first time on this phone: how it will open from now on. */
-export function LockSetup({ who, onPhone, onChoose }: { who: Who; onPhone: () => void; onChoose: (lock: LockKept) => void }) {
+export function LockSetup({ who, onPhone, onChoose, guide }: { who: Who; onPhone: () => void; onChoose: (lock: LockKept) => void; guide?: TourStep }) {
   const [can, setCan] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -23,21 +25,22 @@ export function LockSetup({ who, onPhone, onChoose }: { who: Who; onPhone: () =>
     document.addEventListener("visibilitychange", look);
     return () => document.removeEventListener("visibilitychange", look);
   }, []);
-  if (can === null) return <Gate title={`Lock ${MONEY_APP_NAME}`} />;
+  if (can === null) return <Gate guide={guide} title={`Lock ${MONEY_APP_NAME}`} />;
   const turnOn = async () => {
     setBusy(true); setFailed(false);
     if (await setPhoneLock(who)) { buzz(); onPhone(); } else { setFailed(true); setBusy(false); }
   };
-  const password = <button type="button" className="mn-link" onClick={() => { stopAsking(); onChoose({ way: "password" }); }} data-test="lock-password">{can ? "Use the DTS password instead" : "Open it with the DTS password"}</button>;
+  const withPassword = () => { stopAsking(); onChoose({ way: "password" }); };
   const none = !isPhone && <button type="button" className="mn-link" onClick={() => onChoose({ way: "off" })} data-test="lock-off">No lock on this computer</button>;
   return can ? (
-    <Gate icon={<Badge />} title={`Open it with ${ownCheck}`} test="lock-setup"
-      text={!isPhone ? "The same check this computer uses when you sign in to it." : `${isApple ? "" : "Your finger, your face or the PIN: whatever opens the phone also opens this app. "}Somebody else who holds your phone cannot see the money. Your face and finger never leave the phone.`}
-      foot={<>{failed && <Problem>That did not work. Try again, or use the DTS password.</Problem>}<BigButton busy={busy} onClick={turnOn} data-test="lock-phone">{busy ? "Waiting for the phone…" : "Turn it on"}</BigButton>{password}{none}</>} />
+    <Gate guide={guide} icon={<Badge />} title={`Open it with ${ownCheck}`} test="lock-setup"
+      text={guide ? <Words>{LINES.lock}</Words> : !isPhone ? "The same check this computer uses when you sign in to it." : `${isApple ? "" : "Your finger, your face or the PIN: whatever opens the phone also opens this app. "}Somebody else who holds your phone cannot see the money. Your face and finger never leave the phone.`}
+      foot={<>{failed ? <Problem>That did not work. Try again, or use the DTS password.</Problem> : guide && isPhone && <p className="mn-gate-small">Your face and finger never leave the phone.</p>}<BigButton busy={busy} onClick={turnOn} data-test="lock-phone">{busy ? "Waiting for the phone…" : "Turn it on"}</BigButton></>}
+      row={<><button type="button" className="mn-link" onClick={withPassword} data-test="lock-password">Use the DTS password instead</button>{none}</>} />
   ) : (
-    <Gate icon={<span className="mn-gate-sign" aria-hidden="true"><LockKeyhole size={38} strokeWidth={1.8} /></span>} title={isPhone ? "This phone has no screen lock" : "Lock it on this computer?"} test="lock-setup"
+    <Gate guide={guide} icon={<span className="mn-gate-sign" aria-hidden="true"><LockKeyhole size={38} strokeWidth={1.8} /></span>} title={isPhone ? "This phone has no screen lock" : "Lock it on this computer?"} test="lock-setup"
       text={isPhone ? "Set a face, a finger or a PIN in the phone's settings and come back: then the app opens with it. Until then it asks for your DTS password every time, which needs the internet." : "This computer has no check of its own for this. The app can ask for your DTS password each time."}
-      foot={<>{password}{none}</>} />
+      foot={<BigButton onClick={withPassword} data-test="lock-password">Use the DTS password</BigButton>} row={none} />
   );
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
 import { useMedia } from "@/components/money/screen";
@@ -56,4 +56,24 @@ export function useMoneyTheme() {
     tell();
   }), []);
   return { theme, own, setTheme };
+}
+
+// ── The strip behind the phone's clock ──
+const strip = () => document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+let under = "", over = "";
+/** It has the colour of the page … */
+export function pageUnderClock(colour: string): void {
+  under = colour;
+  if (!over) strip()?.setAttribute("content", colour);
+}
+/** … or of what covers the page up to its top edge, for as long as that is there. "" = nothing does. */
+export function useOverClock(colour: string): void {
+  useEffect(() => {
+    const el = strip();
+    if (!colour || !el) return;
+    under ||= el.content; // inside DTS-OS nobody says it: the colour its own page has
+    over = colour;
+    el.content = colour;
+    return () => { over = ""; el.content = under; };
+  }, [colour]);
 }

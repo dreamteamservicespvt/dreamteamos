@@ -54,6 +54,8 @@ export function useAppLock(uid: string) {
       if (!state.locked && state.touched - noted > 5000) { noted = state.touched; passing.set(SEEN, String(noted)); }
     };
     const idle = setInterval(() => {
+      // Talking with Nidhi, nobody touches the phone. She stops by herself when nobody is there (`services/nidhi`).
+      if ("talk" in root.dataset) state.touched = Date.now();
       if (!state.locked && document.visibilityState === "visible" && Date.now() - state.touched > IDLE_MINUTES * 60_000) shut();
     }, 15_000);
     document.addEventListener("visibilitychange", onSight);

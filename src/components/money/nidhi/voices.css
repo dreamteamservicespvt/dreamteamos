@@ -1,0 +1,13 @@
+/* Her three voices (`Voices.tsx`): in the welcome and in the menu of her room. Their ground is `--nd-hers`. */
+
+.mn-voices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; width: 100%; }
+.mn-voices button { display: grid; justify-items: center; align-content: start; padding: 13px 6px 12px; border: 0; border-radius: 20px; background: var(--nd-hers); box-shadow: inset 0 0 0 .5px var(--mn-sep); transition: box-shadow .2s ease, transform .16s ease-out; }
+.mn-voices button:active { transform: scale(.96); }
+.mn-voices button[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--mn-tint-mark); }
+.mn-voices svg { margin-bottom: 7px; color: var(--mn-ink2); }
+.mn-voices [aria-checked="true"] svg { color: var(--mn-tint); }
+.mn-voices [data-sounds] svg { animation: mn-sounds .5s ease-in-out infinite alternate; }
+@keyframes mn-sounds { from { transform: scaleY(.72); } to { transform: scaleY(1.12); } }
+.mn-voices b { font-size: 15px; font-weight: 600; letter-spacing: -.014em; }
+.mn-voices small { margin-top: 1px; font-size: 12.5px; line-height: 1.25; text-align: center; color: var(--mn-ink2); }
+@media (prefers-reduced-motion: reduce) { .mn-voices [data-sounds] svg { animation: none; } }

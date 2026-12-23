@@ -30,7 +30,8 @@ const MONTHLY = new Set(["Rent", "Electricity", "Internet & phone", "Software/To
 /** Offered from this many days before its usual day. */
 const DAYS_BEFORE = 3;
 
-const MONTH_WORD = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*$/;
+/** Whole names only: "market", "decoration" and "marriage" are no months. */
+const MONTH_WORD = /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/;
 
 /** "Office rent, Dec 2026" → "office rent". */
 export const billWords = (text: string): string =>

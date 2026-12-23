@@ -144,7 +144,7 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-head { position: sticky; top: -1.5rem; z-index: 30; container: mn-head / inline-size; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 76px; margin-top: -1.5rem; padding-inline: max(0px, calc((100% - 1240px) / 2)); }
 .mn-head::before {
   content: ""; position: absolute; z-index: -1; inset: 0 -1.5rem;
-  background: var(--mn-glass); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  background: var(--mn-glass-thick); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
   box-shadow: 0 .5px 0 var(--mn-sep); opacity: 0; transition: opacity .25s ease;
 }
 .mn-head[data-stuck]::before { opacity: 1; }
@@ -175,6 +175,7 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 @container mn-head (max-width: 819px) { .mn-actions .mn-btn:first-child { width: 40px; padding: 0; } .mn-actions .mn-btn:first-child span { display: none; } }
 @container mn-head (max-width: 599px) { .mn-h1 { font-size: 22px; } .mn-actions { gap: 6px; } .mn-actions .mn-btn:not(:first-child) { padding: 0 13px; } }
 @media (max-width: 767px) { .mn-head { margin-top: -1rem; top: -1rem; } .mn-head::before { inset-inline: -1rem; } }
+.mn-page[data-behind] { visibility: hidden; } /* a whole screen asks something first: the page has to be there, not to be seen */
 .mn-page:not(:first-child) > .mn-head { margin-top: 0; } /* the app put something above the page (a birthday wish): do not climb over it */
 @media (max-width: 639px) {
   .mn-page { padding-bottom: calc(6.75rem + env(safe-area-inset-bottom)); }
@@ -203,6 +204,7 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-btn:disabled { opacity: .45; }
 .mn-btn.is-solid { background: var(--mn-solid); color: var(--mn-solid-ink); }
 .mn-btn.is-big { height: 52px; width: 100%; border-radius: 26px; font-size: 17px; }
+.mn-btn.is-big > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mn-btn.is-danger { color: var(--mn-down); }
 .mn-btn svg { flex: none; }
 .mn-link { border: 0; border-radius: 8px; background: none; padding: 8px 0; margin: -8px 0; font-size: 15px; font-weight: 500; color: var(--mn-tint); white-space: nowrap; transition: opacity .15s ease; }
@@ -395,6 +397,7 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-setup-cards i { position: absolute; left: 50%; top: 8px; width: 116px; height: 74px; margin-left: -58px; border-radius: 13px; background: linear-gradient(155deg, var(--c1), var(--c2)); box-shadow: inset 0 .75px 0 rgba(255, 255, 255, .35), 0 6px 16px rgba(0, 0, 0, .22); }
 .mn-setup-cards i:nth-child(1) { transform: rotate(-11deg) translateX(-15px); }
 .mn-setup-cards i:nth-child(2) { transform: rotate(7deg) translateX(13px); }
+.mn-setup-her { width: 92px; height: 92px; margin-bottom: 14px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--mn-card), 0 0 0 4.5px var(--mn-tint-mark); }
 .mn-setup p { max-width: 42ch; font-size: 15px; color: var(--mn-ink2); text-wrap: balance; }
 .mn-setup .mn-btn { margin-top: 16px; }
 
@@ -418,12 +421,33 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-bill .mn-row-sub { display: block; white-space: normal; text-wrap: balance; }
 @media (max-width: 359px) { .mn-bill .mn-btn { padding: 0 12px; } .mn-bill .mn-btn svg { display: none; } }
 .mn-bill .mn-round { margin-left: -10px; }
+.mn-asked-do { display: flex; flex: none; gap: 8px; }
+.mn-bill.is-asked .mn-row-title > span:first-child { display: block; overflow: visible; } /* the person's own words, all of them */
+@media (max-width: 519px) { .mn-bill.is-asked { flex-wrap: wrap; row-gap: 9px; padding: 13px 16px; } .is-asked .mn-row-text { flex: 1 0 calc(100% - 60px); } .mn-asked-do { padding-left: 52px; } }
 .mn-btn.is-short { position: relative; height: 34px; padding: 0 14px 0 10px; gap: 4px; font-size: 14px; }
 .mn-btn.is-short::after { content: ""; position: absolute; inset: -6px 0; } /* a finger needs more than the eye */
 .mn-round.is-bare { background: none; color: var(--mn-ink2); }
 .mn-more-row { display: block; width: 100%; min-height: 48px; border: 0; background: none; font-size: 15px; font-weight: 500; color: var(--mn-tint); }
 .mn-more-row:active { background: var(--mn-wash); }
 .mn-bills[data-look] .mn-list { animation: mn-look 1.6s ease-out .35s; }
+.mn-btn.is-short.is-word { padding: 0 14px; }
+.mn-tile.is-bell { --hue: #c04a0c; }
+
+/* ── Add again: what is paid every few days ─────────────────────────────────────────────────────── */
+
+.mn-again ul { display: flex; gap: 8px; margin: 10px -16px 0; padding: 0 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
+.mn-again ul::-webkit-scrollbar { display: none; }
+.mn-again li { flex: none; scroll-snap-align: start; }
+.mn-again button { display: flex; align-items: center; gap: 10px; height: 58px; max-width: 236px; padding: 0 12px; border: 0; border-radius: 20px; background: var(--mn-card); text-align: left; transition: transform .16s ease-out, opacity .18s ease; }
+.mn-again button:active { transform: scale(.96); }
+.mn-again button[aria-disabled] { opacity: .5; }
+.mn-again button > span:nth-child(2) { min-width: 0; }
+.mn-again b, .mn-again button small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.mn-again b { font-size: 15px; font-weight: 500; letter-spacing: -.012em; }
+.mn-again button small { font-size: 13px; color: var(--mn-ink2); }
+.mn-again button > i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-left: 2px; border-radius: 50%; background: var(--mn-tint-wash); color: var(--mn-tint); transition: background-color .2s ease, color .2s ease; }
+.mn-again button[data-done] > i { background: var(--mn-up-mark); color: #fff; }
+@media (min-width: 768px) { .mn-again ul { margin-inline: -24px; padding-inline: 24px; scroll-padding: 24px; } }
 
 /* ── Activity ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -439,6 +463,9 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-tools.is-wide .mn-seg { flex: 0 0 304px; }
 .mn-only { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; color: var(--mn-ink2); }
 .mn-only .mn-chip { background: var(--mn-card); color: var(--mn-ink); padding-right: 10px; }
+.mn-only .mn-chip.is-found { min-width: 0; padding-left: 12px; }
+.mn-only .mn-chip.is-found > svg:first-child { flex: none; color: var(--mn-tint-mark); }
+.mn-only .mn-chip span:not(.mn-tile) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-days { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 20px; }
 .mn-day { content-visibility: auto; contain-intrinsic-size: auto 210px; }
 .mn-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 16px 8px; }
@@ -546,11 +573,11 @@ button.mn-line:active { background: var(--mn-wash); }
   display: flex; gap: 6px; padding: 6px; border-radius: 32px; pointer-events: auto; background: var(--mn-glass); box-shadow: var(--mn-glass-edge), var(--mn-lift);
   -webkit-backdrop-filter: blur(26px) saturate(190%); backdrop-filter: blur(26px) saturate(190%);
 }
-.mn-dock .mn-btn { flex: 1 1 auto; min-width: 0; height: 52px; padding: 0 12px; border-radius: 26px; background: transparent; font-size: 16px; }
-@media (max-width: 379px) { .mn-dock .mn-btn { gap: 5px; padding: 0 8px; font-size: 15px; } }
-@media (max-width: 345px) { .mn-dock .mn-btn { gap: 4px; padding: 0 3px; font-size: 14px; } }
-.mn-dock .mn-btn.is-solid { background: var(--mn-solid); }
-.mn-dock .mn-btn:not(.is-solid):active { background: var(--mn-fill); }
+.mn-dock > div > .mn-btn { flex: 1 1 auto; min-width: 0; height: 52px; padding: 0 12px; border-radius: 26px; background: transparent; font-size: 16px; }
+@media (max-width: 379px) { .mn-dock > div > .mn-btn { gap: 5px; padding: 0 8px; font-size: 15px; } }
+@media (max-width: 345px) { .mn-dock > div > .mn-btn { gap: 4px; padding: 0 3px; font-size: 14px; } }
+.mn-dock > div > .mn-btn.is-solid { background: var(--mn-solid); }
+.mn-dock > div > .mn-btn:not(.is-solid):active { background: var(--mn-fill); }
 @media (min-width: 640px) { .mn-dock { display: none; } }
 
 /* ── Sheets ─────────────────────────────────────────────────────────────────────────────────────── */
@@ -668,6 +695,21 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-proof { display: block; overflow: hidden; border-radius: 18px; background: var(--mn-group); }
 .mn-proof img { display: block; width: 100%; max-height: 340px; object-fit: contain; }
 
+.mn-again-link { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 48px; margin-top: 8px; border: 0; border-radius: 16px; background: none; font-size: 16px; font-weight: 500; letter-spacing: -.012em; color: var(--mn-tint); transition: opacity .15s ease; }
+.mn-again-link:active { opacity: .5; }
+
+/* What somebody said for an entry, to be heard again. */
+.mn-voice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 13px; padding: 12px 16px 12px 12px; border-radius: 22px; background: var(--mn-group); }
+.mn-voice-play { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--mn-solid); color: var(--mn-solid-ink); transition: transform .16s ease-out; }
+.mn-voice-play:active { transform: scale(.92); }
+.mn-voice-line { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 2px; height: 34px; border-radius: 8px; }
+.mn-voice-line i { flex: 0 1 4px; height: calc(var(--h) * 100%); border-radius: 2px; background: var(--mn-ink3); }
+.mn-voice-line i[data-past] { background: var(--mn-tint-mark); }
+.mn-voice-line input { position: absolute; inset: -5px 0; width: 100%; height: calc(100% + 10px); margin: 0; opacity: 0; cursor: pointer; }
+.mn-voice-line:has(input:focus-visible) { box-shadow: 0 0 0 4px var(--mn-group), 0 0 0 7px var(--mn-ring); }
+.mn-voice-time { min-width: 2.2em; text-align: right; font-size: 14px; color: var(--mn-ink2); }
+.mn-voice-text { grid-column: 1 / -1; padding: 10px 4px 2px; font-size: 15px; line-height: 1.4; color: var(--mn-ink2); overflow-wrap: anywhere; }
+
 .mn-acct { text-align: left; display: flex; align-items: center; gap: 13px; width: 100%; min-height: 68px; padding: 11px 14px; border: 0; background: none; }
 :is(button, a).mn-acct:active { background: var(--mn-wash); }
 .mn-acct[data-fresh] { animation: mn-fresh-acct 2.4s ease-out; }
@@ -685,13 +727,17 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-group > .mn-open:not(:last-child)::after { left: 73px; }
 .mn-open > div:not(.mn-seg) { min-width: 0; }
 .mn-open b, .mn-open div > input { display: block; width: 100%; font-size: 16px; font-weight: 600; letter-spacing: -.016em; }
-.mn-open div > input { height: 27px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: 0 1px 0 var(--mn-sep); }
+.mn-open div > input { height: 27px; padding: 0; border: 0; border-radius: 0; background: none; text-overflow: ellipsis; }
 .mn-open div > input:focus { outline: none; box-shadow: 0 1.5px 0 var(--mn-tint-mark); }
 .mn-open small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.3; text-wrap: balance; color: var(--mn-ink2); }
-.mn-open .mn-amount { min-width: 86px; font-size: 19px; }
-/* Beside the badge (46px), the two gaps and the least a name takes, a long amount grows smaller instead of leaving the row. */
-@supports (width: 1cqi) { .mn-open .mn-amount { font-size: min(19px, calc((100cqi - 148px) / var(--ems))); } }
-.mn-open:focus-within { background: linear-gradient(var(--mn-wash), var(--mn-wash)), var(--mn-group); }
+/* What is to be typed looks like a field, also before it is touched. */
+.mn-open .mn-amount { min-width: 104px; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--mn-fill); font-size: 19px; transition: box-shadow .16s ease; }
+.mn-open .mn-amount:focus-within { box-shadow: 0 0 0 2px var(--mn-tint-mark); }
+/* Beside the badge (46px), the two gaps, its own sides and the least a name takes, a long amount grows smaller instead of leaving the row. */
+@supports (width: 1cqi) { .mn-open .mn-amount { font-size: min(19px, calc((100cqi - 172px) / var(--ems))); } }
+/* One more: its sign stands under the badges, its word under the names. */
+.mn-group:has(> .mn-open) > .mn-acct.is-add { gap: 13px; padding-left: 14px; }
+.mn-group:has(> .mn-open) > .mn-acct.is-add > svg { flex: none; width: 46px; }
 .mn-open > .mn-seg { grid-column: 1 / -1; margin: 6px 0; }
 .mn-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 0 4px 12px; font-size: 15px; color: var(--mn-ink2); }
 .mn-sum b { font-size: 22px; font-weight: 600; letter-spacing: -.03em; color: var(--mn-ink); }

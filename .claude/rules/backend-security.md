@@ -31,8 +31,8 @@ cache recovery. `pages/auth/Login.tsx`, `hooks/useAuth.ts`, `store/authStore.ts`
 
 ## 12. BACKEND & API ARCHITECTURE
 
-The backend is Firestore (accessed directly from the client) plus **six Vercel serverless
-functions** in `api/` (`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`). Each initialises `firebase-admin` from `FIREBASE_SERVICE_ACCOUNT_KEY` and
+The backend is Firestore (accessed directly from the client) plus **seven Vercel serverless
+functions** in `api/` (`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`). Each initialises `firebase-admin` from `FIREBASE_SERVICE_ACCOUNT_KEY` and
 accepts `POST` only (`OPTIONS` → 204) — except `devos` and `money` (GET = their crons, POST = actions with an ID token). There is no Express
 server, no middleware stack; the background jobs are the Development OS tick (2026-10-18) and the money book's two daily notices (2026-12-22), both
 below. (The SMM server checker `api/smm-monitor` was removed with SMM Delivery Control on 2026-12-19.)
@@ -79,6 +79,14 @@ on the person's own document, by the event's id). A test rings only the caller's
 phones into each admin's `notification_state/{uid}`, which only that person can open (2026-12-23: amounts never go into `notifications`, which any staff login
 can read; an admin without the app gets a row there without figures), and sends data-only FCM pushes; dead phones are taken off. Parse after editing:
 `npx esbuild api/money.ts --bundle --platform=node --format=esm --external:firebase-admin --external:@vercel/node --log-level=error --outfile=/dev/null`.
+
+### `POST /api/money-ai` (`api/money-ai.ts`, 2026-12-23, `maxDuration` 60)
+Nidhi, the AI of the money book (`money.md` §9.26). Same door as `api/money`: `Authorization: Bearer <Firebase ID token>`, one of the four admins, active.
+`{action: "talk", brief, voice, skip}` → a one-time key for ONE spoken talk with Google (opens within 10 minutes, holds 30; her instructions and tools are locked into
+it), which the device then uses directly; `{action: "answer", brief, turns, from}` → what she writes back, or which tool she wants. `brief` and `turns` are cut to
+shape and size (`nidhi.readBrief`, `nidhiBrain.readTurns`). It writes nothing, keeps nothing of a talk and logs only fingerprints of dead keys. The app's own Gemini
+keys are read here (env + `gemini_api_keys`, without `devos_health.deadKeys`) and never leave the server. 503 = every key is used up or resting. Parse after editing:
+the command in its head comment.
 
 ### `GET|POST /api/devos` (`api/devos.ts`, 2026-10-18, `maxDuration` 60)
 The **Development OS server** — the one module whose every write is server-side (answer keys, scores, XP and ranks
@@ -296,9 +304,9 @@ setupSaleMonth / applyMonthSetup`, `smmAssign.fetchMyMonthJobs`, `workDrive.mark
 | Firebase Auth | Staff login, guest custom tokens | `services/firebase.ts`, `secondaryAuth.ts`, `orderChatGuest.ts`, `api/*` | credentials / ID tokens | web config + service account | mapped `auth/*` codes |
 | Cloud Firestore | All data | everywhere | documents | Auth + console rules | toasts, "never throw" services |
 | Firebase Cloud Messaging | Push | `services/fcm.ts`, sw, `api/send-notification.ts`, `api/order-chat.ts` | tokens, data payloads | VAPID key; service account | invalid tokens deleted |
-| Google Gemini | Scripts, prompts, extraction, vision reads; the Development OS's question writer, solver, rubric judges, embeddings, coach, reports, practicals (2026-10-18, server-side REST) | `services/geminiService.ts`, `cinematicAdsService.ts`, `gemini.ts`, `src/devos/engine/geminiPort.ts` (via `api/devos`) | business info, uploaded images/audio/text as base64, prompts; Dev OS: fictional scenarios, rubrics and answer text only — no names | API keys in bundle; Dev OS: the same keys on the server | key/model rotation (§17.3); Dev OS: dead keys remembered a day, bounded calls, answers stay pending when it fails |
+| Google Gemini | Scripts, prompts, extraction, vision reads; the Development OS's question writer, solver, rubric judges, embeddings, coach, reports, practicals (2026-10-18, server-side REST); Nidhi in the money book (2026-12-23: her voice over the Live API with a one-time key, writing over REST on the server) | `services/geminiService.ts`, `cinematicAdsService.ts`, `gemini.ts`, `src/devos/engine/geminiPort.ts` (via `api/devos`), `src/utils/nidhiBrain.ts` (via `api/money-ai`), `src/services/nidhi/live.ts` | business info, uploaded images/audio/text as base64, prompts; Dev OS: fictional scenarios, rubrics and answer text only — no names; Nidhi: what is said, typed or shown to her, the names of accounts and categories, never a client or payee out of the book | API keys in bundle; Dev OS: the same keys on the server | key/model rotation (§17.3); Dev OS: dead keys remembered a day, bounded calls, answers stay pending when it fails |
 | Cloudinary | File/image uploads (avatars, signatures, chat files, proofs, frames) | `services/cloudinary.ts` | files → `secure_url` | unsigned upload preset | rejects on non-2xx |
-| Vercel | Hosting (two addresses: `dreamteamos.vercel.app`, and since 2026-12-23 `dtsmoney.vercel.app` for the DTS Money app) + 6 functions + 9 daily crons (7 `devos`, 2 `money`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
+| Vercel | Hosting (two addresses: `dreamteamos.vercel.app`, and since 2026-12-23 `dtsmoney.vercel.app` for the DTS Money app) + 7 functions + 9 daily crons (7 `devos`, 2 `money`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
 | Metered.ca TURN + Google STUN | WebRTC relay | `services/webrtcConfig.ts` | media | hard-coded TURN credentials | call UI states |
 | WhatsApp | Deep links only (`wa.me`) for requirements, attendance updates, reports, client messages | ≈11 files | prefilled text | none | — |
 | Google Flow / Gemini app / ChatGPT / Grok | External generation tools (links only); their logins and Flow credit use are kept in AI Accounts (§9.21), entered by hand — no API | `generation/mission.ts`, `PosterConceptsPanel.tsx`, `services/aiAccounts.ts` | none (user copies prompts) | stored logins | — |
@@ -375,7 +383,8 @@ Gemini key), the production API base URL, and CORS allow-lists in `api/*`.
    dead, 19 working). `envPrefix`
    includes `API_KEY_` and `GEMINI_`, so every key is in the public bundle (the console log of each key's first 6
    and last 4 characters was removed on 2026-10-18). The call layer skips dead keys, but each is capacity lost; they must be replaced, and
-   the lasting fix is a server-side proxy so no key reaches a browser.
+   the lasting fix is a server-side proxy so no key reaches a browser. 2026-12-23: key 30's project is on empty prepaid billing (HTTP 402); `geminiModels.readGeminiError`
+   now reads 402 as a finished key (before, it stopped every call that started on it). Nidhi's calls are the first behind the server.
 4. **Plaintext passwords stored** in `member_credentials` (by design, admin-readable) and in
    completed `onboarding_invites`.
 5. **Deleting a member leaves their Firebase Auth account** (only Firestore docs are deleted), so

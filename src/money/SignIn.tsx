@@ -6,9 +6,10 @@ import { auth, db } from "@/services/firebase";
 import { reportCacheTrouble } from "@/services/localCacheRecovery";
 import { authWords } from "@/money/lock";
 import Gate, { BigButton, Problem } from "@/money/Gate";
+import type { TourStep } from "@/money/tour";
 
 /** The DTS login, once per phone. Who is signed in, and whether that login still works, is `hooks/useAuth`'s business, as in DTS-OS. */
-export default function SignIn() {
+export default function SignIn({ guide }: { guide?: TourStep }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [seen, setSeen] = useState(false);
@@ -37,8 +38,9 @@ export default function SignIn() {
 
   return (
     <form noValidate onSubmit={submit}>
-      <Gate title="Sign in" text="With your DTS login, the same as in DTS Manager." test="sign-in"
-        foot={<>{error && <Problem>{error}</Problem>}<BigButton type="submit" busy={busy} data-test="sign-in-go">{busy ? "Signing in…" : "Sign in"}</BigButton><p className="mn-gate-small">Forgot it? The main admin can set a new one.</p></>}>
+      <Gate guide={guide} title="Sign in" text="With your DTS login, the same as in DTS Manager." test="sign-in"
+        foot={<>{error && <Problem>{error}</Problem>}<BigButton type="submit" busy={busy} data-test="sign-in-go">{busy ? "Signing in…" : "Sign in"}</BigButton></>}
+        row={<p className="mn-gate-small">Forgot it? The main admin can set a new one.</p>}>
         <div className="mn-group mn-gate-form">
           <label className="mn-field"><span className="mn-sr">Email</span><input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setError(null); }} placeholder="Email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" enterKeyHint="next" data-test="email" /></label>
           <label className="mn-field"><span className="mn-sr">Password</span><input ref={field} type={seen ? "text" : "password"} value={password} onChange={(e) => { setPassword(e.target.value); setError(null); }} placeholder="Password" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" data-test="password" />

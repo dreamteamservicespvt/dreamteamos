@@ -1,10 +1,11 @@
-import { collection, deleteDoc, doc, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { listenWithWord, type OnWord } from "@/services/moneyListen";
 import {
   MONEY_COLLECTION, moneyEntryFields, toMoneyEntry, validateMoneyEntry,
-  type MoneyEntry, type MoneyEntryInput, type MoneyKind,
+  type MoneyEntry, type MoneyEntryInput, type MoneyKind, type VoiceNote,
 } from "@/utils/moneyBook";
+import { transferFields, validateTransfer, type TransferInput } from "@/utils/moneyAccounts";
 
 /**
  * Firestore side of the money book (`utils/moneyBook`): an expense is a doc in `expenses`, an income a doc in
@@ -67,6 +68,37 @@ export async function updateMoneyEntry(existing: MoneyEntry, input: MoneyEntryIn
 
 export async function deleteMoneyEntry(entry: MoneyEntry): Promise<void> {
   await deleteDoc(doc(db, MONEY_COLLECTION[entry.kind], entry.id));
+}
+
+/** What an entry is, whichever of the three collections it is in. */
+export interface EntryRef { kind: MoneyKind | "transfer"; id: string }
+/** The line of the ledger it becomes (`utils/moneyAccounts.LedgerLine.key`). */
+export const keyOf = (r: EntryRef): string => `${r.kind}#${r.id}`;
+
+export type NewLine = { id: string } & ({ type: "entry"; input: MoneyEntryInput } | { type: "transfer"; input: TransferInput });
+export const refOf = (l: NewLine): EntryRef => ({ kind: l.type === "transfer" ? "transfer" : l.input.kind, id: l.id });
+const placeOf = (r: EntryRef) => doc(db, r.kind === "transfer" ? "money_transfers" : MONEY_COLLECTION[r.kind], r.id);
+
+/** Several new lines in one go, all of them or none: "tea 40, petrol 500, auto 120". */
+export async function addTogether(lines: NewLine[], uid: string, today: string): Promise<void> {
+  const batch = writeBatch(db);
+  for (const l of lines) {
+    const problem = l.type === "transfer" ? validateTransfer(l.input, today) : validateMoneyEntry(l.input, today);
+    if (problem) throw new Error(problem);
+    batch.set(placeOf(refOf(l)), { ...(l.type === "transfer" ? transferFields(l.input) : moneyEntryFields(l.input)), addedBy: uid, createdAt: serverTimestamp() });
+  }
+  await batch.commit();
+}
+/** And out again. */
+export async function deleteTogether(refs: EntryRef[]): Promise<void> {
+  const batch = writeBatch(db);
+  for (const r of refs) batch.delete(placeOf(r));
+  await batch.commit();
+}
+
+/** The recording or the picture of an entry, when it is uploaded: that takes longer than the saving (`services/nidhi/kept`). */
+export async function attachToEntry(ref: EntryRef, file: { voice: VoiceNote } | { receiptUrl: string }): Promise<void> {
+  await updateDoc(placeOf(ref), file);
 }
 
 /** A server that has not answered by then is out of reach. */

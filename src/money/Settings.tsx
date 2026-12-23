@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import { AnimatePresence } from "framer-motion";
-import { Bell, Check, ChevronRight, Download, ExternalLink, Fingerprint, KeyRound, LoaderCircle, LockKeyhole, LockOpen, RefreshCw, Smartphone, Timer } from "lucide-react";
+import { Bell, BellOff, Check, ChevronRight, Download, ExternalLink, Fingerprint, KeyRound, LoaderCircle, LockKeyhole, LockOpen, RefreshCw, Smartphone, Sparkles, Timer } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { GetAppSheet } from "@/components/money/GetApp";
 import { Segmented } from "@/components/money/parts";
@@ -25,7 +25,7 @@ const RINGS: { key: keyof MoneyNotify; title: string; text: string }[] = [
   { key: "reminders", title: "Reminders", text: "The usual bills, and the check at the month's end" },
 ];
 
-interface Props { user: AppUser; lock: LockKept; onLock: (lock: LockKept) => void; onAgain: () => void; onShut: () => void; onSignOut: () => void }
+interface Props { user: AppUser; lock: LockKept; onLock: (lock: LockKept) => void; onAgain: () => void; onShut: () => void; onSignOut: () => void; /** Nidhi's welcome once more (`tour.ts`). */ onWelcome: () => void }
 
 /** The person's own face at the top right, and behind it everything that is about this phone and not about the money. */
 export default function Me(props: Props) {
@@ -45,7 +45,7 @@ export default function Me(props: Props) {
 
 const Face = ({ user }: { user: AppUser }) => (user.avatar ? <img src={user.avatar} alt="" /> : <span aria-hidden="true">{(user.name || user.email || "?").trim()[0]?.toUpperCase()}</span>);
 
-function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onClose, onPhone }: Props & { onClose: () => void; onPhone: () => void }) {
+function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onWelcome, onClose, onPhone }: Props & { onClose: () => void; onPhone: () => void }) {
   const { own, setTheme } = useMoneyTheme();
   const { canInstall, install } = useInstall();
 
@@ -63,6 +63,7 @@ function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onClose
         <div className="mn-group">
           {canInstall && !isInstalled() && <Row icon={<Download size={18} />} onClick={() => void install().catch(() => undefined)} test="settings-install">Install {MONEY_APP_NAME}</Row>}
           {!isPhone && <Row icon={<Smartphone size={18} />} onClick={onPhone} test="settings-phone">Get it on the phone</Row>}
+          <Row icon={<Sparkles size={18} />} onClick={() => { onClose(); onWelcome(); }} test="settings-welcome">Nidhi's welcome, once more</Row>
           <a className="mn-acct is-row" href={`https://dreamteamos.vercel.app${moneyRouteOf(user.role)}`} target="_blank" rel="noopener"><ExternalLink size={18} aria-hidden="true" /><span>Open DTS Manager</span><ChevronRight size={17} strokeWidth={2.3} aria-hidden="true" /></a>
           <Version />
         </div>
@@ -113,9 +114,10 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
   );
 }
 
+const here = isPhone ? "phone" : "computer";
 const STATE: Record<PushState, string> = {
-  on: "This phone rings, also when the app is closed.", off: "This phone does not ring yet.",
-  blocked: "Notifications are switched off for this app in the phone's own settings. Allow them there, then come back.",
+  on: isPhone ? "This phone rings, also when the app is closed." : "This computer shows them, also when the app is closed.", off: isPhone ? "This phone does not ring yet." : "This computer does not show them yet.",
+  blocked: `Notifications are switched off for this app in the ${isPhone ? "phone" : "browser"}'s own settings. Allow them there, then come back.`,
   none: "This browser cannot ring. Install the app on the home screen, and it can.",
 };
 
@@ -134,15 +136,15 @@ function NewsBlock({ user }: { user: AppUser }) {
     setBusy(true); setSaid(null);
     const { state: now, listed } = await turnOnPush(user.uid);
     setState(now);
-    if (now === "on" && !listed) setSaid("Allowed, but this phone could not be put on the list. Check the internet and try once more.");
+    if (now === "on" && !listed) setSaid(`Allowed, but this ${here} could not be put on the list. Check the internet and try once more.`);
     setBusy(false);
   };
   const test = async () => {
     setBusy(true); setSaid(null);
     try {
-      if (!thisToken() && !(await turnOnPush(user.uid)).listed) { setSaid("This phone is not on the list yet. Check the internet and try once more."); return; }
+      if (!thisToken() && !(await turnOnPush(user.uid)).listed) { setSaid(`This ${here} is not on the list yet. Check the internet and try once more.`); return; }
       const { rang } = await testMoneyNews(thisToken() ?? undefined);
-      setSaid(rang > 0 ? "Sent. It should be at the top of the screen now." : "It could not be sent to this phone. Turn the notifications off and on once in the phone's settings.");
+      setSaid(rang > 0 ? "Sent. It should be at the top of the screen now." : `It could not be sent to this ${here}. Turn the notifications off and on once in the ${isPhone ? "phone" : "browser"}'s settings.`);
     } catch { setSaid("It could not be sent. Check the internet and try again."); } finally { setBusy(false); }
   };
   const saving = useRef(Promise.resolve());
@@ -151,10 +153,13 @@ function NewsBlock({ user }: { user: AppUser }) {
     // One after the other: two switches tapped quickly must not undo each other.
     saving.current = saving.current.then(() => updateDoc(doc(db, "users", user.uid), { [`moneyNotify.${key}`]: on })).catch(() => setFailed(true));
   };
+  const blocked = state === "blocked";
   return (
-    <Block title="Notifications" tip={failed ? "That could not be saved. Try again." : said ?? STATE[state]}>
-      <div className="mn-group">
-        {state === "off" && <Row icon={<Bell size={18} />} busy={busy} onClick={turnOn} test="push-on">Turn on for this phone</Row>}
+    <Block title="Notifications" tip={failed ? "That could not be saved. Try again." : said ?? (blocked ? undefined : STATE[state])}>
+      {/* Four green switches say that it rings. (They can still be changed: another phone of this person may.) */}
+      {blocked && <p className="mn-offline is-in-sheet" role="status" data-test="push-blocked"><BellOff size={18} strokeWidth={2.1} aria-hidden="true" /><span>{STATE.blocked}</span></p>}
+      <div className="mn-group" data-mute={blocked || undefined}>
+        {state === "off" && <Row icon={<Bell size={18} />} busy={busy} onClick={turnOn} test="push-on">Turn on for this {here}</Row>}
         {RINGS.map((r) => (
           <label className="mn-field is-tall" key={r.key}><span>{r.title}<small>{r.text}</small></span>
             <input type="checkbox" role="switch" className="mn-switch" checked={wantsNews(user.moneyNotify, r.key)} onChange={(e) => set(r.key, e.target.checked)} data-test={`ring-${r.key}`} /></label>

@@ -84,6 +84,7 @@ describe("the install screen", () => {
   it("has its own address, so that a notification never finds it in place of the app", async () => {
     Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
     vi.resetModules();
+    localStorage.setItem("dts.money.welcomed", "1"); // Nidhi's welcome is over: `moneyTourDec23`
     const { default: MoneyApp } = await import("@/money/MoneyApp");
     let address = "";
     const Where = () => { const at = useLocation(); address = at.pathname + at.search; return null; };

@@ -155,6 +155,7 @@ describe("while the book loads", () => {
     await waitFor(() => expect(tid("save-money")).toBeEnabled());
     expect(button("DTS", screen.getByRole("group", { name: "Paid from" }))).toHaveAttribute("aria-pressed", "true");
     expect(tid("amount")).toHaveValue("250");
+    fireEvent.click(button("Rent", screen.getByRole("group", { name: "Category" })));
     fireEvent.click(tid("save-money"));
     await waitFor(() => expect(mem.__all("expenses")).toHaveLength(1));
     expect(mem.__all("expenses")[0]).toMatchObject({ amount: 250, accountId: "dts" });
@@ -275,7 +276,7 @@ describe("the balance card", () => {
   });
   it("a finished period still shows today's balance, and says so", async () => {
     await open();
-    expect(hero()).toContain("\u2212₹10,500in this period");
+    expect(hero()).toContain("\u2212₹10,500this month");
     fireEvent.click(button("Month before"));
     expect(tid("period").textContent).toBe("10 Nov – 9 Dec");
     expect(hero()).toContain("Total money · now");
@@ -317,16 +318,36 @@ describe("adding", () => {
     await waitFor(() => expect(document.querySelectorAll("[data-test=amount]")).toHaveLength(1));
     expect(tid("amount")).toHaveValue("");
   });
-  it("the category the team uses most is the one already chosen", async () => {
+  it("the categories the team uses most come first and none is chosen for anybody; the button says what a tap will do", async () => {
     for (const n of [1, 2]) expense(`t${n}`, { category: "Travel", description: "Bus" });
     expense("r", {});
     await open();
     await addExpense();
-    expect(button("Travel", screen.getByRole("group", { name: "Category" }))).toHaveAttribute("aria-pressed", "true");
+    const chips = () => screen.getByRole("group", { name: "Category" }), does = () => tid("save-money").textContent;
+    expect(within(chips()).getAllByRole("button").slice(0, 2).map((b) => b.textContent)).toEqual(["Travel", "Rent"]);
+    expect(chips().querySelector("[aria-pressed=true]")).toBeNull();
+    expect(does()).toBe("Add expense");
+    button("Close").focus();
+    fireEvent.click(tid("save-money"));
+    expect(tid("amount")).toHaveFocus(); // what is missing is where one types next
+    fireEvent.change(tid("amount"), { target: { value: "40" } });
+    expect(does()).toBe("Choose a category");
+    fireEvent.click(tid("save-money"));
+    await waitFor(() => expect(tid("money-error").textContent).toBe("Choose a category."));
+    expect(mem.__all("expenses")).toHaveLength(3);
+    fireEvent.click(button("Travel", chips()));
+    expect(does()).toBe("Add ₹40 · DTS");
+    fireEvent.click(tid("mode-transfer"));
+    expect(does()).toBe("Transfer ₹40");
+    fireEvent.click(tid("mode-expense"));
+    expect(does()).toBe("Choose a category"); // of another kind of entry: asked anew
+    fireEvent.click(button("Travel", chips()));
+    fireEvent.click(tid("save-money"));
+    await waitFor(() => expect(mem.__all("expenses").find((e) => e.amount === 40)).toMatchObject({ category: "Travel", accountId: "dts" }));
   });
 
   const shot = () => new File(["x"], "upi.png", { type: "image/png" });
-  const drop = (file: File) => fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
+  const drop = (file: File) => fireEvent.change(document.querySelector(".mn-sheet input[type=file]")!, { target: { files: [file] } });
   it("a payment screenshot fills in what it says, and never what was already typed", async () => {
     attach.mockResolvedValue({ url: "https://res.cloudinary.com/x/upi.png", reading: { amount: 2499, date: "2026-12-20", direction: "received", party: "Lakshmi Stores", note: "Logo" } });
     await open();
@@ -361,7 +382,7 @@ describe("adding", () => {
     await screen.findByText("Screenshot attached");
     expect(tid("amount")).toHaveValue("70");
     expect(tid("mode-expense")).toHaveAttribute("aria-pressed", "true");
-    expect(chips().querySelector("[aria-pressed=true]")).not.toBeNull();
+    expect(chips().querySelector("[aria-pressed=true]")).toBeNull(); // paid to a shop that only ever paid us: what for, nobody has said
   });
   it("a file that is not a picture is refused before anything is sent", async () => {
     await open();

@@ -4,6 +4,38 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-23 (late night) — Nidhi, the AI of the money book; the first time in DTS Money
+
+Owner: "Ai ni pettu: image ichi koncham matter type chesina, leda mike on chesi cheppina teesukovali; voice record, and keep the voice record for that"; learn from
+Instamart, Swiggy, Blinkit, Rapido, Uber, convenience matters most; "I want to talk and discuss there"; "the world's best, a beautiful girl, interactive, with
+emotions"; then "first time onboarding in the app". How it works now: `money.md` §9.26.
+
+**Built.** (1) **Nidhi**, a woman who does not exist (one photo, eight short silent films that melt into each other, three voices): she listens and talks in Telugu, reads a
+bill or a payment screenshot, takes a typed line, answers from the app's own ledger, reminds, takes back. (2) Every recording and picture stays with the entry it
+became (`voice`, `receiptUrl`), and goes up from the phone when it can. (3) Convenience: Add again, reminders, two shortcuts on the app's icon, a screenshot shared into
+the app goes to her, the talk and the entries not saved yet are there again after closing. (4) The welcome of DTS Money, led by her: sign in, lock, notifications, voice,
+first balances, first entry. (5) The form chooses no category by itself, and its button says what a tap will do.
+
+**Decisions.** The voice goes straight from the device to Google (a server in the middle would make her slow), with a key that opens ONE talk and has her instructions
+locked in; everything else is asked by our server, so no Gemini key reaches the browser. She writes nothing by saying so: drafts on the screen, then a tap or a plain
+yes. Figures only from the book; clients' names never leave the phone. No paid plan: the free keys one after another, voice notes when the day's talks are used up,
+and a plain sentence is understood by the app itself, also without internet. Her films are files of the app, not made while she talks: no cost, no waiting,
+nothing that can suddenly look wrong. Her lips therefore follow the voice only roughly.
+
+**Wrong before, right now.** A Gemini key whose project has no prepaid money left (HTTP 402) stopped every call of the ad tool that began on it
+(`geminiModels.readGeminiError`). With the usual category standing ready in the form, tea was saved as "Ads spend". Balances typed on the first screen were lost when
+the app's lock closed while somebody looked them up in the bank's app. Of the new code itself, the reviewers and test writers of three rounds found 79 faults before it went
+live, among them: a yes that meant something else was taken for a yes, an entry could be saved twice when the line broke in the middle, a correction lost
+its recording, a figure she had not looked up was said aloud.
+
+**Files.** New: `api/money-ai.ts`, `services/nidhi/*`, `components/money/nidhi/*`, `components/money/{AddAgain,Reminders,VoicePlayer}`, `src/money/{Welcome,tour}`,
+`utils/{nidhi*,tenglish,pcm,moneyHabits,moneyReminders}`, `public/dts-money/nidhi/1/*`. Changed: `IncomeExpenses`, the sheets of the money page, `MoneyApp` with its gate,
+lock and settings, `money-sw.js`, `api/money` (reminders), `services/cloudinary` (sound), `geminiModels`, `vercel.json`.
+
+**Tested.** 5,780 tests in 357 files, type check 0 errors, build. In Chrome and the Safari engine, light and dark, at phone and computer widths, with made-up data: the
+welcome, a talk, a photo in the middle of a talk, a shared picture, a lost line, saving, taking back. With Google's real voice service: spoken Telugu to two entries, the right
+amounts and accounts, and a question about the month answered from the book. Not possible here: a real phone (its echo, its microphone question, an iPhone's films) and real logins.
+
 ## 2026-12-23 (night) — Check in OR leave; a Team Lead login linked to the person's own account
 
 Owner (spoken, with a screenshot of the popup): some tech members got a second, Team Lead login; the check-in still came only in their personal login, so

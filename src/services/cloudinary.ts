@@ -3,7 +3,9 @@ const UPLOAD_PRESET = "dtsmanager";
 
 export async function uploadToCloudinary(
   file: File,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  /** Stops the upload; the promise is then refused. */
+  signal?: AbortSignal
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
@@ -30,6 +32,7 @@ export async function uploadToCloudinary(
     });
 
     xhr.addEventListener("error", () => reject(new Error("Upload failed")));
+    signal?.addEventListener("abort", () => { reject(new Error("Upload stopped")); xhr.abort(); });
     xhr.send(formData);
   });
 }

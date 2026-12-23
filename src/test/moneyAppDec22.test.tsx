@@ -119,6 +119,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   localStorage.clear(); sessionStorage.clear(); mem.__reset(); heard.clear(); vi.clearAllMocks(); __resetUpdateStateForTests();
+  localStorage.setItem("dts.money.welcomed", "1"); // Nidhi's welcome is over: `moneyTourDec23`
   Object.assign(login, { user: null, trouble: null, passwords: { "boss@dts.in": "right", "ravi@dts.in": "right", "off@dts.in": "right", "ghost@dts.in": "right" }, uids: { "boss@dts.in": "boss", "ravi@dts.in": "ravi", "off@dts.in": "off", "ghost@dts.in": "ghost" } });
   login.watchers.clear();
   Object.assign(phone, { can: false, knows: true, made: [], asked: 0, silent: false, first: null, hold: null, stopped: 0 });
@@ -549,6 +550,18 @@ describe("the settings", () => {
     await waitFor(() => expect((tid("ring-entries") as HTMLInputElement).checked).toBe(false));
     fireEvent.click(tid("ring-evening")); fireEvent.click(tid("ring-reminders"));
     await waitFor(() => expect(mem.__read("users/boss")?.moneyNotify).toMatchObject({ entries: false, evening: false, reminders: false }));
+  });
+  // The test's own device is a computer, so it is the browser's settings that are named; on a phone it says "the phone's".
+  it("a device that does not let the app ring says so above the switches; they stay usable for this person's other phone", async () => {
+    settled(); alerts.permission = "denied";
+    start();
+    await book();
+    tap("me");
+    expect((await come("push-blocked")).textContent).toContain("switched off for this app in the browser's own settings");
+    expect(tid("ring-entries").closest("[data-mute]")).not.toBeNull();
+    expect(find("push-on") ?? find("push-test")).toBeNull();
+    fireEvent.click(tid("ring-entries"));
+    await waitFor(() => expect(mem.__read("users/boss")?.moneyNotify).toMatchObject({ entries: false }));
   });
   it("the lock is chosen and used from there", async () => {
     settled();

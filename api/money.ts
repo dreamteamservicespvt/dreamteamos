@@ -7,8 +7,9 @@
  *                                bell of each of the four admins, and to every phone that has the app. Told once, however often it is sent.
  *   POST {action:"test"}         "Send a test" in the app's settings: a push to the caller's own phones.
  *   GET                          the daily crons (`vercel.json`). About 09:30: a month nobody has checked against the bank, and the usual bills
- *                                not added yet. About 20:30: the day in one line. Only for people who have the app on a phone. Without
- *                                `CRON_SECRET` it is open, like `api/devos`: each notice runs in its own hours only, once a day.
+ *                                not added yet. About 20:30: the day in one line. These only for people who have the app on a phone. At both:
+ *                                what somebody asked Nidhi to be reminded of, whether they have the app or not. Without `CRON_SECRET` it is
+ *                                open, like `api/devos`: each notice runs in its own hours only, once a day.
  *
  * The news and the phones of a person are in `notification_state/{uid}`, which only that person can open (`utils/moneyNews.BELL`): the amounts may
  * not lie in `notifications`, which the whole staff can read. Somebody without the app gets a row there all the same, without a figure in it
@@ -27,9 +28,10 @@ import { MONEY_APP_HOST, MONEY_ROLES, isMoneyRole } from "../src/utils/moneyApp.
 import { toMoneyEntry, type MoneyKind } from "../src/utils/moneyBook.js";
 import { checksDue } from "../src/utils/moneyCheck.js";
 import {
-  BELL, UNSAID, billNews, checkNews, eveningNews, eventNews, moneyLink, phonesIn, plainNews, readMoneyEvent, roomFor, wantsNews,
+  ASKED_PLAIN, BELL, UNSAID, askedNews, billNews, checkNews, eveningNews, eventNews, moneyLink, phonesIn, plainNews, readMoneyEvent, roomFor, wantsNews,
   type KeptNews, type ListedPhone, type MoneyBell, type MoneyNews, type MoneyNotify,
 } from "../src/utils/moneyNews.js";
+import { remindersIn, toTell, type KeptReminder } from "../src/utils/moneyReminders.js";
 import { billsDue, billsFrom } from "../src/utils/moneyRepeat.js";
 import type { CommissionSettlement, Lead } from "../src/types/index.js";
 import type { PayrollLine } from "../src/types/payroll.js";
@@ -61,16 +63,21 @@ interface Person {
   role: string;
   notify?: MoneyNotify;
   phones: ListedPhone[];
+  /** What they asked to be reminded of. */
+  asked: KeptReminder[];
   /** Nobody could say whether these phones are still in the right hands: they ring without a figure. */
   unsure?: boolean;
 }
 
 const personOf = (uid: string, u: admin.firestore.DocumentData): Person => ({
-  uid, name: String(u.name || "").trim().slice(0, 40) || "Team member", role: String(u.role ?? ""), notify: u.moneyNotify, phones: [],
+  uid, name: String(u.name || "").trim().slice(0, 40) || "Team member", role: String(u.role ?? ""), notify: u.moneyNotify, phones: [], asked: [],
 });
 
 const bellOf = (db: admin.firestore.Firestore, uid: string) => db.collection(BELL).doc(uid);
-const phonesOf = async (db: admin.firestore.Firestore, uid: string): Promise<ListedPhone[]> => phonesIn((await bellOf(db, uid).get()).data() as MoneyBell | undefined);
+const theirsOf = async (db: admin.firestore.Firestore, uid: string): Promise<Pick<Person, "phones" | "asked">> => {
+  const bell = (await bellOf(db, uid).get()).data() as MoneyBell | undefined;
+  return { phones: phonesIn(bell), asked: remindersIn(bell) };
+};
 
 /** A phone's clock may be this far behind the server's. */
 const CLOCKS = 5 * 60_000;
@@ -94,7 +101,7 @@ async function bookKeepers(db: admin.firestore.Firestore): Promise<Person[]> {
   const snap = await db.collection("users").where("role", "in", [...MONEY_ROLES]).get();
   const people = snap.docs.filter((d) => d.data().isActive !== false).map((d) => personOf(d.id, d.data()));
   if (people.length === 0) return people;
-  const [since] = await Promise.all([signedInSince(people.map((p) => p.uid)), ...people.map(async (p) => { p.phones = await phonesOf(db, p.uid); })]);
+  const [since] = await Promise.all([signedInSince(people.map((p) => p.uid)), ...people.map(async (p) => { Object.assign(p, await theirsOf(db, p.uid)); })]);
   for (const p of people) {
     if (since) p.phones = p.phones.filter((f) => f.seenAt >= (since.get(p.uid) ?? Infinity) - CLOCKS); // nobody signs in by this name any more: no phone either
     else p.unsure = true;
@@ -116,6 +123,8 @@ interface Told {
   push: boolean;
   /** What DTS-OS's bell says instead, for somebody without the app. */
   plain?: MoneyNews;
+  /** The reminders this is about: said with it, they are not said again. */
+  asked?: { ids: string[]; day: string };
 }
 
 /** Into the bell of each and to their phones; what is there already has been told. Returns how many were new, and how many phones rang. */
@@ -123,10 +132,16 @@ async function tell(db: admin.firestore.Firestore, all: Told[]): Promise<{ told:
   const done = await Promise.allSettled(all.map(async (t): Promise<Told | null> => {
     const mine = bellOf(db, t.person.uid);
     const came = await db.runTransaction(async (tx) => {
-      const off = roomFor((await tx.get(mine)).data() as MoneyBell | undefined, t.id, t.news.at);
+      const bell = (await tx.get(mine)).data() as MoneyBell | undefined;
+      const off = roomFor(bell, t.id, t.news.at);
       if (!off) return false;
       const gone = admin.firestore.FieldValue.delete();
-      tx.set(mine, { moneyNews: { [t.id]: withoutBlanks(t.news), ...Object.fromEntries(off.map((id) => [id, gone])) } }, { merge: true });
+      const still = new Set(remindersIn(bell).map((r) => r.id));
+      const said = (t.asked?.ids ?? []).filter((id) => still.has(id)).map((id) => [id, { told: t.asked!.day }]);
+      tx.set(mine, {
+        moneyNews: { [t.id]: withoutBlanks(t.news), ...Object.fromEntries(off.map((id) => [id, gone])) },
+        ...(said.length > 0 ? { moneyReminders: Object.fromEntries(said) } : {}),
+      }, { merge: true });
       return true;
     });
     if (came && t.plain && t.person.phones.length === 0) await tellInDtsOs(db, t, t.plain);
@@ -198,7 +213,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const me = personOf(uid, user.data()!);
 
     if (req.body?.action === "test") {
-      me.phones = await phonesOf(db, uid);
+      me.phones = (await theirsOf(db, uid)).phones;
       const only = typeof req.body.token === "string" ? req.body.token : "";
       if (only) me.phones = me.phones.filter((f) => f.token === only);
       const news = { type: "money_test", title: "Notifications work", body: "This is how an expense, an income or a reminder reaches this phone.", at: Date.now() };
@@ -253,7 +268,11 @@ async function daily(req: VercelRequest, res: VercelResponse) {
     });
     if (!mine) return res.status(202).json({ ok: true, ran: false, why: "done today" });
     try {
-      return res.status(200).json({ ok: true, ran: true, slot, ...(await (slot === "morning" ? morning : evening)(db, today)) });
+      const all = await bookKeepers(db), own = await tell(db, askedFor(all, today, slot));
+      // The usual two: only for people with the app on a phone. Nobody asked DTS-OS's bell for a daily notice.
+      const people = all.filter((p) => p.phones.length > 0);
+      const usual = await (slot === "morning" ? morning : evening)(db, people.filter((p) => wantsNews(p.notify, slot === "morning" ? "reminders" : "evening")), today);
+      return res.status(200).json({ ok: true, ran: true, slot, told: own.told + usual.told, rang: own.rang + usual.rang });
     } catch (e) {
       await claim.set({ [slot]: null }, { merge: true }); // the next call may try again
       throw e;
@@ -271,14 +290,20 @@ async function openAccounts(db: admin.firestore.Firestore): Promise<{ all: Money
   return { all, live, from: live.map((a) => a.openingDate).sort()[0] ?? "" };
 }
 
-/** Only people with the app on a phone: nobody asked DTS-OS's bell for a daily notice. */
-const withPhones = async (db: admin.firestore.Firestore, what: keyof MoneyNotify): Promise<Person[]> => (await bookKeepers(db)).filter((p) => p.phones.length > 0 && wantsNews(p.notify, what));
+/**
+ * "20th na GST gurthu cheyyi": said on its day, to the one who asked, whatever else is switched off, and in DTS-OS's bell when the app is on no phone of
+ * theirs. In the evening once more for what was asked for after the morning's round.
+ */
+const askedFor = (people: Person[], today: string, slot: Slot): Told[] => people.flatMap((person) => {
+  const due = toTell(person.asked, today);
+  if (due.length === 0) return [];
+  return [{ person, id: newsId(`asked_${today}_${slot}`), news: { ...askedNews(due), at: Date.now() }, push: true, plain: ASKED_PLAIN, asked: { ids: due.map((r) => r.id), day: today } }];
+});
 
 const toAll = (people: Person[], today: string, what: string, news: MoneyNews, open?: string): Told[] =>
   people.map((person) => ({ person, id: newsId(`${what}_${today}`), news: { ...news, at: Date.now(), open }, push: true }));
 
-async function morning(db: admin.firestore.Firestore, today: string) {
-  const people = await withPhones(db, "reminders");
+async function morning(db: admin.firestore.Firestore, people: Person[], today: string) {
   if (people.length === 0) return { told: 0, rang: 0 };
   const { all, live, from } = await openAccounts(db);
   if (!from) return { told: 0, rang: 0 };
@@ -306,8 +331,7 @@ async function soldSince(db: admin.firestore.Firestore, since: admin.firestore.T
   }
 }
 
-async function evening(db: admin.firestore.Firestore, today: string) {
-  const people = await withPhones(db, "evening");
+async function evening(db: admin.firestore.Firestore, people: Person[], today: string) {
   if (people.length === 0) return { told: 0, rang: 0 };
   const { all, live, from } = await openAccounts(db);
   if (!from) return { told: 0, rang: 0 };

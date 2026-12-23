@@ -1,0 +1,95 @@
+/**
+ * The first time (`Welcome.tsx`, 2026-12-23). Three layers of the same size: she (`.nd-host`, behind), the question under her (a guided `.mn-gate`, whose ground
+ * is hers), and the few things above both (`.mn-tour`). How much of her is seen is said twice, for her and for the words that begin below her: `--stage`.
+ */
+
+.nd-host, .mn-gate[data-guide] { --stage: min(108cqi, 41cqb); }
+.nd-host[data-step="hello"], .mn-gate[data-guide="hello"] { --stage: min(150cqi, 66cqb); }
+.nd-host[data-step="hi"], .mn-gate[data-guide="hi"] { --stage: min(112cqi, 44cqb); }
+/* Two lines and a button: there is more room for her. */
+.nd-host:is([data-step="lock"], [data-step="news"]), .mn-gate:is([data-guide="lock"], [data-guide="news"]) { --stage: min(138cqi, 56cqb); }
+/* Amounts to type: there is less. */
+.nd-host[data-step="start"], .mn-gate[data-guide="start"] { --stage: min(96cqi, 32cqb); }
+
+.nd-host, .mn-tour { position: fixed; inset: 0 0 var(--mn-kb, 0px); container: nd / size; overflow: hidden; }
+.nd-host { --under: 48px; background: var(--nd-bg); box-shadow: 0 50vh 0 0 var(--nd-bg); animation: nd-come .5s ease; }
+.nd-wall { display: none; }
+.mn-gate[data-guide] { z-index: 1; background: none; }
+.mn-gate[data-guide] .mn-gate-in { justify-content: flex-start; padding-top: 0; }
+.mn-gate[data-guide] .mn-gate-top { flex: 1; padding-block: calc(var(--stage) - 26px) 20px; }
+.mn-gate[data-guide] h1 { margin-top: 0; }
+.mn-gate[data-guide="hello"] h1 { font-size: 34px; }
+.mn-gate[data-guide] .mn-gate-text { max-width: 33ch; font-size: 17px; text-wrap: balance; }
+.mn-gate[data-guide] .mn-gate-form { margin-top: 20px; }
+.mn-gate[data-guide] .mn-group { background: var(--nd-hers); }
+.mn-gate[data-guide] .mn-voices { margin-top: 20px; }
+.mn-words { color: var(--mn-ink); }
+/* As fast as one reads. */
+.mn-words span { animation: nd-come .35s ease both; animation-delay: calc(var(--i) * 48ms + .16s); }
+
+.mn-tour { z-index: 2; pointer-events: none; }
+.mn-tour .nd-glass { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; color: var(--mn-ink); animation: nd-come .4s ease; }
+.mn-tour .nd-glass[aria-pressed="true"] { color: var(--mn-ink2); }
+.mn-tour-bar { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 20px); left: 50%; display: flex; gap: 6px; width: min(190px, 46cqi); transform: translateX(-50%); animation: nd-come .4s ease; }
+.mn-tour-bar i { position: relative; flex: 1; height: 4px; overflow: hidden; border-radius: 2px; background: rgba(44, 28, 16, .17); }
+.mn-tour-bar i::after { content: ""; position: absolute; inset: 0; border-radius: 2px; background: #2b1c12; transform: translateX(-101%); transition: transform .55s var(--mn-ease); }
+.mn-tour-bar i[data-on]::after { transform: none; }
+:root[data-mn="dark"] .mn-tour-bar i { background: rgba(255, 255, 255, .3); }
+:root[data-mn="dark"] .mn-tour-bar i::after { background: #fff; }
+
+/* ── The three ways to tell her something ─────────────────────────────────────────────────────── */
+
+.mn-ways { width: 100%; margin-top: 18px; text-align: left; }
+.mn-ways li { display: flex; align-items: center; gap: 13px; min-height: 58px; padding: 8px 16px 8px 12px; animation: nd-word .5s var(--mn-ease) both; animation-delay: calc(var(--i) * .15s + .5s); }
+.mn-ways li:not(:last-child)::after { left: 65px !important; }
+.mn-ways li > span { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: linear-gradient(165deg, #ff8432, #d8540c); color: #fff; }
+.mn-ways b { display: block; font-size: 17px; font-weight: 600; line-height: 1.25; letter-spacing: -.018em; }
+.mn-ways small { display: block; font-size: 14px; color: var(--mn-ink2); }
+
+/* ── What the bank and the cash box hold ──────────────────────────────────────────────────────── */
+
+/* Nothing slides over her: the question, the total and the button stay, and only the list between them moves when it is long. */
+.mn-gate[data-guide="start"] .mn-gate-in { height: 100%; }
+.mn-gate[data-guide="start"] .mn-gate-top { min-height: 0; padding-bottom: 14px; }
+.mn-gate[data-guide="start"] .mn-gate-top > * { flex: none; }
+.mn-gate[data-guide="start"] h1 { font-size: 26px; }
+.mn-gate[data-guide="start"] .mn-gate-text { max-width: 38ch; font-size: 16px; }
+.mn-gate[data-guide="start"] .mn-group { flex: 0 1 auto; width: 100%; min-height: 0; margin-top: 16px; overflow-y: auto; overscroll-behavior: contain; text-align: left; }
+.mn-gate[data-guide="start"] .mn-tip { margin: 10px 0 0; text-align: center; text-wrap: balance; }
+.mn-gate[data-guide="start"] .mn-sum { justify-self: stretch; padding-bottom: 0; }
+@container gate (max-height: 790px) { .mn-gate[data-guide="start"] .mn-tip { display: none; } }
+
+/* ── A short phone ────────────────────────────────────────────────────────────────────────────── */
+
+@container nd (max-height: 680px) {
+  .nd-host[data-step="hi"] .nd-stage { --stage: min(112cqi, 41cqb); }
+  .mn-tour-bar { top: max(12px, env(safe-area-inset-top)); }
+}
+@container gate (max-height: 680px) {
+  .mn-gate[data-guide="hi"] .mn-gate-top { --stage: min(112cqi, 41cqb); }
+  .mn-gate:is([data-guide="hello"], [data-guide="hi"]) .mn-gate-row:empty { display: none; }
+  .mn-gate[data-guide="voice"] .mn-voices small { display: none; }
+  .mn-gate[data-guide="start"] .mn-gate-text { position: absolute; visibility: hidden; } /* not `none`: when the keyboard goes, her words would come one by one once more */
+}
+/* The keyboard is up, or the phone lies on its side: she is the small round picture at the top (`nidhi.css`). */
+@container gate (max-height: 540px) {
+  .mn-gate[data-guide] .mn-gate-top { padding-block: 98px 14px; }
+  .mn-gate[data-guide] h1 { font-size: 22px; }
+  .mn-gate[data-guide="start"] .mn-gate-row { display: none; }
+}
+@container nd (max-height: 540px) { .mn-tour-bar { display: none; } }
+
+/* On a computer the three are one card in the middle, before the same wall, out of focus. */
+@media (min-width: 640px) {
+  .nd-host, .mn-gate[data-guide], .mn-tour { inset: 0; width: 430px; height: min(860px, 100% - 48px); margin: auto; border-radius: 34px; }
+  .nd-host { box-shadow: 0 0 0 .5px var(--mn-sep), 0 30px 80px rgba(0, 0, 0, .2); }
+  .nd-wall { display: block; position: fixed; inset: 0; overflow: hidden; background: #f4ede4; animation: nd-come .5s ease; }
+  .nd-wall::before { content: ""; position: absolute; inset: -12%; background: url(/dts-money/nidhi/1/still.webp) 50% 20% / cover; filter: blur(70px); opacity: .5; }
+  :root[data-mn="dark"] .nd-wall { background: #100c09; }
+  :root[data-mn="dark"] .nd-wall::before { opacity: .22; }
+  .mn-gate[data-guide] .mn-gate-in { padding-bottom: 26px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mn-words span, .mn-ways li { animation: none; }
+  .mn-tour-bar i::after { transition: none; }
+}

@@ -40,7 +40,7 @@
 | `.claude/rules/devos.md` | §9.23 DREAM TEAM AI Development OS (ten skills, daily quests, evidence-gated ranks, Control Center; `api/devos` + its cron) | `src/devos/**`, `api/devos.ts`, `components/devos`, `pages/shared/DevOs.tsx`, `useDevOs`, `devosApi` / `devosLocal`, `devos*` tests |
 | `.claude/rules/chat.md` | §9.10 client order chat + calls, §9.12 team chat / calls / meetings | chat, order-chat and call files, `api/order-chat.ts` |
 | `.claude/rules/people.md` | §9.13 attendance & leave, §9.14 payroll & commission, §9.15 HR & documents, §9.16 finance (accounts admin, the revenue rule) | HR, agreements, payroll, attendance, onboarding, accounts-admin, salary pages |
-| `.claude/rules/money.md` | §9.26 Money: Income & Expenses, the DTS Money phone app, Profit & Loss | `components/money`, `components/profit`, `src/money`, `IncomeExpenses` / `Profit`, `money*` utils / services / tests, `api/money.ts`, `money.html` |
+| `.claude/rules/money.md` | §9.26 Money: Income & Expenses, Nidhi (its AI), the DTS Money phone app, Profit & Loss | `components/money`, `components/profit`, `src/money`, `services/nidhi`, `IncomeExpenses` / `Profit`, `money*` / `nidhi*` utils / services / tests, `api/money.ts`, `api/money-ai.ts`, `money.html` |
 | `docs/DEVELOPMENT-HISTORY.md` | §31 development history (newest first) | never; read it on demand |
 
 - Each module file also carries its own share of **§24 business rules**, **§25 status** and **§27 risks**.
@@ -102,6 +102,8 @@
   call that only reads, formats or splits is `fast`. Run independent steps together, not in turn.
 - **Scripted edits** to source must assert the target text exists before replacing (a silent
   no-op happened once).
+- **Two traps of 2026-12-23:** never two files whose names differ only in casing (`Tour.tsx` / `tour.ts`: Windows opens one for the other); a
+  function given as `ref` to the child of a Radix `asChild` must stay the same one (`useCallback`), or the page draws without end.
 - **Unicode escapes in regexes:** write `\u{2000}` (braced, with the `u` flag) rather than a literal
   special space or a 4-digit escape typed through an AI tool — a U+2000 in `withoutQuotedSpeech` was
   silently turned into a plain space once, which disabled the check. ESLint's
@@ -229,6 +231,11 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-23 (late night) — **Nidhi, the AI of the money book** (`money.md` §9.26): say it, show a bill or type it to her; she answers in Telugu, with feeling, and the
+  recording stays with the entry; she saves nothing without a yes. DTS Money's **first-time welcome**, led by her, up to the first balances. The form chooses no
+  category by itself any more. Owner to try on the phone: DTS Money → Start → … → type the balances → the mic: "petrol ki 500 cash" → "save chey" → open the entry and
+  play the recording.
+
 - 2026-12-23 (night) — **Check in or leave** in the morning popup, and a **Team Lead login linked to the personal account** (My Team → link icon): attendance, leave
   and the day's plan from either login, one tap between them (`people.md` §9.13). Rules published 2026-12-23. Owner to try: link one lead, open
   that login in the morning, Check In Now; look at the member's day in Attendance.
@@ -238,15 +245,8 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   **Leave**: impossible dates are refused and Leave history has Undo (`people.md` §9.13). The one member's attendance
   such an approval overwrote was put back on the live site the same evening.
 
-- 2026-12-23 — **Money, part 2** (`money.md` §9.26): **DTS Money**, Income & Expenses alone as an app on the phone (`dtsmoney.vercel.app`; own
-  login, the phone's face / finger / PIN, news on top of the phone, two daily notices); **cash sales go to the Cash account**; the **monthly balance
-  check**, typed or from the bank's statement (read on the device only); usual bills; a **light / dark switch for the money pages alone**;
-  **Profit & Loss in the same design**. Owner to try: open the address on the phone → Install → sign in → type the balances → Start counting.
-- 2026-12-22 (evening) — **Income & Expenses redesigned to the standard of an Apple app** (look and
-  handling only: the book, its rules and the data did not change): a balance card with its day-by-day line, the accounts as wallet
-  cards, one sheet for adding, a details sheet, swipe, insights that open their entries; its own scoped styles,
-  `components/money/money.css` (`money.md` §9.26). Owner to try, on the phone: drag a finger along the
-  line, tap an account card, + Expense, swipe a row left.
+- 2026-12-19 to 23 — **Money** (`money.md` §9.26): Income & Expenses as one book with accounts, transfers, usual bills and a monthly check against the bank;
+  the look of an Apple app, light / dark of its own; **DTS Money** on the phone (`dtsmoney.vercel.app`); cash sales go to Cash; Profit & Loss in the same design.
 
 - 2026-12-22, **on `main`** — **Social Media: one client = one run of months** (a second sale is linked as the renewal by itself,
   one card per client, split months joined or asked) and **Restart month** (an ended month still owing posts gets new dates on the
@@ -256,16 +256,6 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   every card / Move to tab on the month page, Back to automatic) and **a pause may start in the past** (the days a client was
   silent are not paid days; renewal day moves) (`smm.md` §9.9; history 2026-12-21 late night). Owner to try: Move → Paused →
   Pause with dates (first day last week); Move another client to Off, then back to Ongoing.
-
-- 2026-12-21 (night), **on `main`; rules PUBLISHED 2026-12-21** — **Income & Expenses v2: accounts** (`money.md` §9.26): DTS /
-  Nova / personal / Cash accounts with opening balances, sales and paid salaries moving the sales account by themselves, transfers,
-  one add sheet with a payment screenshot the app reads, Activity + Insights (history 2026-12-21 night). Owner to try: Accounts → add
-  the accounts, add an expense from Cash with a screenshot, (rules already published).
-
-- 2026-12-19, **on `main`, rules published 2026-12-21** — **Income & Expenses** (`/main-admin/money`, `/accounts/money`): one book
-  of expenses (`expenses`) and income outside sales (`other_income`, now written — it flows into P&L), payment mode, paid to /
-  from, period cards, 6-period chart, categories, filters, CSV; Daily Expenses folded into it (`money.md` §9.26; history
-  2026-12-19). Owner to try: add one income and one expense, then open Profit & Loss for the same period.
 
 - 2026-12-19, **on `main`** — **Social Media: five piles** (Ongoing opens; Paused, Expired, Off, Old clients), **Client's word**
   (note / Off / Going on / Pass on every card and month), tidier sales card, and **SMM Delivery Control removed** (`smm.md` §9.9;
@@ -294,9 +284,8 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   contract, the Real Owner Duo · 13: the bell, poster refine, contact numbers, half-day leave, Team Lead view-only · 10: attendance → pay salary on
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
-- `npm run build` ✅ (2026-12-23, 36 s: `index` 216 KB, `money` 42 KB, IncomeExpenses 132 KB; first load 387 KB zipped, DTS Money 457 KB; geminiService
-  970 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 337 files, 5156 tests (2026-12-23). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
+- `npx vitest run` ✅ 357 files, 5780 tests (2026-12-23; the full run had two outdated tests, repaired and run again alone). Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-23).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a
@@ -342,9 +331,9 @@ the ads with Gemini-written prompts (visuals made in external tools). The app al
 attendance, payroll, commission and finance.
 
 **Stack.** React 18 + TS (non-strict) + Vite 5 + Tailwind/shadcn + zustand; Firebase
-Auth/Firestore/FCM called **directly from the browser**; 6 Vercel functions in `api/`
-(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`); Gemini via `@google/genai` from the browser
-with key/model rotation; Cloudinary uploads; WebRTC; Capacitor Android; PWA with self-update. One build, two addresses: `dreamteamos.vercel.app`
+Auth/Firestore/FCM called **directly from the browser**; 7 Vercel functions in `api/`
+(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`); Gemini via `@google/genai` from the browser
+with key/model rotation (Nidhi, the money book's AI, through `api/money-ai`); Cloudinary uploads; WebRTC; Capacitor Android; PWA with self-update. One build, two addresses: `dreamteamos.vercel.app`
 and `dtsmoney.vercel.app` (`money.html`, the DTS Money phone app; `money.md`).
 
 **Architecture.** Thick client with no CRUD backend. Rules live in `src/utils` (pure, tested) and

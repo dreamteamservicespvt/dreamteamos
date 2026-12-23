@@ -59,6 +59,7 @@ describe("Income & Expenses page", () => {
     fireEvent.click(tid("add-income"));
     typeAmount("4000.5");
     type("What was it for", "Logo design, walk-in client");
+    fireEvent.click(screen.getByRole("button", { name: "Service income" }));
     fireEvent.click(tid("save-money"));
     await vi.waitFor(() => expect(mem.__all("other_income")).toHaveLength(1));
     expect(mem.__all("other_income")[0]).toMatchObject({ amount: 4000.5, category: "Service income (not a sale in the app)", party: null, accountId: "dts" });

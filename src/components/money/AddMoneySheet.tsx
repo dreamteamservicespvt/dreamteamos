@@ -9,7 +9,7 @@ import { shortCategory } from "@/components/money/categoryStyle";
 import { attachReceipt } from "@/services/moneyReceipt";
 import { bankGuess } from "@/utils/bankStatement";
 import { formatMoney } from "@/utils/formatters";
-import { validateMoneyEntry, whyNotSaved, type MoneyEntry, type MoneyEntryInput, type MoneyKind } from "@/utils/moneyBook";
+import { validateMoneyEntry, whyNotSaved, type MoneyEntry, type MoneyEntryInput, type MoneyKind, type PaymentMode } from "@/utils/moneyBook";
 import {
   balanceAfter, bookStart, entryLine, isCounted, isInside, partOf, transferLine, validateTransfer, type MoneyAccount, type Movement, type Transfer, type TransferInput,
 } from "@/utils/moneyAccounts";
@@ -38,8 +38,12 @@ export interface SheetStart {
   category?: string;
   description?: string;
   party?: string;
+  /** How it was paid, said to Nidhi. The form does not ask for it. */
+  paymentMode?: PaymentMode;
   /** The amount is last month's: a screenshot of this payment knows better. */
   guess?: boolean;
+  /** Said already: the balance typed that day held this (`SheetSave.inside`). */
+  inside?: boolean;
   /** Something to know before it is added. */
   note?: string;
   /** A payment screenshot another app sent here: read at once, like one that was picked. */
@@ -53,11 +57,13 @@ const MODES: readonly SegmentOption<SheetMode>[] = [
 /** Three lines of chips on a phone, with "More" and "+ Other"; the rest are one tap away. */
 const FIRST_CHIPS = 5;
 
-export default function AddMoneySheet({ mode: startMode, entry, transfer, start, accounts, skins, balances, loading, today, categories, categoryOf, defaultAccountId, onManageAccounts, onClose, onSave }: {
+export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, categories, categoryOf, defaultAccountId, onManageAccounts, onClose, onSave }: {
   mode: SheetMode;
   entry?: MoneyEntry;
   transfer?: Transfer;
   start?: SheetStart;
+  /** One of Nidhi's cards, to be put right: nothing new. */
+  draft?: boolean;
   /** Live (not archived) accounts in display order, and the archived one of an old entry that is being corrected. */
   accounts: MoneyAccount[];
   skins: Map<string, AccountSkin>;
@@ -87,13 +93,14 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   const fromId = chosenFromId || defaultAccountId("transfer");
   const [toId, setToId] = useState(transfer?.toId ?? start?.toId ?? "");
   /** Paid before the balance of that day was typed (`SheetSave`)? Null until somebody says so here. */
-  const [held, setHeld] = useState<boolean | null>(null);
+  const [held, setHeld] = useState<boolean | null>(start?.inside ?? null);
   /**
-   * The usual category stands ready for somebody who types an entry. An amount that filled itself in (a bank line, what a check found
-   * missing, a screenshot) opens on what its name was the last time, or on none: the usual one would be saved without anybody looking.
+   * Nobody's category is chosen for them: when the usual one stood ready, tea was saved as "Ads spend" and nobody looked. The ones the team really uses are
+   * the first chips, one tap away, and the button says what is missing. An amount that filled itself in (a bank line, what a check found missing, a
+   * screenshot) opens on what its name was the last time.
    */
   const suited = (k: MoneyKind, who?: string | null, words = "") => categoryOf(k, who) ?? bankGuess(words, k === "expense").category ?? "";
-  const firstCategory = (k: MoneyKind) => (start?.amount && !start.guess ? suited(k, start.party) : categories(k)[0]);
+  const firstCategory = (k: MoneyKind) => (start?.amount && !start.guess ? suited(k, start.party) : "");
   const [category, setCategory] = useState(() => entry?.category ?? start?.category ?? firstCategory(startMode === "income" ? "income" : "expense"));
   const chose = useRef(editing || !!start?.category);
   const choose = (c: string) => { chose.current = true; setCategory(c); };
@@ -111,6 +118,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   const busy = useRef(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const customRef = useRef<HTMLInputElement>(null);
+  const kinds = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const typedAmount = useRef(editing || (!!start?.amount && !start.guess));
   // What was wrong is being put right: the red line goes as soon as anything is changed.
@@ -172,9 +180,14 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   const sent = useRef(start?.picture);
   useEffect(() => { const file = sent.current; sent.current = undefined; if (file) void attach(file); });
 
+  /** The category is asked for, and not said yet. */
+  const unsorted = mode !== "transfer" && !(category === CUSTOM ? custom : category).trim();
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (busy.current || uploading) return;
+    // What is missing is where the eye goes next.
+    if (!Number(amount)) amountRef.current?.focus();
+    else if (unsorted) kinds.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     let payload: SheetSave;
     if (mode === "transfer") {
       const input: TransferInput = { date, amount: Number(amount), fromId, toId, note: description };
@@ -185,9 +198,11 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
       const cat = category === CUSTOM ? custom : category;
       const input: MoneyEntryInput = {
         kind, date, category: cat, description: description.trim() || cat.trim(), amount: Number(amount),
-        party, accountId: accountId || undefined, receiptUrl: receiptUrl || undefined,
-        // An entry that had a mode keeps it; new ones do not ask (the account says how it was paid).
-        paymentMode: entry?.paymentMode,
+        party, accountId: accountId || undefined,
+        // Nidhi's photo may arrive while this form is open: a picture nobody touched here is not written back.
+        ...(!entry || receiptUrl !== (entry.receiptUrl ?? "") ? { receiptUrl: receiptUrl || undefined } : {}),
+        // An entry that had a mode keeps it; new ones do not ask (the account says how it was paid, also when another one is chosen than was said).
+        paymentMode: entry ? entry.paymentMode : accountId === (start?.accountId ?? accountId) ? start?.paymentMode : undefined,
       };
       if (!accountId && accounts.length > 0) { setError(mode === "income" ? "Choose the account it went into." : "Choose the account that paid."); return; }
       const problem = validateMoneyEntry(input, today, entry?.category);
@@ -227,8 +242,12 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   const picked = date !== today && date !== yesterday;
   /** Nothing to choose from yet. Saved now, the entry would have no account. */
   const noneYet = loading && accounts.length === 0;
-  const title = editing ? `Edit ${mode}` : mode === "transfer" ? "New transfer" : `Add ${mode}`;
-  const verb = editing ? "Save changes" : mode === "transfer" ? "Transfer" : `Add ${mode}`;
+  const title = editing || draft ? `Edit ${mode}` : mode === "transfer" ? "New transfer" : `Add ${mode}`;
+  /** The button says what a tap will do: how much, and out of which account. */
+  const verb = editing ? "Save changes" : draft ? "Save"
+    : next.amount <= 0 ? (mode === "transfer" ? "Transfer" : `Add ${mode}`)
+      : mode === "transfer" ? `Transfer ${formatMoney(next.amount)}`
+        : unsorted ? "Choose a category" : `Add ${formatMoney(next.amount)}${opened ? ` · ${opened.name}` : ""}`;
 
   return (
     <MoneySheet title={title} onClose={onClose} locked={saving} onSubmit={submit} focusRef={amountRef}
@@ -238,7 +257,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
         <>
           {error && <p className="mn-error" role="alert" data-test="money-error"><CircleAlert size={17} strokeWidth={2.3} aria-hidden="true" /><span>{error}</span></p>}
           <button type="submit" className="mn-btn is-big is-solid" disabled={saving || uploading || noneYet} data-test="save-money">
-            {saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}{saving ? "Saving…" : verb}
+            {saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}<span>{saving ? "Saving…" : verb}</span>
           </button>
         </>
       }>
@@ -311,7 +330,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
       )}
 
       {mode !== "transfer" && (
-        <div className="mn-block">
+        <div className="mn-block" ref={kinds}>
           <p className="mn-cap">Category{!category && <span data-ask>Choose one</span>}</p>
           <div className="mn-chips" role="group" aria-label="Category">
             {chips.map((c) => (

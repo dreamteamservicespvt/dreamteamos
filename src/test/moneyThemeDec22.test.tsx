@@ -85,3 +85,22 @@ describe("the look of the money pages", () => {
     expect(look()).toBe("dark");
   });
 });
+
+describe("the strip behind the phone's clock", () => {
+  const strip = () => document.querySelector('meta[name="theme-color"]')!.getAttribute("content");
+  const cover = async () => { vi.resetModules(); const { pageUnderClock, useOverClock } = await import("@/components/money/theme"); return { pageUnderClock, Cover: ({ colour }: { colour: string }) => { useOverClock(colour); return null; } }; };
+  beforeEach(() => { document.head.innerHTML = '<meta name="theme-color" content="#0b0d12">'; });
+  it("has the page's colour, that of what covers it, and the page's again, also when that has changed meanwhile", async () => {
+    const { pageUnderClock, Cover } = await cover();
+    pageUnderClock("#f2f2f7"); expect(strip()).toBe("#f2f2f7");
+    const her = render(<Cover colour="#bfbaac" />); expect(strip()).toBe("#bfbaac");
+    pageUnderClock("#09090b"); expect(strip()).toBe("#bfbaac");
+    her.rerender(<Cover colour="#f4ede4" />); expect(strip()).toBe("#f4ede4");
+    her.rerender(<Cover colour="" />); expect(strip()).toBe("#09090b");
+  });
+  it("inside DTS-OS its own colour comes back", async () => {
+    const { Cover } = await cover();
+    const her = render(<Cover colour="#bfbaac" />); expect(strip()).toBe("#bfbaac");
+    her.unmount(); expect(strip()).toBe("#0b0d12");
+  });
+});

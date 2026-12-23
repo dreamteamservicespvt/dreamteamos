@@ -8,7 +8,7 @@
  * number of requests per port, a timeout per request, and a budget callback the caller uses for the daily cap.
  * The second and third judges start from different models than the first, so their verdicts are independent.
  */
-import { GEMINI_MODELS, readGeminiError, thinkingFor, type Effort } from "../../utils/geminiModels.js";
+import { GEMINI_MODELS, keyFingerprint, readGeminiError, thinkingFor, type Effort } from "../../utils/geminiModels.js";
 import type { AiCallLog } from "../core/types.js";
 import type { AiItemDraft, AiPort, AiResult, CoachRequest, GenerateRequest, JudgeRequest, PracticalDraft, PracticalRequest, ReportRequest, SolveAnswer, SolveRequest } from "./context.js";
 import { coachPrompt, generatePrompt, judgePrompt, parseDrafts, parsePractical, parseSolve, practicalPrompt, reportPrompt, solvePrompt } from "./prompts.js";
@@ -33,12 +33,7 @@ export interface GeminiPortConfig {
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
-/** A short, one-way fingerprint of a key (for logs and the dead-key list — never the key). */
-export function keyFingerprint(key: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
-  return `k${(h >>> 0).toString(16).padStart(8, "0")}`;
-}
+export { keyFingerprint };
 
 function stripFences(text: string): string {
   const t = text.trim();

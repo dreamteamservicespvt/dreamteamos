@@ -1,17 +1,19 @@
 import { useRef, useState } from "react";
 import { format } from "date-fns";
-import { Check, ChevronRight, FileText, Pencil, Trash2 } from "lucide-react";
+import { Check, ChevronRight, FileText, Pencil, RotateCw, Trash2 } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
+import VoicePlayer from "@/components/money/VoicePlayer";
 import { lineTitle, lineWhat } from "@/components/money/lineWords";
 import { AccountBadge, CategoryTile, Rupees, Swatch } from "@/components/money/parts";
 import { inWords, shortDay } from "@/components/money/screen";
 import type { AccountSkin } from "@/components/money/accountStyle";
+import { onItsWay } from "@/services/nidhi/kept";
 import { paymentModeLabel } from "@/utils/moneyBook";
 import { PAID_BY_LABEL } from "@/utils/salePayments";
 import { bookStart, isInside, signOf, type LedgerLine, type MoneyAccount } from "@/utils/moneyAccounts";
 
 /**
- * One movement in full: everything the row had to shorten, its picture, and where an automatic line comes from. An automatic line
+ * One movement in full: everything the row had to shorten, its picture, what was said for it, and where an automatic line comes from. An automatic line
  * is changed where it was made; only the account it went through can be put right here, because nothing else in the app knows it, and
  * whether a balance typed on that very day held it already.
  */
@@ -23,7 +25,7 @@ const ORIGIN: Partial<Record<LedgerLine["source"], string>> = {
   incentive: "Settlements paid this incentive, so it was added by itself. It changes only in Settlements.",
 };
 
-export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onDelete, onMove, onInside, onClose }: {
+export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onAgain, onDelete, onMove, onInside, onClose }: {
   line: LedgerLine;
   accountId?: string;
   /** Live (not archived) accounts, in display order. */
@@ -33,6 +35,8 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   nameOfUser: (uid: string | undefined) => string;
   canEdit: boolean;
   onEdit: () => void;
+  /** The same once more, for today. */
+  onAgain: () => void;
   onDelete: () => void;
   /** Puts an automatic line into another account; false when it was not done. */
   onMove: (to: MoneyAccount) => Promise<boolean>;
@@ -50,7 +54,10 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   const sign = signOf(l, accountId);
   const day = new Date(`${l.date}T00:00:00`);
   const account = (id: string | null | undefined) => <>{id && <Swatch skin={skins.get(id)} />}{nameOfAccount(id)}</>;
-  const proof = l.entry?.receiptUrl ?? l.proofUrl;
+  // Kept on this phone until there is internet, or going up this moment (`services/nidhi/kept`).
+  const waiting = l.auto ? null : onItsWay(l.key);
+  const proof = l.entry?.receiptUrl ?? l.transfer?.receiptUrl ?? l.proofUrl ?? waiting?.picture;
+  const kept = l.entry?.voice ?? l.transfer?.voice, voice = kept ?? waiting?.voice;
   const movable = canEdit && l.auto && accounts.length > 1;
   const went = income ? "Went into" : "Paid from";
   /** Typed for this very day: which came first, the balance or this, only somebody who was there can tell. */
@@ -128,6 +135,8 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
               </label>
             </div>
           )}
+          {voice && <VoicePlayer key={voice.url} voice={voice} waiting={!kept} />}
+          {canEdit && !l.auto && <button type="button" className="mn-again-link" onClick={onAgain} data-test="detail-again"><RotateCw size={16} strokeWidth={2.3} aria-hidden="true" />Add again for today</button>}
           {proof && <Proof key={proof} url={proof} name={l.source === "salary" ? "Payment receipt" : l.paidBy === "cash" ? "Photo of the cash" : "Payment screenshot"} />}
         </div>
       )}

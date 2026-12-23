@@ -37,6 +37,8 @@ export interface MoneyEvent {
   day?: string;
   /** `balance`: every account typed together. */
   accounts?: { name: string; amount: number }[];
+  /** Several entries of one kind, said in one breath to Nidhi: one piece of news, `amount` is what they come to and `description` names them. */
+  count?: number;
 }
 
 const ACTS = new Set<string>(["added", "changed", "deleted", "balance", "checked"]);
@@ -65,6 +67,7 @@ export function readMoneyEvent(raw: unknown): MoneyEvent | null {
     key: word(e.key, 200), before: rupees(e.before), category: word(e.category, 60), description: word(e.description, 200), party: word(e.party, 100),
     account: word(e.account, 40), to: word(e.to, 40), day: DAY.test(String(e.day)) ? String(e.day) : undefined,
     accounts: accounts.length ? accounts : undefined,
+    count: typeof e.count === "number" && Number.isInteger(e.count) && e.count > 1 && e.count <= 50 ? e.count : undefined,
   };
   return event;
 }
@@ -79,8 +82,9 @@ const dayWord = (day: string): string => `${Number(day.slice(8))} ${MONTHS[Numbe
 const inWords = (names: string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 const list = (...parts: (string | false | undefined)[]): string => parts.filter(Boolean).join(" · ");
 
+const KINDS: Record<MoneyWhat, string> = { expense: "expenses", income: "incomes", transfer: "transfers" };
 /** What the entry is, in two words: its category, or the way a transfer went. */
-const nameOf = (e: MoneyEvent): string => (e.what === "transfer" ? `${e.account ?? "?"} → ${e.to ?? "?"}` : e.category ?? (e.what === "income" ? "Income" : "Expense"));
+const nameOf = (e: MoneyEvent): string => (e.count ? `${e.count} ${KINDS[e.what ?? "expense"]}` : e.what === "transfer" ? `${e.account ?? "?"} → ${e.to ?? "?"}` : e.category ?? (e.what === "income" ? "Income" : "Expense"));
 /** The rest of it: what for, who with, through which account. */
 const restOf = (e: MoneyEvent): string => list(
   e.description !== e.category && e.description,
@@ -129,7 +133,7 @@ export function eventNews(e: MoneyEvent, who: string): MoneyNews {
  * says who did what, without a figure and without a word of the entry itself.
  */
 export function plainNews(e: MoneyEvent, who: string): MoneyNews {
-  const thing = e.what === "transfer" ? "a transfer" : e.what === "income" ? "an income entry" : "an expense";
+  const thing = e.count ? `${e.count} ${KINDS[e.what ?? "expense"]}` : e.what === "transfer" ? "a transfer" : e.what === "income" ? "an income entry" : "an expense";
   const title = e.act === "balance" ? `${who} typed what the accounts hold` : e.act === "checked" ? `${who} checked an account against the bank` : `${who} ${e.act} ${thing}`;
   return { type: eventNews(e, who).type, title, body: "Open Income & Expenses to see it." };
 }
@@ -164,6 +168,16 @@ export function billNews(bills: { title: string; amount: number }[]): MoneyNews 
   }
   return { type: "money_bills", title: `${bills.length} usual bills are not added yet`, body: `${inWords(bills.slice(0, 4).map((b) => b.title))}${bills.length > 4 ? " …" : ""}. Paid already? Add them.` };
 }
+
+/** What this person asked Nidhi to be reminded of (`moneyReminders`), on its day. */
+export const askedNews = (due: { what: string }[]): MoneyNews => ({
+  type: "money_asked",
+  title: due.length === 1 ? due[0].what : `${due.length} reminders for today`,
+  body: due.length === 1 ? "You asked Nidhi to remind you today." : `${inWords(due.slice(0, 4).map((r) => r.what))}${due.length > 4 ? " …" : ""}.`,
+});
+
+/** For somebody without the app, where the whole staff could read it (`plainNews`): that there is one, and not what. */
+export const ASKED_PLAIN: MoneyNews = { type: "money_asked", title: "A reminder in the money book", body: "Open Income & Expenses to see it." };
 
 // ── Who hears what ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -203,7 +217,12 @@ export interface KeptNews extends MoneyNews {
 }
 export interface MoneyPhone { token: string; platform: string; /** The last time its owner opened the app on it, in ms. */ seenAt: number }
 /** Our part of that document: the news by its event, the phones by the device. */
-export interface MoneyBell { moneyNews?: Record<string, KeptNews>; moneyPhones?: Record<string, MoneyPhone> }
+export interface MoneyBell {
+  moneyNews?: Record<string, KeptNews>;
+  moneyPhones?: Record<string, MoneyPhone>;
+  /** What this person asked to be reminded of (`utils/moneyReminders`). */
+  moneyReminders?: Record<string, { what: string; date: string; at: number; told?: string }>;
+}
 
 /** So many pieces of news are kept for a person; then the oldest fall off. */
 export const NEWS_KEPT = 60;

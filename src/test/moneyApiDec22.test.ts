@@ -340,6 +340,47 @@ describe("the daily notices", () => {
     for (const uid of ["srinu", "gov"]) __seed(`users/${uid}`, { ...__read(`users/${uid}`), moneyNotify: { evening: false } });
     expect((await evening()).body).toMatchObject({ told: 0 });
   });
+  describe("what somebody asked Nidhi to be reminded of", () => {
+    const noted = (uid: string, all: Record<string, unknown>) => __seed(`notification_state/${uid}`, { ...__read(`notification_state/${uid}`), moneyReminders: all });
+    const kept = (uid: string) => (__read(`notification_state/${uid}`) as { moneyReminders?: Record<string, { told?: string }> }).moneyReminders ?? {};
+    const gst = { what: "Pay the GST", date: "2026-12-24", at: 1 };
+
+    it("rings on its day, for the one who asked and nobody else, once, whatever is switched off", async () => {
+      noted("gov", { r1: gst });
+      __seed("users/gov", { ...__read("users/gov"), moneyNotify: { entries: false, own: false, evening: false, reminders: false } });
+      expect((await morning("2026-12-23")).body).toMatchObject({ ran: true, told: 0 });
+      expect((await morning("2026-12-24")).body).toMatchObject({ ran: true, told: 1, rang: 2 }); // the book has not even begun
+      expect(bell("gov")).toMatchObject([{ type: "money_asked", title: "Pay the GST", body: "You asked Nidhi to remind you today." }]);
+      expect(told()).toEqual(["gov"]);
+      expect(h.pushed.map((p) => p.data.title)).toEqual(["Pay the GST", "Pay the GST"]);
+      expect(kept("gov").r1).toMatchObject({ ...gst, told: "2026-12-24" });
+      expect(open()).toEqual([]);
+      expect((await evening("2026-12-24")).body).toMatchObject({ ran: true, told: 0 });
+      expect((await morning("2026-12-25")).body).toMatchObject({ ran: true, told: 0 });
+    });
+    it("asked for after the morning's round, it comes in the evening", async () => {
+      noted("gov", { r1: gst });
+      await morning("2026-12-24");
+      noted("gov", { ...kept("gov"), r2: { what: "Call the bank", date: "2026-12-24", at: 2 }, r3: { what: "Next week", date: "2026-12-31", at: 3 } });
+      expect((await evening("2026-12-24")).body).toMatchObject({ told: 1 });
+      expect(bell("gov").map((n) => n.title)).toEqual(["Call the bank", "Pay the GST"]);
+      expect(kept("gov").r3.told).toBeUndefined();
+    });
+    it("the day the server was down is made good the day after, several in one", async () => {
+      noted("gov", { r1: gst, r2: { what: "Call the bank", date: "2026-12-25", at: 2 } });
+      await morning("2026-12-25");
+      expect(bell("gov")).toMatchObject([{ title: "2 reminders for today", body: "Pay the GST and Call the bank." }]);
+    });
+    it("without the app: DTS-OS's bell says that there is one, and not what; the words are where only that person can read", async () => {
+      noted("boss", { r1: gst });
+      expect((await morning("2026-12-24")).body).toMatchObject({ told: 1, rang: 0 });
+      expect(bell("boss")).toMatchObject([{ title: "Pay the GST" }]);
+      expect(open()).toHaveLength(1);
+      expect(open()[0]).toMatchObject({ userId: "boss", type: "money_asked", title: "A reminder in the money book", link: "/main-admin/money" });
+      expect(JSON.stringify(open())).not.toContain("GST");
+      expect(kept("boss").r1.told).toBe("2026-12-24");
+    });
+  });
   it("with a secret set, only its holder may start them; a failure can be tried again", async () => {
     process.env.CRON_SECRET = "s3cret";
     vi.setSystemTime(at("2026-12-23T20:45:00"));

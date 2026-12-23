@@ -75,6 +75,26 @@ export const INCOME_CATEGORIES = [
 export const categoriesFor = (kind: MoneyKind): readonly string[] =>
   kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
+/** What somebody said to Nidhi for an entry, kept with it (2026-12-23): the recording, its words, and how it looks as a line of bars. */
+export interface VoiceNote {
+  url: string;
+  seconds: number;
+  /** In Tenglish, as it was heard. */
+  text?: string;
+  /** One letter for each bar, "a" (quiet) to "z" (loud). */
+  wave?: string;
+}
+
+export function readVoice(raw: unknown): VoiceNote | undefined {
+  const v = raw as Record<string, unknown> | null | undefined;
+  if (!v || typeof v.url !== "string" || !/^https:\/\//.test(v.url)) return undefined;
+  const seconds = Number(v.seconds);
+  return {
+    url: v.url, seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : 0,
+    ...(typeof v.text === "string" && v.text.trim() ? { text: v.text.trim() } : {}), ...(typeof v.wave === "string" && /^[a-z]+$/.test(v.wave) ? { wave: v.wave.slice(0, 80) } : {}),
+  };
+}
+
 /** One row of the book, whichever collection it came from. */
 export interface MoneyEntry {
   id: string;
@@ -92,11 +112,19 @@ export interface MoneyEntry {
   accountId?: string;
   /** A picture of the payment (a screenshot or receipt), uploaded to Cloudinary. */
   receiptUrl?: string;
+  /** What was said for it, when it was told to Nidhi. */
+  voice?: VoiceNote;
   /** Seconds of `createdAt`, to order entries of one day; 0 when not yet written. */
   createdAtSec: number;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A day that exists. "2026-11-31" does not, though a browser reads it as 1 December: written down, the money would be in no month at all. */
+export const inCalendar = (v: unknown): v is string => {
+  if (typeof v !== "string" || !DATE_RE.test(v)) return false;
+  const at = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v);
+};
 const MODES = new Set<string>(PAYMENT_MODES.map((m) => m.key));
 
 /** Read a stored doc into a `MoneyEntry`, tolerating older and partial shapes. */
@@ -116,6 +144,7 @@ export function toMoneyEntry(kind: MoneyKind, id: string, raw: Record<string, un
     addedBy: typeof raw.addedBy === "string" ? raw.addedBy : undefined,
     accountId: typeof raw.accountId === "string" && raw.accountId ? raw.accountId : undefined,
     receiptUrl: typeof raw.receiptUrl === "string" && raw.receiptUrl ? raw.receiptUrl : undefined,
+    voice: readVoice(raw.voice),
     createdAtSec: typeof created?.seconds === "number" ? created.seconds : 0,
   };
 }
@@ -143,7 +172,7 @@ export function validateMoneyEntry(
   /** On an edit: the entry's category as stored — an older "Salary" entry can still be corrected. */
   storedCategory?: string,
 ): string | null {
-  if (!DATE_RE.test(input.date)) return "Pick the date.";
+  if (!inCalendar(input.date)) return "Pick the date.";
   if (input.date > today) return "The date cannot be in the future.";
   if (!Number.isFinite(input.amount) || input.amount <= 0) return "Enter an amount above ₹0.";
   if (input.amount > MAX_AMOUNT) return "That amount looks too large. Check the zeros.";

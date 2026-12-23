@@ -112,6 +112,7 @@ describe("Income & Expenses (was Daily Expenses) — the date a new expense star
     expect(dateInput()!.value).toBe("2026-10-01");
     fireEvent.change(document.querySelector('input[aria-label="What was it for"]')!, { target: { value: "Tea" } });
     fireEvent.change(tid("amount"), { target: { value: "120" } });
+    fireEvent.click([...document.querySelectorAll<HTMLElement>(".mn-chip")].find((b) => b.textContent === "Rent")!); // no category is chosen by itself
     fireEvent.click(tid("save-money"));
     await vi.waitFor(() => expect(mem.__all("expenses")).toHaveLength(1));
     expect(mem.__all("expenses")[0]).toMatchObject({ date: "2026-10-01", amount: 120 });

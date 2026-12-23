@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Download, Paperclip, Pencil, Search, Trash2, WalletMinimal, X } from "lucide-react";
+import { ChevronRight, Download, Mic, Paperclip, Pencil, Search, Trash2, WalletMinimal, X } from "lucide-react";
 import { lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
 import { CategoryTile, Rupees, Segmented, type SegmentOption } from "@/components/money/parts";
 import { liftSpeed, useMedia, type Trail } from "@/components/money/screen";
@@ -145,7 +145,7 @@ const Row = memo(function Row({ line: l, accountId, fresh, nameOfAccount, nameOf
         <button type="button" className="mn-row-main" onClick={() => onOpen(l)}>
           <CategoryTile category={transfer ? "Transfer" : l.category} />
           <span className="mn-row-text">
-            <span className="mn-row-title"><span>{lineTitle(l, nameOfAccount)}</span>{l.entry?.receiptUrl && <Paperclip size={14} strokeWidth={2.2} aria-label="Has a screenshot" />}</span>
+            <span className="mn-row-title"><span>{lineTitle(l, nameOfAccount)}</span>{(l.entry ?? l.transfer)?.receiptUrl && <Paperclip size={14} strokeWidth={2.2} aria-label="Has a picture" />}{(l.entry ?? l.transfer)?.voice && <Mic size={14} strokeWidth={2.2} aria-label="Has a recording" />}</span>
             {/* One line on a phone: the name of who added it is in the details, and "Auto" is never cut. */}
             <span className="mn-row-sub"><span>{facts}</span>{who && <span className="mn-row-by">{facts && " · "}by {who}</span>}{l.auto && <span className="mn-auto">Auto</span>}</span>
           </span>

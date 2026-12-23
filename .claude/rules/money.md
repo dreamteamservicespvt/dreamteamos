@@ -3,11 +3,13 @@ paths:
   - "src/components/{money,profit}/**"
   - "src/money/**"
   - "src/pages/shared/{IncomeExpenses,Profit}.tsx"
-  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyApp,bankStatement,sheetFile,appLock,profitView,profitAnalytics}.ts"
+  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,bankStatement,sheetFile,appLock,profitView,profitAnalytics}.ts"
+  - "src/utils/{nidhi*,tenglish,pcm}.ts"
+  - "src/services/nidhi/**"
   - "src/services/{moneyBook,moneyAccounts,moneyAuto,moneyNews,moneyReceipt,statementFile,deploymentReload}.ts"
   - "src/hooks/{useMoneyRecords,useProfitRecords}.ts"
-  - "src/test/{money*,incomeExpenses*,bankStatement*,statementFile*,cashSale*,appLock*,profit*}"
-  - "api/money.ts"
+  - "src/test/{money*,nidhi*,incomeExpenses*,bankStatement*,statementFile*,cashSale*,appLock*,profit*}"
+  - "api/{money,money-ai}.ts"
   - "money.html"
   - "public/{money-sw.js,money.webmanifest}"
   - "public/dts-money/**"
@@ -28,16 +30,18 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 
 | Layer | Files |
 |---|---|
-| Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyNews` (every notice's words) · `appLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
+| Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyHabits` (Add again) · `moneyReminders` · `moneyNews` (every notice's words) · `appLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
-| Server | `api/money.ts` (who is told; two daily notices) |
+| Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm` · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`: `nb-*`, `nd-*`) |
+| Server | `api/money.ts` (who is told; two daily notices) · `api/money-ai.ts` (Nidhi's keys and answers) |
 
 **The book.** An expense is an `expenses` doc, an income an `other_income` doc (the two P&L reads); optional `paymentMode`, `party`,
 `accountId`, `receiptUrl`, `updatedAt` / `updatedBy`. Validation in `moneyBook` and again in `services/moneyBook`: date not in the
 future, ₹0 < amount ≤ ₹10 crore, ≤ 2 decimals, a category, a description. **No "Salary" expense** (Payroll's payments are already a cost;
 an older Salary entry can still be edited). Income presets leave out loans and owners' money. The kind of an entry never changes.
-The usual category stands ready for a typed entry. An amount that filled itself in (screenshot, statement line, a check) opens on the category that
+No category is chosen for anybody (2026-12-23; with the usual one standing ready, tea was saved as "Ads spend"): the team's usual ones come first, and the button says
+what a tap will do ("Choose a category", "Add ₹40 · Cash"). An amount that filled itself in (screenshot, statement line, a check) opens on the category that
 name had last time (`categoryOfParty`), else on what the bank's words suggest (`bankGuess`: charges and tax, interest, a refund), else on none.
 
 **Accounts and the ledger.** `money_accounts` (bank / personal / cash; `openingBalance` on `openingDate`; `salesLand` = the one account
@@ -62,7 +66,7 @@ collected later): `paidBy: "cash"` on `SaleDetail` and `SalePayment`, absent = b
 `salesLand` account; without a cash account it stays in the sales account. `sales.md` §9.4.
 
 **How counting starts (2026-12-22, owner: "it begins by itself from the first balances we type").** With no counted account the page shows
-one sheet, `StartSheet`: every account, what it holds now, **Start counting**. That moment is the opening day; earlier entries are not
+one sheet, `StartSheet`: every account, what it holds now, **Start counting** (the first time in the app the same rows on Nidhi's screen, see below). That moment is the opening day; earlier entries are not
 shown in the balances, and today's payments already in the bank go to `inside`. The first three accounts have the same ids on every phone (`bank`,
 `cash`, `personal`): two people who start in the same minute make one set, and the second is told so. On a slow first opening the page waits, it
 never asks for balances because the accounts have not come yet (`listenMoneyAccounts` ignores "empty" out of the browser's own store).
@@ -142,6 +146,71 @@ finger / PIN, news on top of the phone like Instagram's.
   silent on a Sunday / holiday with nothing. Once a day each, by a claim in `app_settings/money_reminders`; only for people with the app on a phone.
   Without `CRON_SECRET` the GET is open but runs only in its hours.
 
+### Nidhi, the AI of the book (2026-12-23, owner)
+
+"Give a picture and a few words, or say it with the mic on; keep the recording with it; I want to talk and discuss with her; a lovely girl, with
+feelings." She is a person in the app, not a form: a woman who does not exist (one photo, eight short silent films made from it that melt into each
+other), a Telugu voice (three to choose from, `Voices`; or none: she can be read only), and a few tools. Her bar waits at the bottom of the page in both
+apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic, never while an entry waits); a tap opens her room (`NidhiRoom`, its menu
+`RoomMenu`). **Without her everything works as before:** no key, no internet, no microphone, her part of the app not loaded: the page and the form do not notice.
+
+**Three ways in, one conversation** (`services/nidhi/nidhi`, one object while the page is open; knows neither React nor Firestore):
+- *talk*: the device asks `api/money-ai` for a ONE-TIME key and speaks with Google directly over a WebSocket (`live`, model `gemini-live-1`; her
+  instructions and tools are locked into the key). Breaks of the line are picked up again; what is said meanwhile is kept and sent.
+- *typed or a picture*: our server asks Google (`nidhiBrain.answer`; the fastest models first, a slow one gets company), she writes back.
+- *voice note*: when the line cannot be opened (free talks used up, a poor connection), what is said goes to the server as one recording.
+- and with nobody at Google to be reached, a plain sentence ("petrol 500 cash") is read by the app itself (`nidhiAtHand.draftOfWords`), also without internet.
+
+**Keep:**
+1. **She never saves by saying so.** What she understood is a draft on the screen (`nidhiDrafts`: made safe, what nobody said is dotted). Only `write()`
+   writes, and only what is on the screen, after a tap, or a yes said or typed after the drafts were seen (`saveByHer`, `plainly`, `guard`). Account, category and
+   day are put right on the card, the rest in the page's form (`onForm`: what is open there is nobody else's to change). Taken off the screen, a row with Undo stays.
+2. **Every figure is the book's.** She has to call `look_up` / `find_entries`; the app works it out with the page's own ledger (`nidhiLookup`), shows the card
+   and gives her the words. A ₹ figure she writes that she was not given is taken out (`nidhiWords.strangeFigures`). What an account holds after a saving stands on
+   the screen; she says it only when asked (others hear it too).
+3. **Names stay on the phone.** What Google gets with every talk is `NidhiBrief`: the day, the person's first name, the names of accounts and categories, the
+   usual small expenses (only everyday words: `onlyEveryday`). Never a client, a payee, a salary, a list of entries. What somebody says or shows goes to
+   Google, of course, and with the free keys Google may use it to improve its products (the owner is told).
+4. **A recording or photo belongs to the entry it became** (`source.ts`): each draft has its own sources, a correction adds one, what led to no entry is
+   kept with none. The entry is saved at once; the file waits on the phone (IndexedDB `dts-money-nidhi`, `kept.ts`), goes up to Cloudinary when it can,
+   also after the app was closed, and is then written on the entry (`voice` / `receiptUrl`). Undone within that time, it never goes up.
+5. She writes exactly as the form does (`useNidhiBook`): same rules, same news (several entries of one breath are one piece of news, `MoneyEvent.count`), same
+   keeping without internet; several entries go in one batch, all or none (`moneyBook.addTogether`).
+6. **Captions are Tenglish** (`utils/tenglish`: "మూడు వందల యాభై రూపాయలు" → "₹350"); no Telugu script anywhere on the screen. The caption is what Google's
+   ear wrote down and may differ from what she understood: the card and her voice count.
+7. Sound starts only inside a tap (`sound.wakeSound`); her own voice coming back into the mic is not taken for the person's (`pcm`); she stops listening the
+   moment the room closes, the app locks or goes to the back. While she listens the phone's screen stays on and the app's lock does not fall (`useNidhi.awake`
+   sets `<html data-talk>`, `useAppLock` reads it).
+8. The talk of today and entries not saved yet are kept on this phone, per person, and are there again after the app was closed; signing out forgets them
+   (`forgetNidhi`), after asking when a recording has not gone up yet.
+9. Her films, hellos and recorded lines are `public/dts-money/nidhi/1/…`; phones keep them for ever (worker cache `dts-money-nidhi`), so changed ones get folder
+   `2`. The words in `lines.ts` are the words of the recordings. With data saving or reduced motion she is a photo.
+10. Her room, her talk and her films are parts of their own, fetched after the page is drawn (`useNidhi` → `engine`). What understands a plain line without internet
+   (`nidhiDrafts`, `nidhiLookup`, `tenglish`) is in the page's own file, about 30 KB zipped; `nidhiAtHand` brings it in. Nothing more of hers may join it.
+11. Everything saved and nothing more asked, her room closes by itself (`allDone` → `onOver`); the page then says what was saved there, with its Undo
+   (`useAfterRoom`), and the line lights up. An entry left unsaved is on her bar ("Tea · ₹350 · Inka save cheyyaledu") until it is saved or dropped.
+12. A line that is gone or dead is noticed (offline, or nothing has left the phone for 4 s: `LiveTalk.redial`), and what she had not answered is played or
+   written to her again on the next one (`Nidhi.back`). What a finger did to the list wins over a list of hers from before it (`handNo`).
+13. Put right after it was saved: she is told to take that saving back first (`putsRight` → `undo_last`), or it stands in the book twice. Without her only plain
+   questions about the whole book are answered (`lookupOfWords`): one unknown word, and it is a question for her.
+
+**Keys** (`api/money-ai`, `nidhiBrain.KeyRing`): the company's Gemini keys, on the server only. A key's free day holds about 20 spoken talks (per Google project), so
+any key may be used up at any moment: the next is asked at once, what was learned is remembered while the server runs, the device names the keys a talk was
+just refused with (`skip`). All of them used up: she says so and takes voice notes. A question may be handed to another model in the middle, so tool
+calls go out with a neutral thought signature (`sealedFor`).
+
+**Around her.** `AddAgain` (tea, petrol, water: one tap, `moneyHabits`) · `Reminders` ("20th na GST gurthu cheyyi": `notification_state.moneyReminders`, told in the
+morning by `api/money`, on the page until done or put off) · `VoicePlayer` (hear what was said, in an entry's details) · the phone's shortcuts Tell Nidhi and
+Show Nidhi a bill (`?ask=talk|picture`; no finger has touched the page yet, so she points at the button) · a screenshot shared into the app goes to her.
+Layers: the welcome 1 and 2, her room is a sheet (50); messages are raised by `--toast-lift: 140px` above her bar.
+
+**The first time on this phone** (owner: "app lo first time onboarding pettu"): `src/money/tour.ts` (how far it is; loaded always, small) and `Welcome.tsx` (fetched only for
+it). Nidhi receives the person, says the three ways to tell her something, then one screen with one button each (`Gate`; `row` = the one other way under it, its
+place is always kept, so the button never moves): sign in, the phone's lock, notifications, her voice (the page is fetched behind it); for a book that has not
+begun the first balances on her own screen (`StartSheet frame` through `shell.coach.ask`; what is typed there survives the app's lock, since people look it up in
+the bank's app); then on the page she points at the mic for the first entry. What the phone has already is not asked again; "Not now" is the page; each line is
+heard once; from Settings it can be seen again. Without internet the app opens as always.
+
 ### Profit & Loss (this look 2026-12-23, owner: "both pages the same")
 
 Every figure is `computeProfit`'s (unchanged; also behind the Accounts Dashboard). `utils/profitView` only asks it for other days or splits its totals:
@@ -160,6 +229,7 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Transfers are neither income nor expense. A salary is never typed as an expense.
 - News of an entry goes to all four admins; it rings only phones with DTS Money. Its figures are never written where the rest of the staff can read.
 - A bank statement never leaves the device.
+- Nidhi saves nothing without a yes, and says no figure that is not the book's. What is said or shown to her goes to Google; names out of the book do not.
 - Paid before the balance was typed, added after it: "Leave the balance", or it is taken off twice.
 - A phone is lost: change the DTS password. It rings no more, and its sign-in ends within the hour; everybody signs in to DTS Money again.
 
@@ -173,8 +243,11 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
   person's news and phones are in their own `notification_state` document (rule of 2026-10-13). `notifications` falls under the catch-all rule.
 - **Grows:** every opening reads every line since counting began. Cheap for the first months; with some thousand records (about spring 2027) it can use up
   the 50,000 free reads a day. Then: "Close a month" (the closing balance kept per account, older lines read when somebody asks for them).
-- Payment screenshots go to Cloudinary (`moneyReceipt`) as before; browser tests must block every outside address (CLAUDE.md §28).
+- **Nidhi:** about 20 spoken talks a day for each Google project with a working key (then voice notes); not tried on a real phone (its echo, its microphone question,
+  an iPhone's films); her lips follow the voice only roughly; the caption now and then differs from the entry.
+- Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
-  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`.
+  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
+  and line they share), `moneyTourDec23`.

@@ -3,9 +3,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { BellRing } from "lucide-react";
 import "@/components/money/money.css";
 import MoneyAlert from "@/components/money/MoneyAlert";
+import type { StartFrame } from "@/components/money/StartSheet";
 import ThemeSwitch from "@/components/money/ThemeSwitch";
+import { LINES } from "@/components/money/nidhi/lines";
 import { holdBack, useKeyboardRoom, useQuestion } from "@/components/money/screen";
-import { useMoneyTheme } from "@/components/money/theme";
+import { pageUnderClock, useMoneyTheme } from "@/components/money/theme";
 import { Toaster } from "@/components/ui/toaster";
 import { useAuth } from "@/hooks/useAuth";
 import IncomeExpenses from "@/pages/shared/IncomeExpenses";
@@ -13,7 +15,7 @@ import { onUpdateAvailable, openNewVersion, safeToAutoApply, startUpdateWatch } 
 import { isMoneyRole, MONEY_APP_NAME } from "@/utils/moneyApp";
 import type { AppUser } from "@/types";
 import Bell from "@/money/Bell";
-import Gate, { BigButton } from "@/money/Gate";
+import Gate, { BigButton, Words } from "@/money/Gate";
 import Install from "@/money/Install";
 import { Lock, LockSetup, type Who } from "@/money/LockScreen";
 import Me from "@/money/Settings";
@@ -23,12 +25,14 @@ import { leave } from "@/money/leave";
 import { isAsking } from "@/money/lock";
 import { pushState, refreshPhone, startWorker, stopRinging, turnOnPush } from "@/money/push";
 import { takeSharedPicture } from "@/money/shared";
+import { firstTime, useTour, useTourPart, type Tour, type TourPart, type TourStep } from "@/money/tour";
 import { useAppLock } from "@/money/useAppLock";
 
 /**
  * DTS Money (owner, 2026-12-22): Income & Expenses alone, as an app on the phones of the people who keep the book. It is the same page as in
  * DTS-OS (`pages/shared/IncomeExpenses`) inside its own frame: put on the home screen, signed in once with the DTS login, opened with the
- * phone's own lock, and told by the phone when money moves. One screen after the other asks for each of these, once.
+ * phone's own lock, and told by the phone when money moves. One screen after the other asks for each of these, once; the first time Nidhi leads
+ * through them (`tour.ts`).
  */
 const IN_BROWSER = "dts.money.inBrowser";
 /** The install screen has its own address: a notification that is tapped looks for the app by it (`public/money-sw.js`), and must not find this page left open in the browser. */
@@ -44,12 +48,21 @@ export default function MoneyApp() {
   useEffect(() => { void startWorker(); }, []);
   // Nobody is signed in: by hand, or because the password was changed elsewhere. Then nobody's news comes to this phone either.
   useEffect(() => { if (!loading && !user) void stopRinging(); }, [loading, user]);
+  const tour = useTour();
+  const part = useTourPart(tour.phase !== "over" && !installing, tour.asked);
+  const here = part === "gone" ? null : part;
 
-  if (installing) return <Install onSkip={() => { passing.set(IN_BROWSER, "1"); setInBrowser(true); }} />;
-  if (loading) return <Splash />;
-  if (!user) return <SignIn />;
-  if (!isMoneyRole(user.role)) return <NotForYou user={user} />;
-  return <Inside key={user.uid} user={user} />;
+  const screen = () => {
+    if (installing) return <Install onSkip={() => { passing.set(IN_BROWSER, "1"); setInBrowser(true); }} />;
+    if (loading) return <Splash />;
+    if (!user) {
+      if (tour.phase === "hello" && part !== "gone") return here ? <here.Hello onDone={tour.begin} /> : <Splash />;
+      return <SignIn guide={here && tour.phase === "steps" ? "sign" : undefined} />;
+    }
+    if (!isMoneyRole(user.role)) return <NotForYou user={user} />;
+    return <Inside key={user.uid} user={user} tour={tour} part={part} />;
+  };
+  return <>{here && <here.Host />}{screen()}</>;
 }
 
 /** The same picture `money.html` shows while the code is on its way: from one to the other nothing moves. */
@@ -66,7 +79,10 @@ function NotForYou({ user }: { user: AppUser }) {
   );
 }
 
-function Inside({ user }: { user: AppUser }) {
+/** A notification, a shortcut of the phone or a shared picture leads somewhere: that comes first. */
+const leadsSomewhere = (): boolean => /[?&](entry|add|do|ask)=/.test(window.location.search);
+
+function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPart | "gone" | null }) {
   const who = useMemo<Who>(() => ({ uid: user.uid, name: user.name ?? "", email: user.email ?? "" }), [user.uid, user.name, user.email]);
   const { lock, locked, open, shut, change, again } = useAppLock(user.uid);
   const { ask, question } = useQuestion();
@@ -82,19 +98,35 @@ function Inside({ user }: { user: AppUser }) {
   useEffect(() => { if (locked) asked.current?.answer(false); }, [locked]);
   useEffect(() => { holdBack(locked); return () => holdBack(false); }, [locked]);
 
-  if (!lock) return <LockSetup who={who} onPhone={again} onChoose={change} />;
+  // ── The first time: she greets, then stands beside each question this phone has not answered yet ──
+  const [hurried] = useState(leadsSomewhere);
+  const { phase, toPage, end } = tour, here = part === "gone" ? null : part;
+  const welcome = (phase === "hello" || phase === "steps") && part !== "gone" && (!hurried || tour.asked > 0);
+  const guide = (step: TourStep) => (here && welcome ? step : undefined);
+  useEffect(() => { if (locked) here?.hush(); }, [locked, here]);
+  const coach = useMemo(() => (phase === "page" && here ? {
+    say: (line: "start" | "done") => { if (firstTime(line)) void here.say(line); },
+    end: () => { here.hush(); end(); },
+    ask: (({ text, ...parts }) => <Gate guide="start" test="tour-count" text={text ?? <Words>{LINES.start}</Words>} {...parts} />) as StartFrame,
+  } : undefined), [phase, here, end]);
+
+  if (welcome && phase === "hello" && !locked) return here ? <here.Hello name={user.name} onDone={tour.begin} onLater={lock ? tour.later : undefined} /> : <Splash />;
+  if (!lock) return <LockSetup guide={guide("lock")} who={who} onPhone={again} onChoose={change} />;
   // Offered to whoever has opened the lock, not to somebody who found the phone.
-  if (!askedPush && !locked) return <AskPush uid={user.uid} onDone={() => { kept.set(ASKED_PUSH, "1"); setAskedPush(true); }} />;
+  if (!locked && !askedPush) return <AskPush guide={guide("news")} uid={user.uid} onDone={() => { kept.set(ASKED_PUSH, "1"); setAskedPush(true); }} />;
+  /** While her last question is on the screen the book is fetched behind it: after "Continue" it is there, not on its way. */
+  const behind = welcome && !locked;
   return (
     <>
-      <div className="mn-app">
+      <div className="mn-app" data-behind={behind || undefined}>
         <main>
           <IncomeExpenses shell={{
-            title: "Money", locked, takePicture: takeSharedPicture,
-            tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={signOut} /></>,
+            title: "Money", locked: locked || behind, coach, takePicture: takeSharedPicture,
+            tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={signOut} onWelcome={tour.again} /></>,
           }} />
         </main>
       </div>
+      {behind && (here ? <here.Talk onDone={toPage} /> : <Splash />)}
       <Lock open={locked} lock={lock} who={who} onOpen={open} onAgain={again} onSignOut={signOut} />
       <MoneyAlert question={question} overLock />
       <Toaster />
@@ -105,13 +137,14 @@ function Inside({ user }: { user: AppUser }) {
 const ASKED_PUSH = "dts.money.askedPush";
 
 /** Asked in our own words first: the phone's own question comes once, and a "no" there can only be taken back in its settings. */
-function AskPush({ uid, onDone }: { uid: string; onDone: () => void }) {
+function AskPush({ uid, onDone, guide }: { uid: string; onDone: () => void; guide?: TourStep }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Gate icon={<span className="mn-gate-sign" aria-hidden="true"><BellRing size={40} strokeWidth={1.8} /></span>} title="Know when money moves" test="ask-push"
-      text="When somebody adds an expense, it comes to the top of your screen like a message. Every evening you get the day in one line, and a reminder before a usual bill is forgotten."
-      foot={<><BigButton busy={busy} data-test="ask-push-yes" onClick={async () => { setBusy(true); await turnOnPush(uid).catch(() => undefined); onDone(); }}>Turn on notifications</BigButton>
-        <button type="button" className="mn-link" onClick={onDone} data-test="ask-push-no">Not now</button></>} />
+    <Gate guide={guide} icon={<span className="mn-gate-sign" aria-hidden="true"><BellRing size={40} strokeWidth={1.8} /></span>} title="Know when money moves" test="ask-push"
+      text={guide ? <Words>{LINES.news}</Words> : "When somebody adds an expense, it comes to the top of your screen like a message. Every evening the day's total, and a reminder before a bill."}
+      foot={<>{guide && <p className="mn-gate-small">Every evening the day's total, and a reminder before a bill.</p>}
+        <BigButton busy={busy} data-test="ask-push-yes" onClick={async () => { setBusy(true); await turnOnPush(uid).catch(() => undefined); onDone(); }}>Turn on notifications</BigButton></>}
+      row={<button type="button" className="mn-link" onClick={onDone} data-test="ask-push-no">Not now</button>} />
   );
 }
 
@@ -124,7 +157,7 @@ function useAddress(path: string): void {
 /** The phone's own bar above the app takes the colour of the page under it. */
 function useStatusBar(): void {
   const { theme } = useMoneyTheme();
-  useEffect(() => { document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#09090b" : "#f2f2f7"); }, [theme]);
+  useEffect(() => pageUnderClock(theme === "dark" ? "#09090b" : "#f2f2f7"), [theme]);
 }
 
 /** A notification that was tapped while the app was already open: the worker only says where to go, so nothing half-typed is lost. */

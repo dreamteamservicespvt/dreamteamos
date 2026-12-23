@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from "react";
+import { Camera, Mic, X } from "lucide-react";
+import "@/components/money/nidhi/bar.css";
+import { FACE } from "@/components/money/nidhi/clips";
+import { formatMoney } from "@/utils/formatters";
+import type { Draft } from "@/utils/nidhiDrafts";
+
+/** What people say to her, one after the other: that is all the manual there is. */
+const EXAMPLES = ["Petrol ki 500 cash", "Cash lo entha undi?", "Bill photo chupinchandi", "Client nunchi 25,000 vachayi", "Ee nela entha kharchu?"];
+const EACH_MS = 3_800;
+
+/** Reading down the list, the bar folds into its microphone, which stays under the thumb; the first move up brings the rest back. */
+function useFolded(ref: React.RefObject<HTMLElement>, on: boolean): boolean {
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    let pane: HTMLElement | null = ref.current?.parentElement ?? null;
+    while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
+    const from: HTMLElement | Window = pane ?? window, at = () => (pane ? pane.scrollTop : window.scrollY);
+    let last = at();
+    const move = () => {
+      const now = at(), by = now - last;
+      if (Math.abs(by) < 14) return;
+      last = now;
+      setFolded(by > 0 && now > 120);
+    };
+    from.addEventListener("scroll", move, { passive: true });
+    return () => from.removeEventListener("scroll", move);
+  }, [ref, on]);
+  return on && folded;
+}
+
+/** What waits on her screen: "Petrol" and "₹500"; "3 entries" and what they come to, when all are of one kind. */
+function waitingWords(drafts: Draft[]): { what: string; sum: string } {
+  const [d] = drafts, alike = drafts.every((x) => x.kind === d.kind && x.amount !== null);
+  return {
+    what: drafts.length > 1 ? `${drafts.length} entries` : d.description || d.category || (d.kind === "transfer" ? "Transfer" : "1 entry"),
+    sum: alike ? formatMoney(drafts.reduce((sum, x) => sum + Math.round((x.amount ?? 0) * 100), 0) / 100) : "",
+  };
+}
+
+/** She waits at the bottom of the page: say it, show it, or tap her to look and type. */
+export default function NidhiBar({ docked, waiting, away, opening, disabled, coach, onOpen, onTalk, onPhoto }: {
+  /** Above the phone's three buttons; else a pill of its own at the bottom of the page. */
+  docked: boolean;
+  /** Entries on her screen that nobody has saved yet. */
+  waiting: Draft[];
+  /** Her room is open: she is there, not here. */
+  away: boolean;
+  opening: boolean;
+  disabled: boolean;
+  /** The first time (`src/money/tour.ts`): what she says from here, until she is asked for something or it is put away. */
+  coach?: { words: string; onClose: () => void };
+  onOpen: () => void; onTalk: () => void; onPhoto: (file: File) => void;
+}) {
+  const [at, setAt] = useState(0);
+  const bar = useRef<HTMLElement>(null);
+  const waits = waiting.length > 0;
+  const folded = useFolded(bar, docked && !waits && !coach && !away);
+  useEffect(() => {
+    if (waits || away || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => { if (document.visibilityState === "visible") setAt((n) => (n + 1) % EXAMPLES.length); }, EACH_MS);
+    return () => clearInterval(t);
+  }, [waits, away]);
+  const words = waits ? waitingWords(waiting) : null;
+  const reach = folded ? -1 : undefined;
+  return (
+    <section className="nb" ref={bar} data-docked={docked || undefined} data-aside={away || undefined} data-folded={folded || undefined} data-waits={waits || undefined} data-busy={opening || undefined} aria-label="Nidhi" data-test="nidhi-bar">
+      {coach && (
+        <div className="nb-coach" role="status" data-test="nidhi-coach">
+          <p>{coach.words}</p>
+          <button type="button" onClick={coach.onClose} aria-label="Got it" data-test="nidhi-coach-x"><X size={15} strokeWidth={2.6} aria-hidden="true" /></button>
+        </div>
+      )}
+      <button type="button" className="nb-main" onClick={onOpen} disabled={disabled} data-test="nidhi-open" tabIndex={reach}>
+        <span className="nb-face"><img src={FACE} alt="" width={44} height={44} decoding="async" />{waits && <i className="mn-num" aria-hidden="true">{waiting.length}</i>}</span>
+        <span className="nb-words">
+          <b>{words ? <><span>{words.what}</span>{words.sum && <span className="mn-num"> · {words.sum}</span>}</> : <span>Nidhi ki cheppandi</span>}</b>
+          <small key={waits ? "waiting" : at}>{waits ? "Save cheyyaledu" : `\u201C${EXAMPLES[at]}\u201D`}</small>
+        </span>
+        {waits && <em className="mn-btn is-solid">Chudandi</em>}
+      </button>
+      {!waits && (
+        <label className="nb-round" aria-label="Show Nidhi a photo" title="Bill photo">
+          <Camera size={21} strokeWidth={2} aria-hidden="true" />
+          <input type="file" accept="image/*" disabled={disabled} tabIndex={reach} data-test="nidhi-photo"
+            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(file); }} />
+        </label>
+      )}
+      <button type="button" className="nb-mic" onClick={onTalk} disabled={disabled} data-nudge={!!coach || undefined} aria-label="Talk to Nidhi" title="Talk to Nidhi" data-test="nidhi-talk"><Mic size={22} strokeWidth={2.2} aria-hidden="true" /></button>
+    </section>
+  );
+}

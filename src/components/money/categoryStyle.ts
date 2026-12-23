@@ -1,6 +1,6 @@
 import {
-  AppWindow, ArrowLeftRight, AtSign, BadgeIndianRupee, Briefcase, Camera, Clapperboard, CodeXml, Coins, Ellipsis, Flag, Globe, HandCoins, Headset, House,
-  IdCard, Image, KeyRound, Laptop, Layers, MailOpen, MapPin, Megaphone, Paperclip, PartyPopper, PenTool, Percent, Plane, ReceiptText, RotateCcw, Server,
+  AppWindow, ArrowLeftRight, AtSign, BadgeIndianRupee, Briefcase, Camera, Car, Clapperboard, CodeXml, Coins, Ellipsis, Flag, Globe, HandCoins, Headset, House,
+  IdCard, Image, KeyRound, Laptop, Layers, MailOpen, MapPin, Megaphone, Paperclip, PartyPopper, PenTool, Percent, ReceiptText, RotateCcw, Server,
   Share2, Sparkles, Tag, Target, TrendingUp, Trophy, Users, UtensilsCrossed, Video, Wifi, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -21,7 +21,7 @@ const LOOKS: Record<string, CategoryLook> = {
   "Marketing": { icon: TrendingUp, hue: "#BE429B" },
   "Office supplies": { icon: Paperclip, hue: "#957650" },
   "Equipment": { icon: Camera, hue: "#5F6E82" },
-  "Travel": { icon: Plane, hue: "#0D8BBE" },
+  "Travel": { icon: Car, hue: "#0D8BBE" }, // petrol and autos; hardly ever a flight
   "Food & refreshments": { icon: UtensilsCrossed, hue: "#E2620A" },
   "Repairs & maintenance": { icon: Wrench, hue: "#6E6E76" },
   "Taxes & fees": { icon: ReceiptText, hue: "#AE462E" },
