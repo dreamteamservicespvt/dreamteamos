@@ -51,6 +51,10 @@
       </intent-filter>
     </service>
     <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" android:exported="false" />
+    <!-- The page's settings in Chrome. The library switches it on at every opening and falls over when it is not written here (2.8.0). -->
+    <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false" android:theme="@style/Open">
+      <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://dtsmoney.vercel.app/money" />
+    </activity>
 
     <!-- "Hey Nidhi" outside the app. The page opens it (intent://hey…); nothing is switched on without a tap on this screen. -->
     <activity android:name=".HeyActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity="app.vercel.dtsmoney.hey" android:excludeFromRecents="true" android:label="Hey">
