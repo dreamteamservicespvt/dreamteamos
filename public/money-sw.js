@@ -81,6 +81,8 @@ self.addEventListener("fetch", (event) => {
   if (here && /^\/dts-money\/face\//.test(url.pathname)) return event.respondWith(openSet(request, FACE));
   if (here && /^\/dts-money\/hey\//.test(url.pathname)) return event.respondWith(openSet(request, HEY));
   if (here && /^\/dts-money\/talk\//.test(url.pathname)) return event.respondWith(openSet(request, TALK));
+  // The app for Android is a file to install, always the newest: never kept.
+  if (here && url.pathname.startsWith("/dts-money/app/")) return undefined;
   if (here && /^\/(assets|dts-money)\//.test(url.pathname)) return event.respondWith(openFile(request, KEPT));
   if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return event.respondWith(openFile(request, FONTS));
   return undefined; // the version file, /api and Firebase: always the network itself

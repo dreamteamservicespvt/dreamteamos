@@ -43,6 +43,19 @@ describe("the app for Android", () => {
     fireEvent.click(document.querySelector("[data-test=nidhi-hey]")!); expect(document.querySelector("[data-test=nidhi-hey-outside]")).toBeNull();
     cleanup(); sessionStorage.clear(); window.history.replaceState(null, "", "/money"); act(() => setTaught(NUMBERS));
     await show(); expect(document.querySelector("[data-test=nidhi-hey-outside]")).toBeNull();
+    // In the browser's own app on the same phone: the file to install stands there instead.
+    const app = document.querySelector("[data-test=nidhi-hey-app]") as HTMLAnchorElement;
+    expect(app.getAttribute("href")).toBe("/dts-money/app/DTS-Money.apk"); act(() => setTaught(""));
+    expect(document.querySelector("[data-test=nidhi-hey-app]")).toBeNull();
+  });
+  it("the file is offered to no iPhone, no computer and not inside another app", async () => {
+    for (const [text, can] of [[ANDROID, true], ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)", false], ["Mozilla/5.0 (Windows NT 10.0)", false], [`${ANDROID} Instagram 300`, false]] as const) {
+      vi.resetModules(); agent(text); expect((await import("@/money/device")).canHaveApp()).toBe(can);
+    }
+  });
+  it("the file that is offered is there: a whole app, signed, and the worker never keeps an old one", () => {
+    const apk = readFileSync("public/dts-money/app/DTS-Money.apk"); expect(apk.subarray(0, 2).toString()).toBe("PK"); expect(apk.includes("APK Sig Block 42")).toBe(true);
+    expect(readFileSync("public/money-sw.js", "utf8")).toContain('startsWith("/dts-money/app/")) return undefined;');
   });
   it("one package name everywhere, and the site vouches for it", () => {
     const [it_] = JSON.parse(readFileSync("public/.well-known/assetlinks.json", "utf8"));

@@ -3,7 +3,7 @@ import "@/components/money/nidhi/hey.css";
 import { heyOffered, letEar, quietEar, setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
 import { hush } from "@/components/money/nidhi/say";
 import { buzz } from "@/components/money/screen";
-import { heyScreen, inAndroidApp } from "@/money/device";
+import { ANDROID_APP, canHaveApp, heyScreen, inAndroidApp } from "@/money/device";
 import { canListen, wakeSound } from "@/services/nidhi/sound";
 import { HER_NAME, cleanHerName } from "@/utils/nidhi";
 import type { Taught } from "@/utils/wakeWord";
@@ -69,7 +69,7 @@ function Teach({ her, onDone, onStop }: { her: string; onDone: (numbers: string)
 /** Her name, and whether she wakes up when it is called (`herName`). In the menu of her room. */
 export default function HeyRows({ open, show, onSilence }: { /** The menu was opened for this. */ show?: boolean; /** The menu is there and not on its way out: the microphone goes with it. */ open: boolean; /** One microphone at a time: she stops listening and speaking herself. */ onSilence: () => void }) {
   const her = useHerName(), taught = useTaught(), on = !!taught;
-  const [outside] = useState(inAndroidApp);
+  const [outside] = useState(inAndroidApp), [offered] = useState(canHaveApp);
   const [typed, setTyped] = useState(her);
   const [teaching, setTeaching] = useState(false);
   const [note, setNote] = useState("");
@@ -107,6 +107,11 @@ export default function HeyRows({ open, show, onSilence }: { /** The menu was op
       {teaching && open && <Teach her={her} onStop={(why) => { setTeaching(false); setNote(why); }} onDone={(numbers) => { setTeaching(false); setTaught(numbers); setNote(`Ready! Ippudu “Hey ${her}, petrol ki 500 cash” ani okesari cheppandi.`); }} />}
       {outside && on && !teaching && (
         <a className="nd-row" href={heyScreen(her, taught)} data-test="nidhi-hey-outside"><span>App close lo unnappudu kuda<small>Phone lo ekkada unna “Hey {her}” vintundi. Peru leda voice marchaka, ikkada malli nokkandi.</small></span><b>Open</b></a>
+      )}
+      {offered && on && !teaching && (
+        <a className="nd-row" href={ANDROID_APP} download="DTS-Money.apk" data-test="nidhi-hey-app"
+          onClick={() => setNote("Download ayyaka file open chesi Install nokkandi. “Unknown apps” ani adigithe Allow cheyyandi. Tharvatha kotha DTS Money app lo malli ikkadike randi.")}>
+          <span>App close lo unnappudu kuda<small>Daaniki DTS Money Android app kavali. Okasari install cheste chalu.</small></span><b>Download</b></a>
       )}
       {note && <p className="nd-small nd-note" role="status" data-test="nidhi-hey-note">{note}</p>}
     </>

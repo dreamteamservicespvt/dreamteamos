@@ -42,6 +42,10 @@ export const inAndroidApp = (): boolean => {
   if (/[?&]in=android\b/.test(window.location.search) || document.referrer.startsWith("android-app://app.vercel.dtsmoney")) passing.set(IN_APP, "1");
   return passing.get(IN_APP) === "1";
 };
+/** That app's file, signed (`android-money/tools/sign.py`). It is in no store. */
+export const ANDROID_APP = "/dts-money/app/DTS-Money.apk";
+/** A phone that can have that app and was not opened by it. */
+export const canHaveApp = (): boolean => isAndroid && !isInsideApp && !inAndroidApp();
 /** Its own screen for that switch, with her name and the numbers that were taught. Call it in a tap: a browser leads out of a page for a finger only. */
 export const heyScreen = (name: string, numbers: string): string =>
   `intent://hey#Intent;scheme=dtsmoney;package=app.vercel.dtsmoney;S.name=${encodeURIComponent(name)};S.numbers=${encodeURIComponent(numbers)};S.word=${secretWord()};end`;
