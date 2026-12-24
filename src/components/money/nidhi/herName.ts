@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isQuiet } from "@/components/money/nidhi/say";
+import type { EarState } from "@/services/nidhi/wake";
 import { HER_NAME, cleanHerName } from "@/utils/nidhi";
 
 /**
@@ -48,6 +49,10 @@ export function setTaught(numbers: string): void {
 /** Closes the ear that is open now. Two microphones at once are none on many phones, so whoever needs it calls this first. */
 let close: (() => void) | null = null;
 export const quietEar = (): void => { close?.(); close = null; };
+/** Whoever closed it needs the microphone no more: she listens again, if she may. Without this she stayed deaf when nothing else on the page had changed. */
+let round = 0;
+export const letEar = (): void => { round++; tell(); };
+const roundNow = () => round;
 
 /** Told once that she can be called by her name. */
 const OFFERED = "dts.money.nidhi.heyOffered";
@@ -56,25 +61,25 @@ const offerOpen = (): boolean => !(offered ??= read(OFFERED) === "2") && !taught
 export const useHeyOffer = (): boolean => useSyncExternalStore(watch, offerOpen);
 export function heyOffered(): void { offered = true; keep(OFFERED, "2"); tell(); }
 
-/** She listens for her name while `free`: nothing lies over the page, it is not locked, nobody is talking with her. True: she hears now. */
-export function useHey(free: boolean, onHeard: () => void): boolean {
-  const numbers = useTaught(), on = free && !!numbers;
-  const [hears, setHears] = useState(false);
+/** She listens for her name while `free`: the page is not locked, nobody is talking with her or writing. What it says is on her bar; "" = off. */
+export function useHey(free: boolean, onHeard: () => void): EarState | "" {
+  const numbers = useTaught(), on = free && !!numbers, turn = useSyncExternalStore(watch, roundNow);
+  const [hears, setHears] = useState<EarState | "">("");
   const heard = useRef(onHeard);
   heard.current = onHeard;
   useEffect(() => {
     if (!on) return;
-    let over = false;
-    const stop = () => { over = true; setHears(false); };
+    let over = false, later: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => { over = true; clearTimeout(later); setHears(""); };
     let mine = stop;
-    // Not there (no internet yet): she is off until the next time, and everything else works.
-    import("@/services/nidhi/wake").then(({ listenFor, chime }) => {
+    const fetchIt = () => import("@/services/nidhi/wake").then(({ listenFor, chime }) => {
       if (over) return;
-      const end = listenFor(numbers, () => { quietEar(); if (!isQuiet()) chime(); heard.current(); }, (yes) => { if (!over || !yes) setHears(yes); });
+      const end = listenFor(numbers, () => { quietEar(); if (!isQuiet()) chime(); heard.current(); }, (state) => { if (!over) setHears(state); });
       close = mine = () => { stop(); end(); };
-    }).catch(() => undefined);
+    }).catch(() => { if (!over) { setHears("trying"); later = setTimeout(() => void fetchIt(), 8_000); } });
+    void fetchIt();
     close = stop;
     return () => { mine(); };
-  }, [on, numbers]);
-  return on && hears;
+  }, [on, numbers, turn]);
+  return on ? hears : "";
 }

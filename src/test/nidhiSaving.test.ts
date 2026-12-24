@@ -308,7 +308,7 @@ describe("a talk that does not go as it should", () => {
     const wav = w.asked.at(-1)!.at(-1)!.parts.find((p: Part) => p.inlineData)!.inlineData!.data; expect(wav.length).toBeLessThan(40 * 1280 * 1.4);
   });
   it("the line hangs: what was said goes as a recording after a while, and silence does not end it before", async () => {
-    const w = world(); w.nidhi.talk(); await flush(); speak(w); await vi.advanceTimersByTimeAsync(8_000); expect(w.nidhi.get().line).toBe("opening");
+    const w = world(); w.nidhi.talk(); await flush(); speak(w); await vi.advanceTimersByTimeAsync(6_000); expect(w.nidhi.get().line).toBe("opening");
     await vi.advanceTimersByTimeAsync(5_000); expect(w.nidhi.get()).toMatchObject({ line: "off", mic: "note" });
     w.answers.push(calls("draft_entries", { ...tea, heard: "tea 350" })); hush(w); await settle(); expect(w.nidhi.get().drafts).toHaveLength(1); expect(w.nidhi.keeps().voice).toBe(true);
   });

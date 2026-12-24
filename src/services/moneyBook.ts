@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { listenWithWord, type OnWord } from "@/services/moneyListen";
 import {
@@ -52,6 +52,17 @@ export async function addMoneyEntry(input: MoneyEntryInput, uid: string, today: 
 }
 
 /**
+ * Only what this person changed is written (2026-12-24): two people who correct the same entry, one its amount and the other its words, both keep theirs.
+ * Another account means another way of paying, so a mode kept from the old one goes.
+ */
+function changedFields(was: MoneyEntry, input: MoneyEntryInput): Record<string, unknown> {
+  const before = moneyEntryFields({ ...was, receiptUrl: was.receiptUrl ?? undefined }), now = moneyEntryFields(input);
+  const changed: Record<string, unknown> = Object.fromEntries(Object.entries(now).filter(([k, v]) => (before[k] ?? null) !== (v ?? null)));
+  if (changed.accountId && was.accountId && was.paymentMode && (!input.paymentMode || input.paymentMode === was.paymentMode)) changed.paymentMode = deleteField();
+  return changed;
+}
+
+/**
  * Change an entry. Its kind cannot change (it would move between collections); to turn an expense into an
  * income, delete it and add it again.
  */
@@ -60,7 +71,7 @@ export async function updateMoneyEntry(existing: MoneyEntry, input: MoneyEntryIn
   const problem = validateMoneyEntry(input, today, existing.category);
   if (problem) throw new Error(problem);
   await updateDoc(doc(db, MONEY_COLLECTION[existing.kind], existing.id), {
-    ...moneyEntryFields(input),
+    ...changedFields(existing, input),
     updatedBy: uid,
     updatedAt: serverTimestamp(),
   });

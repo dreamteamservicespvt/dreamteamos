@@ -3,12 +3,26 @@ import { Camera, Mic, X } from "lucide-react";
 import "@/components/money/nidhi/bar.css";
 import { FACE } from "@/components/money/nidhi/clips";
 import { useHerName } from "@/components/money/nidhi/herName";
+import { holdUpdates } from "@/services/appUpdate";
 import { formatMoney } from "@/utils/formatters";
+import type { EarState } from "@/services/nidhi/wake";
 import type { Draft } from "@/utils/nidhiDrafts";
 
 /** What people say to her, one after the other: that is all the manual there is. */
 const EXAMPLES = ["Petrol ki 500 cash", "Cash lo entha undi?", "Bill photo chupinchandi", "Client nunchi 25,000 vachayi", "Ee nela entha kharchu?"];
 const EACH_MS = 3_800;
+/** She does not hear her name now, and this is why. */
+const EAR: Record<Exclude<EarState, "on">, string> = { touch: "Okasari screen touch cheyyandi", denied: "\u201CHey\u201D ki mic allow cheyyandi", trying: "Mic kosam chustunna\u2026" };
+
+/** The camera is open: the app must not take a new version behind it, or the picture comes back to a page that has just begun. */
+function holdForPhoto(): void {
+  const letGo = holdUpdates();
+  const back = () => { if (document.visibilityState === "visible") { stop(); setTimeout(letGo, 4000); } };
+  const late = setTimeout(() => { stop(); letGo(); }, 5 * 60_000);
+  const stop = () => { clearTimeout(late); window.removeEventListener("focus", back); document.removeEventListener("visibilitychange", back); };
+  window.addEventListener("focus", back);
+  document.addEventListener("visibilitychange", back);
+}
 
 /** Reading down the list, the bar folds into its microphone, which stays under the thumb; the first move up brings the rest back. */
 function useFolded(ref: React.RefObject<HTMLElement>, on: boolean): boolean {
@@ -50,8 +64,8 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   away: boolean;
   opening: boolean;
   disabled: boolean;
-  /** She listens for "Hey <her name>" now. */
-  hears?: boolean;
+  /** "Hey <her name>": she hears it now, or why not; "" = off. */
+  hears?: EarState | "";
   /** The first time (`src/money/tour.ts`): what she says from here, until she is asked for something or it is put away. */
   coach?: { words: string; onClose: () => void; /** One thing to do about it. */ go?: { label: string; onGo: () => void } };
   onOpen: () => void; onTalk: () => void; onPhoto: (file: File) => void;
@@ -69,7 +83,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   const words = waits ? waitingWords(waiting) : null;
   const reach = folded ? -1 : undefined;
   return (
-    <section className="nb" ref={bar} data-docked={docked || undefined} data-aside={away || undefined} data-folded={folded || undefined} data-waits={waits || undefined} data-busy={opening || undefined} data-hears={hears || undefined} aria-label={her} data-test="nidhi-bar">
+    <section className="nb" ref={bar} data-docked={docked || undefined} data-aside={away || undefined} data-folded={folded || undefined} data-waits={waits || undefined} data-busy={opening || undefined} data-hears={hears === "on" || undefined} aria-label={her} data-test="nidhi-bar">
       {coach && (
         <div className="nb-coach" role="status" data-test="nidhi-coach">
           <p>{coach.words}{coach.go && <button type="button" className="mn-btn is-solid nb-go" onClick={coach.go.onGo} data-test="nidhi-coach-go">{coach.go.label}</button>}</p>
@@ -80,14 +94,14 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
         <span className="nb-face"><img src={FACE} alt="" width={44} height={44} decoding="async" />{waits && <i className="mn-num" aria-hidden="true">{waiting.length}</i>}</span>
         <span className="nb-words">
           <b>{words ? <><span>{words.what}</span>{words.sum && <span className="mn-num"> · {words.sum}</span>}</> : <span>{her} ki cheppandi</span>}</b>
-          <small key={waits ? "waiting" : hears ? "hears" : at}>{waits ? "Save cheyyaledu" : hears ? <><i aria-hidden="true" />{`Say \u201CHey ${her}\u201D`}</> : `\u201C${EXAMPLES[at]}\u201D`}</small>
+          <small key={waits ? "waiting" : hears || at}>{waits ? "Save cheyyaledu" : hears === "on" ? <><i aria-hidden="true" />{`Say \u201CHey ${her}\u201D`}</> : hears ? EAR[hears] : `\u201C${EXAMPLES[at]}\u201D`}</small>
         </span>
         {waits && <em className="mn-btn is-solid">Chudandi</em>}
       </button>
       {!waits && (
         <label className="nb-round" aria-label={`Show ${her} a photo`} title="Bill photo">
           <Camera size={21} strokeWidth={2} aria-hidden="true" />
-          <input type="file" accept="image/*" disabled={disabled} tabIndex={reach} data-test="nidhi-photo"
+          <input type="file" accept="image/*" disabled={disabled} tabIndex={reach} data-test="nidhi-photo" onClick={holdForPhoto}
             onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(file); }} />
         </label>
       )}

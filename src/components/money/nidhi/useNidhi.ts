@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Engine } from "@/components/money/nidhi/engine";
-import { quietEar } from "@/components/money/nidhi/herName";
+import { letEar, quietEar } from "@/components/money/nidhi/herName";
 import { hush } from "@/components/money/nidhi/say";
 import type { Nidhi, NidhiBook, NidhiState } from "@/services/nidhi/nidhi";
 import { startKept } from "@/services/nidhi/kept";
-import { wakeSound } from "@/services/nidhi/sound";
+import { dropMic, wakeSound } from "@/services/nidhi/sound";
 import { holdUpdates } from "@/services/appUpdate";
 
 /**
@@ -39,6 +39,8 @@ const nobody = () => () => undefined;
 const nothing = () => NOTHING;
 /** Choosing a photo may take this long: the camera of the phone puts the app into the background. */
 const CHOOSING_MS = 120_000;
+/** So often it is seen to that a key for a talk lies ready. */
+const READY_EVERY_MS = 20_000;
 
 export function useNidhi(given: {
   on: boolean; uid: string; book: NidhiBook;
@@ -110,12 +112,14 @@ export function useNidhi(given: {
     setOpening(true);
     return load().then(({ nidhi }) => {
       // On a slow line much can have happened since the tap.
-      if (!here.current) return true;
+      if (!here.current) { dropMic(); return true; }
       if (latest.current.locked) { setLater(more); return true; }
       enter(more);
       if (how === "talk" && document.visibilityState === "visible") nidhi.talk(called); else nidhi.prepare();
+      // No talk came of it (no internet, the app was locked meanwhile): the microphone her name was called into is not left open.
+      if (nidhi.get().mic === "off") dropMic();
       return true;
-    }, () => { if (!more.now && here.current) latest.current.onTrouble(); return false; }).finally(() => setOpening(false));
+    }, () => { dropMic(); if (!more.now && here.current) latest.current.onTrouble(); return false; }).finally(() => { setOpening(false); letEar(); });
   }, [load, enter]);
   useEffect(() => {
     if (locked || !later) return;
@@ -133,6 +137,16 @@ export function useNidhi(given: {
     hers.current?.here(busy ? CHOOSING_MS : 0);
     if (!busy) quieted.current = false;
   }, []);
+
+  // A key lies ready all the time the page is looked at: a tap or her name, and she is there a second later. Nothing is asked while one is still good.
+  useEffect(() => {
+    const nidhi = parts?.nidhi;
+    if (!nidhi || !on || locked) return;
+    const look = () => { if (document.visibilityState === "visible") nidhi.prepare(); };
+    const first = setTimeout(look, 600), timer = setInterval(look, READY_EVERY_MS);
+    document.addEventListener("visibilitychange", look);
+    return () => { clearTimeout(first); clearInterval(timer); document.removeEventListener("visibilitychange", look); };
+  }, [parts, on, locked]);
 
   const state = useSyncExternalStore(parts?.nidhi.watch ?? nobody, parts?.nidhi.get ?? nothing);
   // With her room closed nothing on the page shows that something is at work or waits here: the app does not take a new version over it.

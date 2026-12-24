@@ -79,7 +79,7 @@ app, at, who); whether it agrees is worked out each time. **The statement is rea
 password never kept.** The reader knows no bank by name; it trusts the running balance. A scanned PDF cannot be read and says so.
 
 **Usual bills (2026-12-22).** `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
-alone) and not in the book yet this month is offered with everything filled in; "Not this month" is kept per device.
+alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`app_settings/money_bills`, field `m2026-12`, written by `api/money`).
 
 **Offline.** An entry saved without internet is on the phone at once and goes up later (`sendOrKeep`); the page says so. Its news is written into
 `localStorage` `dts.money.outbox` BEFORE the entry is sent (`holdMoneyNews`; somebody who saves and closes the app has still told the others), goes out
@@ -89,15 +89,16 @@ why it was not saved through `moneyBook.whyNotSaved`: our own sentence, never th
 **The screen (2026-12-22; owner: "Apple graded, premium like an Apple app").** Its OWN scoped styles, light and dark: `money.css` (`.mn` tokens,
 `mn-*` classes; everything in a portal carries `mn`). Use those, not Tailwind / shadcn. Pieces: `IncomeExpenses` (data, layout: two columns
 from 980px of PAGE width, else a phone column with a bottom bar) · `BalanceHero` + `BalanceChart` (the balance day by day; drag or arrow keys) ·
-`AccountWallet` (two columns: a stack of cards; on the phone one panel: a bar of how the money is spread and a row for each account; **nothing is pushed
-sideways there**, owner 2026-12-23) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
+`AccountWallet` (two columns: a stack of cards; on the phone a wallet of 3D cards, one behind the other, a tap brings one to the front: `wallet.css`, `mw-*`; **nothing is pushed
+sideways there and it is no plain list**, owner 2026-12-23 / 24) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
 three kinds) · `AccountsSheet` · `StartSheet` · `CheckSheet` · `UsualBills` · `MoneyInsights` · `Breakdown` + `MonthBars` (shared with P&L) ·
 `MoneySheet` (the one sheet) · `MoneyAlert` + `screen.useQuestion` · `parts` (small ones) · `screen.ts` / `chartMath.ts` / `lineWords.ts` (no
 drawing) · `categoryStyle` / `accountStyle` (one colour each; white on it ≥ 3.5:1). **Keep:**
 1. amounts by `formatMoney` (exact; paise only when there are any), never `formatCurrency`, which rounds;
 2. a figure that can grow is fitted to its box (`fitVars(emsOf(text))`), tried with crores at 320px;
 3. while records load, placeholders (`Waiting`, `InsightsWait`), never ₹0 or "nothing"; + Expense already works;
-4. a sheet is rendered inside `AnimatePresence` with a new key per opening, and closes by `onEscape` (Radix gives Escape to an open toast
+4. (a sheet on its way out sends its form no second time: `MoneySheet.submit`; listeners of the book begin again by themselves: `moneyListen.keepListening`; a correction writes only what was changed: `moneyBook.changedFields`)
+   a sheet is rendered inside `AnimatePresence` with a new key per opening, and closes by `onEscape` (Radix gives Escape to an open toast
    first) and by the phone's Back (`useBackCloses`, `CloseWatcher` where there is one);
 5. the page is a direct child of `main` (its title sticks inside main's padding);
 6. `--toast-lift` raises the app's messages above the bottom bar (`ui/toast.tsx`; 0 on every other page);
@@ -278,5 +279,5 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
-  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
+  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `nidhiWakeDec23`, `nidhiCalledDec24`), `moneyTourDec23`.

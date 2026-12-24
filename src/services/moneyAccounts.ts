@@ -1,6 +1,6 @@
 import { arrayRemove, arrayUnion, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, writeBatch, type WriteBatch } from "firebase/firestore";
 import { db } from "@/services/firebase";
-import { listenWithWord, type OnWord } from "@/services/moneyListen";
+import { keepListening, listenWithWord, type OnWord } from "@/services/moneyListen";
 import {
   accountFields, accountsChange, linesToKeep, toMoneyAccount, toTransfer, transferFields, validateAccount, validateTransfer,
   type AccountEdit, type AccountInput, type BalanceCheck, type LedgerLine, type MoneyAccount, type MoneyRecords, type Transfer, type TransferInput,
@@ -18,15 +18,16 @@ import {
  * second set of accounts would be typed (2026-12-23). For the same reason a refused read is not an empty list.
  */
 export function listenMoneyAccounts(onChange: (accounts: MoneyAccount[]) => void, onRefused: (e: Error) => void, onWord?: OnWord): () => void {
-  return onSnapshot(
+  return keepListening((onEnd, alive) => onSnapshot(
     collection(db, "money_accounts"),
     { includeMetadataChanges: true }, // or the server's own "none" would not be told: it changes nothing but who says it
     (snap) => {
+      if (!snap.metadata.fromCache) alive();
       if (!snap.empty || !snap.metadata.fromCache) onChange(snap.docs.map((d) => toMoneyAccount(d.id, d.data())));
       onWord?.("accounts", !snap.metadata.fromCache);
     },
-    onRefused,
-  );
+    onEnd,
+  ), (sure) => onWord?.("accounts", sure), onRefused);
 }
 
 export function listenTransfers(onChange: (transfers: Transfer[], loaded: boolean) => void, onError?: (e: Error) => void, onWord?: OnWord): () => void {
@@ -93,8 +94,11 @@ const CHECKS_KEPT = 30;
 
 /** What the bank (or the cash box) really held on a day. A day checked again keeps the later answer. */
 export async function saveCheck(account: MoneyAccount, check: BalanceCheck): Promise<void> {
-  const checks = [check, ...(account.checks ?? []).filter((c) => c.date !== check.date)].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, CHECKS_KEPT);
-  await updateDoc(doc(db, "money_accounts", account.id), { checks });
+  const had = account.checks ?? [], ref = doc(db, "money_accounts", account.id);
+  // Added, not the whole list written: two people who check in the same minute must not wipe each other's (2026-12-24). The reader sorts them
+  // and takes the latest of a day. Only a long list is written anew, cut to what is kept.
+  if (had.length < CHECKS_KEPT * 2) return updateDoc(ref, { checks: arrayUnion(check) });
+  await updateDoc(ref, { checks: [check, ...had.filter((c) => c.date !== check.date)].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, CHECKS_KEPT) });
 }
 
 /**

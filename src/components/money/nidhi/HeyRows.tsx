@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import "@/components/money/nidhi/hey.css";
-import { heyOffered, quietEar, setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
+import { heyOffered, letEar, quietEar, setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
 import { hush } from "@/components/money/nidhi/say";
 import { buzz } from "@/components/money/screen";
 import { canListen, wakeSound } from "@/services/nidhi/sound";
@@ -72,6 +72,8 @@ export default function HeyRows({ open, show, onSilence }: { /** The menu was op
   const [teaching, setTeaching] = useState(false);
   const [note, setNote] = useState("");
   const row = useRef<HTMLLabelElement>(null);
+  // Taught, given up or gone: the microphone is free for her ear again.
+  useEffect(() => { if (teaching) return letEar; }, [teaching]);
   useEffect(() => { if (show) { const t = setTimeout(() => row.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }), 420); return () => clearTimeout(t); } }, [show]);
   const rename = () => {
     const wanted = typed.trim(), next = cleanHerName(wanted), odd = !!wanted && next === HER_NAME && wanted.toLowerCase() !== HER_NAME.toLowerCase();

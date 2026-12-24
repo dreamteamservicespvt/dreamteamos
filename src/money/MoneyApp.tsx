@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { signOut } from "firebase/auth";
 import { BellRing } from "lucide-react";
 import "@/components/money/money.css";
 import MoneyAlert from "@/components/money/MoneyAlert";
@@ -10,6 +11,7 @@ import { holdBack, useKeyboardRoom, useQuestion } from "@/components/money/scree
 import { pageUnderClock, useMoneyTheme } from "@/components/money/theme";
 import { Toaster } from "@/components/ui/toaster";
 import { useAuth } from "@/hooks/useAuth";
+import { auth } from "@/services/firebase";
 import IncomeExpenses from "@/pages/shared/IncomeExpenses";
 import { onUpdateAvailable, openNewVersion, safeToAutoApply, startUpdateWatch } from "@/services/appUpdate";
 import { isMoneyRole, MONEY_APP_NAME } from "@/utils/moneyApp";
@@ -48,7 +50,13 @@ export default function MoneyApp() {
   useAddress(installing ? INSTALL : BOOK);
   useEffect(() => { void startWorker(); }, []);
   // Nobody is signed in: by hand, or because the password was changed elsewhere. Then nobody's news comes to this phone either.
-  useEffect(() => { if (!loading && !user) void stopRinging(); }, [loading, user]);
+  // (Signed in and the profile did not come is another matter: a poor line, and the phone goes on ringing.)
+  // Only for a login this phone had kept: while somebody signs in here, the form stays and says itself what is wrong.
+  const signingIn = useRef(false);
+  if (!loading) signingIn.current = !user && (signingIn.current || !auth.currentUser);
+  const unread = !loading && !user && !signingIn.current;
+  useEffect(() => { if (!loading && !user && !auth.currentUser) void stopRinging(); }, [loading, user]);
+  useLinks();
   const tour = useTour();
   const part = useTourPart(tour.phase !== "over" && !installing, tour.asked);
   const here = part === "gone" ? null : part;
@@ -56,6 +64,7 @@ export default function MoneyApp() {
   const screen = () => {
     if (installing) return <Install onSkip={() => { passing.set(IN_BROWSER, "1"); setInBrowser(true); }} />;
     if (loading) return <Splash />;
+    if (unread) return <Unread />;
     if (!user) {
       if (tour.phase === "hello" && part !== "gone") return here ? <here.Hello onDone={tour.begin} /> : <Splash />;
       return <SignIn guide={here && tour.phase === "steps" ? "sign" : undefined} />;
@@ -69,12 +78,26 @@ export default function MoneyApp() {
 /** The same picture `money.html` shows while the code is on its way: from one to the other nothing moves. */
 const Splash = () => <div className="mn-splash" role="status" aria-label={`Opening ${MONEY_APP_NAME}`}><img src="/dts-money/icon-192.png" width={96} height={96} alt="" /></div>;
 
+/** The login stands, but who it is could not be read: no reason to ask for the password again. It tries by itself when the internet is back. */
+function Unread() {
+  useEffect(() => {
+    const again = () => window.location.reload();
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, []);
+  return <Gate title="Could not open the book" text="The internet is too slow, or not there. You are still signed in." test="unread" foot={<BigButton onClick={() => window.location.reload()}>Try again</BigButton>}
+    row={<button type="button" className="mn-link" onClick={() => void signOut(auth)}>Sign out</button>} />;
+}
+
+const Leaving = () => <div className="mn-leaving" role="status" data-test="leaving"><p>Signing out…</p></div>;
+
 function NotForYou({ user }: { user: AppUser }) {
   const { ask, question } = useQuestion();
+  const [going, setGoing] = useState(false);
   return (
     <>
       <Gate title="Not for this login" text={<>{MONEY_APP_NAME} is for the four admins who keep the money book. <b>{user.email}</b> is not one of them.</>} test="not-for-you"
-        foot={<BigButton onClick={() => void leave(user.uid, ask)}>Sign out</BigButton>} />
+        foot={<BigButton busy={going} onClick={() => void leave(user.uid, ask, () => setGoing(true))}>Sign out</BigButton>} />
       <MoneyAlert question={question} />
     </>
   );
@@ -88,9 +111,9 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
   const { lock, locked, inFront, open, shut, change, again } = useAppLock(user.uid);
   const { ask, question } = useQuestion();
   const [askedPush, setAskedPush] = useState(() => !!kept.get(ASKED_PUSH) || pushState() !== "off");
-  const signOut = useCallback(() => void leave(user.uid, ask), [user.uid, ask]);
+  const [going, setGoing] = useState(false);
+  const goOut = useCallback(() => void leave(user.uid, ask, () => setGoing(true)), [user.uid, ask]);
   useUpdates(locked);
-  useLinks();
   // Open, not only started: whoever finds the phone can start the app, and must not put it back on the list of those that ring.
   useEffect(() => { if (!locked) void refreshPhone(user.uid); }, [user.uid, locked]);
   // Locked while something was being asked here: the answer is no. What the page was asking waits under the lock.
@@ -124,13 +147,14 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
         <main>
           <IncomeExpenses shell={{
             title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture,
-            tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={signOut} onWelcome={tour.again} /></>,
+            tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={goOut} onWelcome={tour.again} /></>,
           }} />
         </main>
       </div>
       {behind && (here ? <here.Talk onDone={toPage} /> : <Splash />)}
-      <Lock open={locked} lock={lock} who={who} calm={inFront} onOpen={open} onAgain={again} onSignOut={signOut} />
+      <Lock open={locked} lock={lock} who={who} calm={inFront} onOpen={open} onAgain={again} onSignOut={goOut} />
       <MoneyAlert question={question} overLock />
+      {going && <Leaving />}
       <Toaster />
     </>
   );
@@ -175,6 +199,9 @@ function useLinks(): void {
 }
 
 const TAKEN = "dts.money.taken";
+/** After that long the same version is tried once more: the last time the line may have been too slow for it. */
+const TRY_AGAIN_MS = 10 * 60_000;
+const tookLately = (version: string): boolean => { const [v, at] = (passing.get(TAKEN) ?? "").split("@"); return v === version && Date.now() - Number(at) < TRY_AGAIN_MS; };
 /** A password half typed at the lock. (React keeps `defaultValue` level with what is typed, so the general check does not see it.) */
 const isTyping = (): boolean => [...document.querySelectorAll<HTMLInputElement>("[data-lock] input[type=password]")].some((field) => !!field.value);
 
@@ -189,8 +216,8 @@ function useUpdates(locked: boolean): void {
   useEffect(() => {
     if (!ready) return;
     const take = () => {
-      if (passing.get(TAKEN) === ready || (document.visibilityState !== "hidden" && !locked) || isAsking() || isLooking() || isTyping() || !safeToAutoApply()) return;
-      passing.set(TAKEN, ready);
+      if (tookLately(ready) || (document.visibilityState !== "hidden" && !locked) || isAsking() || isLooking() || isTyping() || !safeToAutoApply()) return;
+      passing.set(TAKEN, `${ready}@${Date.now()}`);
       openNewVersion();
     };
     take();

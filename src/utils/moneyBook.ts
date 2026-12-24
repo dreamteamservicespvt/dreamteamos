@@ -200,6 +200,7 @@ export function validateMoneyEntry(
 export function whyNotSaved(e: unknown): string {
   const code = (e as { code?: unknown } | null | undefined)?.code;
   if (typeof code === "string" && /permission-denied|unauthenticated/.test(code)) return "The server refused it. Sign out, sign in again, then save it once more.";
+  if (typeof code === "string" && /not-found/.test(code)) return "Somebody has deleted this one meanwhile. Close it, and add it anew if it is still needed.";
   if (e instanceof Error && e.name === "Error" && code === undefined && e.message) return e.message;
   return "Could not save. Check the connection and try again.";
 }

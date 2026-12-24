@@ -1,4 +1,4 @@
-import { Mic, canListen, passMic, wakeSound } from "@/services/nidhi/sound";
+import { Mic, NoMic, canListen, micRests, passMic, wakeSound } from "@/services/nidhi/sound";
 import { loudness } from "@/utils/pcm";
 import { Wake, readEar, unpacked, type EarModel } from "@/utils/wakeWord";
 
@@ -31,16 +31,18 @@ export class Ear {
   /** `onLost`: the phone took the microphone away (a call, another app). */
   constructor(private readonly onPiece: (piece: Int16Array) => void, private readonly onLost: () => void) {}
 
-  /** `touch`: the phone gives no sound before a finger has touched the page. `no`: there is no microphone for us. */
-  async open(): Promise<"on" | "touch" | "no"> {
+  /** `touch`: the phone gives no sound before a finger has touched the page. `denied`: the microphone is not allowed. `no`: there is none for us now. */
+  async open(): Promise<"on" | "touch" | "denied" | "no"> {
     if (!canListen()) return "no";
     const ctx = wakeSound();
     if (!ctx) return "no";
     for (let i = 0; ctx.state !== "running" && i < 10; i++) await new Promise((r) => setTimeout(r, 40));
     if (this.over) return "no";
     if (ctx.state !== "running") return "touch";
+    const rests = micRests();
+    if (rests > 0) { await new Promise((r) => setTimeout(r, rests)); if (this.over) return "no"; }
     const mic = this.mic = new Mic((piece) => { if (!this.over) this.onPiece(piece); }, () => { if (!this.over) { this.close(); this.onLost(); } });
-    try { await mic.open(ctx); } catch { mic.close(); return "no"; }
+    try { await mic.open(ctx); } catch (e) { mic.close(); return e instanceof NoMic && e.why === "denied" ? "denied" : "no"; }
     // Closed while the phone was still asking: this one must not stay open.
     if (this.over) { mic.close(); return "no"; }
     return "on";
@@ -69,21 +71,43 @@ const TOUCHES = ["touchend", "click", "keydown"] as const;
 const RINGS = 4;
 
 /**
- * Listens until the function it gives is called. `onHeard`: the word was said; the microphone waits for the talk by then. In the background it is closed, and open
- * again when the app is back; taken away, it is quiet until the next touch of the page; refused, until the app is come back to.
+ * `on`: she hears. `touch`: the phone gives sound only after a finger. `denied`: the microphone is not allowed. `trying`: it is held by something else, or
+ * a file did not come; it is asked for again by itself.
  */
-export function listenFor(numbers: string, onHeard: () => void, onState: (on: boolean) => void): () => void {
+export type EarState = "on" | "touch" | "denied" | "trying";
+/** Again after so long, then every half minute: a phone's microphone is often not free yet, right after its own lock or at the end of a talk. */
+const AGAIN_MS = [400, 1_200, 3_000, 8_000, 15_000], AGAIN_LAST_MS = 30_000;
+/** A piece comes every 40 ms. None for so long, and the microphone is open in name only. */
+const DEAF_MS = 3_000;
+
+/**
+ * Listens until the function it gives is called. `onHeard`: the word was said; the microphone waits for the talk by then. In the background it is closed, and open
+ * again when the app is back. Whatever goes wrong, it tries again by itself (2026-12-24: one microphone that did not open, and she was deaf until the app was left);
+ * only a no of the person is a no until the app is come back to.
+ */
+export function listenFor(numbers: string, onHeard: () => void, onState: (state: EarState) => void): () => void {
   const taught = unpacked(numbers);
   if (!taught) return () => undefined;
-  let ear: Ear | null = null, over = false;
-  const unwait = () => { for (const t of TOUCHES) window.removeEventListener(t, begin, true); };
-  const wait = () => { unwait(); if (!over) for (const t of TOUCHES) window.addEventListener(t, begin, { capture: true, passive: true }); };
-  const rest = () => { ear?.close(); ear = null; onState(false); };
+  let ear: Ear | null = null, over = false, failed = 0, pieceAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined, guard: ReturnType<typeof setInterval> | undefined;
+  const unwait = () => { clearTimeout(timer); for (const t of TOUCHES) window.removeEventListener(t, begin, true); };
+  const waitForTouch = () => { for (const t of TOUCHES) window.addEventListener(t, begin, { capture: true, passive: true }); };
+  const rest = () => { clearInterval(guard); ear?.close(); ear = null; };
+  /** By itself after a while, or at once with the next touch. */
+  const again = () => {
+    rest();
+    if (over) return;
+    onState("trying");
+    unwait();
+    waitForTouch();
+    timer = setTimeout(begin, AGAIN_MS[failed++] ?? AGAIN_LAST_MS);
+  };
   function begin(): void {
     unwait();
     if (over || ear || document.visibilityState !== "visible") return;
     let wake: Wake | null = null, rings = -1, top = 0;
     const mine = ear = new Ear((piece) => {
+      pieceAt = performance.now();
       if (over || ear !== mine || !wake || document.visibilityState !== "visible") return;
       const level = loudness(piece);
       if (rings < 0) {
@@ -96,17 +120,24 @@ export function listenFor(numbers: string, onHeard: () => void, onState: (on: bo
       mine.handOn();
       stop();
       onHeard();
-    }, () => { if (ear === mine) { rest(); wait(); } });
+    }, () => { if (ear === mine) again(); });
     // First what hears, then the microphone: it is never open for nothing.
-    void earModel().then((e) => { wake = new Wake(e, taught!); return ear === mine ? mine.open() : "no" as const; }, () => "no" as const).then((how) => {
-      if (ear !== mine) return;
-      if (how === "on") { onState(true); return; }
-      rest();
+    void earModel().then((e) => { wake = new Wake(e, taught!); return ear === mine ? mine.open() : "no" as const; }).catch(() => "no" as const).then((how) => {
+      if (over || ear !== mine) return;
+      if (how === "on") {
+        pieceAt = performance.now();
+        guard = setInterval(() => {
+          if (document.visibilityState !== "visible") return;
+          if (performance.now() - pieceAt > DEAF_MS) again(); else failed = 0;
+        }, 1_000);
+        onState("on");
+      } else if (how === "touch") { rest(); onState("touch"); waitForTouch(); }
       // Said no to: not asked again at every touch, only when the app is opened or come back to.
-      if (how === "touch") wait();
+      else if (how === "denied") { rest(); onState("denied"); }
+      else again();
     });
   }
-  const seen = () => { if (document.visibilityState === "visible") begin(); else { unwait(); rest(); } };
+  const seen = () => { failed = 0; if (document.visibilityState === "visible") begin(); else { unwait(); rest(); } };
   function stop(): void {
     over = true;
     unwait();

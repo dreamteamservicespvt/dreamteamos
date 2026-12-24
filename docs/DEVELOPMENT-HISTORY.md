@@ -4,6 +4,18 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (morning) — Money: accounts as 3D cards, "Hey" that stays on, and fifteen faults found by looking for them
+
+Owner, after trying it on the phone: "not one by one as a list, try 3D cards like Apple"; "Hey Nidhi must work everywhere in the app"; "be the bug finder and the mistakes finder, and solve them".
+
+- **Accounts on the phone are a wallet** (`AccountWallet`, `wallet.css`): cards standing one behind the other, a tap brings one to the front with what it holds. Nothing is pushed sideways.
+- **"Hey <name>"**: the ear starts again by itself when the phone took the microphone away, says in the menu when it cannot listen, and a line refused by one key goes to the next (`wake.EarState`, `herName`, `useNidhi`).
+- **Faults:** a listener that broke stayed dead until the app was opened again (`keepListening`); two people correcting one entry overwrote each other (`changedFields`); a typed ₹0 was taken for "not typed" (`typed`); a form
+  on its way out could be sent twice (`MoneySheet`); "Not this month" was known only to one phone (`app_settings/money_bills`); a slow line showed the old version for ever (`PATIENCE_NEW`); a login whose profile did not come was
+  thrown back to the sign-in (`Unread`); signing out showed the book for seconds (`Leaving`); and smaller ones in the page's Back, filters and period.
+
+Tests: `moneyFixesDec24` (new), the money and Nidhi tests, type check, build. Not tried on a real phone by us.
+
 ## 2026-12-24 — "Hey <name>" rewritten and measured with real voices; three holes in face unlock closed
 
 Owner: "Hey nidhi is not working well, make it world's best"; "complete all the pending works".

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { AppUser } from "@/types";
+import { toMoneyAccount } from "@/utils/moneyAccounts";
 
 /**
  * The monthly check of a balance against the bank (owner, 2026-12-22: "nelaki okasari bank statement tho balance check: miss ayina entry
@@ -129,7 +130,9 @@ describe("a balance typed from the bank", () => {
     expect(mem.__all("expenses").find((e) => e.amount === 1200)).toMatchObject({ accountId: "dts", date: "2026-12-22", party: "ACT Fibernet", category: "Internet & phone" });
     expect(toast).not.toHaveBeenCalled(); // the check says it
     // Settled today: judged by this moment from now on, not by what is entered later today.
-    await waitFor(() => expect(checks("dts")).toEqual([expect.objectContaining({ balance: 38800, app: 38800 })]));
+    await waitFor(() => expect(checks("dts")!.at(-1)).toMatchObject({ balance: 38800, app: 38800 }));
+    // Both answers of the day are there; whoever reads takes the later one.
+    expect(toMoneyAccount("dts", mem.__read("money_accounts/dts")!).checks).toEqual([expect.objectContaining({ balance: 38800, app: 38800 })]);
   });
 
   it("closed without adding, it comes back as it was; its difference stays on the account's card and in the list", async () => {

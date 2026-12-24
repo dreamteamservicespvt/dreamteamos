@@ -48,6 +48,8 @@ export interface MoneyAccount {
    * from, and must not take the month's entries off the page. Absent = `openingDate`.
    */
   since?: string;
+  /** Somebody has said what it holds. ₹0 is an answer too; without this it only means that nobody was asked yet. */
+  typed?: boolean;
   /** Approved sales and Payroll's salaries go through this account. At most one is used (the first, by order). */
   salesLand: boolean;
   archived: boolean;
@@ -136,6 +138,7 @@ export function toMoneyAccount(id: string, raw: Record<string, unknown>): MoneyA
     archived: raw.archived === true,
     order: Number.isFinite(order) ? order : 0,
     ...(since ? { since } : {}),
+    ...(raw.typed === true ? { typed: true } : {}),
     holds: readKeys(raw.holds),
     inside: readKeys(raw.inside),
     outside: readKeys(raw.outside),
@@ -180,6 +183,7 @@ export function accountFields(input: AccountInput): Record<string, unknown> {
     openingDate: input.openingDate,
     salesLand: input.salesLand,
     ...(input.since ? { since: input.since } : {}),
+    ...(input.asOfNow ? { typed: true } : {}),
     ...(input.inside ? { inside: input.inside } : {}),
     ...(input.outside ? { outside: input.outside } : {}),
   };

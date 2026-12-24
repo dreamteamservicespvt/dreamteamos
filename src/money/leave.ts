@@ -17,7 +17,7 @@ function unsaved(uid: string): number {
  * Signing out of this phone. What was typed without internet, or recorded, is still only here, so it goes up first, or the person says it may go. Then
  * the phone stops ringing, forgets the lock, the copy of the book it kept and today's words with Nidhi, and starts again from the sign-in.
  */
-export async function leave(uid: string, ask: (q: Question) => Promise<boolean>): Promise<void> {
+export async function leave(uid: string, ask: (q: Question) => Promise<boolean>, onGoing?: () => void): Promise<void> {
   const up = await within(Promise.all([waitForPendingWrites(db), sendKept()]).then(async () => !(await anyWaiting(uid))), 4000);
   const waits = unsaved(uid), one = waits === 1;
   const yes = await ask(!up
@@ -25,6 +25,7 @@ export async function leave(uid: string, ask: (q: Question) => Promise<boolean>)
     : waits > 0 ? { title: one ? "An entry is not saved yet" : `${waits} entries are not saved yet`, text: `You told Nidhi, and nobody tapped Save. Sign out now and ${one ? "it is" : "they are"} lost.`, action: "Sign out" }
       : { title: "Sign out?", text: "This phone stops ringing, and asks for the DTS login the next time.", action: "Sign out", calm: true });
   if (!yes) return;
+  onGoing?.();
   await within(unlistPhone(uid), 2500);
   keepLock(uid, null);
   await within(forgetNidhi(uid), 1500);

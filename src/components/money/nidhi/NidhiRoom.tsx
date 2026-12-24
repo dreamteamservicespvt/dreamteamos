@@ -246,7 +246,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                           {s.mic === "muted" ? <MicOff size={22} strokeWidth={2} aria-hidden="true" /> : <Mic size={22} strokeWidth={2} aria-hidden="true" />}
                         </button>
                         {over ? <button type="button" className="nd-end is-done" onClick={onClose} data-test="nidhi-over">Done</button>
-                          : <button type="button" className="nd-end" onClick={() => nidhi.stop()} data-test="nidhi-end">End</button>}
+                          : <button type="button" className="nd-end" onClick={() => nidhi.end()} data-test="nidhi-end">End</button>}
                       </div>
                     )}
                     {noting && (

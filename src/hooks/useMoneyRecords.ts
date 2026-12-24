@@ -4,6 +4,7 @@ import { db } from "@/services/firebase";
 import { fetchAutoRecords, listenAutoRecords, type AutoRecords } from "@/services/moneyAuto";
 import { listenMoneyAccounts, listenTransfers } from "@/services/moneyAccounts";
 import { listenMoneyBook } from "@/services/moneyBook";
+import { whenTroubled } from "@/services/moneyListen";
 import type { MoneyEntry } from "@/utils/moneyBook";
 import { billsFrom } from "@/utils/moneyRepeat";
 import { booksStart, type MoneyAccount, type MoneyRecords, type Transfer } from "@/utils/moneyAccounts";
@@ -48,6 +49,7 @@ export function useMoneyRecords(uid: string, today: string, onTrouble: () => voi
   const heard = useCallback((part: string, sure: boolean) => { words.current.set(part === "every lead" ? "leads" : part, sure); }, []);
   const unheard = (parts: string[]) => parts.forEach((p) => words.current.set(p, false));
 
+  useEffect(() => whenTroubled(onTrouble), [onTrouble]);
   useEffect(() => {
     if (!uid) return;
     unheard(["accounts", "transfers"]);

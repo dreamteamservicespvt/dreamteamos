@@ -205,11 +205,10 @@ function NewsBlock({ user }: { user: AppUser }) {
       setSaid(rang > 0 ? "Sent. It should be at the top of the screen now." : `It could not be sent to this ${here}. Turn the notifications off and on once in the ${isPhone ? "phone" : "browser"}'s settings.`);
     } catch { setSaid("It could not be sent. Check the internet and try again."); } finally { setBusy(false); }
   };
-  const saving = useRef(Promise.resolve());
   const set = (key: keyof MoneyNotify, on: boolean) => {
     setFailed(false);
-    // One after the other: two switches tapped quickly must not undo each other.
-    saving.current = saving.current.then(() => updateDoc(doc(db, "users", user.uid), { [`moneyNotify.${key}`]: on })).catch(() => setFailed(true));
+    // At once: each switch is a field of its own, and without internet a write answers only when it is back, so nothing may wait behind it.
+    updateDoc(doc(db, "users", user.uid), { [`moneyNotify.${key}`]: on }).catch(() => setFailed(true));
   };
   const blocked = state === "blocked";
   return (

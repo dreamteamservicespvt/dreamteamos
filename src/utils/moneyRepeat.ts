@@ -69,6 +69,12 @@ function monthsFrom(month: string, by: number): string {
 const monthsBetween = (from: string, to: string): number => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
 const daysIn = (month: string): number => { const [y, m] = month.split("-").map(Number); return new Date(y, m, 0).getDate(); };
 
+/** The bills put aside for this month, out of `app_settings/money_bills` (one list a month). */
+export const billsAside = (doc: Record<string, unknown> | undefined, month: string): string[] => {
+  const keys = doc?.[`m${month}`];
+  return Array.isArray(keys) ? keys.filter((k): k is string => typeof k === "string") : [];
+};
+
 /** From which day the entries are needed to answer `billsDue` on `today`. */
 export const billsFrom = (today: string): string => `${monthsFrom(today.slice(0, 7), -3)}-01`;
 

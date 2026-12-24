@@ -10,6 +10,8 @@ const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts"
 const PAGE = "/money", PICTURE = "/money/shared-picture";
 /** Longer than this for the page, and the kept one opens; the new one is ready for the next time. */
 const PATIENCE = 2500;
+/** Somebody (or the app itself) asked for the new version: the kept page would be the old one once more. */
+const PATIENCE_NEW = 15000;
 /** An iPhone takes the permission away from an app that stays silent on a push, so there each one is drawn, also over the open app. */
 const APPLE = /iPhone|iPad|iPod|Macintosh/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg/.test(self.navigator.userAgent);
 
@@ -49,7 +51,7 @@ async function openPage(event) {
   const live = fetch(event.request);
   event.waitUntil(live.then((r) => keepPage(r.clone())).catch(() => undefined));
   if (!had) return live;
-  const answer = await Promise.race([live.catch(() => null), new Promise((late) => setTimeout(() => late(null), PATIENCE))]);
+  const answer = await Promise.race([live.catch(() => null), new Promise((late) => setTimeout(() => late(null), new URL(event.request.url).searchParams.has("v") ? PATIENCE_NEW : PATIENCE))]);
   return answer && (answer.ok || answer.type === "opaqueredirect") ? answer : had;
 }
 

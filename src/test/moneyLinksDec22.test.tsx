@@ -198,7 +198,7 @@ describe("the usual bills", () => {
     mem.__seed("expenses/r2", { date: "2026-12-20", category: "Rent", description: "Office rent Dec", amount: 25000, accountId: "dts", addedBy: "u2" });
     mem.__seed("expenses/i2", { date: "2026-12-18", category: "Internet & phone", description: "Fibre", amount: 1899, accountId: "dts", addedBy: "u2" });
     start("/money?do=bills");
-    await waitFor(() => expect(titles()).toContain("Every usual bill is added"));
+    await waitFor(() => expect(titles()).toContain("No usual bill is waiting"));
   });
   it("many are three and a button for the rest", async () => {
     for (const [i, [category, description]] of [["Rent", "Office"], ["Internet & phone", "Fibre"], ["Electricity", "Current"], ["Software/Tools", "ChatGPT"], ["Software/Tools", "Flow"]].entries()) last(`b${i}`, { category, description, party: null, date: `2026-11-1${i + 1}`, amount: 100 * (i + 1) });

@@ -32,7 +32,7 @@ import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
 import { useNidhi } from "@/components/money/nidhi/useNidhi";
 import { useNidhiBook } from "@/components/money/nidhi/useNidhiBook";
 import { CategoryTile, Trouble } from "@/components/money/parts";
-import { buzz, periodTitle, shortDay, TWO_COLUMNS, useMedia, useOnline, useQuestion, useScrolled, useStayInView, useWide } from "@/components/money/screen";
+import { buzz, periodTitle, shortDay, TWO_COLUMNS, useBackCloses, useMedia, useOnline, useQuestion, useScrolled, useStayInView, useWide } from "@/components/money/screen";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -142,13 +142,22 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const today = useToday();
   const online = useOnline();
 
-  const trouble = useCallback(() => say("Could not load part of the book", "Check the connection and open the page again.", true), [say]);
+  const trouble = useCallback(() => say("Could not load part of the book", "It is tried again by itself. Look at the internet meanwhile.", true), [say]);
   const { accounts, records, loading, refused, bookSince } = useMoneyRecords(uid, today, trouble);
   const canEdit = isAdmin && !refused;
   const { entries, leads } = records;
   useEffect(startMoneyNews, []);
 
   const [period, setPeriod] = useState<PeriodFilter>(() => defaultPeriodFilter("cycle"));
+  /** The app stays open for days: "today" and "this month" go on with the day, or a new entry would be saved into a list that ended yesterday. */
+  const running = useRef({ today, cycle: currentCycleMonth(), month: currentMonth() });
+  useEffect(() => {
+    const was = running.current, now = { today, cycle: currentCycleMonth(), month: currentMonth() };
+    running.current = now;
+    if (was.today === today) return;
+    setPeriod((p) => (p.mode === "day" && p.day === was.today ? { ...p, day: today }
+      : p.mode === "month" && p.month === (p.monthBasis === "cycle" ? was.cycle : was.month) ? { ...p, month: p.monthBasis === "cycle" ? now.cycle : now.month } : p));
+  }, [today]);
   const [tab, setTab] = useState<"activity" | "insights">("activity");
   const [selected, setSelected] = useState<AccountFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -219,7 +228,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       : `The balance line starts on ${shortDay(days[days.length - 1])}, when every account was open.`;
   }, [points, bounds, scope]);
   // Accounts exist but none holds a balance yet: ask for the starting amounts (cash, bank …) — the count begins from that day.
-  const needsBalances = !loading && !noAccounts && canEdit && live.every((a) => a.openingBalance === 0);
+  const needsBalances = !loading && !noAccounts && canEdit && live.every((a) => a.openingBalance === 0 && !a.typed);
   const basis = period.monthBasis ?? "calendar";
   const chartEnd = period.mode === "month" ? period.month : basis === "cycle" ? currentCycleMonth() : currentMonth();
   const span = period.mode === "career" ? "since the books opened" : period.mode === "day" ? (period.day === today ? "today" : "that day")
@@ -486,7 +495,17 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     if (sheet?.note !== undefined) herself?.settled(sheet.note);
     buzz();
     setSheet(null);
+    if (!(sheet?.entry || sheet?.transfer)) seeIt(payload);
     lightUp(key);
+  };
+  /** A new entry that the filters would hide looks as if it was not saved, and is typed once more: those that hide it are taken off. */
+  const seeIt = ({ type, input }: SheetSave) => {
+    const k = type === "transfer" ? "transfer" : input.kind, ids = type === "transfer" ? [input.fromId, input.toId] : [input.accountId];
+    setOnly(null); setSearch(""); setSearching(false);
+    if (kind !== "all" && kind !== k) { setKind("all"); setCategory(null); }
+    if (category && (type === "transfer" || input.category.trim() !== category)) setCategory(null);
+    if (account && !ids.includes(account.id)) setSelected("all");
+    if (!withinPeriod(input.date, period) && withinPeriod(input.date, defaultPeriodFilter("cycle"))) setPeriod(defaultPeriodFilter("cycle"));
   };
   useEffect(() => {
     if (!fresh) return;
@@ -580,7 +599,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     if (link.run === "check" && canCheck) startCheck(due.accounts.length === 1 ? due.accounts[0].id : "");
     if (link.run === "bills" && canCheck) {
       if (bills.length === 1) addBill(bills[0]);
-      else if (bills.length === 0) say("Every usual bill is added");
+      else if (bills.length === 0) say("No usual bill is waiting", "Each one is added, or put aside for this month.");
       else {
         const list = billsRef.current;
         scrollTo(list);
@@ -615,6 +634,9 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   };
   /** On a phone the field and what it finds go to the top, above the keyboard. */
   const startSearch = () => { setSearching(true); showActivity(); };
+
+  // The phone's Back takes the search or the filter away first; it does not leave the app.
+  useBackCloses(() => { setOnly(null); setSearch(""); setSearching(false); setCategory(null); }, searching || !!search || !!only || !!category);
 
   /** What the add sheet offers. An old entry of an archived account can be corrected without giving it another one. */
   const choices = sheet?.entry || sheet?.transfer
@@ -664,7 +686,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     </div>
   );
   const wallet = (loading || !noAccounts) && (
-    <AccountWallet accounts={live} skins={skins} figures={figures} total={total} selected={account ? account.id : "all"} onSelect={(a) => { setOnly(null); setSelected(a); }} stacked={wide} loading={loading} onEdit={canEdit && !loading ? () => manage() : undefined} onCheck={canCheck ? () => startCheck(account?.id) : undefined} />
+    <AccountWallet accounts={live} skins={skins} figures={figures} total={total} selected={account ? account.id : "all"} onSelect={(a) => { setOnly(null); setSelected(a); }} loading={loading} onEdit={canEdit && !loading ? () => manage() : undefined} onCheck={canCheck ? () => startCheck(account?.id) : undefined} />
   );
   const insights = loading ? <InsightsWait /> : (
     <MoneyInsights accounts={live} skins={skins} figures={figures} periodLines={scopedPeriod} allLines={scopedAll} basis={basis} chartEnd={chartEnd} today={today} nameOfUser={userName} onPick={pick} showAccounts={!account && live.length > 1} />
@@ -694,8 +716,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const again = hers && !loading && <AddAgain habits={habits} onAdd={addAgain} />;
   /** Above the phone's three buttons; on a wider screen, where these are at the top, by itself. */
   const roomy = useMedia("(min-width: 640px)");
-  /** "Hey Nidhi" is a tap on her microphone, while nothing lies over the page and nobody talks with her. */
-  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !line && !question && !managing && !check && !getApp && !typing && !asks, () => { coach?.end(); void nidhi.start("talk", {}, true); });
+  /** "Hey Nidhi" is a tap on her microphone. Not while something is being written, asked or counted; what was only looked at is put away for her. */
+  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !question && !managing?.editId && !check && !typing && !asks, () => { coach?.end(); setDetail(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
   // Once, when the book is in use: that she can be called at all is not found by looking.
   const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
   const nidhiBar = hers && !refused && (

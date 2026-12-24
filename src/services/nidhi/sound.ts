@@ -44,6 +44,12 @@ export async function allowMic(): Promise<"yes" | NoMic["why"]> {
   } catch (e) { return /NotAllowed|Security/.test((e as Error)?.name ?? "") ? "denied" : "none"; }
 }
 
+/** Microphones that are open or being opened, and when the last one was closed. A phone needs a moment between two of them. */
+let open = 0, closedAt = -1e9;
+/** How long it is still too early to ask the phone for the microphone again. */
+const REST_MS = 350;
+export const micRests = (): number => Math.max(0, closedAt + REST_MS - performance.now());
+
 /** So much is kept while a talk opens: 12 seconds. */
 const HELD = 300;
 /** Nobody took it within this time: it is closed. */
@@ -95,12 +101,14 @@ export class Mic {
       return;
     }
     if (!canListen()) throw new NoMic("none");
+    this.counted = true;
+    open++;
     session("play-and-record");
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     } catch (e) {
-      session("auto");
+      this.uncount();
       throw new NoMic(/NotAllowed|Security/.test((e as Error)?.name ?? "") ? "denied" : "none");
     }
     this.stream = stream;
@@ -149,6 +157,14 @@ export class Mic {
     };
   }
 
+  private counted = false;
+  /** The phone's sound goes back to usual only when no other microphone is open: a late goodbye must not silence the one that came after it. */
+  private uncount(): void {
+    if (!this.counted) return;
+    this.counted = false;
+    closedAt = performance.now();
+    if (--open === 0) session("auto");
+  }
   close(): void {
     this.closed = true;
     this.unwatch();
@@ -157,7 +173,7 @@ export class Mic {
     this.nodes = [];
     for (const t of this.stream?.getTracks() ?? []) t.stop();
     this.stream = null;
-    session("auto");
+    this.uncount();
   }
 }
 

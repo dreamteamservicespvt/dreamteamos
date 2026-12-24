@@ -1,0 +1,72 @@
+/* The wallet of accounts (2026-12-24). A card in front, the others standing in the pocket under it. */
+.mw { --spring: cubic-bezier(.22, 1.12, .36, 1); --lx: 0; --ly: 0; position: relative; margin-top: 12px; isolation: isolate; transition: height .5s var(--mn-ease); }
+@supports (transition-timing-function: linear(0, 1)) {
+  .mw { --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1); }
+}
+/* The cards end behind the pocket; to the sides and above, their shadows are free. */
+.mw-cards { position: absolute; inset: 0; clip-path: polygon(-40px -40px, calc(100% + 40px) -40px, calc(100% + 40px) calc(var(--front) + 30px), 100% calc(100% - var(--pocket)), 100% calc(100% - 26px), 0 calc(100% - 26px), 0 calc(100% - var(--pocket)), -40px calc(var(--front) + 30px)); }
+.mw-card {
+  position: absolute; inset: 0 0 auto; width: 100%; height: var(--front); padding: 0; border: 0; border-radius: 20px; background: none; color: #fff; text-align: left;
+  transform: translateY(var(--y)); perspective: 900px; perspective-origin: 50% 100%;
+  transition: transform .62s var(--spring); -webkit-tap-highlight-color: transparent; touch-action: manipulation; will-change: transform;
+}
+.mw-card:focus-visible { outline: none; }
+.mw-card:focus-visible .mw-face { outline: 3px solid var(--mn-tint-mark); outline-offset: 2px; }
+.mw-face {
+  position: relative; display: flex; flex-direction: column; height: 100%; border-radius: inherit; overflow: hidden; container-type: inline-size;
+  background:
+    repeating-radial-gradient(circle at 104% 128%, rgba(255, 255, 255, .055) 0 1px, transparent 1px 11px),
+    linear-gradient(158deg, var(--c1), var(--c2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 .5px rgba(255, 255, 255, .16), 0 -5px 16px rgba(0, 0, 0, .3);
+  /* Leaning back in the pocket: the top is further away. The depth is the card's `perspective`, never perspective() in here: one Safari engine draws that askew. */
+  transform-origin: 50% 100%; transform: translateY(-13px) rotateX(15deg);
+  transition: transform .5s var(--mn-ease), box-shadow .4s ease;
+}
+/* The light on it, which moves as the card leans. */
+.mw-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(circle at calc(78% - var(--lx) * 34%) calc(4% - var(--ly) * 30%), rgba(255, 255, 255, .17), transparent 46%); opacity: 0; transition: opacity .4s ease; }
+.mw-card[data-front] .mw-face {
+  transform-origin: 50% 50%; transform: translateY(0) rotateX(calc(var(--ly) * -6deg)) rotateY(calc(var(--lx) * 7deg)); transition: transform .3s ease-out, box-shadow .4s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 .5px rgba(255, 255, 255, .16), 0 2px 4px rgba(0, 0, 0, .18), 0 16px 26px -12px rgba(0, 0, 0, .5);
+}
+.mw-card[data-front] .mw-face::after { opacity: 1; }
+.mw-card:not([data-front]):active .mw-face { transform: translateY(-21px) rotateX(13deg); transition-duration: .16s; }
+@media (hover: hover) { .mw-card:not([data-front]):hover .mw-face { transform: translateY(-21px) rotateX(13deg); transition-duration: .2s; } }
+
+.mw-head { flex: none; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--head); padding: 0 18px; }
+.mw-name { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 16px; font-weight: 600; letter-spacing: -.016em; }
+.mw-name svg { flex: none; opacity: .92; }
+.mw-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-small { flex: none; font-size: 17px; font-weight: 600; letter-spacing: -.022em; white-space: nowrap; transition: opacity .22s ease .14s; }
+.mw-note { position: absolute; right: 18px; font-size: 13px; color: rgba(255, 255, 255, .9); opacity: 0; transition: opacity .15s ease; }
+.mw-card[data-front] .mw-small { opacity: 0; transition: opacity .1s ease; }
+.mw-card[data-front] .mw-note { opacity: 1; transition: opacity .25s ease .16s; }
+.mw-card[data-front] .mw-name { max-width: 62%; }
+.mw-body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-height: 0; padding: 2px 18px 17px; opacity: 0; transition: opacity .15s ease; }
+.mw-card[data-front] .mw-body { opacity: 1; transition: opacity .3s ease .14s; }
+.mw-big { font-size: 28px; font-weight: 700; letter-spacing: -.034em; line-height: 1.15; white-space: nowrap; }
+@supports (width: 1cqi) { .mw-big { font-size: min(36px, calc((100cqi - 40px) / var(--ems))); } }
+.mw-body em { display: block; font-style: normal; font-size: 12.5px; color: rgba(255, 255, 255, .9); }
+.mw-flows { display: flex; gap: 22px; }
+.mw-flows > span { min-width: 0; }
+.mw-flows b { display: block; margin-top: 1px; font-size: 15px; font-weight: 600; letter-spacing: -.022em; white-space: nowrap; }
+.mw-share { margin-left: auto; text-align: right; }
+@container (max-width: 330px) { .mw-share { display: none; } .mw-flows { gap: 16px; justify-content: space-between; } }
+.mw-mix { display: block; }
+.mw-mix em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-mix em::first-letter { text-transform: uppercase; }
+.mw-bar { display: flex; gap: 2px; height: 9px; margin-bottom: 9px; border-radius: 5px; overflow: hidden; background: rgba(255, 255, 255, .14); }
+.mw-bar i { flex-basis: 4px; min-width: 4px; filter: brightness(1.4) saturate(1.1); }
+
+/* What is on its way. */
+.mw-card.is-ghost { pointer-events: none; }
+.mw-card.is-ghost .mw-face { background: linear-gradient(158deg, #6d6d73, #515156); }
+
+/* The pocket's front lies over the feet of the cards. */
+.mw-pocket {
+  position: absolute; z-index: 50; inset: auto 0 0; display: grid; place-items: center; height: var(--pocket); border-radius: 7px 7px 22px 22px;
+  background: linear-gradient(180deg, #fbfbfd, #ececf1); box-shadow: 0 -7px 15px -3px rgba(0, 0, 0, .3), inset 0 1px 0 #fff, inset 0 0 0 .5px rgba(0, 0, 0, .06); font-size: 13.5px; color: var(--mn-ink2);
+}
+:root[data-mn="dark"] .mw-pocket { background: linear-gradient(180deg, #2e2e31, #212123); box-shadow: 0 -7px 16px -3px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .13), inset 0 0 0 .5px rgba(255, 255, 255, .07); }
+.mw-pocket button { width: 100%; height: 100%; border: 0; border-radius: inherit; background: none; font-size: 15px; font-weight: 600; color: var(--mn-tint); }
+.mw-pocket button:active { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .mw, .mw-card, .mw-face { transition: none; } .mw-card:not([data-front]) .mw-face { transform: translateY(-13px) rotateX(15deg) !important; } }

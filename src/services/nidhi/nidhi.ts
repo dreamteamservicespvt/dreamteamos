@@ -157,7 +157,11 @@ const MOST_ITEMS = 60;
 /** Nobody has said anything for so long: the microphone goes off by itself. Sooner when the thing is done. */
 const QUIET_MS = 45_000, DONE_MS = 15_000, MUTED_MS = 90_000;
 /** A line that is not there after this time: what was said goes as a recording. */
-const LINE_MS = 11_000;
+const LINE_MS = 7_000;
+/** …and so long somebody who says nothing yet: then she takes what they say as a recording. */
+const SILENT_LINE_MS = 11_000;
+/** No key was to be had: asked for beforehand again only after this time. A tap asks at once. */
+const NO_KEY_MS = 90_000;
 /** So long nobody has talked with HER, whatever else is heard in the room. */
 const ALONE_MS = 150_000;
 /** What she gives so soon after a finger was on the list may be from before it. */
@@ -915,7 +919,7 @@ export class Nidhi {
     if (this.spare?.for === what) return;
     const spare = { for: what, key: this.deps.key(book.brief, this.deps.voiceId(), this.deps.refused?.list() ?? []).catch(() => null) };
     this.spare = spare;
-    void spare.key.then((k) => { setTimeout(() => { if (this.spare === spare) this.spare = null; }, k ? Math.max(0, k.openBy - this.now() - 20_000) : 5_000); });
+    void spare.key.then((k) => { setTimeout(() => { if (this.spare === spare) this.spare = null; }, k ? Math.max(0, k.openBy - this.now() - 20_000) : NO_KEY_MS); });
   }
 
   /** The microphone, by a tap: call it inside the tap itself, or a phone gives no sound. `called`: by her name; what follows it may be on its way already. */
@@ -1155,8 +1159,8 @@ export class Nidhi {
     // She has said goodbye. What still waits to be saved keeps the room open.
     if (this.ending && quiet > 1_200) { this.stop(); if (this.s.drafts.length === 0 && !this.unsent) this.deps.onOver?.(); return; }
     if (this.s.line === "opening" || this.s.line === "again") {
-      // Nobody is waiting in silence here: the line is. What was said meanwhile goes another way.
-      if (now - this.openingAt > LINE_MS && this.s.mic === "on" && this.rec.spoke) this.asNote();
+      // What was said meanwhile goes another way; and nobody is left to look at "connecting" either, whether they have spoken or not.
+      if (now - this.openingAt > (this.rec.spoke ? LINE_MS : SILENT_LINE_MS) && this.s.mic === "on") this.asNote();
       return;
     }
     if (this.s.busy || this.s.saving) return;
@@ -1168,6 +1172,10 @@ export class Nidhi {
   /** Somebody is at it without a word: they write, or choose a photo (`ms`: that takes a while). */
   here(ms = 0): void { this.heardAt = this.aliveAt = this.now() + ms; }
 
+  /** "End". What was said while the line was still being opened is not thrown away: it goes to her as a recording. */
+  end(): void {
+    if (this.s.line === "opening" && this.s.mic === "on" && this.rec.spoke) { this.asNote(); this.sendNote(); } else this.stop();
+  }
   /** The microphone and the line go off; the conversation stays. */
   stop(): void {
     if (this.s.line === "off" && this.s.mic === "off") return;

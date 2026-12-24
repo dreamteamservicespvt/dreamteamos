@@ -15,7 +15,7 @@ const h = vi.hoisted(() => {
 });
 vi.mock("@/services/firebase", () => ({ auth: { currentUser: null }, db: {} }));
 vi.mock("@/services/nidhi/kept", () => ({ startKept: () => () => undefined }));
-vi.mock("@/services/nidhi/sound", () => ({ wakeSound: () => { h.woken++; return null; } }));
+vi.mock("@/services/nidhi/sound", () => ({ dropMic: () => {}, wakeSound: () => { h.woken++; return null; } }));
 vi.mock("@/components/money/nidhi/say", () => ({ hush: () => { h.hushed++; } }));
 /** Her part of the app; `slow`: it comes when the test lets it. */
 const engine = async () => {

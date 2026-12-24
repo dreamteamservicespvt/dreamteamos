@@ -22,7 +22,7 @@ vi.mock("@/services/nidhi/api", async (load) => {
     askAnswer: async (_: unknown, turns: unknown[]) => { h.asked.push(structuredClone(turns)); const a = h.answers.shift(); if (!a) throw new Error("no answer was made up"); if (a instanceof Error) throw a; return a; },
   };
 });
-vi.mock("@/services/nidhi/sound", () => ({ wakeSound: () => null, Mic: class {}, Voice: class {}, canListen: () => false }));
+vi.mock("@/services/nidhi/sound", () => ({ dropMic: () => {}, wakeSound: () => null, Mic: class {}, Voice: class {}, canListen: () => false }));
 vi.mock("@/components/money/nidhi/Face", () => ({ default: () => null, useWallAbove: () => undefined }));
 vi.mock("@/services/nidhi/picture", () => ({ makePicture: async () => ({ data: new Uint8Array([1, 2, 3]), type: "image/jpeg", url: "blob:bill" }) }));
 vi.mock("@/services/moneyReceipt", () => ({ attachReceipt: h.attach }));

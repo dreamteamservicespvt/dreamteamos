@@ -15,17 +15,18 @@ vi.mock("@/services/nidhi/sound", async (load) => {
   return { ...real, canListen: () => true, wakeSound: () => ({ state: "running" }), Mic: Fake, passMic: (m: Fake) => { m.row.held = true; } };
 });
 vi.mock("@/utils/wakeWord", () => ({ readEar: () => ({}), unpacked: (t: string) => (t ? {} : null), Wake: class { push(p: Int16Array) { return p[0] === 7; } } }));
+import type { EarState } from "@/services/nidhi/wake";
 const { listenFor } = await import("@/services/nidhi/wake");
 const named = (): Int16Array => { const p = loud(); p[0] = 7; return p; };
 
 beforeEach(() => { mics.all.length = 0; vi.stubGlobal("fetch", async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(700_000) })); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-const open = async (onHeard: () => void) => { const states: boolean[] = [], stop = listenFor("taught", onHeard, (on) => states.push(on)); for (let i = 0; i < 12; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 5)); return { states, stop }; };
+const open = async (onHeard: () => void) => { const states: EarState[] = [], stop = listenFor("taught", onHeard, (on) => states.push(on)); for (let i = 0; i < 12; i++) await Promise.resolve(); await new Promise((r) => setTimeout(r, 5)); return { states, stop }; };
 
 describe("called by her name", () => {
   it("the microphone is handed on, open, once the name has ended", async () => {
     const heard = vi.fn(), { states } = await open(heard);
-    expect(states).toContain(true);
+    expect(states).toContain("on");
     mics.all[0].give(loud()); mics.all[0].give(named());
     expect(heard).not.toHaveBeenCalled(); // its last sound is still there
     mics.all[0].give(quiet());

@@ -47,6 +47,8 @@ export default function MoneySheet({ title, onClose, onBack, locked = false, onS
   useEffect(() => { if (!present) document.body.style.removeProperty("pointer-events"); }, [present]);
 
   const close = () => { if (!locked) onClose(); };
+  // On its way out it saves nothing: a second tap there made the same entry twice, where a browser does not know `inert`.
+  const submit = (e: React.FormEvent) => { if (present) onSubmit?.(e); else e.preventDefault(); };
   useBackCloses(onBack && !locked ? onBack : close, present);
   // The finger's own events. Framer's velocity counts from the last frame it drew, which in Safari can be long before the touch: a
   // quick flick read eight times too slow there, and the sheet came back up (measured 2026-12-22).
@@ -93,7 +95,7 @@ export default function MoneySheet({ title, onClose, onBack, locked = false, onS
                 transition={{ type: "spring", bounce: 0, duration: desktop ? 0.34 : 0.44 }}
                 drag={desktop ? false : "y"} dragControls={grab} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.04, bottom: 1 }} dragTransition={{ bounceStiffness: 420, bounceDamping: 41 }} onDragEnd={released}>
                 {onSubmit
-                  ? <form noValidate onSubmit={onSubmit} onPaste={onPaste} onDrop={onDrop} onDragOver={onDrop ? (e) => e.preventDefault() : undefined}>{inside}</form>
+                  ? <form noValidate onSubmit={submit} onPaste={onPaste} onDrop={onDrop} onDragOver={onDrop ? (e) => e.preventDefault() : undefined}>{inside}</form>
                   : <div className="mn-sheet-in">{inside}</div>}
               </motion.div>
             </Dialog.Content>
