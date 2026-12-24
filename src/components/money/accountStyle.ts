@@ -7,7 +7,7 @@ export const accountIcon = (kind: AccountKind): LucideIcon => (kind === "cash" ?
 export type AccountSkin = readonly [string, string];
 
 /** The first bank is the company's own, so it wears the DTS orange; cash is always green. */
-const SKINS: Record<AccountKind, AccountSkin[]> = {
+export const SKINS: Record<AccountKind, AccountSkin[]> = {
   bank: [["#BA440A", "#8A2F06"], ["#2A55C0", "#1B3A8F"], ["#0F746C", "#0A514B"], ["#4C5B70", "#323E4F"]],
   personal: [["#7A4096", "#552A6B"], ["#98493A", "#6C3226"]],
   cash: [["#1C763B", "#125027"], ["#616B1E", "#444C13"]],

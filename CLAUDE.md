@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-24 (evening) — **The accounts as tiles with 3D objects**, in place of the wallet of cards the owner did not like (`money.md` §9.26). Owner to try on the phone: Home → tap Cash → Show all accounts.
+
 - 2026-12-24 (evening) — **DTS Money after the owner's try: the unlock and the cards** (`money.md` §9.26): thumb place under the numbers, the finger is asked for by itself, the face opens without a blink for a day after a
   stronger way; the cards move like real ones. Owner to try on the phone: open with the thumb once, close, open with the face; tap the cards.
 
@@ -319,7 +321,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 373 files, 5964 tests (2026-12-24, in three shards; `geminiModelFallback` ran out of its 10 s while loading on the busy laptop and passes alone). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx vitest run` ✅ 373 files, 5964 tests (2026-12-24, in three shards; `geminiModelFallback` and one of `moneyCheckSheetDec22` ran out of time on the busy laptop and pass alone). Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-24).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a

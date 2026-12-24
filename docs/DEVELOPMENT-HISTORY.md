@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (evening) — Money: the accounts as tiles, each with a 3D object
+
+Owner: "home page cards ui/ux i dont like it change it". The third form refused in two days (cards pushed sideways, then a wallet of cards behind one another; a plain list was refused before it was built).
+
+- **Why not repaired again:** the wallet hid all but one card, repeated the total of the balance card above it, took 470 px, and had to slide cards over each other to show anything.
+- **Now:** `AccountTiles` + `accounts.css`: every account at once in two columns (the first one wide when the number is odd), its exact balance, its part of the total or "Below zero". A tap marks it, the page narrows; the same tile or "Show all accounts" brings all back. Nothing slides, so nothing can stutter.
+- **Objects:** a bank, banknotes with coins, a wallet: one picture made in ChatGPT, cut out and painted in the eight account colours (168 px webp, 7 to 10 KB each). Without the picture the plain sign stands there. The account form shows the same tile.
+- Files: `components/money/{AccountTiles.tsx,accounts.css,accountObject.ts,objects/,AccountsSheet.tsx,accountStyle.ts,money.css}`, `IncomeExpenses`; removed `AccountWallet.tsx`, `wallet.css`. Tests: `moneyAccountTilesDec24` (in place of `moneyAccountsPanelDec23`).
+- Looked at in Chrome and the Safari engine: 320 / 360 / 390 / 412 / 430 / 1280, light and dark, 3 / 4 / 5 accounts, amounts of crores. On a processor slowed six times the tile is marked 18 to 40 ms after the tap and the tiles stay within 0.1 px. Not possible here: the owner's phone.
+
 ## 2026-12-24 (evening) — DTS Money: unlocking in one go, and cards that move like cards
 
 The owner tried the phone app: the camera by default is fine, but the thumb was a step of its own and the face not as fast as the phone's; the cards "have glitches".

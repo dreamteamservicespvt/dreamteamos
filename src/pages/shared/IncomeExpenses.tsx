@@ -5,7 +5,7 @@ import { AnimatePresence } from "framer-motion";
 import { ArrowLeftRight, BadgeCheck, CircleAlert, CloudOff, Plus, Sparkles, Wallet, X } from "lucide-react";
 import "@/components/money/money.css";
 import AccountsSheet from "@/components/money/AccountsSheet";
-import AccountWallet, { type AccountFilter } from "@/components/money/AccountWallet";
+import AccountTiles, { type AccountFilter } from "@/components/money/AccountTiles";
 import AddAgain from "@/components/money/AddAgain";
 import ActivityList, { ActivityTools, DownloadButton, SearchButton, type KindFilter } from "@/components/money/ActivityList";
 import AddMoneySheet, { type SheetMode, type SheetSave, type SheetStart } from "@/components/money/AddMoneySheet";
@@ -68,7 +68,7 @@ import { isAwaitingApproval } from "@/utils/salesRevenue";
 /**
  * Income & Expenses: the company's money, account by account (accounts 2026-12-21; this design 2026-12-22).
  *
- * The balance and how it moved, the accounts as cards in a wallet, then the day-by-day activity — hand-made entries,
+ * The balance and how it moved, the accounts as tiles, then the day-by-day activity — hand-made entries,
  * transfers, and the sales, salaries and incentives that come in and go out by themselves — and the insights. Choosing an account or a
  * period narrows all of it at once. Wide enough, the accounts and the insights stand beside the activity; on a phone they
  * are above it and behind a tab. Everything is added through ONE sheet. The four admins write; anyone else would only read.
@@ -690,8 +690,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       }}><X size={15} strokeWidth={2.6} aria-hidden="true" /></button>
     </div>
   );
-  const wallet = (loading || !noAccounts) && (
-    <AccountWallet accounts={live} skins={skins} figures={figures} total={total} selected={account ? account.id : "all"} onSelect={(a) => { setOnly(null); setSelected(a); }} loading={loading} onEdit={canEdit && !loading ? () => manage() : undefined} onCheck={canCheck ? () => startCheck(account?.id) : undefined} />
+  const tiles = (loading || !noAccounts) && (
+    <AccountTiles accounts={live} skins={skins} figures={figures} selected={account ? account.id : "all"} onSelect={(a) => { setOnly(null); setSelected(a); }} loading={loading} onEdit={canEdit && !loading ? () => manage() : undefined} onCheck={canCheck ? () => startCheck(account?.id) : undefined} />
   );
   const insights = loading ? <InsightsWait /> : (
     <MoneyInsights accounts={live} skins={skins} figures={figures} periodLines={scopedPeriod} allLines={scopedAll} basis={basis} chartEnd={chartEnd} today={today} nameOfUser={userName} onPick={pick} showAccounts={!account && live.length > 1} />
@@ -765,11 +765,11 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
               {list}
             </section>
           </div>
-          <div className="mn-stack mn-rail" ref={rail}>{wallet}{insights}</div>
+          <div className="mn-stack mn-rail" ref={rail}>{tiles}{insights}</div>
         </div>
       ) : (
         <div className="mn-stack">
-          {setup}{hero}{hint}{wallet}{usual}{again}
+          {setup}{hero}{hint}{tiles}{usual}{again}
           <section className="mn-activity" ref={activity} aria-label={tab === "activity" ? "Activity" : "Insights"} data-searching={(tab === "activity" && searching) || undefined}>
             <div className="mn-bar-row">
               <div className="mn-tabs" role="tablist" aria-label="View">

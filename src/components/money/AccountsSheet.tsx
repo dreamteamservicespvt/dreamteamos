@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, CircleAlert, LoaderCircle, Plus } from "lucide-react";
+import { AccountPreview } from "@/components/money/AccountTiles";
 import MoneySheet from "@/components/money/MoneySheet";
 import { AccountBadge, AmountField, DateField, Rupees, Segmented } from "@/components/money/parts";
-import { emsOf, fitVars, shortDay } from "@/components/money/screen";
-import { accountIcon, accountSkins, skinVars, type AccountSkin } from "@/components/money/accountStyle";
+import { shortDay } from "@/components/money/screen";
+import { accountSkins, type AccountSkin } from "@/components/money/accountStyle";
 import { formatMoney } from "@/utils/formatters";
 import { ACCOUNT_KINDS, bookStart, cashAccountOf, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
 import { whyNotSaved } from "@/utils/moneyBook";
@@ -143,7 +144,7 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
   );
 }
 
-/** The card this account has, or will have once it is saved, so the preview is the card the wallet will show. */
+/** The card this account has, or will have once it is saved, so the preview is the tile the page will show. */
 function skinFor({ existing, kind }: Pick<Draft, "existing" | "kind">, accounts: MoneyAccount[], today: string): AccountSkin | undefined {
   const id = existing?.id ?? NEW;
   const card: MoneyAccount = existing
@@ -160,7 +161,6 @@ function AccountForm({ slide, draft, change, today, cash, skin, now, nameRef, ba
   now?: number;
   nameRef: React.RefObject<HTMLInputElement>; balanceRef: React.RefObject<HTMLInputElement>; onArchive?: () => void;
 }) {
-  const Icon = accountIcon(draft.kind);
   const typed = Number(draft.opening) || 0;
   const untouched = sameBalance(draft);
   const balance = untouched ? now ?? typed : typed;
@@ -170,10 +170,7 @@ function AccountForm({ slide, draft, change, today, cash, skin, now, nameRef, ba
   useEffect(() => { if (window.matchMedia?.("(min-width: 640px)").matches) (draft.name ? balanceRef : nameRef).current?.focus(); }, []);
   return (
     <div className="mn-step" data-from={slide ? "right" : undefined}>
-      <div className="mn-acc is-preview" style={skinVars(skin)} aria-hidden="true">
-        <span className="mn-acc-name"><Icon size={19} /><span>{draft.name.trim() || "Account name"}</span></span>
-        <span className="mn-acc-bal" style={fitVars(emsOf(formatMoney(balance), 0.6))}><Rupees value={balance} /></span>
-      </div>
+      <AccountPreview name={draft.name.trim() || "Account name"} kind={draft.kind} skin={skin} balance={balance} note={draft.salesLand ? "Sales come here" : ACCOUNT_KINDS.find((k) => k.key === draft.kind)?.label ?? ""} />
 
       <div className="mn-block"><Segmented label="Type" value={draft.kind} onChange={(kind) => change({ kind })} options={ACCOUNT_KINDS} /></div>
 

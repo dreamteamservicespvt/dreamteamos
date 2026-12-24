@@ -90,9 +90,9 @@ why it was not saved through `moneyBook.whyNotSaved`: our own sentence, never th
 **The screen (2026-12-22; owner: "Apple graded, premium like an Apple app").** Its OWN scoped styles, light and dark: `money.css` (`.mn` tokens,
 `mn-*` classes; everything in a portal carries `mn`). Use those, not Tailwind / shadcn. Pieces: `IncomeExpenses` (data, layout: two columns
 from 980px of PAGE width, else a phone column with a bottom bar) · `BalanceHero` + `BalanceChart` (the balance day by day; drag or arrow keys) ·
-`AccountWallet` (two columns: a stack of cards; on the phone a wallet of 3D cards, one behind the other, a tap brings one to the front: `wallet.css`, `mw-*`; **nothing is pushed
-sideways there and it is no plain list**, owner 2026-12-23 / 24; **smooth on a phone**: no phone sensor and no scroll moves anything, only `transform` / `opacity`
-move, a tap moves the cards at once (`chosen`) and the page follows as a transition; **like real cards**: a card's layer is its place in the row and never changes, its face is always drawn, one curve that does not swing; on Android the head bar, the dock and Nidhi's bar are solid, a blur behind them is made again in every frame) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
+`AccountTiles` (`accounts.css`, `ma-*`; 2026-12-24 evening): two columns of tiles in the phone and in the side column, the first one wide when their number is odd; each with
+a 3D object in the account's colour (`accountObject`, `objects/*.webp`, one for every skin; the account form shows the same tile, `AccountPreview`). **Not to come back (owner): cards pushed sideways, a list one below the other,
+cards lying behind one another.** No tile changes its place, only `transform` / `opacity` move, a tap marks the tile at once (`chosen`) and the page follows as a transition; no sensor and no scroll moves anything; on Android the head bar, the dock and Nidhi's bar are solid, a blur behind them is made again in every frame · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
 three kinds) · `AccountsSheet` · `StartSheet` · `CheckSheet` · `UsualBills` · `MoneyInsights` · `Breakdown` + `MonthBars` (shared with P&L) ·
 `MoneySheet` (the one sheet) · `MoneyAlert` + `screen.useQuestion` · `parts` (small ones) · `screen.ts` / `chartMath.ts` / `lineWords.ts` (no
 drawing) · `categoryStyle` / `accountStyle` (one colour each; white on it ≥ 3.5:1). **Keep:**
@@ -308,5 +308,5 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
-  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
+  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.

@@ -1,0 +1,61 @@
+/* The accounts as tiles (2026-12-24, evening). No tile lies over another and none changes its place; what moves is only inside the tapped one. */
+.ma { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.ma-tile {
+  --tone: color-mix(in srgb, var(--c1) 82%, #fff);
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; min-height: 172px; padding: 12px 14px 14px; border: 0; border-radius: 26px; text-align: left; color: var(--mn-ink);
+  container-type: inline-size; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .28s var(--mn-ease);
+  background: var(--mn-card);
+  background: linear-gradient(168deg, color-mix(in srgb, var(--c1) 5%, #fff) 0%, color-mix(in srgb, var(--c1) 20%, #fff) 100%);
+  box-shadow: inset 0 1.5px 0 #fff, inset 0 0 0 .5px color-mix(in srgb, var(--c1) 22%, transparent), 0 14px 24px -18px color-mix(in srgb, var(--c2) 75%, transparent);
+}
+:root[data-mn="dark"] .ma-tile {
+  --tone: color-mix(in srgb, var(--c1) 62%, #fff);
+  background: var(--mn-card);
+  background: linear-gradient(168deg, color-mix(in srgb, var(--c1) 26%, #1c1c1e) 0%, color-mix(in srgb, var(--c1) 50%, #1c1c1e) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 .5px rgba(255, 255, 255, .06);
+}
+.ma-tile:focus-visible { outline: 3px solid var(--mn-tint-mark); outline-offset: 2px; }
+.ma-tile:active { transform: scale(.97); transition-duration: .12s; }
+
+/* The mark of the chosen one: a ring in its own colour, a tick, and its object comes a step nearer. */
+.ma-tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2.5px var(--tone); opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+.ma-tile[aria-pressed="true"]::after { opacity: 1; }
+.ma-on { position: absolute; top: 13px; right: 13px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--c1); color: #fff; opacity: 0; transform: scale(.5); transition: opacity .16s ease, transform .28s var(--mn-ease); }
+:root[data-mn="dark"] .ma-on { background: #fff; color: var(--c2); }
+.ma-tile[aria-pressed="true"] .ma-on { opacity: 1; transform: none; }
+
+.ma-thing { position: relative; flex: none; display: grid; place-items: center; width: 78px; height: 78px; margin: -2px 0 0 -5px; color: var(--tone); transition: transform .34s var(--mn-ease); transform-origin: 50% 90%; }
+.ma-thing::before { content: ""; position: absolute; left: 12%; right: 8%; bottom: 1px; height: 15px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--c2) 48%, transparent), transparent); }
+:root[data-mn="dark"] .ma-thing::before { background: radial-gradient(closest-side, rgba(0, 0, 0, .55), transparent); }
+.ma-thing img { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
+.ma-thing svg { position: relative; }
+.ma-tile[aria-pressed="true"] .ma-thing { transform: scale(1.09); }
+
+.ma-words { display: block; min-width: 0; margin-top: 8px; }
+.ma-name, .ma-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ma-name { font-size: 15px; font-weight: 600; letter-spacing: -.014em; }
+.ma-sum { display: block; margin-top: 1px; font-size: 20px; font-weight: 700; letter-spacing: -.03em; line-height: 1.25; white-space: nowrap; }
+@supports (width: 1cqi) { .ma-sum { font-size: min(23px, calc(100cqi / var(--ems))); } }
+.ma-sum.is-minus { color: var(--mn-down); }
+:root[data-mn="dark"] .ma-sum.is-minus { color: #ffb3ad; }
+.ma-note { margin-top: 2px; font-size: 13px; color: color-mix(in srgb, var(--mn-ink) 74%, transparent); }
+
+/* The first of an odd number: the whole width, its object on the right. */
+.ma-tile.is-wide { grid-column: 1 / -1; flex-direction: row-reverse; align-items: center; min-height: 136px; padding: 14px 18px; }
+.is-wide .ma-words { flex: 1; margin: 0; }
+.is-wide .ma-name { font-size: 16px; }
+.is-wide .ma-note { white-space: normal; }
+.is-wide .ma-thing { width: 112px; height: 112px; margin: 0 2px 0 0; }
+@supports (width: 1cqi) { .is-wide .ma-sum { font-size: min(32px, calc((100cqi - 126px) / var(--ems))); } }
+
+@media (hover: hover) and (pointer: fine) { .ma-tile:hover:not(:active) { transform: translateY(-2px); } }
+
+.ma-tile.is-ghost { --c1: #8e8e93; --c2: #636366; justify-content: flex-end; }
+
+.ma-foot { display: grid; place-items: center; height: 44px; margin-top: 4px; font-size: 13.5px; color: var(--mn-ink2); }
+.ma-foot button { height: 44px; padding: 0 18px; border: 0; background: none; font-size: 15px; font-weight: 600; color: var(--mn-tint); }
+.ma-foot button:active { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .ma-tile, .ma-tile::after, .ma-on, .ma-thing { transition: none; } .ma-tile:active, .ma-tile:hover:not(:active) { transform: none; } }
+
+/* On top of the account form, changing as it is typed. */
+.ma.is-preview { grid-template-columns: minmax(0, 1fr); margin: 0; }
