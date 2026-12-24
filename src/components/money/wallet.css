@@ -1,10 +1,12 @@
 /* The wallet of accounts (2026-12-24). A card in front, the others standing in the pocket under it. */
-.mw { --spring: cubic-bezier(.22, 1.12, .36, 1); --lx: 0; --ly: 0; position: relative; margin-top: 12px; isolation: isolate; transition: height .5s var(--mn-ease); }
+.mw { --spring: cubic-bezier(.22, 1.12, .36, 1); position: relative; margin-top: 12px; isolation: isolate; }
 @supports (transition-timing-function: linear(0, 1)) {
   .mw { --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1); }
 }
-/* The cards end behind the pocket; to the sides and above, their shadows are free. */
-.mw-cards { position: absolute; inset: 0; clip-path: polygon(-40px -40px, calc(100% + 40px) -40px, calc(100% + 40px) calc(var(--front) + 30px), 100% calc(100% - var(--pocket)), 100% calc(100% - 26px), 0 calc(100% - 26px), 0 calc(100% - var(--pocket)), -40px calc(var(--front) + 30px)); }
+/* The cards end behind the pocket. A straight cut along one axis: a `clip-path` would be a mask, made again in every frame while they move. */
+.mw-cards { position: absolute; inset: 0 0 26px; }
+@supports (overflow: clip) { .mw-cards { overflow-x: visible; overflow-y: clip; inset: -40px 0 26px; } .mw-card { margin-top: 40px; } }
+@supports not (overflow: clip) { .mw-cards { clip-path: inset(-40px -40px 0); } }
 .mw-card {
   position: absolute; inset: 0 0 auto; width: 100%; height: var(--front); padding: 0; border: 0; border-radius: 20px; background: none; color: #fff; text-align: left;
   transform: translateY(var(--y)); perspective: 900px; perspective-origin: 50% 100%;
@@ -17,18 +19,19 @@
   background:
     repeating-radial-gradient(circle at 104% 128%, rgba(255, 255, 255, .055) 0 1px, transparent 1px 11px),
     linear-gradient(158deg, var(--c1), var(--c2));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 .5px rgba(255, 255, 255, .16), 0 -5px 16px rgba(0, 0, 0, .3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 .5px rgba(255, 255, 255, .16), 0 -6px 12px -5px rgba(0, 0, 0, .34);
   /* Leaning back in the pocket: the top is further away. The depth is the card's `perspective`, never perspective() in here: one Safari engine draws that askew. */
   transform-origin: 50% 100%; transform: translateY(-13px) rotateX(15deg);
-  transition: transform .5s var(--mn-ease), box-shadow .4s ease;
+  transition: transform .5s var(--mn-ease); will-change: transform; backface-visibility: hidden;
 }
-/* The light on it, which moves as the card leans. */
-.mw-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(circle at calc(78% - var(--lx) * 34%) calc(4% - var(--ly) * 30%), rgba(255, 255, 255, .17), transparent 46%); opacity: 0; transition: opacity .4s ease; }
+/* The light on the card in front. It fades in; it is never drawn anew. */
+.mw-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: radial-gradient(circle at 78% 4%, rgba(255, 255, 255, .17), transparent 46%); opacity: 0; transition: opacity .4s ease; }
 .mw-card[data-front] .mw-face {
-  transform-origin: 50% 50%; transform: translateY(0) rotateX(calc(var(--ly) * -6deg)) rotateY(calc(var(--lx) * 7deg)); transition: transform .3s ease-out, box-shadow .4s ease;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 .5px rgba(255, 255, 255, .16), 0 2px 4px rgba(0, 0, 0, .18), 0 16px 26px -12px rgba(0, 0, 0, .5);
+  transform-origin: 50% 50%; transform: none; transition: transform .3s ease-out;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 0 0 .5px rgba(255, 255, 255, .16), 0 2px 4px rgba(0, 0, 0, .18), 0 14px 22px -14px rgba(0, 0, 0, .42);
 }
 .mw-card[data-front] .mw-face::after { opacity: 1; }
+.mw-card[data-front]:active .mw-face { transform: scale(.985); transition-duration: .16s; }
 .mw-card:not([data-front]):active .mw-face { transform: translateY(-21px) rotateX(13deg); transition-duration: .16s; }
 @media (hover: hover) { .mw-card:not([data-front]):hover .mw-face { transform: translateY(-21px) rotateX(13deg); transition-duration: .2s; } }
 

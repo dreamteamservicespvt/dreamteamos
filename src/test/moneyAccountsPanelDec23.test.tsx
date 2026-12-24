@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import AccountWallet from "@/components/money/AccountWallet";
@@ -45,7 +46,7 @@ describe("the wallet of accounts", () => {
   it("the card in front tapped again, or the pocket, brings everything back", () => {
     show("Cash");
     fireEvent.click(card("Cash")); expect(onSelect).toHaveBeenLastCalledWith("all");
-    onSelect.mockReset();
+    onSelect.mockReset(); cleanup(); show("Cash");
     fireEvent.click(document.querySelector('[data-test="wallet-all"]')!); expect(onSelect).toHaveBeenLastCalledWith("all");
     cleanup(); show();
     expect(document.querySelector('[data-test="wallet-all"]')).toBeNull();
@@ -55,5 +56,26 @@ describe("the wallet of accounts", () => {
     expect(document.body.textContent).not.toMatch(/₹|%/);
     cleanup(); show("all", { loading: true, accounts: [] });
     expect(document.querySelectorAll(".mw-card")).toHaveLength(4); // "All accounts", and three that hold the place
+  });
+  // 2026-12-24, owner: "smooth ga ledhy". On the phone the page took half a second to move after a tap, and was drawn anew without end in a hand.
+  it("moves its cards at the tap, without waiting for the page; what the page chooses itself still counts", () => {
+    const at = (selected: string) => <AccountWallet accounts={accounts} skins={accountSkins(accounts)} figures={figures} total={1} selected={selected} onSelect={onSelect} loading={false} />;
+    const front = () => document.querySelector("[data-front]")?.getAttribute("data-test");
+    const { rerender } = render(at("all"));
+    fireEvent.click(card("Cash"));
+    expect(front()).toBe("account-Cash"); // the page has not answered yet: `selected` is still "all"
+    rerender(at("Cash")); expect(front()).toBe("account-Cash");
+    rerender(at("all")); expect(front()).toBe("account-all");
+    rerender(at("DTS")); expect(front()).toBe("account-DTS");
+  });
+  it("follows no sensor of the phone, and moves nothing that has to be drawn anew", () => {
+    const heard = vi.spyOn(window, "addEventListener");
+    show();
+    expect(heard.mock.calls.map(([name]) => name)).not.toContain("deviceorientation");
+    heard.mockRestore();
+    const css = readFileSync("src/components/money/wallet.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const moved = [...css.matchAll(/transition:([^;}]+)/g)].flatMap((m) => m[1].split(/,(?![^(]*\))/)).map((s) => s.trim().split(" ")[0]);
+    expect(moved.filter((name) => !["transform", "opacity", "none"].includes(name))).toEqual([]);
+    expect(css).not.toMatch(/polygon|backdrop-filter/);
   });
 });

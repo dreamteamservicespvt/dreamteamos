@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { Layers } from "lucide-react";
 import "@/components/money/wallet.css";
 import { accountIcon, ALL_SKIN, skinVars, type AccountSkin } from "@/components/money/accountStyle";
@@ -13,7 +13,9 @@ import type { AccountFigures, MoneyAccount } from "@/utils/moneyAccounts";
  * the one that lay in front goes back to its place. The page (balance, line, activity, insights) then shows that account alone; tapped again, or
  * "All accounts", brings everything back. The wallet never changes its height, so nothing under it jumps.
  *
- * The card in front has weight: it leans to the finger or the mouse, and a little with the phone in the hand where the phone says how it is held.
+ * Smooth on a phone (2026-12-24, owner: "smooth ga ledhy"). Until then the front card leaned with the phone's own movement, so in a hand it was
+ * drawn anew without end: 8 frames a second where 60 are possible. Keep: nothing here follows a sensor of the phone or the scroll; what moves are
+ * `transform` and `opacity` alone; a tap moves the cards at once and the rest of the page (figures, line, list) follows as a transition.
  */
 
 export type AccountFilter = "all" | (string & {});
@@ -21,43 +23,43 @@ export type AccountFilter = "all" | (string & {});
 /** The card in front; the head of one in the pocket; the air between; how far the pocket reaches up over the last card. */
 const FRONT = 186, HEAD = 56, HEAD_MANY = 48, GAP = 12, POCKET = 52;
 
-/** Leans the front card. Nothing is drawn again by React: two numbers on the element, at most once a frame. */
+/** The front card leans to the mouse; a finger only scrolls and taps. Written on that one card, at most once a frame, and never drawn by React. */
 function useLean(ref: React.RefObject<HTMLDivElement>): void {
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let frame = 0, x = 0, y = 0, held: { x: number; y: number } | null = null;
-    const lean = (nx: number, ny: number) => {
-      [x, y] = [Math.max(-1, Math.min(1, nx)), Math.max(-1, Math.min(1, ny))];
-      frame ||= requestAnimationFrame(() => { frame = 0; el.style.setProperty("--lx", x.toFixed(3)); el.style.setProperty("--ly", y.toFixed(3)); });
-    };
+    if (!el || typeof matchMedia !== "function" || !matchMedia("(hover: hover) and (pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0, face: HTMLElement | null = null;
+    const flat = () => { cancelAnimationFrame(frame); frame = 0; if (face) face.style.transform = ""; face = null; };
     const over = (e: PointerEvent) => {
-      const card = (e.target as Element).closest?.("[data-front]");
-      if (!card) return lean(0, 0);
-      const r = card.getBoundingClientRect();
-      lean(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
-    };
-    const flat = () => lean(0, 0);
-    // How the phone is held becomes "straight" by and by, so it leans only while the hand moves.
-    const tilt = (e: DeviceOrientationEvent) => {
-      if (e.gamma === null || e.beta === null) return;
-      held = held ? { x: held.x + (e.gamma - held.x) * 0.04, y: held.y + (e.beta - held.y) * 0.04 } : { x: e.gamma, y: e.beta };
-      const nx = (e.gamma - held.x) / 22, ny = (e.beta - held.y) / 22;
-      if (Math.abs(nx - x) + Math.abs(ny - y) > 0.02) lean(nx, ny);
+      const card = (e.target as Element).closest?.("[data-front]"), next = card?.querySelector<HTMLElement>(".mw-face") ?? null;
+      if (next !== face) flat();
+      if (!card || !next || e.pointerType === "touch") return;
+      face = next;
+      const { clientX, clientY } = e;
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        const r = card.getBoundingClientRect(), x = ((clientX - r.left) / r.width) * 2 - 1, y = ((clientY - r.top) / r.height) * 2 - 1;
+        next.style.transform = `rotateX(${(y * -6).toFixed(2)}deg) rotateY(${(x * 7).toFixed(2)}deg)`;
+      });
     };
     el.addEventListener("pointermove", over);
-    el.addEventListener("pointerdown", over);
-    for (const end of ["pointerleave", "pointerup", "pointercancel"] as const) el.addEventListener(end, flat);
-    const touch = matchMedia("(pointer: coarse)").matches;
-    if (touch) window.addEventListener("deviceorientation", tilt);
+    // In the capture: a card that is tapped away goes to its place flat.
+    el.addEventListener("click", flat, true);
+    el.addEventListener("pointerleave", flat);
     return () => {
-      cancelAnimationFrame(frame);
+      flat();
       el.removeEventListener("pointermove", over);
-      el.removeEventListener("pointerdown", over);
-      for (const end of ["pointerleave", "pointerup", "pointercancel"] as const) el.removeEventListener(end, flat);
-      window.removeEventListener("deviceorientation", tilt);
+      el.removeEventListener("click", flat, true);
+      el.removeEventListener("pointerleave", flat);
     };
   }, [ref]);
+}
+
+/** What scrolls the page the wallet lies on. */
+function paneOf(el: HTMLElement): Element | null {
+  let pane = el.parentElement;
+  while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight)) pane = pane.parentElement;
+  return pane ?? document.scrollingElement;
 }
 
 export default function AccountWallet({ accounts, skins, figures, total, selected, onSelect, loading, onEdit, onCheck }: {
@@ -74,18 +76,34 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
 }) {
   const wallet = useRef<HTMLDivElement>(null);
   useLean(wallet);
-  // The balance above grows or shrinks with the choice; the card stays under the finger that chose it.
-  const stood = useRef<number | null>(null);
-  const pick = (id: AccountFilter) => { stood.current = wallet.current?.getBoundingClientRect().top ?? null; onSelect(id); };
+  // The cards answer the tap at once; the page, which has a year of lines to go through, follows when it is ready.
+  const [chosen, setChosen] = useState(selected);
+  const [told, setTold] = useState(selected);
+  const [following, follow] = useTransition();
+  if (!following && told !== selected) { setTold(selected); setChosen(selected); }
+  // The balance above grows or shrinks with the choice; the card stays where it is, also when the page was scrolled while it followed.
+  const stood = useRef<{ top: number; stop: () => void } | null>(null);
+  const pick = (id: AccountFilter) => {
+    const el = wallet.current;
+    stood.current?.stop();
+    if (el) {
+      const pane = paneOf(el), at = { top: el.getBoundingClientRect().top, stop: () => pane?.removeEventListener("scroll", moved) };
+      const moved = () => { at.top = el.getBoundingClientRect().top; };
+      pane?.addEventListener("scroll", moved, { passive: true });
+      stood.current = at;
+    }
+    setChosen(id);
+    follow(() => onSelect(id));
+  };
   useLayoutEffect(() => {
     const el = wallet.current, was = stood.current;
     stood.current = null;
-    if (!el || was === null) return;
-    let pane: HTMLElement | null = el.parentElement;
-    while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight)) pane = pane.parentElement;
-    const by = el.getBoundingClientRect().top - was;
-    if (Math.abs(by) > 1) (pane ?? document.scrollingElement)?.scrollBy?.({ top: by, behavior: "instant" });
+    was?.stop();
+    if (!el || !was) return;
+    const by = el.getBoundingClientRect().top - was.top;
+    if (Math.abs(by) > 1) paneOf(el)?.scrollBy?.({ top: by, behavior: "instant" });
   }, [selected]);
+  useEffect(() => () => stood.current?.stop(), []);
   const cards = [
     { id: "all", test: "account-all", name: "All accounts", Icon: Layers, skin: ALL_SKIN, balance: total, inflow: 0, outflow: 0, note: "" },
     ...accounts.map((a) => {
@@ -98,7 +116,7 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
   const heldTotal = held.reduce((sum, c) => sum + c.balance, 0);
   const share = (c: (typeof cards)[number]) => (held.length === 1 ? "All" : shareText((c.balance / heldTotal) * 100));
   const most = held.reduce<(typeof cards)[number] | null>((top, c) => (!top || c.balance > top.balance ? c : top), null);
-  const front = Math.max(0, cards.findIndex((c) => c.id === selected));
+  const front = Math.max(0, cards.findIndex((c) => c.id === chosen));
   // The accounts themselves are on their way: these hold their place, so the page under the wallet does not jump.
   const ghosts = loading && accounts.length === 0 ? 3 : 0;
   const behind = cards.length - 1 + ghosts, head = behind > 5 ? HEAD_MANY : HEAD;

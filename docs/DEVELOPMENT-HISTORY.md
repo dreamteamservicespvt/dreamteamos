@@ -4,6 +4,20 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (midday) — The wallet of accounts, smooth on the phone
+
+**Asked** (owner, a picture of the wallet on the phone): "Smooth ga ledhy".
+
+**Why it was not.** The front card leaned with the phone's own movement (`deviceorientation`). A laptop never sends that event, so the check on the laptop could not see it. In a hand the card was drawn anew without
+end: 8 frames a second at a 6x slowed processor. A tap also held the page 0.4–0.8 s, because the cards waited for the whole page (figures, line, list) to be worked out.
+
+**Done.** `AccountWallet`: no sensor; the lean is for a mouse only, written on that one card; the tap moves the cards at once and the page follows with `useTransition`; the wallet stays where it is on the
+screen meanwhile. `wallet.css`: only `transform` and `opacity` move; `overflow-y: clip` in place of a `clip-path` mask. `money.css`, `bar.css`: no blur in the rolling figures; on Android the head bar, the dock and
+Nidhi's bar are solid instead of a blur made again in every frame.
+
+**Checked.** A test bench with a slowed processor, 412 px, on a busy laptop. In the hand (6x): 0 redraws, no gap over 17 ms. A tap (4x): the page held 13 ms (old build in the same minute: 215 ms), the cards begin after
+21–112 ms (old: 86–661 ms). The rest of the page follows up to about a second later at 6x. Looked at light 412 and dark 360. Tests of the money pages 294 and of the rules 816 pass; typecheck 0. Not tried on a real phone.
+
 ## 2026-12-24 (midday) — Blank pages in a Team Lead login: "App Update Available" for good
 
 **Asked** (owner): after binding the accounts, every page of the lead login is blank with "App update available", and Reload Page changes nothing. Solve it and everything like it.

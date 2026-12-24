@@ -70,6 +70,13 @@
   .nb[data-aside], .nb[data-folded]::before, .nb[data-folded] :is(.nb-main, .nb-round) { transform: none; }
   .nb-words small, .nb[data-busy] .nb-face img, .nb-coach, .nb-mic[data-nudge]::before { animation: none; }
 }
+/* An Android phone draws a blur behind glass again in every frame of a scroll, and there are three bars of it: solid there (2026-12-24, "smooth ga ledhy"). An iPhone keeps the glass. */
+@supports not (-webkit-touch-callout: none) {
+  @media (pointer: coarse) { 
+    .nb::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: #fafafc; }
+    :root[data-mn="dark"] .nb::before { background: #242427; }
+  }
+}
 @media (prefers-reduced-transparency: reduce) { .nb::before { background: var(--mn-card); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 /* She listens for her name ("Hey Nidhi"): a small green light beside the words, and on the microphone when the bar is folded into it. */

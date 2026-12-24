@@ -91,7 +91,8 @@ why it was not saved through `moneyBook.whyNotSaved`: our own sentence, never th
 `mn-*` classes; everything in a portal carries `mn`). Use those, not Tailwind / shadcn. Pieces: `IncomeExpenses` (data, layout: two columns
 from 980px of PAGE width, else a phone column with a bottom bar) · `BalanceHero` + `BalanceChart` (the balance day by day; drag or arrow keys) ·
 `AccountWallet` (two columns: a stack of cards; on the phone a wallet of 3D cards, one behind the other, a tap brings one to the front: `wallet.css`, `mw-*`; **nothing is pushed
-sideways there and it is no plain list**, owner 2026-12-23 / 24) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
+sideways there and it is no plain list**, owner 2026-12-23 / 24; **smooth on a phone**: no phone sensor and no scroll moves anything, only `transform` / `opacity`
+move, a tap moves the cards at once (`chosen`) and the page follows as a transition; on Android the head bar, the dock and Nidhi's bar are solid, a blur behind them is made again in every frame) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
 three kinds) · `AccountsSheet` · `StartSheet` · `CheckSheet` · `UsualBills` · `MoneyInsights` · `Breakdown` + `MonthBars` (shared with P&L) ·
 `MoneySheet` (the one sheet) · `MoneyAlert` + `screen.useQuestion` · `parts` (small ones) · `screen.ts` / `chartMath.ts` / `lineWords.ts` (no
 drawing) · `categoryStyle` / `accountStyle` (one colour each; white on it ≥ 3.5:1). **Keep:**

@@ -231,6 +231,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-24 (midday) — **The wallet of accounts, smooth on the phone**: nothing follows the phone's movement, a tap moves the cards at once (`money.md` §9.26). Owner to try on the phone: tap the cards, scroll.
+
 - 2026-12-24 (midday) — **Blank pages with "App Update Available" that Reload never cured**: a missing part of the app was kept by the browser as a web page for a year; the server says 404 now and the app
   repairs itself (`architecture.md`, Self-updating PWA). Owner to try: open the linked Team Lead login again; every page should open.
 

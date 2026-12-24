@@ -804,7 +804,7 @@ button.mn-line:active { background: var(--mn-wash); }
 
 /* ── Motion ─────────────────────────────────────────────────────────────────────────────────────── */
 
-@keyframes mn-roll { from { opacity: 0; transform: translateY(var(--from)); filter: blur(4px); } }
+@keyframes mn-roll { from { opacity: 0; transform: translateY(var(--from)); } }
 @keyframes mn-reveal { from { clip-path: inset(-12px 100% -12px -12px); } to { clip-path: inset(-12px -12px -12px -12px); } }
 @keyframes mn-push { from { opacity: 0; transform: translateX(var(--from)); } }
 @keyframes mn-pulse { 50% { opacity: .45; } }
@@ -821,6 +821,14 @@ button.mn-line:active { background: var(--mn-wash); }
 
 @media (prefers-reduced-motion: reduce) {
   .mn, .mn *, .mn *::before, .mn *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+}
+/* An Android phone draws a blur behind glass again in every frame of a scroll, and there are three bars of it: solid there (2026-12-24, "smooth ga ledhy"). An iPhone keeps the glass. */
+@supports not (-webkit-touch-callout: none) {
+  @media (pointer: coarse) { 
+    .mn-head::before, .mn-dock > div { -webkit-backdrop-filter: none; backdrop-filter: none; background: #fafafc; }
+    :root[data-mn="dark"] .mn-dock > div { background: #242427; }
+    :root[data-mn="dark"] .mn-head::before { background: #242427; }
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
   .mn { --mn-glass: #fbfbfd; --mn-glass-thick: #fbfbfd; }
