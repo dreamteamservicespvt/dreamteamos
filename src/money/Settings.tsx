@@ -91,12 +91,20 @@ function Row({ icon, children, onClick, busy, on, test }: { icon: React.ReactNod
   );
 }
 
-function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; lock: LockKept; onLock: (lock: LockKept) => void; onAgain: () => void; onShut: () => void }) {
+export function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; lock: LockKept; onLock: (lock: LockKept) => void; onAgain: () => void; onShut: () => void }) {
   const [can, setCan] = useState(lock.way === "phone");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [after, setAfter] = useState(lockAfter);
   useEffect(() => { void phoneCanCheck().then(setCan); }, []);
+  // Whoever only holds the open app must not make its lock another one, or take it off: first it is asked who they are. Good for a minute, since a phone may want a new tap.
+  const then = useRef<() => void>(() => undefined), provedAt = useRef(0);
+  const proof = useProof(lock, "way", () => { provedAt.current = Date.now(); then.current(); });
+  const sure = (run: () => void) => {
+    then.current = run;
+    if (lock.way === "off" || Date.now() - provedAt.current < 60_000) run(); else void proof.ask();
+  };
+  const choose = (way: "password" | "off") => { if (lock.way !== way) sure(() => onLock({ way })); };
   // Tapped again where it is on already: a new key, for a phone that was reset or has a new screen lock.
   const withPhone = async () => {
     setBusy(true); setFailed(false);
@@ -106,9 +114,11 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
   return (
     <Block title="Lock" tip={failed ? "That did not work, so nothing was changed. Try again." : lock.way === "off" ? "Anybody who opens this computer can open the book." : "It also locks when nobody has touched it for 10 minutes."}>
       <div className="mn-group">
-        {can && <Row icon={<Fingerprint size={18} />} on={lock.way === "phone"} busy={busy} onClick={withPhone} test="lock-way-phone">{ownCheck[0].toUpperCase() + ownCheck.slice(1)}</Row>}
-        <Row icon={<KeyRound size={18} />} on={lock.way === "password"} onClick={() => onLock({ way: "password" })} test="lock-way-password">DTS password</Row>
-        {!isPhone && <Row icon={<LockOpen size={18} />} on={lock.way === "off"} onClick={() => onLock({ way: "off" })} test="lock-way-off">No lock</Row>}
+        {can && <Row icon={<Fingerprint size={18} />} on={lock.way === "phone"} busy={busy} onClick={() => (lock.way === "phone" ? void withPhone() : sure(() => void withPhone()))} test="lock-way-phone">{ownCheck[0].toUpperCase() + ownCheck.slice(1)}</Row>}
+        <Row icon={<KeyRound size={18} />} on={lock.way === "password"} onClick={() => choose("password")} test="lock-way-password">DTS password</Row>
+        {!isPhone && <Row icon={<LockOpen size={18} />} on={lock.way === "off"} onClick={() => choose("off")} test="lock-way-off">No lock</Row>}
+        {proof.said && <p className="mn-field"><small role="status" className="mn-look-said" data-test="way-said">{proof.said}</small></p>}
+        {proof.form}
         {lock.way !== "off" && <PinRow key={`pin-${lock.way}`} uid={user.uid} lock={lock} />}
         {lock.way !== "off" && hasCamera() && <FaceRow key={lock.way} uid={user.uid} lock={lock} />}
         {lock.way !== "off" && (

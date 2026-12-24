@@ -46,6 +46,10 @@ const question = (type: Asked["type"], host: Uint8Array): Asked => ({ type, orig
 
 let asking: AbortController | null = null;
 export const isAsking = (): boolean => asking !== null;
+/** When the phone last said yes, and the question that is still open, for whoever has to wait for its end (`useAppLock`). */
+let saidYes = 0, open: Promise<unknown> | null = null;
+export const phoneSaidYes = (): number => saidYes;
+export const openQuestion = (): Promise<unknown> | null => (asking ? open : null);
 /** Another way was chosen: the phone's own window closes, and what it still answers counts for nothing. */
 export const stopAsking = (): void => { asking?.abort(); asking = null; };
 
@@ -53,7 +57,15 @@ export const stopAsking = (): void => { asking?.abort(); asking = null; };
 async function put(run: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> {
   stopAsking();
   const mine = asking = new AbortController();
-  try { return await run(mine.signal) && !mine.signal.aborted; } catch { return false; } finally { if (asking === mine) asking = null; }
+  const end = (async () => {
+    try {
+      const yes = await run(mine.signal) && !mine.signal.aborted;
+      if (yes) saidYes = Date.now();
+      return yes;
+    } catch { return false; } finally { if (asking === mine) asking = null; }
+  })();
+  open = end;
+  return end;
 }
 
 /** Asks the phone to know this person from now on. */

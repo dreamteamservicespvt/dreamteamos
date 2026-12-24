@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { IDLE_MINUTES, isLockedAfter } from "@/utils/appLock";
-import { isAsking, keepLock, lockAfter, readLock, type LockKept } from "@/money/lock";
+import { keepLock, lockAfter, openQuestion, phoneSaidYes, readLock, type LockKept } from "@/money/lock";
 import { isPhone, passing } from "@/money/device";
 
 /**
@@ -11,8 +11,6 @@ import { isPhone, passing } from "@/money/device";
 const SEEN = "dts.money.seen";
 /** The phone's own PIN screen lies over the app, and its answer can come before the app is in sight again. Coming back from it is not coming back to the app. */
 const JUST_OPENED_MS = 3000;
-/** The phone was asked something by the app itself (a new key): its window may lie over the app as long as the question lives. */
-const OWN_QUESTION_MS = 100_000;
 const lastSeen = (): number | null => { const at = passing.get(SEEN); return at ? Number(at) : null; };
 
 export function useAppLock(uid: string) {
@@ -20,40 +18,50 @@ export function useAppLock(uid: string) {
   const armed = !!lock && lock.way !== "off";
   const [locked, setLocked] = useState(() => armed && isLockedAfter(lastSeen(), Date.now(), lockAfter()));
   // `left` starts from what was kept: the page may be loading itself again while nobody is looking.
-  const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0, own: 0 });
-  /** Somebody showed who they are since the app was started: not only a page that loaded itself again. */
+  const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0, hid: 0 });
+  /** Somebody opened the lock since the app was started: not only a page that loaded itself again, and not a lock that was only chosen or changed. */
   const [proved, setProved] = useState(false);
   now.current.locked = locked;
 
   /** It locked in front of somebody, by hand or untouched: then the camera waits for a tap, or the face would open it again at once. */
   const [inFront, setInFront] = useState(false);
   const shut = useCallback((away?: boolean) => { passing.set(SEEN, null); setInFront(away !== true); setLocked(true); }, []);
-  const open = useCallback(() => {
+  const unlock = useCallback(() => {
     const at = Date.now();
     Object.assign(now.current, { left: at, touched: at, opened: at });
     passing.set(SEEN, String(at));
-    setLocked(false); setProved(true);
+    setLocked(false);
   }, []);
-  /** Chosen, or set up again: the person has just shown who they are. */
-  const change = useCallback((next: LockKept) => { keepLock(uid, next); setLock(next); open(); }, [uid, open]);
+  const open = useCallback(() => { unlock(); setProved(true); }, [unlock]);
+  /** Chosen, or set up again: it stays open. */
+  const change = useCallback((next: LockKept) => { keepLock(uid, next); setLock(next); unlock(); }, [uid, unlock]);
   /** The phone made a new key, and `lock.ts` kept it. */
-  const again = useCallback(() => { setLock(readLock(uid)); open(); }, [uid, open]);
+  const again = useCallback(() => { setLock(readLock(uid)); unlock(); }, [uid, unlock]);
 
   useEffect(() => {
     if (!armed) return;
     const root = document.documentElement, state = now.current;
+    let gone = false;
     const seen = () => { state.left = Date.now(); passing.set(SEEN, String(state.left)); };
     const onSight = () => {
       if (document.visibilityState === "hidden") {
         // In the phone's list of open apps the picture of this one shows no figures.
         if (isPhone) root.dataset.cover = "";
         if (!state.locked) seen();
-        state.own = isAsking() ? Date.now() : 0;
+        state.hid = Date.now();
         return;
       }
-      const own = Date.now() - state.own < OWN_QUESTION_MS;
-      state.own = 0;
-      if (!state.locked && !own && Math.abs(Date.now() - state.opened) > JUST_OPENED_MS && isLockedAfter(state.left, Date.now(), lockAfter())) flushSync(() => shut(true)); // before the cover goes, or the figures would flash
+      // The phone's own window, asked for by the app (a new key), may lie over it and hide it. Only its yes says that the person never left; until it has answered the cover stays.
+      // The time away counts from that yes: the phone may have been put away right after it.
+      const at = Date.now(), yes = phoneSaidYes(), known = yes >= state.hid && yes <= at;
+      const due = !state.locked && Math.abs(at - (known ? yes : state.opened)) > JUST_OPENED_MS && isLockedAfter(known ? yes : state.left, at, lockAfter());
+      const asked = due && openQuestion();
+      if (asked) {
+        root.dataset.cover = "";
+        void asked.then(() => { if (!gone && document.visibilityState === "visible") onSight(); });
+        return;
+      }
+      if (due) flushSync(() => shut(true)); // before the cover goes, or the figures would flash
       state.touched = Date.now();
       delete root.dataset.cover;
     };
@@ -71,6 +79,7 @@ export function useAppLock(uid: string) {
     window.addEventListener("pointerdown", onTouch, { passive: true, capture: true });
     window.addEventListener("keydown", onTouch, { passive: true, capture: true });
     return () => {
+      gone = true;
       clearInterval(idle);
       document.removeEventListener("visibilitychange", onSight);
       window.removeEventListener("pointerdown", onTouch, { capture: true });

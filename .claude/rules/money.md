@@ -141,6 +141,8 @@ finger / PIN, news on top of the phone like Instagram's.
     2 s. **Keep:** the frames that prove life are compared with the known face too, a stranger or a second face starts it anew; a try is counted when a face was tried, not at its end; it begins by itself only when
     the camera was allowed before, never after "Lock it now". A film of the face could pass: the phone's own lock is the stronger one. Numbers learned before 2026-12-24 (`v` 1) count as not learned.
     Library and models: `public/dts-money/face/2` (27 MB, less on the way since the server compresses part of it; fetched once, when a face is first learned; worker cache `dts-money-face`); a changed file needs folder `3`.
+  - **Closed on 2026-12-24** (`lockHolesDec24`): a pad that chooses a PIN hears no key while the lock lies over it; choosing or changing a lock proves nobody (`proved` comes from `open` alone); another way of
+    locking is chosen in Settings only after the old one said who is there; a question left open at the phone holds the lock open for nobody: only its yes counts, and the time away runs from that yes.
   - One question to the phone at a time (`lock.put`); an iPhone can forget one, so it can be asked anew and never holds up the other ways. The app's own question to the phone does not lock it on the way back.
     What the PAGE was asking waits under the lock, with its figures; only the app's own question ("Sign out?") lies over it (`MoneyAlert overLock`).
 - **Bell and phone** (`useNews`, `Bell`, `push.ts`; 2026-12-23): a person's news with its amounts, and the phones it rings, are in

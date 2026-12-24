@@ -13,6 +13,7 @@ const WRONG_MS = 420;
 export default function PinPad({ onPin, corner }: { onPin: (pin: string) => boolean | Promise<boolean>; /** What stands in the free place at the lower left. */ corner?: React.ReactNode }) {
   const [count, setCount] = useState(0);
   const [wrong, setWrong] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const typed = useRef(""), asking = useRef(false), alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const latest = useRef(onPin);
@@ -38,6 +39,9 @@ export default function PinPad({ onPin, corner }: { onPin: (pin: string) => bool
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The app locked over a pad that chooses a new PIN: what is typed now is for the lock alone.
+      const lock = document.querySelector("[data-lock]");
+      if (lock && !lock.contains(box.current)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.("input, textarea, select")) return;
       if (/^\d$/.test(e.key)) void press(e.key); else if (e.key === "Backspace") void press("back"); else return;
       e.preventDefault();
@@ -53,7 +57,7 @@ export default function PinPad({ onPin, corner }: { onPin: (pin: string) => bool
     onClick: () => { const was = down.current; down.current = null; if (was !== key) void press(key); },
   });
   return (
-    <div className="mn-pad" data-typed={count} data-wrong={wrong || undefined} data-test="pin-pad">
+    <div ref={box} className="mn-pad" data-typed={count} data-wrong={wrong || undefined} data-test="pin-pad">
       <p className="mn-pad-dots" role="img" aria-label={`${count} of ${PIN_LENGTH} digits typed`}>{Array.from({ length: PIN_LENGTH }, (_, i) => <i key={i} data-on={i < count || undefined} />)}</p>
       <div className="mn-pad-keys">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button type="button" key={d} {...on(d)} data-test={`pin-${d}`}>{d}</button>)}
