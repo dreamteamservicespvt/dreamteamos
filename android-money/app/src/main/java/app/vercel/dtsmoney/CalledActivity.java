@@ -30,7 +30,7 @@ public final class CalledActivity extends Activity {
     if (gone) return;
     gone = true;
     // The time makes each call an address of its own: the page follows a link once.
-    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android&ask=call&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android&ask=call&word=" + Kept.word(this) + "&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     finish();
   }
 }

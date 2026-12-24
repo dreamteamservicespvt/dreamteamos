@@ -231,6 +231,9 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-24 (afternoon) — 🟡 **"Hey Nidhi" outside the app**: the page's half and the code of an Android app (`android-money/`), never built yet: its GitHub workflow waits for the owner's
+  `workflow` permission (`money.md` §9.26).
+
 - 2026-12-24 (noon) — **Nidhi speaks with her whole face**: 423 real pictures of her speaking, chosen by her voice, in place of lips drawn on a still face; five holes in the lock closed (`money.md` rule 15, Lock).
   Owner to try on the phone: open Nidhi, talk to her, watch her face (the first time it needs some seconds of internet: 12 MB).
 

@@ -30,7 +30,7 @@ import android.widget.TextView;
  */
 public final class HeyActivity extends Activity {
   private static final int MIC = 1, NEWS = 2;
-  private String name, numbers;
+  private String name, numbers, word;
   private LinearLayout page;
   private final Handler clock = new Handler(Looper.getMainLooper());
   private final Runnable again = new Runnable() { @Override public void run() { draw(); clock.postDelayed(this, 1_500); } };
@@ -60,13 +60,15 @@ public final class HeyActivity extends Activity {
   private void take(Intent intent) {
     name = Kept.name(this);
     numbers = Kept.numbers(this);
-    String n = intent.getStringExtra("name"), t = intent.getStringExtra("numbers");
-    if (n == null || t == null || !n.matches("[\\p{L}\\p{M} ]{2,24}") || Ear.Taught.read(t) == null) return;
+    word = Kept.word(this);
+    String n = intent.getStringExtra("name"), t = intent.getStringExtra("numbers"), w = intent.getStringExtra("word");
+    if (n == null || t == null || w == null || !w.matches("[0-9a-f]{32}") || !n.matches("[\\p{L}\\p{M} ]{2,24}") || Ear.Taught.read(t) == null) return;
     name = n.trim();
     numbers = t;
+    word = w;
   }
   /** The same name and voice as she listens for now. */
-  private boolean same() { return name.equals(Kept.name(this)) && numbers.equals(Kept.numbers(this)); }
+  private boolean same() { return name.equals(Kept.name(this)) && numbers.equals(Kept.numbers(this)) && word.equals(Kept.word(this)); }
   private boolean isOn() { return Kept.on(this) && EarService.mayListen(this) && !EarService.state.isEmpty(); }
   private boolean mayTell() { return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; }
   private boolean mayStay() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
@@ -74,7 +76,7 @@ public final class HeyActivity extends Activity {
   private void turnOn() {
     if (!EarService.mayListen(this)) { requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MIC); return; }
     if (!mayTell() && shouldAskNews) { shouldAskNews = false; requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NEWS); return; }
-    Kept.teach(this, name, numbers);
+    Kept.teach(this, name, numbers, word);
     Kept.on(this, true);
     EarService.state = "waits";
     EarService.start(this);
@@ -107,7 +109,8 @@ public final class HeyActivity extends Activity {
       return;
     }
     if (on) card("listens".equals(EarService.state) ? "Ippudu vintundi" : "Vere app mic vaadutundi, adi ayyaka vintundi", "Okasari “Hey " + name + "” ani pilichi chudandi.", null, null, true);
-    if (!on || !same) button(on ? "Kotha peru / voice vaadu" : "On cheyyi", true, v -> turnOn());
+    if (!same && !Kept.numbers(this).isEmpty()) card("Kotha voice vachindi", "Meeru ippude DTS Money lo nerpinchara? Kakapothe Close nokkandi: patha voice ne untundi.", "Close", v -> finish(), false);
+    if (!on || !same) button(!same && !Kept.numbers(this).isEmpty() ? "Kotha peru / voice vaadu" : "On cheyyi", true, v -> turnOn());
     if (on) {
       text("Baaga pani cheyyadaniki", 17, R.color.ink, true, 26);
       if (over) card("App daggara open avvadam: OK", null, null, null, true);

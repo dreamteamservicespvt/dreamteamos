@@ -1,0 +1,1 @@
+[{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "android_app", "package_name": "app.vercel.dtsmoney", "sha256_cert_fingerprints": ["88:8B:02:D7:8C:CE:C5:C4:5F:0B:25:D2:D8:9B:9C:96:BE:43:E6:99:68:7A:D2:0D:D3:99:B9:8B:FE:0A:0D:54"] } }]

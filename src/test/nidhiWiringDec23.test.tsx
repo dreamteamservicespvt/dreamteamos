@@ -256,7 +256,7 @@ describe("the ways in and out", () => {
     await start("/money?add=expense&shared=1", app({ takePicture: box() })); await come("amount");
     expect(find("nidhi-room")).toBeUndefined(); expect(h.asked).toEqual([]); await waitFor(() => expect(h.attach).toHaveBeenCalledTimes(1)); expect(h.attach.mock.calls[0][0]).toBe(photo);
   });
-  it.each([["talk", "nidhi-mic"], ["picture", "nidhi-room"]])("?ask=%s opens her room, and turns nothing on by itself", async (ask, shows) => {
+  it.each([["talk", "nidhi-mic"], ["picture", "nidhi-room"], ["call", "nidhi-mic"]])("?ask=%s opens her room, and turns nothing on by itself", async (ask, shows) => {
     await start(`/money?ask=${ask}`, app()); await come(shows); expect(h.asked).toEqual([]); expect(find("nidhi-end")).toBeUndefined(); expect(document.querySelector(".nd-room [data-nudge]")).not.toBeNull();
   });
   it("locked: what the link asks for waits, and is there after the lock", async () => {

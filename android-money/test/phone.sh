@@ -12,7 +12,7 @@ tap() { # the middle of the first thing on the screen with these words
 adb install -r "$1"
 adb logcat -c
 adb shell am start -W -n $APP/.HeyActivity; sleep 3; shot 1-not-taught
-adb shell "am start -W -n $APP/.HeyActivity --es name Nidhi --es numbers '$(cat test/taught.json)'"; sleep 2; shot 2-ready
+adb shell "am start -W -n $APP/.HeyActivity --es name Nidhi --es numbers '$(cat test/taught.json)' --es word 0123456789abcdef0123456789abcdef"; sleep 2; shot 2-ready
 adb shell pm grant $APP android.permission.RECORD_AUDIO
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS || true
 tap "On cheyyi"; sleep 6; shot 3-on

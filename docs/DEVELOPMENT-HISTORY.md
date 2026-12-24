@@ -4,6 +4,17 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (afternoon) — "Hey Nidhi" outside the app: the page's half, and an Android app not built yet
+
+**Asked** (owner): "Hey Nidhi" must work outside the app too, like "OK Google".
+
+**Why an app.** No web app gets a microphone in the background. `android-money/` is the same page in a Trusted Web Activity with a microphone service of its own; the hearing is `utils/wakeWord` in C++.
+
+**Done.** The page's side (`device.inAndroidApp`, `heyScreen`, `isCall`; a row in `HeyRows`; `?ask=call`), `assetlinks.json`, the signing key (outside git), the app's code. A security review found that any web page could
+have started the microphone with that address, and replaced the taught voice: a secret word between page and app, and a question before a new voice is taken.
+
+**Open.** The app has never been compiled or run. Its GitHub workflow was refused: this computer's login has no `workflow` permission, which only the owner can give.
+
 ## 2026-12-24 (noon) — Nidhi speaks with her whole face; the last holes in the app's lock
 
 **Asked** (owner, with a picture from the phone): the lip-sync is not good at all, not natural. And: be the finder of bugs and mistakes, and solve them.

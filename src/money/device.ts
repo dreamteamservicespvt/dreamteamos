@@ -31,3 +31,31 @@ const write = (store: () => Storage, key: string, value: string | null): void =>
 /** Kept on this device / until the app is closed. A browser that refuses either never breaks the app. */
 export const kept = { get: (key: string) => read(() => localStorage, key), set: (key: string, value: string | null) => write(() => localStorage, key, value) };
 export const passing = { get: (key: string) => read(() => sessionStorage, key), set: (key: string, value: string | null) => write(() => sessionStorage, key, value) };
+
+/**
+ * Opened by the app for Android (`android-money/`): the same page in the phone's Chrome, and beside it a small part of its own that hears "Hey <her name>" while
+ * the app is closed. It says so in the address it opens (`?in=android`); that is remembered until the app is closed.
+ */
+const IN_APP = "dts.money.inAndroidApp";
+export const inAndroidApp = (): boolean => {
+  if (!isAndroid) return false;
+  if (/[?&]in=android\b/.test(window.location.search) || document.referrer.startsWith("android-app://app.vercel.dtsmoney")) passing.set(IN_APP, "1");
+  return passing.get(IN_APP) === "1";
+};
+/** Its own screen for that switch, with her name and the numbers that were taught. Call it in a tap: a browser leads out of a page for a finger only. */
+export const heyScreen = (name: string, numbers: string): string =>
+  `intent://hey#Intent;scheme=dtsmoney;package=app.vercel.dtsmoney;S.name=${encodeURIComponent(name)};S.numbers=${encodeURIComponent(numbers)};S.word=${secretWord()};end`;
+/**
+ * A word only this page and that app know, given with the link above. The app says it when her name was called (`?ask=call&word=…`), and only then does the
+ * microphone go on by itself: the address alone can be written by anybody.
+ */
+const WORD = "dts.money.hey.word";
+function secretWord(): string {
+  const had = kept.get(WORD);
+  if (had) return had;
+  const made = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  kept.set(WORD, made);
+  return made;
+}
+export const isCall = (word: string | null): boolean => !!word && inAndroidApp() && word === kept.get(WORD);
+

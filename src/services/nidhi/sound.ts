@@ -21,6 +21,14 @@ export function wakeSound(): AudioContext | null {
   } catch { return null; }
 }
 
+/** Whether a page that no finger has touched yet may sound: an installed app often may. Asked for a moment only. */
+export async function soundAllowed(): Promise<boolean> {
+  const made = wakeSound();
+  if (!made) return false;
+  if (made.state !== "running") await Promise.race([made.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 400))]);
+  return (made.state as string) === "running";
+}
+
 /** An iPhone plays through the loudspeaker while it listens only when it is told what this is. */
 function session(type: "play-and-record" | "auto"): void {
   try { const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession; if (s) s.type = type; } catch { /* not this phone */ }

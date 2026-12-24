@@ -24,7 +24,8 @@ import { accountSkins } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
 import { lineTitle } from "@/components/money/lineWords";
 import NidhiBar from "@/components/money/nidhi/NidhiBar";
-import { canListen } from "@/services/nidhi/sound";
+import { isCall } from "@/money/device";
+import { canListen, soundAllowed } from "@/services/nidhi/sound";
 import { heyOffered, taughtBefore, useHerName, useHey, useHeyOffer } from "@/components/money/nidhi/herName";
 import { FACE } from "@/components/money/nidhi/clips";
 import { LINES } from "@/components/money/nidhi/lines";
@@ -556,7 +557,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const followed = () => {
     taken.current = params.toString();
     const rest = new URLSearchParams(params);
-    ["entry", "add", "shared", "do", "ask"].forEach((k) => rest.delete(k));
+    ["entry", "add", "shared", "do", "ask", "at", "word"].forEach((k) => rest.delete(k));
     setParams(rest, { replace: true });
     setDetail(null);
     leaveCheck();
@@ -593,9 +594,13 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       return;
     }
     if (loading) return;
+    const called = link.ask === "call" && isCall(params.get("word"));
     followed();
     if (link.ask) coach?.end();
-    if (link.ask && hers) void nidhi.start("look", { nudge: link.ask === "picture" ? "camera" : "mic" });
+    // Her name was called outside the app (`android-money/`): she talks by herself where the phone lets a page sound without a finger, else she points at the mic. Only the app itself may ask for it (`isCall`):
+    // no other link turns a microphone on.
+    if (called && hers) void soundAllowed().then((may) => nidhi.start(may ? "talk" : "look", may ? {} : { nudge: "mic" }));
+    else if (link.ask && hers) void nidhi.start("look", { nudge: link.ask === "picture" ? "camera" : "mic" });
     if (link.run === "check" && canCheck) startCheck(due.accounts.length === 1 ? due.accounts[0].id : "");
     if (link.run === "bills" && canCheck) {
       if (bills.length === 1) addBill(bills[0]);

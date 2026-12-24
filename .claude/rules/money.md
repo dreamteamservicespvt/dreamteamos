@@ -13,6 +13,7 @@ paths:
   - "money.html"
   - "public/{money-sw.js,money.webmanifest}"
   - "public/dts-money/**"
+  - "android-money/**"
 ---
 
 # Money: Income & Expenses, the DTS Money app, Profit & Loss — DTS-OS module context
@@ -118,7 +119,7 @@ finger / PIN, news on top of the phone like Instagram's.
 - **One build, two addresses.** A second Vite entry (`money.html` → `src/money/main.tsx`) on the same Vercel project. The host decides
   (`vercel.json`): on `dtsmoney.vercel.app` everything except `/api` is `money.html`; on `dreamteamos.vercel.app` `/money` leads there. An
   own address is needed: a phone treats every page inside an installed app's address as that app. `dts-money.vercel.app` is somebody else's.
-- **Not in a store, no APK** (this computer has no Java / Android SDK): it is installed from the browser (`Install.tsx`: Android's own question, or
+- **Not in a store**; an Android app of its own is being made (below), until then it is installed from the browser (`Install.tsx`: Android's own question, or
   Safari's Share → Add to Home Screen, shown step by step). That screen has its own address, `/money/install`: a tapped notification looks for the
   app by its address and must not find this page left open in the browser.
 - **A new version** (`MoneyApp.useUpdates` → `appUpdate.openNewVersion`, which empties nothing and keeps `?entry=…`) is taken in the background or
@@ -224,11 +225,21 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
    the server, it goes into her instructions). Off until somebody says it three times; the phone keeps numbers of it, compares on the phone, sends nothing. What is compared is what Google's
    small open speech network hears (`Listener`: a row of 96 numbers every 80 ms; `Matcher`: the taught rows laid over the last ones, wherever the word begins), never the bare sound. Each person has
    a limit of their own (`learn`: from three takes, also with noise, against `ordinary.bin`). A quiet room costs nothing; speech about 55 ms of work a second on a busy laptop (WebAssembly).
-   - It listens while the page is in front and nothing lies over it, and in her room while no talk is on. A web app gets no microphone in the background, so not from the home screen.
+   - It listens while the page is in front and nothing lies over it, and in her room while no talk is on. A web app gets no microphone in the background, so not from the home screen: that is what the Android app below is for.
    - **The words after the name are kept:** the open microphone itself is handed to the talk (`passMic` → `micFor`), and she says no hello when something was said (`Nidhi.talk(called)`).
    - One microphone at a time (`quietEar`). Numbers of the old way (`v` 1) count as not taught; the bar offers it once (`useHeyOffer`, "Nerpinchu" → the menu at its row).
    - Files `public/dts-money/hey/1` (1.5 MB, fetched when it is switched on; worker cache `dts-money-hey`): kept for ever, a changed one gets folder `2`. Licences in its README.
    - A change of the method or its limit is measured again with many real voices, beside a fan and in running speech, before it goes out (history 2026-12-24).
+
+### "Hey <name>" outside the app: `android-money/` 🟡 (written 2026-12-24, NOT built or run yet)
+
+A small Android app (`app.vercel.dtsmoney`): the same page in the phone's Chrome (Trusted Web Activity, `/money?in=android`), and beside it a microphone service (`EarService`, with a notification that
+stays) that hears her name while the app is closed. iPhones allow no such thing. `cpp/wake.cpp` is `utils/wakeWord` in C++ with the same network (`assets/ear.raw`); `test/check.cpp` must give the numbers of
+the page (`golden.bin`). After a change of `wakeWord` or `hey/1`: `MAKE_EAR=1 npx vitest run src/test/androidEarDec24.test.ts`, and the C++ by hand.
+- **Teaching stays in the page.** `HeyRows` shows "App close lo unnappudu kuda" only inside that app (`device.inAndroidApp`) and hands name, numbers and a secret word to `HeyActivity` (`heyScreen`). A call opens
+  `?ask=call&word=…`; only with that word the microphone goes on by itself (`device.isCall`): any web page can write the address. A new voice that comes in is asked about, never taken silently.
+- **Build** by `.github/workflows/dts-money-android.yml` (unsigned, tried on an emulator); pushing that file needs a GitHub login with the `workflow` permission. Signing by hand on the owner's computer with
+  the key in `D:/all/keys/dts-money` (not in git; lost = nobody can update the installed app). `public/.well-known/assetlinks.json` names that key. Every new APK needs a higher `versionCode`.
 
 **Keys** (`api/money-ai`, `nidhiBrain.KeyRing`): the company's Gemini keys, on the server only. A key's free day holds about 20 spoken talks (per Google project), so
 any key may be used up at any moment: the next is asked at once, what was learned is remembered while the server runs, the device names the keys a talk was
@@ -289,4 +300,4 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
-  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`), `moneyTourDec23`.
+  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.
