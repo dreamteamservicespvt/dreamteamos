@@ -191,8 +191,10 @@ describe("a part of the app that does not come", () => {
     sessionStorage.clear(); document.querySelector("input")!.value = "x";
     expect(lost()).toBe(false); expect(reloads).toBe(1);
   });
-  it("DTS-OS as before: again after a quarter of a minute", async () => {
+  it("DTS-OS: a reload, then one after mending the kept copies, then whoever asked for the part is told (2026-12-24)", async () => {
     await listen(true);
-    expect(lost()).toBe(true); expect(lost()).toBe(false); vi.setSystemTime(Date.now() + 16_000); expect(lost()).toBe(true); expect(reloads).toBe(2);
+    expect(lost()).toBe(true); expect(reloads).toBe(1);
+    vi.setSystemTime(Date.now() + 16_000); expect(lost()).toBe(true); await vi.waitFor(() => expect(reloads).toBe(2));
+    vi.setSystemTime(Date.now() + 16_000); expect(lost()).toBe(false); expect(reloads).toBe(2);
   });
 });

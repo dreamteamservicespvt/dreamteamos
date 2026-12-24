@@ -6,6 +6,8 @@
     { "source": "/money.html", "has": [{ "type": "host", "value": "dreamteamos.vercel.app" }], "destination": "https://dtsmoney.vercel.app/money", "permanent": false }
   ],
   "rewrites": [
+    { "source": "/assets/(.*)", "destination": "/api/gone" },
+    { "source": "/dts-money/(.*)", "destination": "/api/gone" },
     { "source": "/money", "destination": "/money.html" },
     { "source": "/money/(.*)", "destination": "/money.html" },
     { "source": "/((?!api/).*)", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money.html" },

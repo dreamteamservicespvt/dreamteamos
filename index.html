@@ -16,6 +16,35 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="DTS Manager" />
+    <script>
+      // The app's first files (2026-12-24): when one does not come, nothing of the app runs and the screen stays empty. So this small part,
+      // which is in the page itself, fetches them anew past the browser's kept copy and reloads once; failing again, it says so.
+      (function () {
+        var KEY = "dts_first_files_ts", busy = false;
+        function again() {
+          var all = [].slice.call(document.querySelectorAll('link[href^="/assets/"],script[src^="/assets/"]'));
+          var late = new Promise(function (r) { setTimeout(r, 8000); });
+          var got = Promise.all(all.map(function (el) { return fetch(el.getAttribute("href") || el.getAttribute("src"), { cache: "reload" }).catch(function () {}); }));
+          Promise.race([got, late]).then(function () { location.reload(); });
+        }
+        addEventListener("error", function (e) {
+          var el = e.target, url = el && el.getAttribute && (el.getAttribute("src") || el.getAttribute("href")) || "";
+          var root = document.getElementById("root");
+          if (busy || url.indexOf("/assets/") !== 0 || (root && root.firstChild)) return;
+          busy = true;
+          var last = 0;
+          try { last = Number(sessionStorage.getItem(KEY)) || 0; sessionStorage.setItem(KEY, String(Date.now())); } catch (x) { last = Date.now(); }
+          if (navigator.onLine !== false && Date.now() - last > 60000) return again();
+          var say = function () {
+            var r = document.getElementById("root");
+            if (!r || r.firstChild) return;
+            r.innerHTML = '<div style="min-height:100vh;display:grid;place-content:center;justify-items:center;gap:16px;padding:24px;text-align:center;font:16px system-ui,sans-serif;background:#0b0d12;color:#e8eaf0"><p style="margin:0">The app did not load. Check your internet connection.</p><button type="button" style="min-height:44px;padding:0 20px;border:0;border-radius:10px;background:#e8eaf0;color:#0b0d12;font:600 16px system-ui,sans-serif">Reload Page</button></div>';
+            r.querySelector("button").onclick = function () { this.disabled = true; again(); };
+          };
+          if (document.readyState === "loading") addEventListener("DOMContentLoaded", say); else say();
+        }, true);
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Space Grotesk + Inter carry the AdGen.ai studio (src/components/ai-platform/adgen.css); the rest of the app uses Syne + DM Sans. -->

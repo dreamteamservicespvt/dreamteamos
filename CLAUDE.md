@@ -231,6 +231,9 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-24 (midday) — **Blank pages with "App Update Available" that Reload never cured**: a missing part of the app was kept by the browser as a web page for a year; the server says 404 now and the app
+  repairs itself (`architecture.md`, Self-updating PWA). Owner to try: open the linked Team Lead login again; every page should open.
+
 - 2026-12-24 (afternoon) — 🟡 **"Hey Nidhi" outside the app**: the page's half and the code of an Android app (`android-money/`), never built yet: its GitHub workflow waits for the owner's
   `workflow` permission (`money.md` §9.26).
 
@@ -350,8 +353,8 @@ the ads with Gemini-written prompts (visuals made in external tools). The app al
 attendance, payroll, commission and finance.
 
 **Stack.** React 18 + TS (non-strict) + Vite 5 + Tailwind/shadcn + zustand; Firebase
-Auth/Firestore/FCM called **directly from the browser**; 7 Vercel functions in `api/`
-(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`); Gemini via `@google/genai` from the browser
+Auth/Firestore/FCM called **directly from the browser**; 8 Vercel functions in `api/`
+(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`, `gone`); Gemini via `@google/genai` from the browser
 with key/model rotation (Nidhi, the money book's AI, through `api/money-ai`); Cloudinary uploads; WebRTC; Capacitor Android; PWA with self-update. One build, two addresses: `dreamteamos.vercel.app`
 and `dtsmoney.vercel.app` (`money.html`, the DTS Money phone app; `money.md`).
 

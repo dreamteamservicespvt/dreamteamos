@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, lazy, Suspense, type ReactNode } from "react";
 import { Outlet, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/authStore";
@@ -30,7 +30,6 @@ const UpdatePopup = lazy(() => import("@/components/layout/UpdatePopup"));
 const BirthdayGreeting = lazy(() => import("@/components/BirthdayGreeting"));
 const SmmRenewalPopup = lazy(() => import("@/components/smm/SmmRenewalPopup"));
 const SmmStatusCheckPopup = lazy(() => import("@/components/smm/SmmStatusCheckPopup"));
-/** The six Social Media roles SMM Delivery Control can alert (the same as the `/smm` route's). */
 import { registerBackButton } from "@/services/capacitor-plugins";
 import { isNative } from "@/utils/platform";
 import { EXTERNAL_CREATOR_ROUTES, defaultRouteForUser, navPathsOf } from "@/utils/roleHelpers";
@@ -56,6 +55,11 @@ function PageFallback() {
       <Loader2 size={26} className="animate-spin text-primary/70" />
     </div>
   );
+}
+
+/** One overlay by itself: if it fails, there is simply nothing in its place. */
+function Overlay({ children }: { children: ReactNode }) {
+  return <ErrorBoundary fallback={null}>{children}</ErrorBoundary>;
 }
 
 export default function AppLayout({ allowedRoles }: AppLayoutProps) {
@@ -157,34 +161,34 @@ export default function AppLayout({ allowedRoles }: AppLayoutProps) {
 
             Inside the shell, only the content area waits. The chrome never blinks.
           */}
-          <ErrorBoundary>
+          <ErrorBoundary resetKey={location.pathname}>
             <Suspense fallback={<PageFallback />}>
               <Outlet />
             </Suspense>
           </ErrorBoundary>
         </main>
-        <ErrorBoundary fallback={null}>
-          <Suspense fallback={null}>
-            <VideoCallManager />
-            {/* A Team Lead linked to their personal account checks in for it here (2026-12-23). */}
-            {((user.role === "tech_member" && !user.externalCreator) || (user.role === "tech_team_leader" && !!user.personalUid)) && <DailyCheckinPrompt />}
-            {/* Daily Operations (2026-12-05): the morning plan, after the check-in; it decides who it is for. */}
-            {(user.role === "tech_member" || user.role === "tech_team_leader") && !user.externalCreator && <DailyOpsPrompt />}
-            {/* Ads from earlier days still not marked complete (2026-12-23): once a day, after the check-in. */}
-            {user.role === "tech_member" && !user.externalCreator && <UnfinishedAdsPrompt />}
-            {/* Asks employees once a day for whatever the company still needs from them, until it
-                has it all. Decides for itself who it applies to — see utils/profileCompletion. */}
-            <ProfileCompletionPrompt />
-            <MandatoryAgreementGate />
-            <UpdatePopup />
-            {/* The last three days before a social-media month's renewal date: a countdown and the
-                month's work report for the salesperson who sold it, once a day. */}
-            {user.role === "sales_member" && <SmmRenewalPopup />}
-            {/* 11 AM and 5 PM: everybody on a social-media month's team updates their posts (2026-10-05).
-                It decides for itself who holds a seat — see utils/smmStatusCheck. */}
-            {user.role.startsWith("tech_") && !user.externalCreator && <SmmStatusCheckPopup />}
-          </Suspense>
-        </ErrorBoundary>
+        <Suspense fallback={null}>
+          {/* Each in a boundary of its own (2026-12-24): one that does not load must not take the check-in or a call with it.
+              One Suspense for all: they appear together, so the check-in still comes before the popups that wait for it. */}
+          <Overlay><VideoCallManager /></Overlay>
+          {/* A Team Lead linked to their personal account checks in for it here (2026-12-23). */}
+          {((user.role === "tech_member" && !user.externalCreator) || (user.role === "tech_team_leader" && !!user.personalUid)) && <Overlay><DailyCheckinPrompt /></Overlay>}
+          {/* Daily Operations (2026-12-05): the morning plan, after the check-in; it decides who it is for. */}
+          {(user.role === "tech_member" || user.role === "tech_team_leader") && !user.externalCreator && <Overlay><DailyOpsPrompt /></Overlay>}
+          {/* Ads from earlier days still not marked complete (2026-12-23): once a day, after the check-in. */}
+          {user.role === "tech_member" && !user.externalCreator && <Overlay><UnfinishedAdsPrompt /></Overlay>}
+          {/* Asks employees once a day for whatever the company still needs from them, until it
+              has it all. Decides for itself who it applies to — see utils/profileCompletion. */}
+          <Overlay><ProfileCompletionPrompt /></Overlay>
+          <Overlay><MandatoryAgreementGate /></Overlay>
+          <Overlay><UpdatePopup /></Overlay>
+          {/* The last three days before a social-media month's renewal date: a countdown and the
+              month's work report for the salesperson who sold it, once a day. */}
+          {user.role === "sales_member" && <Overlay><SmmRenewalPopup /></Overlay>}
+          {/* 11 AM and 5 PM: everybody on a social-media month's team updates their posts (2026-10-05).
+              It decides for itself who holds a seat — see utils/smmStatusCheck. */}
+          {user.role.startsWith("tech_") && !user.externalCreator && <Overlay><SmmStatusCheckPopup /></Overlay>}
+        </Suspense>
       </div>
     </div>
   );

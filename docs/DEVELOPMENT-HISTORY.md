@@ -4,6 +4,21 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (midday) — Blank pages in a Team Lead login: "App Update Available" for good
+
+**Asked** (owner): after binding the accounts, every page of the lead login is blank with "App update available", and Reload Page changes nothing. Solve it and everything like it.
+
+**What it was.** Not the link: a linked lead's pages all open with made-up data. Every address that is no file was answered with the app's own page, `/assets/…` too, under the header "keep for a year". A part of the
+app asked for in the wrong second of a deployment (there were many on 23–24 Dec, and the update banner makes people reload in the first minute) was therefore kept by that browser as a web page, and a reload does
+not ask again for such a file. Reproduced in Chromium and WebKit; the browser of the owner's try itself was not seen. On top of it one page's failure stayed on the screen for every other page.
+
+**Now.** `api/gone.ts` answers 404 + `no-store` for a missing `/assets/` or `/dts-money/` file (first two rewrites in `vercel.json`). `services/deploymentReload.fetchMissingPart`: a reload; still missing, the kept copies
+that are web pages are fetched anew (`cache: "reload"`) and the page reloaded; then the person is told ("This Page Did Not Load"). `ErrorBoundary` uses the same, forgets a failure on the next page (`resetKey`) and knows
+Safari's words. Each overlay in `AppLayout` has a boundary of its own (one that failed took the check-in popup and calls with it). A script inside `index.html` does the same for the app's first files, which
+otherwise leave an empty screen. Without internet nothing is reloaded any more.
+
+**Tested.** `missingPartDec24` (8); the real app with made-up data on a server that misbehaves as the old one did, Chromium and WebKit: a kept page, a kept start file, a part gone for good.
+
 ## 2026-12-24 (afternoon) — "Hey Nidhi" outside the app: the page's half, and an Android app not built yet
 
 **Asked** (owner): "Hey Nidhi" must work outside the app too, like "OK Google".

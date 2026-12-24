@@ -187,6 +187,10 @@ Key architectural facts:
   `services/appUpdate.ts` polls it, `AppUpdateBanner` offers or applies it, and `holdUpdates()`
   blocks auto-reload while the AI generator is open. A chunk that a new version took away is recovered by one reload
   (`services/deploymentReload`, both entries).
+- **A part of the app that did not come** (2026-12-24). `/assets/*` and `/dts-money/*` are kept a year by the browser, so a missing one must never be answered
+  with the page: the first two rewrites lead to `api/gone.ts` (404, `no-store`; a function's header wins over `vercel.json`). DTS-OS repairs itself: `fetchMissingPart` = reload →
+  mend the kept copies (`cache: "reload"`) and reload → tell the person; `index.html` carries the same for its first files. `ErrorBoundary resetKey` = the page's address; each overlay
+  has its own boundary under ONE Suspense (they must appear together, the check-in first).
 - **Two entries, one build (2026-12-22).** `index.html` → `src/main.tsx` (DTS-OS) and `money.html` → `src/money/main.tsx` (the DTS Money phone app).
   Which one an address opens is decided by the host in `vercel.json`; the plugin `moneyAddress()` in `vite.config.ts` does the same for `/money` in dev.
 
@@ -203,6 +207,7 @@ DTS-OS/
 │   ├── order-chat.ts          ← client-chat guest token, push registration, alerts, review mirror
 │   ├── onboarding.ts          ← hiring-link actions; creates the employee account
 │   ├── staff-account.ts       ← an admin changes a staff login (2026-10-18)
+│   ├── gone.ts                ← 404 for a missing /assets/ or /dts-money/ file, never kept (2026-12-24)
 │   ├── money.ts               ← the money book's news: tell / test (ID token) + two daily notices (cron; 2026-12-22)
 │   ├── money-ai.ts            ← Nidhi, the AI of the money book: one-time talk keys, written answers (2026-12-23)
 │   └── devos.ts               ← the Development OS server: actions (ID token) + its tick (cron, CRON_SECRET; 2026-10-18)
