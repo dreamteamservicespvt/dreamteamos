@@ -40,6 +40,8 @@
 .nd-face video { opacity: 0; transition: opacity 0s linear .34s; }
 .nd-face video[data-on] { z-index: 1; opacity: 1; transition: opacity .34s ease; }
 /* Her lips: over every film, at their place in it (`lips.ts`). */
+.nd-face > .nd-talks { z-index: 3; opacity: 0; transition: opacity .22s ease; }
+.nd-face > .nd-talks[data-on] { opacity: 1; transition: opacity .1s linear; }
 .nd-face > .nd-lips { z-index: 2; object-fit: fill; }
 .nd-face img[data-breathes] { animation: nd-breathe 2.7s ease-in-out infinite alternate; transform-origin: 50% 70%; }
 @keyframes nd-breathe { to { transform: scale(1.011); } }

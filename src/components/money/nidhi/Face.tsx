@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ONCE, STILL, clipOf, filmOf, filmReady, wantsStill, type Clip } from "@/components/money/nidhi/clips";
 import { PART_STYLE, frameAt, lipsOn, type Lips } from "@/components/money/nidhi/lips";
+import { talkOn, type Talker } from "@/components/money/nidhi/talk";
 import { useMoneyTheme, useOverClock } from "@/components/money/theme";
 import type { Mood } from "@/services/nidhi/nidhi";
-import type { Levels } from "@/services/nidhi/sound";
+import type { Heard, Levels } from "@/services/nidhi/sound";
 
 /**
- * Nidhi, seen. Each mood is a short film that begins and ends in the same pose, so one melts into the next. While she speaks, a quiet film goes on and
- * her lips are drawn over it, following her voice (`lips.ts`). Until a film is here, or where none is wanted, the photo is there, and her lips on it all
+ * Nidhi, seen. Each mood is a short film that begins and ends in the same pose, so one melts into the next. While her voice is heard she is made of
+ * pictures of herself speaking, chosen by that voice (`Talk`, `talk.ts`): the whole face speaks. Until those have come, and where they cannot be drawn, a quiet
+ * film goes on and her lips alone are drawn over it (`Mouth`, `lips.ts`). Until a film is here, or where none is wanted, the photo is there, and her lips on it all
  * the same. Only where lips cannot be drawn does she have the films in which she speaks by herself, for as long as her voice is heard.
  */
 export default function Face({ mood, levels, soon = [] }: { mood: Mood; levels: () => Levels; /** Films that are needed next: fetched before the others. */ soon?: Clip[] }) {
@@ -17,15 +19,19 @@ export default function Face({ mood, levels, soon = [] }: { mood: Mood; levels: 
   const [voiced, setVoiced] = useState(true);
   const [over, setOver] = useState<Clip | null>(null);
   const [lips, setLips] = useState(false);
+  /** The speaking face: how often it was begun anew, whether it can be drawn, whether it covers the films now. */
+  const [talk, setTalk] = useState({ round: 0, on: false });
+  const [covered, setCovered] = useState(false);
   const reel = useRef(new Map<Clip, HTMLVideoElement>());
-  const wanted = clipOf(mood);
+  const wanted = clipOf(mood), wantedNow = useRef(wanted);
+  wantedNow.current = wanted;
   /** Her hands have greeted, and she may still be speaking: her greeting is longer than the film of it. */
   const greeted = mood === "hello" && over === "hello";
   const speaks = greeted || wanted === "calm" || wanted === "lively";
 
   // A film that is played once has been seen: until the mood changes she looks on.
   useEffect(() => { setOver(null); }, [mood]);
-  const clip: Clip = speaks ? (lips ? "idle" : !voiced ? "listen" : greeted ? "calm" : wanted) : over === wanted ? "idle" : wanted;
+  const clip: Clip = covered ? "idle" : speaks ? (talk.on || lips ? "idle" : !voiced ? "listen" : greeted ? "calm" : wanted) : over === wanted ? "idle" : wanted;
 
   useEffect(() => {
     if (!speaks) { setVoiced(true); return; }
@@ -57,11 +63,18 @@ export default function Face({ mood, levels, soon = [] }: { mood: Mood; levels: 
   // What stands in while its film is not here yet.
   const shown = films.includes(clip) ? clip : films.includes("listen") ? "listen" : films.includes("idle") ? "idle" : null;
   const drawn = useCallback(() => setLips(true), []);
+  const covers = useCallback((on: boolean) => {
+    setCovered(on);
+    // She spoke over a film that is played once: it does not begin when she is done.
+    if (on) setOver((o) => o ?? (ONCE.has(wantedNow.current) ? wantedNow.current : o));
+  }, []);
+  const can = useCallback((on: boolean) => setTalk((t) => (on ? { ...t, on } : { round: t.round + 1, on: false })), []);
   return (
     <div className="nd-face" aria-hidden="true">
       <img src={STILL} alt="" decoding="async" draggable={false} data-breathes={shown || lips ? undefined : ""} />
       {films.map((c) => <Film key={c} clip={c} on={c === shown} reel={reel.current} onOver={() => setOver(c)} />)}
-      <Mouth clip={shown} reel={reel.current} levels={levels} onReady={drawn} />
+      {!still && films.length > 1 && talk.round < 4 && <Talk key={talk.round} clip={shown} reel={reel.current} levels={levels} onCan={can} onCover={covers} />}
+      {!talk.on && <Mouth clip={shown} reel={reel.current} levels={levels} onReady={drawn} />}
     </div>
   );
 }
@@ -79,6 +92,51 @@ export function useWallAbove(box: HTMLElement | null, lowBelow: number, on: bool
     return () => watch.disconnect();
   }, [box, lowBelow]);
   useOverClock(on && box ? (low ? GROUND : WALL)[theme] : "");
+}
+
+/** Speech has holes: only after so long without her voice does she come to rest, and so long it takes. */
+const HOLE_MS = 380, REST_MS = 320;
+/** She speaks: the whole face, over the films, for as long as her voice is heard. The film underneath waits at its beginning, in the pose she comes to rest in. */
+function Talk({ clip, reel, levels, onCan, onCover }: { clip: Clip | null; reel: Map<Clip, HTMLVideoElement>; levels: () => Levels; onCan: (on: boolean) => void; onCover: (on: boolean) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const now = useRef({ clip, levels });
+  now.current = { clip, levels };
+  useEffect(() => {
+    const el = canvas.current!;
+    let gone = false, next = 0, talker: Talker | null = null, voice: Heard | null = null, heard = 0, since = 0, on = false, waits = false;
+    const cover = (is: boolean) => { if (on === is) return; on = is; if (is) el.dataset.on = ""; else delete el.dataset.on; onCover(is); };
+    const step = (t: number) => {
+      next = requestAnimationFrame(step);
+      if (talker!.lost()) { cover(false); cancelAnimationFrame(next); onCan(false); return; }
+      const v = now.current.levels().voice;
+      if (v?.goes()) {
+        if (v !== voice || !on) { if (!on) { talker!.begin(); since = t; } voice = v; }
+        heard = t;
+      }
+      if (!voice) return;
+      const quiet = t - heard, leave = Math.min(1, Math.max(0, (quiet - HOLE_MS) / REST_MS));
+      const film = now.current.clip ? reel.get(now.current.clip) : undefined;
+      if (leave === 1) {
+        voice = null; waits = false;
+        void film?.play().catch(() => undefined);
+        cover(false);
+        return;
+      }
+      const of = voice;
+      if (talker!.draw(of.at(), (at) => of.shape(at), leave)) cover(true);
+      if (on && film && t - since > 400) {
+        if (!film.paused) film.pause();
+        if (!waits) { waits = true; try { film.currentTime = 0; } catch { /* not loaded yet */ } }
+      }
+    };
+    void talkOn(el).then((made) => {
+      if (gone) { made?.close(); return; }
+      if (!made) return;
+      talker = made; onCan(true); next = requestAnimationFrame(step);
+    });
+    return () => { gone = true; cancelAnimationFrame(next); talker?.close(); if (on) onCover(false); };
+  }, [reel, onCan, onCover]);
+  return <canvas ref={canvas} className="nd-talks" width={720} height={1088} />;
 }
 
 /** Her lips, over whatever film is on: there while her voice is heard, gone a moment after it. */

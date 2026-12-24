@@ -18,7 +18,7 @@ export function useAppLock(uid: string) {
   const armed = !!lock && lock.way !== "off";
   const [locked, setLocked] = useState(() => armed && isLockedAfter(lastSeen(), Date.now(), lockAfter()));
   // `left` starts from what was kept: the page may be loading itself again while nobody is looking.
-  const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0, hid: 0 });
+  const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0, hid: 0, owed: false });
   /** Somebody opened the lock since the app was started: not only a page that loaded itself again, and not a lock that was only chosen or changed. */
   const [proved, setProved] = useState(false);
   now.current.locked = locked;
@@ -28,7 +28,7 @@ export function useAppLock(uid: string) {
   const shut = useCallback((away?: boolean) => { passing.set(SEEN, null); setInFront(away !== true); setLocked(true); }, []);
   const unlock = useCallback(() => {
     const at = Date.now();
-    Object.assign(now.current, { left: at, touched: at, opened: at });
+    Object.assign(now.current, { left: at, touched: at, opened: at, owed: false });
     passing.set(SEEN, String(at));
     setLocked(false);
   }, []);
@@ -47,6 +47,8 @@ export function useAppLock(uid: string) {
       if (document.visibilityState === "hidden") {
         // In the phone's list of open apps the picture of this one shows no figures.
         if (isPhone) root.dataset.cover = "";
+        // A lock that is due stays due: leaving once more does not begin the time away anew.
+        if (state.owed) return;
         if (!state.locked) seen();
         state.hid = Date.now();
         return;
@@ -56,8 +58,10 @@ export function useAppLock(uid: string) {
       const at = Date.now(), yes = phoneSaidYes(), known = yes >= state.hid && yes <= at;
       const due = !state.locked && Math.abs(at - (known ? yes : state.opened)) > JUST_OPENED_MS && isLockedAfter(known ? yes : state.left, at, lockAfter());
       const asked = due && openQuestion();
+      state.owed = !!asked;
       if (asked) {
         root.dataset.cover = "";
+        passing.set(SEEN, null); // nor does a page that loads itself again meanwhile
         void asked.then(() => { if (!gone && document.visibilityState === "visible") onSight(); });
         return;
       }
@@ -68,7 +72,7 @@ export function useAppLock(uid: string) {
     let noted = 0;
     const onTouch = () => {
       state.touched = Date.now();
-      if (!state.locked && state.touched - noted > 5000) { noted = state.touched; passing.set(SEEN, String(noted)); }
+      if (!state.locked && !state.owed && state.touched - noted > 5000) { noted = state.touched; passing.set(SEEN, String(noted)); }
     };
     const idle = setInterval(() => {
       // Talking with Nidhi, nobody touches the phone. She stops by herself when nobody is there (`services/nidhi`).

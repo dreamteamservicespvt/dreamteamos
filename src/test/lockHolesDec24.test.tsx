@@ -65,6 +65,21 @@ describe("a question to the phone does not hold the lock open", () => {
       cleanup(); sessionStorage.clear(); h.yesAt = 0;
     }
   });
+  it("still open, and the app is left and touched meanwhile: the lock stays due, also for a page that loads itself again", async () => {
+    keepLockAfter(5);
+    const app = await opened();
+    keepLockAfter(5);
+    let end!: () => void;
+    h.open = new Promise<void>((r) => { end = r; });
+    await go("hidden"); vi.advanceTimersByTime(6 * 60_000); await go("visible");
+    fireEvent.pointerDown(document.body);
+    await go("hidden");
+    expect(sessionStorage.getItem("dts.money.seen")).toBeNull();
+    await act(async () => { h.open = null; end(); });
+    vi.advanceTimersByTime(4000);
+    await go("visible");
+    expect(app.current.locked).toBe(true);
+  });
 });
 
 it("only opening the lock proves somebody: choosing or changing one does not", async () => {

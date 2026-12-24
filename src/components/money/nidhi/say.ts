@@ -21,7 +21,7 @@ const now = (next: Line | null) => { if (line !== next) { line = next; tell(); }
 export const lineNow = (): Line | null => line;
 export const isQuiet = (): boolean => quiet;
 export const watchSay = (w: () => void) => { watchers.add(w); return () => { watchers.delete(w); }; };
-export const sayLevels = (): Levels => ({ me: 0, her: voice?.level() ?? 0, mouth: voice?.mouth?.() });
+export const sayLevels = (): Levels => ({ me: 0, her: voice?.level() ?? 0, mouth: voice?.mouth?.(), voice: voice?.at ? voice : undefined });
 
 /** The loudspeaker wakes a moment after the tap. A phone call, or the phone's own lock, can have taken it since. */
 async function speaker(): Promise<AudioContext | null> {

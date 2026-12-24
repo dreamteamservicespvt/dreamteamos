@@ -178,12 +178,20 @@ export class Mic {
 }
 
 /** What moves with the talk: how loud each of the two is, 0 to 1, and what her mouth does this moment (absent: nobody knows). */
-export interface Levels { me: number; her: number; mouth?: MouthShape }
+export interface Levels { me: number; her: number; mouth?: MouthShape; /** Her voice itself, for whoever has to know what comes next (`talk.ts`). */ voice?: Heard }
+export interface Heard {
+  /** The second of the sound that is seen now. */
+  at(): number;
+  /** Her mouth at any second of it, as far as it has come. */
+  shape(at: number): MouthShape;
+  /** Something of her is still to be heard after now. */
+  goes(): boolean;
+}
 /** Lips are seen a little before they are heard, as with people. */
 const AHEAD = 0.045;
 
 /** Her voice: pieces played one after the other without a gap, and silent at once when somebody speaks over her. */
-export class Voice {
+export class Voice implements Heard {
   private readonly out: GainNode;
   private readonly ear: AnalyserNode;
   private readonly wave: Uint8Array<ArrayBuffer>;
@@ -232,8 +240,8 @@ export class Voice {
     const node = this.ctx.createBufferSource();
     node.buffer = buffer;
     node.connect(this.out);
-    // The first piece waits a moment, so that a late second one leaves no hole.
-    const at = Math.max(this.ctx.currentTime + (this.sounding() ? 0 : 0.07), this.until);
+    // The first piece waits a moment: a late second one leaves no hole, and her face knows what is coming.
+    const at = Math.max(this.ctx.currentTime + (this.sounding() ? 0 : 0.12), this.until);
     node.start(at);
     // Another sentence begins: nothing of the last one belongs to its first syllable.
     if (at > this.until + 0.02) this.reader.fresh();
@@ -283,8 +291,10 @@ export class Voice {
     return Math.min(1, Math.sqrt(sum / this.wave.length) * 4.5);
   }
   /** Her mouth at what comes out of the loudspeaker this moment (a phone plays what it was given a good while later, wireless earphones later still). */
-  mouth(): MouthShape {
-    const late = this.ctx.outputLatency || this.ctx.baseLatency || 0, t = this.ctx.currentTime - Math.min(0.5, late) + AHEAD;
+  mouth(): MouthShape { return this.shape(this.at()); }
+  at(): number { return this.ctx.currentTime - Math.min(0.5, this.ctx.outputLatency || this.ctx.baseLatency || 0) + AHEAD; }
+  goes(): boolean { return this.at() < this.until && !this.stands(); }
+  shape(t: number): MouthShape {
     for (let i = this.mouths.length - 1; i >= 0; i--) if (t >= this.mouths[i].at) return shapeAt(this.mouths[i].track, t - this.mouths[i].at);
     return { open: 0, wide: 0 };
   }

@@ -4,6 +4,25 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (noon) — Nidhi speaks with her whole face; the last holes in the app's lock
+
+**Asked** (owner, with a picture from the phone): the lip-sync is not good at all, not natural. And: be the finder of bugs and mistakes, and solve them.
+
+**Why it looked wrong.** Only a patch of mouth and chin was drawn over a quiet film: jaw, cheeks, eyes and head stood still while the lips moved.
+
+**Now.** While her voice is heard she is made of 423 real pictures of herself speaking. `utils/talkingFace` looks for the stretches whose mouth does what the voice asks for (`mouthShape`) and whose head,
+eyes and lids go on from one another; `components/money/nidhi/talk` bends one into the next with the 478 points of her face. `Voice` got a clock and the shapes still to come (`Levels.voice`). The old lips stay
+until the pack (`public/dts-money/talk/1`, 11.7 MB) has come, and where it cannot.
+
+**Found on the way.** Choosing pictures by the films' own sound looks real and is out of time (r = 0.4): not used. 58 pictures with a pained look were taken out. She blinked every 0.6 s, since the footage is full
+of blinks: no second one within 66 pictures. In the folder of her films the pack would have made the worker throw the films away: it has its own place.
+
+**The lock.** A security review found: keys typed on a pad under the lock, a changed lock counting as an opened one, a question left open at the phone holding the lock open, and (after the first repair) that leaving
+the app once more meanwhile began the time away anew. All closed, a test for each (`lockHolesDec24`).
+
+**Tested.** Page tests of money, Nidhi and the lock 285 of 285, the rules' tests, typecheck 0, build. Driven in Chrome in the real welcome screen with sound (median 17 ms between pictures drawn, on a processor only);
+the drawing alone also in the Safari engine (this computer's has no sound). **Not tried:** a real phone.
+
 ## 2026-12-24 (late morning) — The app's lock made easy; three security points
 
 **Asked** (owner, after trying on the phone): the face lock is irritating, confusing and slow; learn the face properly first; "face, thumb or PIN, whichever works".

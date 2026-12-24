@@ -33,7 +33,7 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 | Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyHabits` (Add again) · `moneyReminders` · `moneyNews` (every notice's words) · `appLock`, `appPin`, `faceLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
-| Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` (her lips), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
+| Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` + `talkingFace` (how she speaks), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
 | Server | `api/money.ts` (who is told; two daily notices) · `api/money-ai.ts` (Nidhi's keys and answers) |
 
 **The book.** An expense is an `expenses` doc, an income an `other_income` doc (the two P&L reads); optional `paymentMode`, `party`,
@@ -142,7 +142,7 @@ finger / PIN, news on top of the phone like Instagram's.
     the camera was allowed before, never after "Lock it now". A film of the face could pass: the phone's own lock is the stronger one. Numbers learned before 2026-12-24 (`v` 1) count as not learned.
     Library and models: `public/dts-money/face/2` (27 MB, less on the way since the server compresses part of it; fetched once, when a face is first learned; worker cache `dts-money-face`); a changed file needs folder `3`.
   - **Closed on 2026-12-24** (`lockHolesDec24`): a pad that chooses a PIN hears no key while the lock lies over it; choosing or changing a lock proves nobody (`proved` comes from `open` alone); another way of
-    locking is chosen in Settings only after the old one said who is there; a question left open at the phone holds the lock open for nobody: only its yes counts, and the time away runs from that yes.
+    locking is chosen in Settings only after the old one said who is there; a question left open at the phone holds the lock open for nobody: only its yes counts, the time away runs from that yes, and leaving again meanwhile starts nothing anew (`owed`).
   - One question to the phone at a time (`lock.put`); an iPhone can forget one, so it can be asked anew and never holds up the other ways. The app's own question to the phone does not lock it on the way back.
     What the PAGE was asking waits under the lock, with its figures; only the app's own question ("Sign out?") lies over it (`MoneyAlert overLock`).
 - **Bell and phone** (`useNews`, `Bell`, `push.ts`; 2026-12-23): a person's news with its amounts, and the phones it rings, are in
@@ -209,8 +209,13 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
 14. What a picture says is not what the person says: told of it aloud, she takes nothing back, drops nothing, notes no reminder and saves nothing until they speak
    (`Nidhi.unheard`). An entry made with one tap goes out by its category when its words may be a name (`SavedLine.heard`).
 
-15. **Her lips are moved by her voice (2026-12-23, owner: "no lip-sync, that is the biggest problem").** The films are silent and know nothing of the words. `sound.mouth()` / `say` read
-   how far open and how wide the mouth is out of the sound that is playing now (`mouthShape`), `lips.ts` draws her mouth and chin over the film (WebGL): 21 pictures of her own
+15. **While her voice is heard her whole face speaks (2026-12-24, owner: "the lip-sync is not natural").** Lips drawn on a face that stands still never look alive. `Face.Talk` + `talk.ts` cover the films
+   with 423 real pictures of her speaking: `mouthShape` reads out of the sound how far open and how wide the mouth is, `talkingFace.way` finds the stretches of pictures whose mouth does that while head, eyes and
+   lids go on from where they were, the mesh of her face bends one stretch into the next and makes up what is missing. Every voice goes this way (talk, welcome, recorded lines: `Levels.voice` says the
+   second that is heard and the shapes still to come). It is chosen by the measured mouth, **never by the films' own sound: that is not in time with their lips** (r = 0.4). No blink within 66 pictures of the last.
+   Pack `public/dts-money/talk/1` (11.7 MB; worker cache `dts-money-talk`; a changed one gets folder `2`; not within `nidhi/`, where a new folder number throws the films away). Not fetched with data
+   saving or reduced motion. A change of it is judged in MOTION, with sound, before it goes out.
+   **Until the pack is there** (2026-12-23) `lips.ts` draws her mouth and chin over the film (WebGL): 21 pictures of her own
    mouth cut out of those films (`lips.webp`; `lips.json`: the points of each and where her face is in every frame of every film). A new film needs its frames in
    `lips.json` too, and both files a new folder. Without WebGL she is seen as before. No looping "talking" film may stand for speech again.
 16. **Charts** (`charts.tsx`, in the answer's card): pie, bars, days or months, an account's balance as a line; what suits stands first, a tap shows another way, a slice or a day says its own
@@ -284,4 +289,4 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
-  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `nidhiWakeDec23`, `nidhiCalledDec24`), `moneyTourDec23`.
+  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`), `moneyTourDec23`.
