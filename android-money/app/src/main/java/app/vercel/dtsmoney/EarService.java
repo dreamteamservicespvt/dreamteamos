@@ -1,6 +1,7 @@
 package app.vercel.dtsmoney;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -48,6 +49,8 @@ public final class EarService extends Service {
   private final AudioManager.AudioRecordingCallback watch = new AudioManager.AudioRecordingCallback() {
     @Override public void onRecordingConfigChanged(List<AudioRecordingConfiguration> all) { look(all); }
   };
+  /** Android gives the number of its own hotword (`HOTWORD`) to apps, and no name for it: that is all lint says here. */
+  @SuppressLint("WrongConstant")
   private void look(List<AudioRecordingConfiguration> all) {
     boolean any = false;
     for (AudioRecordingConfiguration c : all) if (c.getClientAudioSessionId() != mine && c.getClientAudioSource() != HOTWORD) any = true;
