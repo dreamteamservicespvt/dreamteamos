@@ -66,6 +66,31 @@ body { touch-action: pan-x pan-y; overscroll-behavior: none; }
 .mn-look-box { padding: 16px 16px 18px; }
 .mn-field small.mn-look-said { margin-top: 4px; color: var(--mn-ink); }
 @keyframes mn-look { to { transform: rotate(1turn); } }
+/* Four dots and ten keys. The keys take their size from the height there is, so the whole pad is on the screen of the smallest phone. */
+.mn-gate-in.is-pad .mn-gate-top, .mn-gate[data-pad] .mn-gate-top { padding-block: 5cqh 12px; justify-content: center; }
+.mn-gate[data-pad] h1, .mn-gate-in.is-pad h1 { margin-top: 0; font-size: 26px; }
+.is-pad .mn-look { --look: clamp(76px, 15cqh, 124px); gap: 8px; border: 0; padding: 0; background: none; color: inherit; font: inherit; }
+.is-pad .mn-look > p { font-size: 16px; }
+.mn-look.is-again .mn-app-icon { margin: calc((var(--look) - 72px) / 2); }
+button.mn-look.is-again .mn-look-ring { border-radius: 50%; box-shadow: inset 0 0 0 2px var(--mn-sep); color: var(--mn-tint); transition: transform .18s var(--mn-ease); }
+button.mn-look.is-again:active .mn-look-ring { transform: scale(.95); transition-duration: 0s; }
+/* Two lines of room, or the keys would move under the finger when it says something. */
+.mn-pad-line { display: grid; align-content: center; min-height: 42px; max-width: 34ch; margin-top: 4px; font-size: 15px; line-height: 1.36; text-align: center; text-wrap: balance; color: var(--mn-ink2); }
+.mn-pad-line.is-wrong { font-weight: 600; color: var(--mn-down); }
+.mn-pad { --k: clamp(46px, 10.4cqh, 76px); display: grid; justify-items: center; gap: clamp(12px, 2.6cqh, 24px); margin-top: clamp(8px, 2.6cqh, 26px); }
+.mn-pad-dots { display: flex; gap: 22px; }
+.mn-pad-dots i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--mn-ink2); transition: background-color .12s ease, transform .16s var(--mn-ease); }
+.mn-pad-dots i[data-on] { background: var(--mn-tint-mark); box-shadow: none; transform: scale(1.08); }
+.mn-pad[data-wrong] .mn-pad-dots { animation: mn-shake .4s ease; }
+.mn-pad[data-wrong] .mn-pad-dots i { background: var(--mn-down-mark); box-shadow: none; }
+.mn-pad-keys { display: grid; grid-template-columns: repeat(3, var(--k)); gap: clamp(7px, 1.7cqh, 15px) clamp(16px, 7cqi, 30px); }
+.mn-pad-keys button { display: grid; place-items: center; width: var(--k); height: var(--k); padding: 0; border: 0; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink); font-size: calc(var(--k) * .42); font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background-color .28s ease, transform .2s var(--mn-ease); }
+.mn-pad-keys button:active { background: var(--mn-hold); color: #fff; transform: scale(.95); transition-duration: 0s; }
+.mn-pad-keys .is-sign { background: none; }
+.mn-pad-keys button[data-test="unlock"] { color: var(--mn-tint); }
+.mn-pad-keys .is-sign:disabled { opacity: 0; }
+@keyframes mn-shake { 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .mn-pad[data-wrong] .mn-pad-dots { animation: none; } }
 /* The keyboard is up, or the phone lies on its side: what is typed stays in sight, the picture makes room. */
 @container gate (max-height: 520px) {
   .mn-gate-in { padding-top: calc(env(safe-area-inset-top) + 16px); }
@@ -75,6 +100,8 @@ body { touch-action: pan-x pan-y; overscroll-behavior: none; }
   .mn-gate-top > h1 { margin-top: 10px; font-size: 22px; }
   .mn-gate-form, .mn-steps { margin-top: 14px; }
   .mn-look { --look: 96px; gap: 6px; }
+  .is-pad .mn-look { --look: 60px; }
+  .is-pad .mn-look.is-again .mn-app-icon { width: 48px; height: 48px; margin: 6px; }
 }
 @media (min-width: 640px) {
   .mn-gate-in { justify-content: center; }

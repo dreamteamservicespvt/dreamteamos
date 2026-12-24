@@ -19,7 +19,8 @@ import type { AppUser } from "@/types";
 import Bell from "@/money/Bell";
 import Gate, { BigButton, Words } from "@/money/Gate";
 import Install from "@/money/Install";
-import { Lock, LockSetup, type Who } from "@/money/LockScreen";
+import { Lock, LockSetup } from "@/money/LockScreen";
+import { LockMore, missingWays, type LockStep, type Who } from "@/money/LockSteps";
 import Me from "@/money/Settings";
 import SignIn from "@/money/SignIn";
 import { isInstalled, isPhone, kept, passing } from "@/money/device";
@@ -80,13 +81,22 @@ const Splash = () => <div className="mn-splash" role="status" aria-label={`Openi
 
 /** The login stands, but who it is could not be read: no reason to ask for the password again. It tries by itself when the internet is back. */
 function Unread() {
+  const { ask, question } = useQuestion();
+  const [going, setGoing] = useState(false);
   useEffect(() => {
     const again = () => window.location.reload();
     window.addEventListener("online", again);
     return () => window.removeEventListener("online", again);
   }, []);
-  return <Gate title="Could not open the book" text="The internet is too slow, or not there. You are still signed in." test="unread" foot={<BigButton onClick={() => window.location.reload()}>Try again</BigButton>}
-    row={<button type="button" className="mn-link" onClick={() => void signOut(auth)}>Sign out</button>} />;
+  // The same way out as everywhere: the phone stops ringing, and the lock and the copy of the book go too.
+  const out = () => { const uid = auth.currentUser?.uid; if (uid) void leave(uid, ask, () => setGoing(true)); else void signOut(auth); };
+  return (
+    <>
+      <Gate title="Could not open the book" text="The internet is too slow, or not there. You are still signed in." test="unread" foot={<BigButton onClick={() => window.location.reload()}>Try again</BigButton>}
+        row={<button type="button" className="mn-link" disabled={going} onClick={out} data-test="unread-out">Sign out</button>} />
+      <MoneyAlert question={question} />
+    </>
+  );
 }
 
 const Leaving = () => <div className="mn-leaving" role="status" data-test="leaving"><p>Signing out…</p></div>;
@@ -108,9 +118,13 @@ const leadsSomewhere = (): boolean => /[?&](entry|add|do|ask)=/.test(window.loca
 
 function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPart | "gone" | null }) {
   const who = useMemo<Who>(() => ({ uid: user.uid, name: user.name ?? "", email: user.email ?? "" }), [user.uid, user.name, user.email]);
-  const { lock, locked, inFront, open, shut, change, again } = useAppLock(user.uid);
+  const { lock, locked, proved, inFront, open, shut, change, again } = useAppLock(user.uid);
   const { ask, question } = useQuestion();
   const [askedPush, setAskedPush] = useState(() => !!kept.get(ASKED_PUSH) || pushState() !== "off");
+  // The easy ways to open it, for whoever had the lock before they were there: once, and only to somebody who has just opened it.
+  const [more, setMore] = useState<LockStep[] | null>(null);
+  useEffect(() => { if (!kept.get(ASKED_MORE)) void missingWays(user.uid).then(setMore); }, [user.uid]);
+  const enough = () => { kept.set(ASKED_MORE, "1"); setMore(null); };
   const [going, setGoing] = useState(false);
   const goOut = useCallback(() => void leave(user.uid, ask, () => setGoing(true)), [user.uid, ask]);
   useUpdates(locked);
@@ -136,7 +150,8 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
   } : undefined), [phase, here, end]);
 
   if (welcome && phase === "hello" && !locked) return here ? <here.Hello name={user.name} onDone={tour.begin} onLater={lock ? tour.later : undefined} /> : <Splash />;
-  if (!lock) return <LockSetup guide={guide("lock")} who={who} onPhone={again} onChoose={change} />;
+  if (!lock) return <LockSetup guide={guide("lock")} who={who} onPhone={() => { enough(); again(); }} onChoose={(to) => { enough(); change(to); }} />;
+  if (!locked && proved && !hurried && lock.way !== "off" && more?.length) return <LockMore who={who} steps={more} onDone={() => { enough(); again(); }} />;
   // Offered to whoever has opened the lock, not to somebody who found the phone.
   if (!locked && !askedPush) return <AskPush guide={guide("news")} uid={user.uid} onDone={() => { kept.set(ASKED_PUSH, "1"); setAskedPush(true); }} />;
   /** While her last question is on the screen the book is fetched behind it: after "Continue" it is there, not on its way. */
@@ -160,7 +175,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
   );
 }
 
-const ASKED_PUSH = "dts.money.askedPush";
+const ASKED_PUSH = "dts.money.askedPush", ASKED_MORE = "dts.money.askedMore";
 
 /** Asked in our own words first: the phone's own question comes once, and a "no" there can only be taken back in its settings. */
 function AskPush({ uid, onDone, guide }: { uid: string; onDone: () => void; guide?: TourStep }) {
@@ -202,8 +217,8 @@ const TAKEN = "dts.money.taken";
 /** After that long the same version is tried once more: the last time the line may have been too slow for it. */
 const TRY_AGAIN_MS = 10 * 60_000;
 const tookLately = (version: string): boolean => { const [v, at] = (passing.get(TAKEN) ?? "").split("@"); return v === version && Date.now() - Number(at) < TRY_AGAIN_MS; };
-/** A password half typed at the lock. (React keeps `defaultValue` level with what is typed, so the general check does not see it.) */
-const isTyping = (): boolean => [...document.querySelectorAll<HTMLInputElement>("[data-lock] input[type=password]")].some((field) => !!field.value);
+/** A password or a PIN half typed at the lock. (React keeps `defaultValue` level with what is typed, so the general check does not see it.) */
+const isTyping = (): boolean => [...document.querySelectorAll<HTMLInputElement>("[data-lock] input[type=password]")].some((field) => !!field.value) || !!document.querySelector("[data-lock] [data-typed]:not([data-typed='0'])");
 
 /**
  * A new version is taken by itself when nobody is looking: the app is in the background, or locked with nothing open behind the lock and nobody

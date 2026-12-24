@@ -9,17 +9,19 @@ export const AppIcon = ({ size = 84 }: { size?: number }) => <img className="mn-
  * One screen that asks one thing (install, sign in, the lock, the alerts): what it is about on top, the answer under the thumb. Small print stands above the
  * button, to be read before it is tapped, and under it is one row (`row`) at most: so the button is at the same place on every screen.
  */
-export default function Gate({ icon, title, text, children, foot, row, test, guide }: {
+export default function Gate({ icon, title, text, children, foot, row, test, guide, pad }: {
   icon?: React.ReactNode; title: string; text?: React.ReactNode; children?: React.ReactNode; foot?: React.ReactNode; /** The other way: "Not now". */ row?: React.ReactNode; test?: string;
   /** The first time on this phone Nidhi stands where the sign is (`tour.ts`). */
   guide?: TourStep;
+  /** Digits are typed here: no sign on top, the keys take its room. */
+  pad?: boolean;
 }) {
   useLayoutEffect(() => (guide ? standAt(guide) : undefined), [guide]);
   return (
-    <div className="mn mn-gate" data-test={test} data-guide={guide}>
+    <div className="mn mn-gate" data-test={test} data-guide={guide} data-pad={pad || undefined}>
       <div className="mn-gate-in">
         <div className="mn-gate-top">
-          {!guide && (icon ?? <AppIcon />)}
+          {!guide && !pad && (icon ?? <AppIcon />)}
           <h1>{title}</h1>
           {text && <p className="mn-gate-text">{text}</p>}
           {children}

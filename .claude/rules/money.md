@@ -30,7 +30,7 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 
 | Layer | Files |
 |---|---|
-| Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyHabits` (Add again) · `moneyReminders` · `moneyNews` (every notice's words) · `appLock`, `faceLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
+| Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyHabits` (Add again) · `moneyReminders` · `moneyNews` (every notice's words) · `appLock`, `appPin`, `faceLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
 | Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` (her lips), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
@@ -79,7 +79,7 @@ app, at, who); whether it agrees is worked out each time. **The statement is rea
 password never kept.** The reader knows no bank by name; it trusts the running balance. A scanned PDF cannot be read and says so.
 
 **Usual bills (2026-12-22).** `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
-alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`app_settings/money_bills`, field `m2026-12`, written by `api/money`).
+alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`billsAside` on an account, "2026-12|Rent|office rent": only the admins can read those; `api/money` reads it too).
 
 **Offline.** An entry saved without internet is on the phone at once and goes up later (`sendOrKeep`); the page says so. Its news is written into
 `localStorage` `dts.money.outbox` BEFORE the entry is sent (`holdMoneyNews`; somebody who saves and closes the app has still told the others), goes out
@@ -129,18 +129,20 @@ finger / PIN, news on top of the phone like Instagram's.
   slow line and then opens what it has, draws the notifications, takes a shared picture (`/money/shared-picture`: share a payment screenshot to
   DTS Money → the expense form reads it).
 - **Gate** (`MoneyApp` → `SignIn` → role check → `LockScreen` → `IncomeExpenses`). Another role is told that the app is not for them.
-- **Lock** (`utils/appLock`, `src/money/lock.ts`, `useAppLock`): WebAuthn of the phone itself (face, finger or PIN; the phone decides which it
-  allows) or the DTS password. Asked at every opening, after being away (at once / 1 / 5 / 15 / 60 min, usual 1) and after 10 idle minutes.
-  It guards against somebody holding the phone; the data is guarded by the login and the rules. `leave.ts` clears everything on sign-out.
-  One question to the phone at a time (`lock.put`); an iPhone can forget one, so it can be asked anew and never holds up the password. Coming back
-  from the phone's PIN screen does not lock again (3 s). **Face unlock** (2026-12-23, owner; `money/face`, `FaceRun`, `utils/faceLock`): the app's own look through the
-  camera, a switch beside the phone's lock or the password, never alone. Five looks are learned as 128 numbers each, kept on this phone; it opens on a match (≤ 0.45), a
-  blink or a turn of the head, and a match again; 5 misses close it until the other way was used. **Keep (2026-12-24):** the frames that prove life are compared with the known
-  face too, a stranger or a second face in the picture starts it anew; a try is counted by `checkFace` when a face was tried, not at its end; and before a face is learned the
-  phone's lock or the DTS password is asked (`Settings.FaceRow`), or whoever holds the open app could teach it theirs. It begins by itself only when the camera was allowed
-  before, never after "Lock it now". A phone tells a web app only "face or finger or PIN", not which: that is why this exists. A film of the face
-  could pass, so the phone's own lock is called the stronger one. Library and models: `public/dts-money/face/1` (8 MB, fetched at the first use, worker cache `dts-money-face`). What the PAGE was asking waits under the lock, with its figures; only the app's own
-  question ("Sign out?") lies over it (`MoneyAlert overLock`).
+- **Lock** (`utils/appLock`, `src/money/lock.ts`, `useAppLock`; made easy 2026-12-24, owner: "face, thumb or PIN, whichever works opens it"). Asked at every opening, after being away (at once / 1 / 5 /
+  15 / 60 min, usual 1) and after 10 idle minutes. It guards against somebody holding the phone; the data is guarded by the login and the rules. `leave.ts` clears everything on sign-out.
+  - **One screen** (`LockScreen.Inside`): the app's own PIN pad, the phone's key in its corner (WebAuthn: finger, on some phones the face), and the camera looking meanwhile when a face is known. The first
+    that works opens it; any of them clears the misses of all (`faceTrusted`, `pinTrusted`). "Forgot the PIN?" = the DTS password, always there.
+  - **Set up** (`LockSetup` → `LockSteps`): PIN, then finger, then face, one screen each; all but the PIN can be left out. Who had a lock before is offered what is missing once, after unlocking (`LockMore`,
+    `dts.money.askedMore`). Later in Settings (`PinRow`, `FaceRow`); there the lock is asked first who is there (`useProof`), or whoever holds the open app could teach it theirs.
+  - **PIN** (`utils/appPin`, `money/pin`): four digits, no easy one, kept on this phone as a salted PBKDF2 hash; a try is counted before it is looked at, five misses close it until another way opened the app.
+  - **Face** (`money/face`, `faceReader`, `FaceRun`, `utils/faceLock`): five looks (straight, one side, the other, straight; near, in light, eyes open) are learned as 128 numbers each, kept on this phone. It opens
+    on a match (≤ 0.45), a blink or a turn of the head, and a match again. The reader runs in a thread of its own on the processor: the graphics-chip way before it needed 11 to 22 s at every opening, this about
+    2 s. **Keep:** the frames that prove life are compared with the known face too, a stranger or a second face starts it anew; a try is counted when a face was tried, not at its end; it begins by itself only when
+    the camera was allowed before, never after "Lock it now". A film of the face could pass: the phone's own lock is the stronger one. Numbers learned before 2026-12-24 (`v` 1) count as not learned.
+    Library and models: `public/dts-money/face/2` (27 MB, less on the way since the server compresses part of it; fetched once, when a face is first learned; worker cache `dts-money-face`); a changed file needs folder `3`.
+  - One question to the phone at a time (`lock.put`); an iPhone can forget one, so it can be asked anew and never holds up the other ways. The app's own question to the phone does not lock it on the way back.
+    What the PAGE was asking waits under the lock, with its figures; only the app's own question ("Sign out?") lies over it (`MoneyAlert overLock`).
 - **Bell and phone** (`useNews`, `Bell`, `push.ts`; 2026-12-23): a person's news with its amounts, and the phones it rings, are in
   `notification_state/{uid}` (`moneyNews.BELL`), which only that person can open: `moneyNews.<event>` (the last 60) and `moneyPhones.<device>` (own
   list, apart from `fcmTokens`). **Never in `notifications`: the whole staff can read that.** An admin without the app gets a row there all the
@@ -279,5 +281,5 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
-  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
+  `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountsPanelDec23`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `nidhiWakeDec23`, `nidhiCalledDec24`), `moneyTourDec23`.

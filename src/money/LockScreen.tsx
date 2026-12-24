@@ -1,53 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Fingerprint, KeyRound, LoaderCircle, LockKeyhole, ScanFace } from "lucide-react";
+import { KeyRound, LoaderCircle, LockKeyhole, ScanFace } from "lucide-react";
 import { buzz } from "@/components/money/screen";
 import { MONEY_APP_NAME } from "@/utils/moneyApp";
 import { LINES } from "@/components/money/nidhi/lines";
 import Gate, { AppIcon, BigButton, Problem, Words } from "@/money/Gate";
-import { isApple, isPhone, ownCheck } from "@/money/device";
-import { cameraAllowed, checkFace, faceOpens, faceTrusted, hasCamera, knowsFace, type FaceEnd } from "@/money/face";
+import { isPhone, ownCheck } from "@/money/device";
+import { cameraAllowed, checkFace, faceOpens, faceTrusted, hasCamera, knowsFace, warmFace, type FaceEnd } from "@/money/face";
 import FaceRun, { FACE_SAID } from "@/money/FaceRun";
-import { openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
+import { openWithPassword, openWithPhone, phoneCanCheck, readLock, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
+import LockSteps, { missingWays, Sign, type LockStep, type Who } from "@/money/LockSteps";
+import { knowsPin, pinTries, pinTrusted, tryPin } from "@/money/pin";
+import PinPad from "@/money/PinPad";
 import type { TourStep } from "@/money/tour";
 
-const Sign = isApple ? ScanFace : Fingerprint;
-const Badge = () => <span className="mn-gate-sign" aria-hidden="true"><Sign size={42} strokeWidth={1.7} /></span>;
-export interface Who { uid: string; name: string; email: string }
-
 /** The first time on this phone: how it will open from now on. */
-export function LockSetup({ who, onPhone, onChoose, guide }: { who: Who; onPhone: () => void; onChoose: (lock: LockKept) => void; guide?: TourStep }) {
-  const [can, setCan] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // A screen lock made in the phone's settings just now counts as soon as the person is back.
-  useEffect(() => {
-    const look = () => { if (document.visibilityState === "visible") void phoneCanCheck().then(setCan); };
-    look();
-    document.addEventListener("visibilitychange", look);
-    return () => document.removeEventListener("visibilitychange", look);
-  }, []);
-  if (can === null) return <Gate guide={guide} title={`Lock ${MONEY_APP_NAME}`} />;
-  const turnOn = async () => {
-    setBusy(true); setFailed(false);
-    if (await setPhoneLock(who)) { buzz(); onPhone(); } else { setFailed(true); setBusy(false); }
-  };
-  const withPassword = () => { stopAsking(); onChoose({ way: "password" }); };
-  const none = !isPhone && <button type="button" className="mn-link" onClick={() => onChoose({ way: "off" })} data-test="lock-off">No lock on this computer</button>;
-  return can ? (
-    <Gate guide={guide} icon={<Badge />} title={`Open it with ${ownCheck}`} test="lock-setup"
-      text={guide ? <Words>{LINES.lock}</Words> : !isPhone ? "The same check this computer uses when you sign in to it." : `${isApple ? "" : "Your finger, your face or the PIN: whatever opens the phone also opens this app. "}Somebody else who holds your phone cannot see the money. Your face and finger never leave the phone.`}
-      foot={<>{failed ? <Problem>That did not work. Try again, or use the DTS password.</Problem> : guide && isPhone && <p className="mn-gate-small">Your face and finger never leave the phone.</p>}<BigButton busy={busy} onClick={turnOn} data-test="lock-phone">{busy ? "Waiting for the phone…" : "Turn it on"}</BigButton></>}
-      row={<><button type="button" className="mn-link" onClick={withPassword} data-test="lock-password">Use the DTS password instead</button>{none}</>} />
-  ) : (
-    <Gate guide={guide} icon={<span className="mn-gate-sign" aria-hidden="true"><LockKeyhole size={38} strokeWidth={1.8} /></span>} title={isPhone ? "This phone has no screen lock" : "Lock it on this computer?"} test="lock-setup"
-      text={isPhone ? "Set a face, a finger or a PIN in the phone's settings and come back: then the app opens with it. Until then it asks for your DTS password every time, which needs the internet." : "This computer has no check of its own for this. The app can ask for your DTS password each time."}
-      foot={<BigButton onClick={withPassword} data-test="lock-password">Use the DTS password</BigButton>} row={none} />
+export function LockSetup({ who, onPhone, onChoose, guide }: { who: Who; /** The phone's own key is made (`lock.ts` kept it). */ onPhone: () => void; onChoose: (lock: LockKept) => void; guide?: TourStep }) {
+  const [steps, setSteps] = useState<LockStep[] | null>(null);
+  const begin = async () => setSteps(await missingWays(who.uid));
+  const done = () => { if (readLock(who.uid)?.way === "phone") onPhone(); else onChoose({ way: "password" }); };
+  if (steps) return <LockSteps who={who} steps={steps} onEnd={done} onLeave={() => setSteps(null)} />;
+  return (
+    <Gate guide={guide} icon={<span className="mn-gate-sign" aria-hidden="true"><LockKeyhole size={38} strokeWidth={1.8} /></span>} title={`Lock ${MONEY_APP_NAME}`} test="lock-setup"
+      text={guide ? <Words>{LINES.lock}</Words> : `${isPhone ? "Your face, your finger or a PIN: whichever is quickest opens it." : "A PIN of four digits opens it."} Somebody else who holds this ${isPhone ? "phone" : "computer"} cannot see the money.`}
+      foot={<>{guide && isPhone && <p className="mn-gate-small">Your face, your finger or a PIN: whichever is quickest opens it.</p>}<BigButton onClick={() => void begin()} data-test="lock-start">Choose a PIN</BigButton></>}
+      row={<><button type="button" className="mn-link" onClick={() => onChoose({ way: "password" })} data-test="lock-password">Use the DTS password instead</button>
+        {!isPhone && <button type="button" className="mn-link" onClick={() => onChoose({ way: "off" })} data-test="lock-off">No lock on this computer</button>}</>} />
   );
 }
 
 /**
- * The lock itself. A dialog of the same kind as the sheets, opened after them: so it lies over whatever was open, takes the keyboard from
+ * The lock itself: the face, the finger and the PIN at the same time, and the first that fits opens it (owner, 2026-12-24). A dialog of the same kind as the sheets, opened after them: so it lies over whatever was open, takes the keyboard from
  * it, and gives everything back as it was left.
  */
 export function Lock({ open, lock, who, calm, onOpen, onAgain, onSignOut }: { open: boolean; lock: LockKept; who: Who; /** It locked in front of somebody: the camera waits for a tap. */ calm?: boolean; onOpen: () => void; onAgain: () => void; onSignOut: () => void }) {
@@ -69,7 +52,10 @@ export function Lock({ open, lock, who, calm, onOpen, onAgain, onSignOut }: { op
 const ONE_TAP_MS = 1200;
 
 function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters<typeof Lock>[0], "open">) {
-  const [typing, setTyping] = useState(lock.way !== "phone");
+  /** The PIN of this device: none, open, or closed after five misses. */
+  const [pin, setPin] = useState<"none" | "ready" | "closed">(() => (!knowsPin(who.uid) ? "none" : pinTries(who.uid) ? "ready" : "closed"));
+  /** The DTS password is asked for: when there is nothing else, or chosen. */
+  const [typing, setTyping] = useState(lock.way !== "phone" && pin !== "ready");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   /** The password is being checked. */
@@ -93,7 +79,9 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
     setWaiting(false);
   };
   const dropFace = () => { setFace((was) => (was === "runs" ? (faceOpens(who.uid) ? "ready" : "closed") : was)); setFaceSaid(null); };
-  const opened = (then: () => void) => { faceTrusted(who.uid); then(); };
+  const opened = (then: () => void) => { if (last.current.at) dropPhone(); faceTrusted(who.uid); pinTrusted(who.uid); then(); };
+  /** What stands on the screen while no password is typed. */
+  const pad = pin === "ready" && !typing;
 
   // Never two questions at once: whichever is asked for ends the other.
   const withFace = () => {
@@ -119,9 +107,18 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
     setWaiting(false);
     if (yes) { buzz(); opened(onOpen); } else setRefused((n) => n + 1);
   };
+  const withPin = async (typed: string) => {
+    setError(null);
+    if (await tryPin(who.uid, typed)) { if (alive.current) { buzz(); opened(onOpen); } return true; }
+    if (!alive.current) return false;
+    const left = pinTries(who.uid);
+    if (left) setError(`That is not the PIN. ${left === 1 ? "One more try." : `${left} tries left.`}`);
+    else { setPin("closed"); if (lock.way !== "phone") setTyping(true); }
+    return false;
+  };
   const otherWay = () => {
-    setTyping(!typing); setError(null);
-    if (typing) { void withPhone(); return; }
+    setTyping(!typing); setError(null); setPassword("");
+    if (typing) { if (pin !== "ready") void withPhone(); return; }
     dropFace(); dropPhone();
   };
   // Ask at once, as the phone's own lock does. Safari wants a tap first; then the button is there.
@@ -131,6 +128,7 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
   mayLook.current = () => alive.current && face === "ready" && !last.current.at && !password && (!typing || lock.way !== "phone");
   useEffect(() => {
     alive.current = true;
+    warmFace(who.uid); // it is ready by the time the phone is in front of the face
     const look = async () => { if (!mayLook.current() || !await cameraAllowed() || !mayLook.current()) return false; withFace(); return true; };
     const go = () => {
       if (!document.hasFocus() || document.visibilityState !== "visible") return;
@@ -166,6 +164,27 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
     opened(onOpen);
   };
 
+  if (pad) {
+    const line = error ?? faceSaid ?? (refused > 1 && face !== "runs" ? "The phone did not open it. The PIN does." : null);
+    return (
+      <div className="mn-gate-in is-pad">
+        <Dialog.Title className="mn-sr">{MONEY_APP_NAME} is locked for {who.name.split(" ")[0] || "you"}</Dialog.Title>
+        <div className="mn-gate-top">
+          {face === "runs" ? <FaceRun uid={who.uid} run={checkFace} onEnd={onFace} />
+            : face === "ready" ? <button type="button" className="mn-look is-again" onClick={withFace} data-test="unlock-face"><span className="mn-look-ring"><ScanFace size={42} strokeWidth={1.5} aria-hidden="true" /></span><p>{faceSaid ? "Tap to try again" : "Tap to use your face"}</p></button>
+              : <div className="mn-look is-again"><AppIcon size={72} /><p>Hello {who.name.split(" ")[0]}</p></div>}
+          {line ? <p className="mn-pad-line is-wrong" role="alert" data-test="gate-error">{line}</p>
+            : face === "closed" ? <p className="mn-pad-line" data-test="face-closed">Your face was missed five times. The PIN opens it.</p>
+              : <p className="mn-pad-line">{lock.way === "phone" ? `Type the PIN, or tap the ${Sign === ScanFace ? "sign" : "finger"} below` : "Type the PIN"}</p>}
+          <PinPad onPin={withPin} corner={lock.way === "phone" && <button type="button" className="is-sign" onClick={withPhone} aria-busy={waiting} aria-label={`Use ${ownCheck}`} data-test="unlock">{waiting ? <LoaderCircle size={26} className="animate-spin" aria-hidden="true" /> : <Sign size={30} strokeWidth={1.7} aria-hidden="true" />}</button>} />
+        </div>
+        <div className="mn-gate-links">
+          <button type="button" className="mn-link" onClick={otherWay} data-test="unlock-other">Forgot the PIN?</button>
+          <button type="button" className="mn-link" onClick={onSignOut} data-test="lock-sign-out">Sign out</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <form className="mn-gate-in" noValidate onSubmit={submit}>
       <div className="mn-gate-top">
@@ -175,19 +194,20 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
         {typing && (
           <div className="mn-group mn-gate-form">
             <input type="email" value={who.email} readOnly hidden autoComplete="username" aria-hidden="true" tabIndex={-1} />
-            <label className="mn-field"><span className="mn-sr">DTS password</span><input ref={field} type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(null); dropFace(); }} placeholder="DTS password" autoComplete="current-password" enterKeyHint="go" data-test="unlock-password" autoFocus={lock.way === "phone"} /></label>
+            <label className="mn-field"><span className="mn-sr">DTS password</span><input ref={field} type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError(null); dropFace(); }} placeholder="DTS password" autoComplete="current-password" enterKeyHint="go" data-test="unlock-password" autoFocus={lock.way === "phone" || pin === "ready"} /></label>
           </div>
         )}
       </div>
       <div className="mn-gate-foot">
         {error ? <Problem>{error}</Problem> : !typing && refused > 1 && face !== "runs" && !faceSaid && <Problem>Not opened. Try again, or use the DTS password.</Problem>}
         {!error && faceSaid && face !== "closed" && <Problem>{faceSaid}</Problem>}
+        {pin === "closed" && <p className="mn-gate-small" data-test="pin-closed">The PIN is closed after five misses. Open it once {lock.way === "phone" ? "another way" : "with the password"}, and it is back.</p>}
         {face === "closed" && <p className="mn-gate-small" data-test="face-closed">The face way is closed after five misses. Open it once {lock.way === "phone" ? "the other way" : "with the password"}, and it is back.</p>}
         {face === "ready" && (lock.way === "phone" ? !typing : !password) && <button type="button" className="mn-btn is-big" onClick={withFace} data-test="unlock-face"><ScanFace size={20} strokeWidth={2} aria-hidden="true" />{faceSaid ? "Try again" : "Unlock with face"}</button>}
         {typing ? <BigButton type="submit" busy={busy} data-test="unlock-go">{busy ? "Opening…" : "Open"}</BigButton>
           : <BigButton onClick={withPhone} aria-busy={waiting} data-test="unlock">{waiting ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Sign size={20} strokeWidth={2} aria-hidden="true" />}{waiting ? "Waiting for the phone…" : "Unlock"}</BigButton>}
         <div className="mn-gate-links">
-          {lock.way === "phone" && <button type="button" className="mn-link" onClick={otherWay} data-test="unlock-other">{typing ? <><Sign size={16} aria-hidden="true" />Use {ownCheck}</> : <><KeyRound size={15} aria-hidden="true" />Use the DTS password</>}</button>}
+          {(lock.way === "phone" || pin === "ready") && <button type="button" className="mn-link" onClick={otherWay} data-test="unlock-other">{typing ? pin === "ready" ? "Use the PIN" : <><Sign size={16} aria-hidden="true" />Use {ownCheck}</> : <><KeyRound size={15} aria-hidden="true" />Use the DTS password</>}</button>}
           <button type="button" className="mn-link" onClick={onSignOut} data-test="lock-sign-out">Sign out</button>
         </div>
       </div>

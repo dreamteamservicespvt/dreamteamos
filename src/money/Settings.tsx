@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
+import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence } from "framer-motion";
-import { Bell, BellOff, Check, ChevronRight, Download, ExternalLink, Fingerprint, KeyRound, LoaderCircle, LockKeyhole, LockOpen, RefreshCw, Smartphone, Sparkles, Timer } from "lucide-react";
+import { Bell, BellOff, Check, ChevronRight, Download, ExternalLink, Fingerprint, Grip, KeyRound, LoaderCircle, LockKeyhole, LockOpen, RefreshCw, Smartphone, Sparkles, Timer } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { GetAppSheet } from "@/components/money/GetApp";
 import { Segmented } from "@/components/money/parts";
+import { useBackCloses } from "@/components/money/screen";
 import { useMoneyTheme, type MoneyTheme } from "@/components/money/theme";
 import { db } from "@/services/firebase";
 import { checkForUpdate, openNewVersion, pendingBuildId, RUNNING_BUILD_ID } from "@/services/appUpdate";
@@ -18,6 +20,8 @@ import { forgetFace, hasCamera, knowsFace, learnFace, type FaceEnd } from "@/mon
 import FaceRun, { FACE_SAID } from "@/money/FaceRun";
 import { useInstall } from "@/money/Install";
 import { keepLockAfter, lockAfter, openWithPassword, openWithPhone, phoneCanCheck, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
+import { knowsPin, setPin } from "@/money/pin";
+import { usePinChoice } from "@/money/PinPad";
 import { pushState, thisToken, turnOnPush, type PushState } from "@/money/push";
 
 const RINGS: { key: keyof MoneyNotify; title: string; text: string }[] = [
@@ -93,8 +97,8 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
   const [failed, setFailed] = useState(false);
   const [after, setAfter] = useState(lockAfter);
   useEffect(() => { void phoneCanCheck().then(setCan); }, []);
+  // Tapped again where it is on already: a new key, for a phone that was reset or has a new screen lock.
   const withPhone = async () => {
-    if (lock.way === "phone") return;
     setBusy(true); setFailed(false);
     if (await setPhoneLock(user)) onAgain(); else setFailed(true);
     setBusy(false);
@@ -105,6 +109,7 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
         {can && <Row icon={<Fingerprint size={18} />} on={lock.way === "phone"} busy={busy} onClick={withPhone} test="lock-way-phone">{ownCheck[0].toUpperCase() + ownCheck.slice(1)}</Row>}
         <Row icon={<KeyRound size={18} />} on={lock.way === "password"} onClick={() => onLock({ way: "password" })} test="lock-way-password">DTS password</Row>
         {!isPhone && <Row icon={<LockOpen size={18} />} on={lock.way === "off"} onClick={() => onLock({ way: "off" })} test="lock-way-off">No lock</Row>}
+        {lock.way !== "off" && <PinRow key={`pin-${lock.way}`} uid={user.uid} lock={lock} />}
         {lock.way !== "off" && hasCamera() && <FaceRow key={lock.way} uid={user.uid} lock={lock} />}
         {lock.way !== "off" && (
           <label className="mn-field mn-choose"><Timer size={18} aria-hidden="true" /><span>Ask again after</span>
@@ -119,31 +124,24 @@ function LockBlock({ user, lock, onLock, onAgain, onShut }: { user: AppUser; loc
 
 const here = isPhone ? "phone" : "computer";
 
-/** The app's own face check, beside the lock chosen above: most Android phones never let their own face unlock speak for an app. */
-export function FaceRow({ uid, lock }: { uid: string; lock: LockKept }) {
-  const [on, setOn] = useState(() => knowsFace(uid));
-  /** Whoever holds the open app could teach it their own face: first the lock is asked who they are. */
-  const [step, setStep] = useState<"off" | "phone" | "password" | "learn">("off");
+/** Whoever holds the open app could teach it their own face, or give it their own PIN: first the lock is asked who they are. */
+function useProof(lock: LockKept, name: string, onProved: () => void) {
+  const [step, setStep] = useState<"off" | "phone" | "password">("off");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const turns = useRef(0);
   useEffect(() => () => { turns.current = -1; }, []);
-  const learning = step === "learn", setLearning = (yes: boolean) => setStep(yes ? "learn" : "off");
-  const turn = async (to: boolean) => {
+  const drop = () => { turns.current += 1; setSaid(null); setPassword(""); setBusy(false); if (step === "phone") stopAsking(); setStep("off"); };
+  const ask = async () => {
     const mine = ++turns.current;
     setSaid(null); setPassword(""); setBusy(false);
-    if (!to) {
-      if (step === "phone") stopAsking();
-      setStep("off"); forgetFace(uid); setOn(false);
-      return;
-    }
     if (lock.way !== "phone") { setStep("password"); return; }
     setStep("phone");
     const yes = await openWithPhone(lock.key!);
     if (mine !== turns.current) return;
-    setStep(yes ? "learn" : "off");
-    if (!yes) setSaid(`The ${here} did not recognise you. Try again.`);
+    setStep("off");
+    if (yes) onProved(); else setSaid(`The ${here} did not recognise you. Try again.`);
   };
   const prove = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,26 +151,76 @@ export function FaceRow({ uid, lock }: { uid: string; lock: LockKept }) {
     const problem = await openWithPassword(password);
     if (mine !== turns.current) return;
     setBusy(false); setPassword("");
-    if (problem) setSaid(problem); else setStep("learn");
+    if (problem) setSaid(problem); else { setStep("off"); onProved(); }
+  };
+  const form = step === "password" && (
+    <form className="mn-field" onSubmit={prove} data-test={`${name}-prove`}>
+      <input type="password" autoComplete="current-password" aria-label="DTS password" placeholder="DTS password, to be sure it is you" value={password} onChange={(e) => setPassword(e.target.value)} data-test={`${name}-password`} />
+      <button type="submit" className="mn-btn is-solid" disabled={busy || !password} data-test={`${name}-go`}>{busy ? "Checking…" : "Next"}</button>
+    </form>
+  );
+  return { ask, drop, form, said, on: step !== "off" };
+}
+
+/** The app's own face check, beside the lock chosen above: most Android phones never let their own face unlock speak for an app. */
+export function FaceRow({ uid, lock }: { uid: string; lock: LockKept }) {
+  const [on, setOn] = useState(() => knowsFace(uid));
+  const [learning, setLearning] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const proof = useProof(lock, "face", () => setLearning(true));
+  const turn = (to: boolean) => {
+    setSaid(null);
+    if (to) { void proof.ask(); return; }
+    proof.drop(); setLearning(false); forgetFace(uid); setOn(false);
   };
   const done = (end: FaceEnd) => {
     setLearning(false); setOn(knowsFace(uid));
     setSaid(end === "yes" ? "It knows your face now. Look and blink once, and it opens." : FACE_SAID[end] ?? null);
   };
+  const words = proof.said ?? said;
   return (
     <>
-      <label className="mn-field is-tall"><span>Face unlock<small>Kept on this {here} only. The {here}'s own lock is stronger.</small>{said && <small role="status" className="mn-look-said" data-test="face-said">{said}</small>}</span>
-        <input type="checkbox" role="switch" className="mn-switch" checked={on || step !== "off"} onChange={(e) => void turn(e.target.checked)} data-test="face-switch" /></label>
-      {step === "password" && (
-        <form className="mn-field" onSubmit={prove} data-test="face-prove">
-          <input type="password" autoComplete="current-password" aria-label="DTS password" placeholder="DTS password, to be sure it is you" value={password} onChange={(e) => setPassword(e.target.value)} data-test="face-password" />
-          <button type="submit" className="mn-btn is-solid" disabled={busy || !password} data-test="face-go">{busy ? "Checking…" : "Next"}</button>
-        </form>
-      )}
+      <label className="mn-field is-tall"><span>Face unlock<small>Kept on this {here} only. The {here}'s own lock is stronger.</small>{words && <small role="status" className="mn-look-said" data-test="face-said">{words}</small>}</span>
+        <input type="checkbox" role="switch" className="mn-switch" checked={on || proof.on || learning} onChange={(e) => turn(e.target.checked)} data-test="face-switch" /></label>
+      {proof.form}
       {learning && <div className="mn-look-box"><FaceRun uid={uid} run={learnFace} onEnd={done} /></div>}
     </>
   );
 }
+
+/** The app's own PIN: set, or changed by somebody the lock knows. */
+export function PinRow({ uid, lock }: { uid: string; lock: LockKept }) {
+  const [known, setKnown] = useState(() => knowsPin(uid));
+  const [choosing, setChoosing] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const proof = useProof(lock, "pin", () => setChoosing(true));
+  const words = proof.said ?? said;
+  return (
+    <>
+      <Row icon={<Grip size={18} />} onClick={() => { setSaid(null); if (proof.on) proof.drop(); else void proof.ask(); }} test="pin-row">{known ? "Change the PIN" : "Open it with a PIN"}</Row>
+      {words && <p className="mn-field"><small role="status" className="mn-look-said" data-test="pin-said">{words}</small></p>}
+      {proof.form}
+      <Dialog.Root open={choosing} onOpenChange={setChoosing}>
+        <Dialog.Portal>
+          <Dialog.Content className="mn mn-lock" aria-describedby={undefined} data-test="pin-choose" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }); }}>
+            <ChoosePin uid={uid} onBack={() => setChoosing(false)} onDone={() => { setChoosing(false); setKnown(true); setSaid("Done. The new PIN opens the app."); }} />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  );
+}
+function ChoosePin({ uid, onBack, onDone }: { uid: string; onBack: () => void; onDone: () => void }) {
+  const choice = usePinChoice((pin) => void setPin(uid, pin).then(onDone));
+  useBackCloses(onBack);
+  return (
+    <div className="mn-gate-in is-pad">
+      <div className="mn-gate-top"><Dialog.Title asChild><h1>{choice.title}</h1></Dialog.Title>{choice.line}{choice.pad}</div>
+      <div className="mn-gate-links"><button type="button" className="mn-link" onClick={onBack} data-test="pin-cancel">Cancel</button></div>
+    </div>
+  );
+}
+
 const STATE: Record<PushState, string> = {
   on: isPhone ? "This phone rings, also when the app is closed." : "This computer shows them, also when the app is closed.", off: isPhone ? "This phone does not ring yet." : "This computer does not show them yet.",
   blocked: `Notifications are switched off for this app in the ${isPhone ? "phone" : "browser"}'s own settings. Allow them there, then come back.`,

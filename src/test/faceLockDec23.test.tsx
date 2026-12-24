@@ -13,7 +13,7 @@ vi.mock("@/money/face", async (load) => {
     ...real, hasCamera: () => true, cameraAllowed: async () => cam.allowed,
     // The try is counted by the check itself, as soon as a face was tried.
     checkFace: (ask: { uid: string; signal: AbortSignal; tell: (hint: string, part: number) => void }) => new Promise((end) => { cam.runs.push({ ...ask, tried: () => real.faceMissed(ask.uid), end: (e) => { if (e === "other" || e === "still") real.faceMissed(ask.uid); end(e); } }); }),
-    learnFace: (ask: { uid: string }) => new Promise((end) => { cam.learns.push({ end: (e) => { if (e === "yes") localStorage.setItem(`dts.money.face.${ask.uid}`, JSON.stringify({ faces: [Array(128).fill(0.1)], misses: 0 })); end(e); } }); }),
+    learnFace: (ask: { uid: string }) => new Promise((end) => { cam.learns.push({ end: (e) => { if (e === "yes") localStorage.setItem(`dts.money.face.${ask.uid}`, JSON.stringify({ v: 2, faces: [Array(128).fill(0.1)], misses: 0 })); end(e); } }); }),
   };
 });
 vi.mock("@/money/lock", async () => {
@@ -136,7 +136,7 @@ describe("a whole look at the camera", () => {
 
 describe("what this device keeps", () => {
   const uid = "boss", KEY = "dts.money.face.boss";
-  const know = (misses = 0) => localStorage.setItem(KEY, JSON.stringify({ faces: [face()], misses }));
+  const know = (misses = 0) => localStorage.setItem(KEY, JSON.stringify({ v: 2, faces: [face()], misses }));
   beforeEach(() => localStorage.clear());
   it("five misses in a row close the face way until the app was opened another way", () => {
     know();
@@ -155,7 +155,7 @@ describe("what this device keeps", () => {
   });
   it("what cannot be read opens nothing", () => {
     for (const raw of [null, "", "{", "[]", '{"faces":[[1,2]]}', JSON.stringify({ faces: [face().map(() => null)] })]) expect(readKnownFace(raw)).toBeNull();
-    expect(isFaceOpen(readKnownFace(JSON.stringify({ faces: [face()] })))).toBe(false); // its count is gone
+    expect(isFaceOpen(readKnownFace(JSON.stringify({ v: 2, faces: [face()] })))).toBe(false); // its count is gone
     expect(isFaceOpen(null)).toBe(false);
   });
   it("goes with the lock: signed out, or no lock chosen; not with another way", async () => {
@@ -184,7 +184,7 @@ describe("the lock screen", () => {
   const sight = (state: "hidden" | "visible") => { Object.defineProperty(document, "visibilityState", { configurable: true, value: state }); act(() => { document.dispatchEvent(new Event("visibilitychange")); }); };
   beforeEach(() => {
     localStorage.clear(); vi.clearAllMocks();
-    localStorage.setItem(KEY, JSON.stringify({ faces: [face()], misses: 0 }));
+    localStorage.setItem(KEY, JSON.stringify({ v: 2, faces: [face()], misses: 0 }));
     Object.assign(cam, { allowed: true, runs: [], learns: [], asked: 0, stopped: 0, answer: null });
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
   });

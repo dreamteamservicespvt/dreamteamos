@@ -312,7 +312,9 @@ describe("the one-time key", () => {
   it("a key Google said is used up a moment ago is left out, also when that leaves none", async () => {
     const refs = keys(2).map(keyFingerprint);
     expect((await talkKey(brief, "", [refs[0]], withKeys(2, () => token()))).ref).toBe(refs[1]); expect(asks.map((a) => a.key)).toEqual([key(2)]);
-    expect(await talkKey(brief, "", refs, withKeys(2, () => token())).catch(nameOf)).toBe("busy");
+    const all = withKeys(2, () => token());
+    expect(await talkKey(brief, "", refs, all).catch(nameOf)).toBe("busy");
+    expect((await talkKey(brief, "", [], all)).ref).toBe(refs[0]); // one phone's word takes nothing from the next one
   });
   it.each([["finished", no(402, "Your prepayment credits are depleted.")], ["used up", usedUp], ["overloaded", overloaded]])("a key that is %s: the next one", async (_, refusal) => {
     expect((await talkKey(brief, "", [], withKeys(3, (a) => (a.key === key(3) ? token(3) : refusal)))).token).toBe("auth_tokens/t3"); expect(asks).toHaveLength(3);

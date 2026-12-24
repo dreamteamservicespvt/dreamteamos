@@ -67,6 +67,8 @@ export interface MoneyAccount {
   outside?: string[];
   /** The balances somebody read off the bank (or counted in the cash box) and typed in, newest first (2026-12-22, `utils/moneyCheck`). */
   checks?: BalanceCheck[];
+  /** Usual bills somebody said "not this month" to, as `moneyRepeat.asideKey`. Kept on an account because only the four admins can read those. */
+  billsAside?: string[];
 }
 
 /**
@@ -143,6 +145,7 @@ export function toMoneyAccount(id: string, raw: Record<string, unknown>): MoneyA
     inside: readKeys(raw.inside),
     outside: readKeys(raw.outside),
     checks: readChecks(raw.checks),
+    ...(Array.isArray(raw.billsAside) ? { billsAside: readKeys(raw.billsAside) } : {}),
   };
 }
 

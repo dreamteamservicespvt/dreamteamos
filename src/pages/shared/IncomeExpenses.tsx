@@ -279,7 +279,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const canCheck = canEdit && !loading && checkable.length > 0;
 
   // The usual bills nobody has added yet. Before the count begins there is no balance they would be missing from.
-  const { bills, put: putBill } = useUsualBills(entries, today, booksStart(accounts), canCheck && !needsBalances);
+  const { bills, put: putBill } = useUsualBills(entries, accounts, today, booksStart(accounts), canCheck && !needsBalances);
   const billsRef = useRef<HTMLElement>(null);
   const addBill = (b: Bill) => add("expense", {
     amount: b.last.amount, guess: true, category: b.last.category, description: b.title === b.last.category ? "" : b.title, party: b.last.party,

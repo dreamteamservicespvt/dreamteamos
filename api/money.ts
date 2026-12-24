@@ -315,7 +315,7 @@ async function morning(db: admin.firestore.Firestore, people: Person[], today: s
 
   // The usual bills: on their day, and once more three days later.
   const spent = await db.collection("expenses").where("date", ">=", billsFrom(today)).get();
-  const aside = billsAside((await db.collection("app_settings").doc("money_bills").get()).data(), today.slice(0, 7));
+  const aside = billsAside(all, today.slice(0, 7));
   const bills = billsDue(spent.docs.map((d) => toMoneyEntry("expense", d.id, d.data())), today, booksStart(all)).filter((b) => !aside.includes(b.key) && (b.day === today || addDays(b.day, 3) === today));
   if (bills.length > 0) news.push(...toAll(people, today, "bills", billNews(bills.map((b) => ({ title: b.title, amount: b.last.amount }))), "do=bills"));
   return tell(db, news);

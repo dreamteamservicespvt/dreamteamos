@@ -90,6 +90,8 @@ const come = (name: string) => waitFor(() => tid(name));
 const gone = (name: string) => waitFor(() => expect(find(name)).toBeNull());
 const tap = (name: string) => fireEvent.click(tid(name));
 const type = (name: string, value: string) => fireEvent.change(tid(name), { target: { value } });
+/** The first screen of the lock, and a PIN typed two times. */
+const pinTwice = async () => { tap("lock-start"); await come("step-pin"); for (const d of "27182718") { tap(`pin-${d}`); await act(async () => {}); } };
 const problem = () => tid("gate-error").textContent;
 const choose = (words: string) => { const b = [...document.querySelectorAll<HTMLElement>(".mn-alert button")].find((x) => x.textContent === words); if (!b) throw new Error(`no button ${words}`); fireEvent.click(b); };
 
@@ -118,7 +120,8 @@ const book = () => waitFor(() => { expect(tid("hero")).not.toHaveAttribute("aria
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  localStorage.clear(); sessionStorage.clear(); mem.__reset(); heard.clear(); vi.clearAllMocks(); __resetUpdateStateForTests();
+  localStorage.clear(); sessionStorage.clear(); mem.__reset(); localStorage.setItem("dts.money.askedMore", "1"); // the easy ways: `appPinDec24`
+  heard.clear(); vi.clearAllMocks(); __resetUpdateStateForTests();
   localStorage.setItem("dts.money.welcomed", "1"); // Nidhi's welcome is over: `moneyTourDec23`
   Object.assign(login, { user: null, trouble: null, passwords: { "boss@dts.in": "right", "ravi@dts.in": "right", "off@dts.in": "right", "ghost@dts.in": "right" }, uids: { "boss@dts.in": "boss", "ravi@dts.in": "ravi", "off@dts.in": "off", "ghost@dts.in": "ghost" } });
   login.watchers.clear();
@@ -178,6 +181,8 @@ describe("the first time", () => {
   it("asks for the lock, then for the alerts, each once, and then shows the book", async () => {
     signedIn(); phone.can = true;
     const first = start();
+    await come("lock-start");
+    await pinTwice();
     await come("lock-phone");
     tap("lock-phone");
     await come("ask-push");
@@ -197,11 +202,13 @@ describe("the first time", () => {
   it("keeps nothing when the phone did not recognise anybody", async () => {
     signedIn(); phone.can = true; phone.knows = false;
     start();
+    await come("lock-start");
+    await pinTwice();
     await come("lock-phone");
     tap("lock-phone");
     await waitFor(() => expect(problem()).toContain("That did not work"));
     expect(localStorage.getItem(LOCK)).toBeNull();
-    tap("lock-password");
+    tap("step-later");
     await come("ask-push");
     expect(JSON.parse(localStorage.getItem(LOCK)!)).toEqual({ way: "password" });
     tap("ask-push-no");
@@ -288,9 +295,11 @@ describe("the lock", () => {
     phone.can = true; phone.hold = new Promise<void>((done) => { answer = done; });
     signedIn(); localStorage.setItem(ASKED, "1");
     start();
+    await come("lock-start");
+    await pinTwice();
     await come("lock-phone");
     tap("lock-phone");
-    tap("lock-password");
+    tap("step-later");
     await book();
     answer();
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });

@@ -231,8 +231,11 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-24 (late morning) — **The app's lock made easy**: PIN, finger and face on one screen, whichever is first opens it; the face in about 2 s instead of 11–22 (`money.md` Lock).
+  Owner to try on the phone: open the app → "Set it up" → PIN, finger, face; a face learned before has to be learned once more.
+
 - 2026-12-24 (morning) — **Accounts on the phone as 3D cards**, "Hey" that starts again by itself, and fifteen faults of the money app repaired (`money.md` §9.26).
-  Still open from the owner's try: natural lips, an easier lock (face, finger or PIN), "Hey" outside the app.
+  Still open from the owner's try: natural lips, "Hey" outside the app.
 
 - 2026-12-24 — **"Hey <name>" rewritten** (measured with 36 real voices; words after the name are kept) and three holes in **face unlock** closed (`money.md` §9.26, rule 17 and Lock).
   Owner to try on the phone: "Nerpinchu" on Nidhi's bar (teach it anew) → "Hey Nidhi, petrol ki 500 cash" in one breath; Settings → Lock → Face unlock.

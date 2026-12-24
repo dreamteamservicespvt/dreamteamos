@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FaceAsk, FaceEnd, FaceHint } from "@/money/face";
 
-const WORDS: Record<FaceHint, string> = { load: "Getting ready…", look: "Look here", closer: "Come a little closer", blink: "Blink once", turn: "Turn your head a little", alone: "Only you in the picture" };
+const WORDS: Record<FaceHint, string> = { load: "Getting ready…", look: "Look here", side: "Turn your head a little to one side", other: "Now to the other side", light: "A little more light", closer: "Come a little closer", blink: "Blink once", turn: "Turn your head a little", alone: "Only you in the picture" };
 
 /** Why it did not work, in plain words. (`stopped`: the person chose something else, or left. They know.) */
 export const FACE_SAID: Partial<Record<FaceEnd, string>> = {

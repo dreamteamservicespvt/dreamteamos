@@ -5,10 +5,12 @@ vi.mock("firebase/firestore", async () => await import("@/test/memoryFirestore")
 vi.mock("@/services/firebase", () => ({ db: {} }));
 
 import * as mem from "@/test/memoryFirestore";
+import { setBillAside } from "@/services/moneyAccounts";
 import { updateMoneyEntry } from "@/services/moneyBook";
 import { keepListening, whenTroubled } from "@/services/moneyListen";
 import { accountFields, toMoneyAccount } from "@/utils/moneyAccounts";
 import { whyNotSaved, type MoneyEntry } from "@/utils/moneyBook";
+import { asideKey, billsAside } from "@/utils/moneyRepeat";
 
 const coded = (code: string) => Object.assign(new Error(code), { code });
 
@@ -71,4 +73,18 @@ it("an account of ₹0 that somebody typed is known from one nobody was asked ab
   const input = { name: "Cash", kind: "cash", openingBalance: 0, openingDate: "2026-12-24", salesLand: false } as const;
   expect(toMoneyAccount("cash", accountFields({ ...input, asOfNow: true })).typed).toBe(true);
   expect(toMoneyAccount("cash", accountFields({ ...input })).typed).toBeUndefined();
+});
+
+describe("a usual bill put aside", () => {
+  it("is written where only the admins read, once, and taken back from wherever it stands", async () => {
+    mem.__reset();
+    const acct = (id: string, order: number, billsAside?: string[]) => { const raw = { name: id, kind: "bank", openingBalance: 1, openingDate: "2026-12-01", order, ...(billsAside ? { billsAside } : {}) }; mem.__seed(`money_accounts/${id}`, raw); return toMoneyAccount(id, raw); };
+    const key = asideKey("2026-12", "Rent|office rent");
+    await setBillAside(key, true, [acct("cash", 2), acct("bank", 1)]);
+    expect([mem.__read("money_accounts/bank")?.billsAside, mem.__read("money_accounts/cash")?.billsAside]).toEqual([[key], undefined]);
+    const both = [acct("bank", 1, [key]), acct("cash", 2, [key, asideKey("2026-11", "x")])];
+    expect([billsAside(both, "2026-12"), billsAside(both, "2026-11"), billsAside(both, "2026-1")]).toEqual([["Rent|office rent", "Rent|office rent"], ["x"], []]);
+    await setBillAside(key, false, both);
+    expect([mem.__read("money_accounts/bank")?.billsAside, mem.__read("money_accounts/cash")?.billsAside]).toEqual([[], [asideKey("2026-11", "x")]]);
+  });
 });

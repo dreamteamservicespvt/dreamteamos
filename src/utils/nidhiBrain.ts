@@ -43,8 +43,6 @@ export class KeyRing {
     }
     return undefined;
   }
-  /** Google said no to a talk with these, on somebody's phone: they are not tried first by the next one. Known by their fingerprints. */
-  refused(model: string, refs: ReadonlySet<string>, ms: number): void { for (const k of this.keys) if (refs.has(keyFingerprint(k)) && (this.resting.get(`${model}|${k}`) ?? 0) <= this.now()) this.rest(model, k, ms); }
   finished(key: string): void { this.gone.add(key); }
   rest(model: string, key: string, ms: number): void { this.resting.set(`${model}|${key}`, this.now() + ms); }
 }
@@ -96,16 +94,14 @@ export const OPEN_WITHIN_MS = 10 * 60_000;
 /** …and last this long; the device asks for a new one before that. */
 export const TALK_MS = 30 * 60_000;
 const LIVE = "live";
-/** A key whose free talks were used up rests this long for every phone. */
-const REFUSED_MS = 15 * 60_000;
 /** The phone waits 25 seconds for a key: no new one is tried after this, and one that hangs is left. */
 const KEY_TRIES_MS = 16_000;
 
 export interface TalkKey { token: string; /** Which key it came from, to be left out when Google says it is used up. */ ref: string; openBy: number; endsAt: number }
 
+/** `skip`: what this phone was refused with a moment ago. It counts for this answer alone: one phone's word must not rest the keys of all the others. */
 export async function talkKey(brief: NidhiBrief, voice: string, skip: readonly string[], d: Deps, now = Date.now()): Promise<TalkKey> {
   const setup = talkSetup(brief, voice), not = new Set(skip.slice(0, 40));
-  d.ring.refused(LIVE, not, REFUSED_MS);
   const began = Date.now();
   let last = "no key", slow = 0;
   // A key that says no answers at once, and on a busy day a whole row of them does: they are not what is counted, only Google itself being in trouble is.

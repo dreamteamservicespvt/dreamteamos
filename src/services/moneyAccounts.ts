@@ -130,6 +130,16 @@ export async function setInside(key: string, inside: boolean, accounts: MoneyAcc
   await batch.commit();
 }
 
+/** "Not this month" for a usual bill, or taken back. On one account (the first of the book), and taken off whichever has it. */
+export async function setBillAside(key: string, aside: boolean, accounts: MoneyAccount[]): Promise<void> {
+  const home = [...accounts].sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1))[0], batch = writeBatch(db);
+  for (const a of accounts) {
+    if (a !== home && (aside || !a.billsAside?.includes(key))) continue;
+    batch.update(doc(db, "money_accounts", a.id), { billsAside: aside ? arrayUnion(key) : arrayRemove(key) });
+  }
+  await batch.commit();
+}
+
 /** A new transfer's id, before it is saved (see `newMoneyId`). */
 export const newTransferId = (): string => doc(collection(db, "money_transfers")).id;
 

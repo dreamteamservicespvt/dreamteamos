@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { arrayRemove, arrayUnion, doc, onSnapshot, setDoc } from "firebase/firestore";
+import { useCallback, useMemo, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { CategoryTile } from "@/components/money/parts";
 import { shortDay } from "@/components/money/screen";
-import { db } from "@/services/firebase";
+import { setBillAside } from "@/services/moneyAccounts";
 import { formatMoney } from "@/utils/formatters";
+import type { MoneyAccount } from "@/utils/moneyAccounts";
 import type { MoneyEntry } from "@/utils/moneyBook";
-import { billsAside, billsDue, type Bill } from "@/utils/moneyRepeat";
+import { asideKey, billsAside, billsDue, type Bill } from "@/utils/moneyRepeat";
 
 /**
- * "Not this month" is said for the company, not for one phone (2026-12-24): it stands in `app_settings/money_bills` until the month is over, for the other
- * admins and for the morning notice too. Kept on the device as well, for the time without internet.
+ * "Not this month" is said for the company, not for one phone (2026-12-24): it stands on an account (`MoneyAccount.billsAside`, which only the four admins
+ * can read: a bill's name is the book's), for the other admins and for the morning notice too. Kept on the device as well, for the time without internet.
  */
-const SHARED = () => doc(db, "app_settings", "money_bills");
 const ASIDE_KEY = "dts.money.notThisMonth";
 interface Aside { month: string; keys: string[] }
 function readAside(month: string): string[] {
@@ -23,23 +22,19 @@ function readAside(month: string): string[] {
 }
 
 /** The usual bills of this month that nobody has added yet (`utils/moneyRepeat`), without those put aside. */
-export function useUsualBills(entries: MoneyEntry[], today: string, since: string, on: boolean) {
+export function useUsualBills(entries: MoneyEntry[], accounts: MoneyAccount[], today: string, since: string, on: boolean) {
   const month = today.slice(0, 7);
   const [aside, setAside] = useState<Aside>(() => ({ month, keys: readAside(month) }));
-  const [shared, setShared] = useState<string[]>([]);
-  useEffect(() => (on ? onSnapshot(SHARED(), (snap) => setShared(billsAside(snap.data(), month)), () => undefined) : undefined), [on, month]);
   const bills = useMemo(() => {
-    const hidden = [...shared, ...(aside.month === month ? aside.keys : [])];
+    const hidden = [...billsAside(accounts, month), ...(aside.month === month ? aside.keys : [])];
     return on ? billsDue(entries, today, since).filter((b) => !hidden.includes(b.key)) : [];
-  }, [entries, today, since, on, aside, shared, month]);
+  }, [entries, today, since, on, aside, accounts, month]);
   const put = useCallback((bill: Bill, away: boolean) => {
     const keys = readAside(month).filter((k) => k !== bill.key).concat(away ? [bill.key] : []);
     try { localStorage.setItem(ASIDE_KEY, JSON.stringify({ month, keys })); } catch { /* private mode: until the page is opened again */ }
     setAside({ month, keys });
-    setShared((all) => all.filter((k) => k !== bill.key).concat(away ? [bill.key] : []));
-    // Each month has a field of its own: a list of last month is never mixed with this one's.
-    void setDoc(SHARED(), { [`m${month}`]: away ? arrayUnion(bill.key) : arrayRemove(bill.key) }, { merge: true }).catch(() => undefined);
-  }, [month]);
+    void setBillAside(asideKey(month, bill.key), away, accounts).catch(() => undefined);
+  }, [month, accounts]);
   return { bills, put };
 }
 

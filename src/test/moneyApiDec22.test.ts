@@ -333,6 +333,10 @@ describe("the daily notices", () => {
     expect((await morning("2027-01-05")).body).toMatchObject({ told: 2 });
     expect(bell("gov")[0]).toMatchObject({ type: "money_bills", title: "Office rent Jan: paid this month?", open: "do=bills" });
     expect((await morning("2027-01-06")).body).toMatchObject({ told: 0 });
+    __seed("money_accounts/cash", { ...__read("money_accounts/cash"), billsAside: ["2027-01|Rent|office rent"] });
+    expect((await morning("2027-01-08")).body).toMatchObject({ told: 0 }); // somebody said "not this month"
+    __seed("app_settings/money_reminders", {});
+    __seed("money_accounts/cash", { ...__read("money_accounts/cash"), billsAside: ["2026-12|Rent|office rent"] });
     expect((await morning("2027-01-08")).body).toMatchObject({ told: 2 });
   });
   it("switched off, or without the app, nobody is told", async () => {

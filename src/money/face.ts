@@ -1,16 +1,17 @@
-import { FACE_NUMBERS, isFaceOpen, isStraight, Look, NEAR_ENOUGH, readKnownFace, sameFace, viewOf, type Face, type Hint, type KnownFace, type LookEnd, type Point, type View } from "@/utils/faceLock";
+import { isFaceOpen, knownFace, Lesson, Look, readKnownFace, viewOf, type Face, type Hint, type KnownFace, type LessonHint, type LookEnd, type View } from "@/utils/faceLock";
 import { kept } from "@/money/device";
+import type { Answer, Asking } from "@/money/faceReader";
 
 /**
- * The app's own face check on this device (the rules are in `utils/faceLock`): the front camera, and the library that reads a face.
+ * The app's own face check on this device (the rules are in `utils/faceLock`): the front camera, and the reader in a thread of its own
+ * (`faceReader.ts`).
  *
  * Everything stays here: of a face only its numbers are kept, on this device, for this person. No picture is kept and nothing is sent.
- * The library (5 to 7 MB, once; the worker keeps it) comes only when a face is learned or checked, never with the page.
+ * The reader's files (once; the worker keeps them) come only when a face is learned or checked, never with the page.
  */
-const HOME = "/dts-money/face/1/";
-const CHECK_MS = 12_000, BLINK_MS = 3500;
-/** Learning: so many good looks, not two out of the same moment. */
-const LOOKS = 5, BETWEEN_MS = 700, LEARN_MS = 30_000;
+const CHECK_MS = 12_000, BLINK_MS = 2500;
+/** Learning: not two looks out of the same moment. */
+const BETWEEN_MS = 350, LEARN_MS = 45_000;
 
 // ── What this device knows ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -26,47 +27,73 @@ export function faceMissed(uid: string): void { const known = read(uid); if (kno
 /** The app was opened, whatever way: the count starts again. */
 export function faceTrusted(uid: string): void { const known = read(uid); if (known?.misses) write(uid, { ...known, misses: 0 }); }
 
-export const hasCamera = (): boolean => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+/** A camera, and a browser that can read a face beside the page (an iPhone from iOS 16.4 on). */
+export const hasCamera = (): boolean => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof OffscreenCanvas !== "undefined" && typeof Worker !== "undefined";
 /** Was the camera allowed before? Only then may a check start by itself: else the browser's question would come out of nowhere. */
 export async function cameraAllowed(): Promise<boolean> {
   try { return (await navigator.permissions.query({ name: "camera" as PermissionName })).state === "granted"; } catch { return false; }
 }
 
-// ── The library ────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── The reader ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-interface Found { detection: { box: { x: number; y: number; width: number; height: number }; score: number }; landmarks: { positions: Point[] }; descriptor?: Float32Array }
-interface Library {
-  tf: { setBackend: (name: string) => Promise<boolean>; ready: () => Promise<void> };
-  nets: Record<"tinyFaceDetector" | "faceLandmark68Net" | "faceRecognitionNet", { loadFromUri: (from: string) => Promise<void> }>;
-  TinyFaceDetectorOptions: new (o: { inputSize: number; scoreThreshold: number }) => object;
-  detectAllFaces: (picture: HTMLCanvasElement, how: object) => { withFaceLandmarks: () => Promise<Found[]> & { withFaceDescriptors: () => Promise<Found[]> } };
+interface Reader { ready: Promise<void>; ask: (picture: ImageBitmap | null, numbers: boolean) => Promise<Answer>; stop: () => void }
+let reader: Reader | null = null;
+/** The first time its files have to come; a frame that is not answered at all means that it is dead. */
+const COMES_MS = 45_000, ANSWERS_MS = 10_000, KEPT_MS = 3 * 60_000;
+let resting: ReturnType<typeof setTimeout> | undefined;
+/** Kept a while after its last use: locked again a minute later, it is there at once. */
+const rest = () => { clearTimeout(resting); resting = setTimeout(() => { if (!looking) reader?.stop(); }, KEPT_MS); };
+
+function getReader(): Reader {
+  if (reader) return reader;
+  const worker = new Worker(new URL("./faceReader.ts", import.meta.url), { type: "module" });
+  const open = new Map<number, { yes: (a: Answer) => void; no: (e: Error) => void }>();
+  let id = 0, isReady: () => void = () => undefined, failed: (e: Error) => void = () => undefined;
+  const ready = new Promise<void>((yes, no) => { isReady = yes; failed = no; });
+  ready.catch(() => undefined); // said where it is waited for
+  const stop = () => {
+    worker.terminate();
+    clearTimeout(late);
+    if (reader === me) reader = null;
+    const gone = new Error("the reader is gone");
+    failed(gone);
+    open.forEach((one) => one.no(gone));
+    open.clear();
+  };
+  const late = setTimeout(stop, COMES_MS);
+  worker.onerror = stop;
+  worker.onmessage = ({ data }: MessageEvent<Answer | "ready" | "failed">) => {
+    if (data === "failed") { stop(); return; }
+    if (data === "ready") { clearTimeout(late); isReady(); return; }
+    open.get(data.id)?.yes(data);
+    open.delete(data.id);
+  };
+  const ask: Reader["ask"] = (picture, numbers) => new Promise((yes, no) => {
+    const mine = ++id, dead = setTimeout(stop, ANSWERS_MS);
+    open.set(mine, { yes: (a) => { clearTimeout(dead); yes(a); }, no: (e) => { clearTimeout(dead); no(e); } });
+    worker.postMessage({ id: mine, picture, numbers } satisfies Asking, picture ? [picture] : []);
+  });
+  const me: Reader = { ready, ask, stop };
+  return (reader = me);
 }
-let library: Promise<Library> | null = null;
-/** The whole address: a file of `public` is fetched as it is, never built in. */
-const fetchLibrary = (): Promise<Library> => (library ??= (async () => {
-  const lib = await import(/* @vite-ignore */ `${location.origin}${HOME}face-api.esm.js`) as Library;
-  // Without the graphics chip it is slow, not wrong.
-  if (!await lib.tf.setBackend("webgl").catch(() => false)) await lib.tf.setBackend("cpu");
-  await lib.tf.ready();
-  await Promise.all([lib.nets.tinyFaceDetector, lib.nets.faceLandmark68Net, lib.nets.faceRecognitionNet].map((net) => net.loadFromUri(HOME)));
-  return lib;
-})().catch((e) => { library = null; throw e; }));
+/** The lock is up and a face is known: the reader gets ready while the person is still lifting the phone. */
+export function warmFace(uid: string): void { if (hasCamera() && faceOpens(uid)) { getReader(); rest(); } }
 
 // ── The camera ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** `stopped`: another way was chosen, or the app went out of sight. `camera`: not allowed, or there is none. `load`: the library could not come. */
+/** `stopped`: another way was chosen, or the app went out of sight. `camera`: not allowed, or there is none. `load`: the reader could not come. */
 export type FaceEnd = "yes" | "stopped" | "camera" | "load" | LookEnd;
-/** `load`: the library is on its way. `alone`: more than one face. `turn`: no blink was seen for a while (a slow phone can miss one), so the head may turn. */
-export type FaceHint = Hint | "load" | "alone" | "turn";
+/** `load`: the reader gets ready. `alone`: more than one face. `turn`: no blink was seen for a while (a slow phone can miss one), so the head may turn. */
+export type FaceHint = Hint | LessonHint | "load" | "alone" | "turn";
 export interface FaceAsk { uid: string; video: HTMLVideoElement; signal: AbortSignal; /** What the person is to do; `part`: how much of it is done, 0–1. */ tell: (hint: FaceHint, part: number) => void }
 
 let looking = 0;
 /** The page must not load itself again meanwhile. */
 export const isLooking = (): boolean => looking > 0;
 
-interface Frame { view: View | null; face: Face | null; count: number; score: number }
+interface Frame { view: View | null; face: Face | null; count: number; light: number }
 /** `numbers`: are the 128 numbers needed? Asked with what this very frame shows. */
-type Take = (numbers: (view: View | null) => boolean) => Promise<Frame>;
+type Take = (numbers: (view: View | null, light: number) => boolean) => Promise<Frame>;
 class Gone extends Error {}
 
 /** The camera is on only while `work` runs: whatever ends it, also the page going out of sight, turns it off. */
@@ -83,40 +110,29 @@ async function withCamera(ask: FaceAsk, work: (take: Take, gone: () => boolean) 
   looking += 1;
   try {
     tell("load", 0);
-    const coming = fetchLibrary();
-    coming.catch(() => undefined); // said below
+    const eyes = getReader();
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
       if (gone()) return "stopped";
       video.srcObject = stream;
       await video.play();
     } catch { return gone() ? "stopped" : "camera"; }
-    let lib: Library;
-    try { lib = await Promise.race([coming, new Promise<never>((_, no) => stop.signal.addEventListener("abort", () => no(new Gone())))]); } catch { return gone() ? "stopped" : "load"; }
-    const how = new lib.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 }), canvas = document.createElement("canvas"), draw = canvas.getContext("2d", { willReadFrequently: false })!;
+    try { await Promise.race([eyes.ready, new Promise<never>((_, no) => stop.signal.addEventListener("abort", () => no(new Gone())))]); } catch { return gone() ? "stopped" : "load"; }
+    const nothing: Frame = { view: null, face: null, count: 0, light: 0 };
     const take: Take = async (numbers) => {
-      // One still picture for all three steps: the points and the numbers belong to the same moment. It is painted over by the next one.
-      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-      if (!canvas.width) return { view: null, face: null, count: 0, score: 0 };
-      draw.drawImage(video, 0, 0);
-      const nearestFirst = (found: Found[]) => found.sort((a, b) => b.detection.box.width - a.detection.box.width), seen = () => lib.detectAllFaces(canvas, how).withFaceLandmarks();
-      const viewIn = (f: Found) => viewOf(f.landmarks.positions, f.detection.box, canvas);
-      let all: Found[];
-      // Known without the frame that they are needed: worked out in one go. Else the frame is read first, and once more, the same picture, when it matters.
-      if (numbers(null)) all = nearestFirst(await seen().withFaceDescriptors());
-      else {
-        all = nearestFirst(await seen());
-        if (all[0] && numbers(viewIn(all[0]))) all = nearestFirst(await seen().withFaceDescriptors());
-      }
-      const first = all[0];
-      if (!first) return { view: null, face: null, count: 0, score: 0 };
-      const face = first.descriptor?.length === FACE_NUMBERS ? Array.from(first.descriptor, (n) => Math.round(n * 1e4) / 1e4) : null;
-      return { view: viewIn(first), face, count: all.filter((f) => f.detection.box.width > first.detection.box.width / 2).length, score: first.detection.score };
+      if (!video.videoWidth) return nothing;
+      const picture = await createImageBitmap(video), size = { width: picture.width, height: picture.height };
+      const seen = await eyes.ask(picture, numbers(null, 0));
+      if (gone() || !seen.points || !seen.box) return nothing;
+      const view = viewOf(seen.points, seen.box, size);
+      // This very frame matters after all: the numbers of the face just seen, out of the same picture.
+      const face = seen.face ?? (numbers(view, seen.light) ? (await eyes.ask(null, true)).face : null);
+      return { view, face, count: seen.count, light: seen.light };
     };
-    await take(() => true); // the first one is slow everywhere (the graphics chip gets ready): the time counts from here
     return gone() ? "stopped" : await work(take, gone);
   } catch { return gone() ? "stopped" : "load"; } finally {
     looking -= 1;
+    rest();
     ask.signal.removeEventListener("abort", end);
     document.removeEventListener("visibilitychange", out);
     off();
@@ -127,24 +143,21 @@ async function withCamera(ask: FaceAsk, work: (take: Take, gone: () => boolean) 
 /** The screen draws between two frames, and a slow phone stays usable. */
 const breathe = (): Promise<void> => new Promise((next) => setTimeout(next, 16));
 
-/** Five good looks, and this device knows the face from now on. A face it knew before is kept until then. */
+/** Five good looks from three sides, and this device knows the face from now on. A face it knew before is kept until then. */
 export const learnFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, async (take, gone) => {
-  const faces: Face[] = [], until = performance.now() + LEARN_MS;
+  const lesson = new Lesson(), until = performance.now() + LEARN_MS;
   let last = 0;
   ask.tell("look", 0);
   while (!gone() && performance.now() < until) {
-    const rests = performance.now() - last < BETWEEN_MS, { view, face, count, score } = await take(() => !rests);
+    const rests = performance.now() - last < BETWEEN_MS, { view, face, count, light } = await take((v, bright) => !rests && !!v && !lesson.hint(v, bright));
     if (gone()) break;
-    if (count > 1) ask.tell("alone", faces.length / LOOKS);
-    else if (view && view.size < NEAR_ENOUGH) ask.tell("closer", faces.length / LOOKS);
-    else if (!rests && view && face && score >= 0.6 && isStraight(view)) {
-      // A blurred look, or somebody else now, is far from the ones before: then it begins again with this one.
-      if (faces.length && !sameFace(faces, face)) faces.length = 0;
-      faces.push(face);
+    if (view && face && count < 2 && lesson.add(view, face)) {
       last = performance.now();
-      ask.tell("look", faces.length / LOOKS);
-      if (faces.length === LOOKS) { write(ask.uid, { faces, misses: 0 }); return "yes"; }
-    } else if (!view) ask.tell("look", faces.length / LOOKS);
+      if (lesson.done) { ask.tell("look", 1); write(ask.uid, knownFace(lesson.faces)); return "yes"; }
+    }
+    // Nothing wrong with it, and it was not taken yet: the last word stands.
+    const wrong = count > 1 ? "alone" as const : lesson.hint(view, light);
+    if (wrong || face) ask.tell(wrong ?? lesson.next, lesson.part);
     await breathe();
   }
   return gone() ? "stopped" : "nobody";

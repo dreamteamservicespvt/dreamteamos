@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { IDLE_MINUTES, isLockedAfter } from "@/utils/appLock";
-import { keepLock, lockAfter, readLock, type LockKept } from "@/money/lock";
+import { isAsking, keepLock, lockAfter, readLock, type LockKept } from "@/money/lock";
 import { isPhone, passing } from "@/money/device";
 
 /**
@@ -11,6 +11,8 @@ import { isPhone, passing } from "@/money/device";
 const SEEN = "dts.money.seen";
 /** The phone's own PIN screen lies over the app, and its answer can come before the app is in sight again. Coming back from it is not coming back to the app. */
 const JUST_OPENED_MS = 3000;
+/** The phone was asked something by the app itself (a new key): its window may lie over the app as long as the question lives. */
+const OWN_QUESTION_MS = 100_000;
 const lastSeen = (): number | null => { const at = passing.get(SEEN); return at ? Number(at) : null; };
 
 export function useAppLock(uid: string) {
@@ -18,7 +20,9 @@ export function useAppLock(uid: string) {
   const armed = !!lock && lock.way !== "off";
   const [locked, setLocked] = useState(() => armed && isLockedAfter(lastSeen(), Date.now(), lockAfter()));
   // `left` starts from what was kept: the page may be loading itself again while nobody is looking.
-  const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0 });
+  const now = useRef({ locked, left: lastSeen(), touched: Date.now(), opened: 0, own: 0 });
+  /** Somebody showed who they are since the app was started: not only a page that loaded itself again. */
+  const [proved, setProved] = useState(false);
   now.current.locked = locked;
 
   /** It locked in front of somebody, by hand or untouched: then the camera waits for a tap, or the face would open it again at once. */
@@ -28,7 +32,7 @@ export function useAppLock(uid: string) {
     const at = Date.now();
     Object.assign(now.current, { left: at, touched: at, opened: at });
     passing.set(SEEN, String(at));
-    setLocked(false);
+    setLocked(false); setProved(true);
   }, []);
   /** Chosen, or set up again: the person has just shown who they are. */
   const change = useCallback((next: LockKept) => { keepLock(uid, next); setLock(next); open(); }, [uid, open]);
@@ -44,9 +48,12 @@ export function useAppLock(uid: string) {
         // In the phone's list of open apps the picture of this one shows no figures.
         if (isPhone) root.dataset.cover = "";
         if (!state.locked) seen();
+        state.own = isAsking() ? Date.now() : 0;
         return;
       }
-      if (!state.locked && Math.abs(Date.now() - state.opened) > JUST_OPENED_MS && isLockedAfter(state.left, Date.now(), lockAfter())) flushSync(() => shut(true)); // before the cover goes, or the figures would flash
+      const own = Date.now() - state.own < OWN_QUESTION_MS;
+      state.own = 0;
+      if (!state.locked && !own && Math.abs(Date.now() - state.opened) > JUST_OPENED_MS && isLockedAfter(state.left, Date.now(), lockAfter())) flushSync(() => shut(true)); // before the cover goes, or the figures would flash
       state.touched = Date.now();
       delete root.dataset.cover;
     };
@@ -72,5 +79,5 @@ export function useAppLock(uid: string) {
     };
   }, [armed, shut]);
 
-  return { lock, locked: armed && locked, inFront, open, shut, change, again };
+  return { lock, locked: armed && locked, proved, inFront, open, shut, change, again };
 }

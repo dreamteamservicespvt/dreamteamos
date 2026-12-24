@@ -4,6 +4,24 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (late morning) — The app's lock made easy; three security points
+
+**Asked** (owner, after trying on the phone): the face lock is irritating, confusing and slow; learn the face properly first; "face, thumb or PIN, whichever works".
+
+**Why it was slow.** The face library ran on the graphics chip, which had to be made ready at every opening: 11 to 22 s measured. **Now** MediaPipe's face mesh finds the face, eyes and nose, and the recognition
+net gives the 128 numbers, both on the processor in a worker (`faceReader.ts`), started while the lock is drawn. **Why it was confusing.** One way at a time, each on its own screen. **Now** one screen with the PIN
+pad, the phone's key and the camera together (`LockScreen`, `PinPad`), a set-up of three short steps (`LockSteps`), and an offer for who had a lock before (`LockMore`).
+
+**Security** (an automated review of `4c15d34`): the names of usual bills put aside moved from `app_settings/money_bills`, which all staff can read, to `money_accounts.billsAside`; signing out from the
+"could not be read" screen clears the phone like every other sign-out; a list of refused keys sent by a device counts for that one answer only.
+
+**Files:** `src/money/{PinPad,LockSteps,LockScreen,Gate,Settings,MoneyApp,FaceRun}.tsx`, `src/money/{pin,face,faceReader,lock,useAppLock}.ts`, `src/utils/{appPin,faceLock,moneyRepeat,moneyAccounts,nidhiBrain}.ts`,
+`src/services/moneyAccounts.ts`, `api/money.ts`, `public/dts-money/face/2` (folder 1 removed).
+
+**Tested:** `appPinDec24` and the lock's older tests; the built app in Chrome with a made-up camera playing Nidhi's films: learned, opened by the face, a still photo opened nothing in 12 s, the PIN opened it while
+the camera was looking. 91 frames of one face: distance at most 0.39 (limit 0.45). Pictures at 320 to 430 px and landscape, light and dark, Chrome and the Safari engine. **Not tested:** a living person's face, a
+real phone's finger, a second person's face.
+
 ## 2026-12-24 (morning) — Money: accounts as 3D cards, "Hey" that stays on, and fifteen faults found by looking for them
 
 Owner, after trying it on the phone: "not one by one as a list, try 3D cards like Apple"; "Hey Nidhi must work everywhere in the app"; "be the bug finder and the mistakes finder, and solve them".

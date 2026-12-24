@@ -4,6 +4,7 @@ import { MONEY_APP_NAME } from "@/utils/moneyApp";
 import { readLockAfter, recognised, toBytes, toText, type Asked, type LockAfter } from "@/utils/appLock";
 import { kept } from "@/money/device";
 import { forgetFace } from "@/money/face";
+import { forgetPin } from "@/money/pin";
 
 /**
  * Setting and opening the lock on this device (the rules are in `utils/appLock`). The phone keeps the key and the face; this app keeps only
@@ -23,10 +24,10 @@ export function readLock(uid: string): LockKept | null {
     return had?.way === "password" || had?.way === "off" || (had?.way === "phone" && had.key) ? had : null;
   } catch { return null; }
 }
-/** Without a lock (none chosen, or signed out) the face goes as well: it opens nothing any more. */
+/** Without a lock (none chosen, or signed out) the face and the PIN go as well: they open nothing any more. */
 export function keepLock(uid: string, lock: LockKept | null): void {
   kept.set(KEY(uid), lock && JSON.stringify(lock));
-  if (!lock || lock.way === "off") forgetFace(uid);
+  if (!lock || lock.way === "off") { forgetFace(uid); forgetPin(uid); }
 }
 export const lockAfter = (): LockAfter => readLockAfter(kept.get(AFTER));
 export const keepLockAfter = (m: LockAfter): void => kept.set(AFTER, String(m));

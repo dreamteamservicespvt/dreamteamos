@@ -57,7 +57,8 @@ const NOW = Date.parse("2026-12-23T06:00:00.000Z");
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
-  localStorage.clear(); sessionStorage.clear(); mem.__reset(); vi.clearAllMocks();
+  localStorage.clear(); sessionStorage.clear(); mem.__reset(); localStorage.setItem("dts.money.askedMore", "1"); // the easy ways: `appPinDec24`
+  vi.clearAllMocks();
   Object.assign(login, { user: null }); login.watchers.clear();
   push.state = "off"; push.turnOn.mockImplementation(async () => { push.state = "on"; return { state: "on", listed: true }; });
   mic.answer = "yes";

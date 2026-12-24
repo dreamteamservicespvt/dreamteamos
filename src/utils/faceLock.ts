@@ -100,7 +100,7 @@ export type LookEnd = "nobody" | "other" | "still";
 /** The last frames are enough, and the sums stay small. */
 const REMEMBERED = 60;
 /** Between two frames that prove something, whose face it is is asked again after so many. */
-const ASKED_EVERY = 4;
+const ASKED_EVERY = 10;
 
 /**
  * Frame after frame: first the known face, then a sign of life of that same face without a break, then the known face once more. The frames that show
@@ -152,18 +152,68 @@ export class Look {
   private again(): void { this.views = []; this.sure = this.alive = false; }
 }
 
+// ── Learning a face ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What the person is to do for the next look. */
+export type LessonHint = "look" | "closer" | "light" | "side" | "other";
+type Pose = "look" | "side" | "other";
+/** Straight ahead, a little to a side, a little to the other one, and straight again: so it is known later however the phone is held. */
+const LESSON: readonly Pose[] = ["look", "look", "side", "other", "look"];
+const AHEAD = 0.07, ASIDE = 0.08, TOO_FAR = 0.26, DARK = 38;
+/** All looks have to be of one person; a turned head is further from the straight one than two straight ones are. */
+const ONE_PERSON = 0.52;
+
+export class Lesson {
+  readonly faces: Face[] = [];
+  private way = 0;
+  private eyes: number[] = [];
+  get part(): number { return this.faces.length / LESSON.length; }
+  /** What the next look is. */
+  get next(): LessonHint { return LESSON[Math.min(this.faces.length, LESSON.length - 1)]; }
+  get done(): boolean { return this.faces.length === LESSON.length; }
+
+  /** What is wrong with this frame, or null: it can be learned from. */
+  hint(view: View | null, light: number): LessonHint | null {
+    const pose = LESSON[Math.min(this.faces.length, LESSON.length - 1)];
+    if (!view) return "look";
+    if (view.size < NEAR_ENOUGH) return "closer";
+    if (light < DARK) return "light";
+    const aside = view.turn - 0.5;
+    if (pose === "look") return Math.abs(aside) <= AHEAD ? null : "look";
+    if (Math.abs(aside) < ASIDE || Math.abs(aside) > TOO_FAR) return pose;
+    return pose === "other" && Math.sign(aside) === this.way ? pose : null;
+  }
+  /** Shut eyes are no good look. Known from the frames before, since eyes are narrower with some than with others. */
+  private isAwake(view: View): boolean {
+    this.eyes = [...this.eyes, view.eye].slice(-15);
+    return view.eye >= middle(this.eyes) * 0.8;
+  }
+  /** True = this look was taken. Somebody else now: it begins again with them. */
+  add(view: View, face: Face): boolean {
+    if (this.done || !this.isAwake(view)) return false;
+    if (this.faces.length && nearest(this.faces, face) > ONE_PERSON) { this.faces.length = 0; this.way = 0; return false; }
+    if (LESSON[this.faces.length] === "side") this.way = Math.sign(view.turn - 0.5);
+    this.faces.push(face);
+    return true;
+  }
+}
+
 // ── What is kept, and when the face way is closed ──────────────────────────────────────────────────────────────────
 
 /** So many misses in a row, and the face opens nothing until the phone's lock or the password did. */
 export const FACE_TRIES = 5;
-export interface KnownFace { faces: Face[]; /** Misses since the app was last opened, whatever way. */ misses: number }
+/** The way the numbers are worked out changed on 2026-12-24: a face learned before is learned once more. */
+const WRITTEN = 2;
+export interface KnownFace { v: typeof WRITTEN; faces: Face[]; /** Misses since the app was last opened, whatever way. */ misses: number }
 
 export function readKnownFace(raw: string | null): KnownFace | null {
   try {
     const had = JSON.parse(raw ?? "null") as Partial<KnownFace> | null;
+    if (had?.v !== WRITTEN) return null;
     const faces = Array.isArray(had?.faces) ? had.faces.filter((f) => Array.isArray(f) && f.length === FACE_NUMBERS && f.every(Number.isFinite)) : [];
     // A count nobody can read is a closed way, not an open one.
-    return faces.length ? { faces, misses: Number.isInteger(had?.misses) && had!.misses! >= 0 ? had!.misses! : FACE_TRIES } : null;
+    return faces.length ? { v: WRITTEN, faces, misses: Number.isInteger(had?.misses) && had!.misses! >= 0 ? had!.misses! : FACE_TRIES } : null;
   } catch { return null; }
 }
+export const knownFace = (faces: Face[]): KnownFace => ({ v: WRITTEN, faces, misses: 0 });
 export const isFaceOpen = (known: KnownFace | null): boolean => !!known && known.misses < FACE_TRIES;
