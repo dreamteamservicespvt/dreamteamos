@@ -62,7 +62,7 @@ function FaceStep({ uid, onDone }: { uid: string; onDone: () => void }) {
     if (end === "yes") buzz();
     setState(end === "yes" ? "known" : "ask"); setSaid(FACE_SAID[end] ?? null);
   };
-  if (state === "known") return <Gate icon={<Badge sign={ScanFace} />} title="It knows your face now" text="Look at the phone and the app opens. Now and then it asks you to blink once. Too dark for it? The PIN is on the same screen." test="step-face-known" foot={<BigButton onClick={onDone} data-test="face-known">Done</BigButton>} row={<></>} />;
+  if (state === "known") return <Gate icon={<Badge sign={ScanFace} />} title="It knows your face now" text="Look at the phone and the app opens. Now and then it asks you to blink once. For a day after your phone's lock or the PIN it does not, so a good photo of you could open it too. Too dark for it? The PIN is on the same screen." test="step-face-known" foot={<BigButton onClick={onDone} data-test="face-known">Done</BigButton>} row={<></>} />;
   return (
     <Gate icon={state === "runs" ? <FaceRun uid={uid} run={learnFace} onEnd={ended} /> : <Badge sign={ScanFace} />} title="Open it with your face" test="step-face"
       text={state === "runs" ? undefined : "Hold the phone as you always do, with light on your face. Look at it, then turn your head a little to each side. The camera sees it; only numbers are kept, on this phone."}

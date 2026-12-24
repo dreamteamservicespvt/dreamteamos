@@ -130,6 +130,8 @@ describe("a whole look at the camera", () => {
     expect(go(quick(), [[view(), d(3)], [view(), face()], [view(), d(3)], [view(), face()]])).toBe(false);
     expect(go(quick(), Array.from({ length: 30 }, () => [view(), d(0.43)]))).toBe(false);
     expect(go(quick(), [[view(), d(0.43)], ...blink.map((v): [View, Face] => [v, d(0.43)]), [view(), d(0.43)]])).toBe(true); // it blinks: as always
+    // Only the first eight frames are quick (security review, 2026-12-24): a photo held up after them opens nothing.
+    expect(go(quick(), [...Array.from({ length: 8 }, (): [View, Face] => [view(), d(0.43)]), ...Array.from({ length: 10 }, (): [View, Face] => [view(), face()])])).toBe(false);
     const said = quick(); said.add(view(), d(0.43));
     expect(said.hint(view())).toBe("look"); // no "Blink once" that nobody needs
     for (let i = 0; i < 8; i++) said.add(view(), d(0.43));

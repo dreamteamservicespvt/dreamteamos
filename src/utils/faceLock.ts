@@ -137,7 +137,8 @@ export class Look {
     if (!view || view.size < NEAR_ENOUGH || (this.views.length && !isStillThere(this.views[this.views.length - 1], view))) this.again();
     if (!view || view.size < NEAR_ENOUGH) return false;
     const same = face ? sameFace(this.known, face) : false;
-    if (face && this.quick) {
+    // Asked before it is counted: after these few frames nothing but the blink opens it, however near the face comes.
+    if (face && this.isQuick) {
       this.tried += 1;
       this.near = nearest(this.known, face) <= SURELY_THEM ? this.near + 1 : 0;
       if (this.near >= 2) return true;
