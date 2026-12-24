@@ -4,6 +4,20 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (afternoon) — "Hey Nidhi" outside the app: built, tried on a made phone, offered for download
+
+**Asked** (owner): "Hey Nidhi" must work outside the app too; "don't ask me anything, do everything yourself". The code was written the same day (entry below); it had never been built.
+
+**What was wrong once it ran.** (1) The app fell over at every opening: `androidbrowserhelper` 2.8.0 switches on a screen of its own, `ManageDataLauncherActivity`, that our manifest did not name. The first run
+counted as passed all the same; the crash was seen in its pictures only. (2) Android may tell an app minutes late that the phone has started: the notice "she stopped" then stood there while she was listening.
+
+**Done.** Both repaired (`AndroidManifest.xml`, `BootReceiver`). `test/phone.sh` now stops at any crash, counts the notices, and prints what fell over. `tools/sign.py` signs the file on the owner's computer (v2 scheme, no
+Java needed). `public/dts-money/app/DTS-Money.apk` is offered in the room's menu on Android (`HeyRows`, `device.canHaveApp`); the worker never keeps it. A second workflow, `dts-money-android-file.yml`, has Google's
+`apksigner` read that very file and tries it on a made phone.
+
+**Checked.** The C++ ear gives the page's numbers (116 of 116 rows). On a made phone (Android 14): switched on, the microphone opens, she stays on after Home, off again, the page opens, a call opens it with its word. The signed file itself, too: no address bar, so the site vouches for it.
+Tests: rules 816, pages 296; build OK; typecheck without errors in these files. **Never tried on a real phone:** the voice, the battery, phones that stop apps in the background, the way over a locked screen.
+
 ## 2026-12-24 (midday) — The wallet of accounts, smooth on the phone
 
 **Asked** (owner, a picture of the wallet on the phone): "Smooth ga ledhy".

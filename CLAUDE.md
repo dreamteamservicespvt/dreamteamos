@@ -236,8 +236,8 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 - 2026-12-24 (midday) — **Blank pages with "App Update Available" that Reload never cured**: a missing part of the app was kept by the browser as a web page for a year; the server says 404 now and the app
   repairs itself (`architecture.md`, Self-updating PWA). Owner to try: open the linked Team Lead login again; every page should open.
 
-- 2026-12-24 (afternoon) — 🟡 **"Hey Nidhi" outside the app**: the page's half and the code of an Android app (`android-money/`), never built yet: its GitHub workflow waits for the owner's
-  `workflow` permission (`money.md` §9.26).
+- 2026-12-24 (afternoon) — **"Hey Nidhi" outside the app**: an Android app of its own, built by GitHub, tried on a made phone, offered in Nidhi's menu (`money.md` §9.26). Owner to try on the phone:
+  Nidhi's room → ⋯ → "App close lo unnappudu kuda" → Download → install → the same row in the new app → On cheyyi; close it and say "Hey Nidhi".
 
 - 2026-12-24 (noon) — **Nidhi speaks with her whole face**: 423 real pictures of her speaking, chosen by her voice, in place of lips drawn on a still face; five holes in the lock closed (`money.md` rule 15, Lock).
   Owner to try on the phone: open Nidhi, talk to her, watch her face (the first time it needs some seconds of internet: 12 MB).

@@ -120,7 +120,7 @@ finger / PIN, news on top of the phone like Instagram's.
 - **One build, two addresses.** A second Vite entry (`money.html` → `src/money/main.tsx`) on the same Vercel project. The host decides
   (`vercel.json`): on `dtsmoney.vercel.app` everything except `/api` is `money.html`; on `dreamteamos.vercel.app` `/money` leads there. An
   own address is needed: a phone treats every page inside an installed app's address as that app. `dts-money.vercel.app` is somebody else's.
-- **Not in a store**; an Android app of its own is being made (below), until then it is installed from the browser (`Install.tsx`: Android's own question, or
+- **Not in a store.** An Android phone can have an app of its own (below: "Hey" also while it is closed); everywhere else, and as before, it is installed from the browser (`Install.tsx`: Android's own question, or
   Safari's Share → Add to Home Screen, shown step by step). That screen has its own address, `/money/install`: a tapped notification looks for the
   app by its address and must not find this page left open in the browser.
 - **A new version** (`MoneyApp.useUpdates` → `appUpdate.openNewVersion`, which empties nothing and keeps `?entry=…`) is taken in the background or
@@ -232,15 +232,19 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
    - Files `public/dts-money/hey/1` (1.5 MB, fetched when it is switched on; worker cache `dts-money-hey`): kept for ever, a changed one gets folder `2`. Licences in its README.
    - A change of the method or its limit is measured again with many real voices, beside a fan and in running speech, before it goes out (history 2026-12-24).
 
-### "Hey <name>" outside the app: `android-money/` 🟡 (written 2026-12-24, NOT built or run yet)
+### "Hey <name>" outside the app: `android-money/` ✅ built and tried on a made phone (2026-12-24); 🟡 never on a real one
 
 A small Android app (`app.vercel.dtsmoney`): the same page in the phone's Chrome (Trusted Web Activity, `/money?in=android`), and beside it a microphone service (`EarService`, with a notification that
 stays) that hears her name while the app is closed. iPhones allow no such thing. `cpp/wake.cpp` is `utils/wakeWord` in C++ with the same network (`assets/ear.raw`); `test/check.cpp` must give the numbers of
 the page (`golden.bin`). After a change of `wakeWord` or `hey/1`: `MAKE_EAR=1 npx vitest run src/test/androidEarDec24.test.ts`, and the C++ by hand.
 - **Teaching stays in the page.** `HeyRows` shows "App close lo unnappudu kuda" only inside that app (`device.inAndroidApp`) and hands name, numbers and a secret word to `HeyActivity` (`heyScreen`). A call opens
   `?ask=call&word=…`; only with that word the microphone goes on by itself (`device.isCall`): any web page can write the address. A new voice that comes in is asked about, never taken silently.
-- **Build** by `.github/workflows/dts-money-android.yml` (unsigned, tried on an emulator); pushing that file needs a GitHub login with the `workflow` permission. Signing by hand on the owner's computer with
-  the key in `D:/all/keys/dts-money` (not in git; lost = nobody can update the installed app). `public/.well-known/assetlinks.json` names that key. Every new APK needs a higher `versionCode`.
+- **A new version, in this order:** a higher `versionCode` (the phones refuse the same one) → push → `.github/workflows/dts-money-android.yml` builds it unsigned and tries it on a made phone (`test/phone.sh`, pictures in the
+  artifact `shots`: LOOK at them, a crash was first seen there) → `gh run download <run> -n dts-money` → `python android-money/tools/sign.py <unsigned> <signed> D:/all/keys/dts-money` (own signer, v2 scheme; no Java here)
+  → `public/dts-money/app/DTS-Money.apk` → push → `dts-money-android-file.yml` has Google's `apksigner` read that very file, compares its key with `assetlinks.json`, and tries it on a made phone.
+  The key (`D:/all/keys/dts-money`) is in no git and on no server; lost = nobody can update the installed app. Pushing a workflow needs a GitHub login with the `workflow` permission (this computer's has it).
+- **Download:** in the browser on Android, once "Hey" was taught, the room's menu offers it ("App close lo unnappudu kuda", `device.canHaveApp`). The worker never keeps that file. The old browser-installed app may be removed: both share Chrome's storage.
+- **The library** (`androidbrowserhelper` 2.8.0) falls over at every opening when `ManageDataLauncherActivity` is not in the manifest. `BootReceiver` says nothing when she listens already: Android may bring "started" minutes late.
 
 **Keys** (`api/money-ai`, `nidhiBrain.KeyRing`): the company's Gemini keys, on the server only. A key's free day holds about 20 spoken talks (per Google project), so
 any key may be used up at any moment: the next is asked at once, what was learned is remembered while the server runs, the device names the keys a talk was
