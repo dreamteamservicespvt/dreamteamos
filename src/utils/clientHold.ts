@@ -64,8 +64,8 @@ export function heldFor(ms: number): string {
 }
 
 /**
- * The message the Team Lead sends the client. Telugu in English letters, like the team's other client
- * messages; the owner's own points: your late reply is what delays it, this was the time we planned, it is not on us, we go
+ * The message the Team Lead sends the client. In English, like the whole app (owner, 2026-12-24);
+ * the owner's own points: your late reply is what delays it, this was the time we planned, it is not on us, we go
  * on the moment you answer and until then the work is stopped.
  */
 export function clientHoldMessage(x: {
@@ -79,17 +79,17 @@ export function clientHoldMessage(x: {
   const words = CLIENT_HOLD_REASONS.find((r) => r.key === x.waitingFor)?.words ?? "reply";
   const what = `${x.service} work${x.business?.trim() ? ` (${x.business.trim()})` : ""}`;
   return [
-    `Namaste ${x.clientName?.trim() || "sir/madam"} garu,`,
+    `Hello ${x.clientName?.trim() || "Sir/Madam"},`,
     "",
     x.dueMs
-      ? `Mee ${what} ni ${momentText(x.dueMs)} ki complete chesi ivvalani plan chesamu.`
-      : `Mee ${what} ni anukunna time ki complete chesi ivvalani plan chesamu.`,
-    `${x.sinceMs ? `${momentText(x.sinceMs)} nundi mee` : "Mee"} ${words} kosam wait chestunnamu. Adi raakapovadam valla work ni taatkalikanga aapamu.`,
+      ? `We had planned to complete your ${what} by ${momentText(x.dueMs)}.`
+      : `We had planned to complete your ${what} on time.`,
+    `We have been waiting for your ${words}${x.sinceMs ? ` since ${momentText(x.sinceMs)}` : ""}. As we have not received it, the work is on hold for now.`,
     "",
-    "Reply late avvadam valla delivery time kuda anta extend avutundi. Ee aalasyaniki memu badhyulam kaadu ani dayachesi gamaninchandi.",
-    "Mee reply raagane work continue chesi, kotha delivery time cheptamu.",
+    "The delivery time will be extended by as long as your reply takes. Please note that we are not responsible for this delay.",
+    "As soon as you reply, we will continue the work and tell you the new delivery time.",
     "",
-    "Dhanyavadalu,",
+    "Thank you,",
     "Dream Team Services",
   ].join("\n");
 }

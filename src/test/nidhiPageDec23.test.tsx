@@ -147,7 +147,7 @@ describe("her place at the bottom of the page", () => {
   });
   it("names what waits: one with its amount, several with their sum, and no sum of money in and money out", () => {
     const { rerender } = render(bar({ waiting: [draft()] }));
-    expect([words(), small()]).toEqual(["Tea · ₹350", "Save cheyyaledu"]); expect(tid("nidhi-photo")).toBeUndefined();
+    expect([words(), small()]).toEqual(["Tea · ₹350", "Not saved yet"]); expect(tid("nidhi-photo")).toBeUndefined();
     rerender(bar({ waiting: [draft({ amount: null })] })); expect(words()).toBe("Tea");
     rerender(bar({ waiting: [draft({ description: "" })] })); expect(words()).toBe("Food & refreshments · ₹350");
     rerender(bar({ waiting: [draft(), draft({ id: 2, amount: 0.1 }), draft({ id: 3, amount: 0.2 })] })); expect(words()).toBe("3 entries · ₹350.30");

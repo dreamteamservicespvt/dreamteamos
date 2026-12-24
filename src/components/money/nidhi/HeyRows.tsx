@@ -9,21 +9,21 @@ import { HER_NAME, cleanHerName } from "@/utils/nidhi";
 import type { Taught } from "@/utils/wakeWord";
 
 /** Said when a take cannot be kept (`wakeWord.fits`). */
-const ONCE_MORE = { short: "Inkonchem nidananga, inko sari cheppandi.", long: "Aa rendu matalu matrame, inko sari cheppandi.", unlike: "Konchem vere laaga undi. Inko sari cheppandi." };
+const ONCE_MORE = { short: "A little slower, once more.", long: "Only those two words, once more.", unlike: "That sounded a little different. Once more." };
 /** Nobody says anything for so long: the microphone goes off. */
 const NOBODY_MS = 40_000;
-const NO_MIC = "Mic andaledu. Phone settings lo mic allow chesi, malli on cheyyandi.";
+const NO_MIC = "The mic could not be used. Allow it in the phone's settings, then turn this on again.";
 
 /** "Hey Nidhi", three times: the phone keeps numbers of it, never the sound. */
 function Teach({ her, onDone, onStop }: { her: string; onDone: (numbers: string) => void; onStop: (why: string) => void }) {
   const [count, setCount] = useState(0);
-  const [words, setWords] = useState("Mic open avuthundi…");
+  const [words, setWords] = useState("Opening the mic…");
   const latest = useRef({ onDone, onStop });
   latest.current = { onDone, onStop };
   useEffect(() => {
     let over = false, ear: { close(): void } | null = null, takes: Taught[] = [], refused = 0, working = false, timer: ReturnType<typeof setTimeout> | undefined;
     const end = (why: string) => { if (!over) latest.current.onStop(why); };
-    const alive = () => { clearTimeout(timer); timer = setTimeout(() => end("Emi vinapadaledu, mic aapesanu."), NOBODY_MS); };
+    const alive = () => { clearTimeout(timer); timer = setTimeout(() => end("Nothing was heard, so the mic is off."), NOBODY_MS); };
     const away = () => { if (document.visibilityState === "hidden") end(""); };
     document.addEventListener("visibilitychange", away);
     Promise.all([import("@/services/nidhi/wake"), import("@/utils/wakeWord")]).then(async ([{ Ear, earModel, ordinaryTalk }, { Speech, fits, learn, packed, taughtBy }]) => {
@@ -45,15 +45,15 @@ function Teach({ her, onDone, onStop }: { her: string; onDone: (numbers: string)
           // Its limit takes a moment to work out: the third dot is seen first.
           working = true;
           mine.close();
-          setWords("Nerchukuntunnanu…");
+          setWords("Learning…");
           setTimeout(() => { if (!over) latest.current.onDone(packed(learn(takes, ordinary))); }, 60);
           return;
         }
-        setWords(takes.length === 1 ? "Bagundi. Malli cheppandi." : "Inkokkasari cheppandi.");
+        setWords(takes.length === 1 ? "Good. Say it again." : "Once more.");
       }, () => end(NO_MIC));
       if ((await mine.open()) !== "on") { end(NO_MIC); return; }
-      if (!over) { setWords("Mamuluga matladinattu cheppandi."); alive(); }
-    }).catch(() => end("Internet chusi, malli try cheyyandi."));
+      if (!over) { setWords("Say it the way you normally talk."); alive(); }
+    }).catch(() => end("Check the internet and try again."));
     return () => { over = true; clearTimeout(timer); document.removeEventListener("visibilitychange", away); ear?.close(); };
   }, []);
   return (
@@ -80,10 +80,10 @@ export default function HeyRows({ open, show, onSilence }: { /** The menu was op
   const rename = () => {
     const wanted = typed.trim(), next = cleanHerName(wanted), odd = !!wanted && next === HER_NAME && wanted.toLowerCase() !== HER_NAME.toLowerCase();
     setTyped(odd ? her : next);
-    if (odd) { setNote("Perulo aksharalu matrame, 2 nundi 14 varaku."); return; }
+    if (odd) { setNote("Letters only, 2 to 14 of them."); return; }
     if (next === her) return;
     setTeaching(false);
-    setNote(on ? `Kotha peru: “Hey ${next}” ani malli nerpinchandi. Appati varaku off.` : "");
+    setNote(on ? `New name: teach “Hey ${next}” again. It is off until then.` : "");
     setHerName(next);
   };
   const turn = () => {
@@ -101,17 +101,17 @@ export default function HeyRows({ open, show, onSilence }: { /** The menu was op
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } }} data-test="nidhi-name" />
       </label>
       {canListen() && (
-        <label className="nd-row" ref={row}><span>“Hey {her}”<small>App open lo unnappudu, peru pilisthe vintundi. Mee voice phone lone untundi.</small></span>
+        <label className="nd-row" ref={row}><span>“Hey {her}”<small>Call the name while the app is open. Your voice stays on this phone.</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={on || teaching} onChange={turn} data-test="nidhi-hey" /></label>
       )}
-      {teaching && open && <Teach her={her} onStop={(why) => { setTeaching(false); setNote(why); }} onDone={(numbers) => { setTeaching(false); setTaught(numbers); setNote(`Ready! Ippudu “Hey ${her}, petrol ki 500 cash” ani okesari cheppandi.`); }} />}
+      {teaching && open && <Teach her={her} onStop={(why) => { setTeaching(false); setNote(why); }} onDone={(numbers) => { setTeaching(false); setTaught(numbers); setNote(`Ready! Now say it in one go: “Hey ${her}, 500 cash for petrol”.`); }} />}
       {outside && on && !teaching && (
-        <a className="nd-row" href={heyScreen(her, taught)} data-test="nidhi-hey-outside"><span>App close lo unnappudu kuda<small>Phone lo ekkada unna “Hey {her}” vintundi. Peru leda voice marchaka, ikkada malli nokkandi.</small></span><b>Open</b></a>
+        <a className="nd-row" href={heyScreen(her, taught)} data-test="nidhi-hey-outside"><span>When the app is closed too<small>“Hey {her}” works anywhere on the phone. After changing the name or your voice, tap here again.</small></span><b>Open</b></a>
       )}
       {offered && on && !teaching && (
         <a className="nd-row" href={ANDROID_APP} download="DTS-Money.apk" data-test="nidhi-hey-app"
-          onClick={() => setNote("Download ayyaka file open chesi Install nokkandi. “Unknown apps” ani adigithe Allow cheyyandi. Tharvatha kotha DTS Money app lo malli ikkadike randi.")}>
-          <span>App close lo unnappudu kuda<small>Daaniki DTS Money Android app kavali. Okasari install cheste chalu.</small></span><b>Download</b></a>
+          onClick={() => setNote("When it has downloaded, open the file and tap Install. If it asks about “Unknown apps”, tap Allow. Then come back to this place in the new DTS Money app.")}>
+          <span>When the app is closed too<small>This needs the DTS Money Android app. Install it once.</small></span><b>Download</b></a>
       )}
       {note && <p className="nd-small nd-note" role="status" data-test="nidhi-hey-note">{note}</p>}
     </>

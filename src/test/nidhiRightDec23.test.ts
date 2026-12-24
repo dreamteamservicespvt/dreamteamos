@@ -120,6 +120,7 @@ describe("what a picture says is not what they say", () => {
 describe("without her", () => {
   it.each([
     ["Ninna kharchulu chupinchu", { about: "spent", period: "yesterday" }], ["Poyina nela entha kharchu ayyindi?", { about: "spent", period: "last_month" }],
+    ["How much was spent today?", { about: "spent", period: "today" }], ["What is the cash balance?", { about: "balance" }], ["How much did we spend this month?", { about: "spent", period: "this_month" }], ["Show what was spent yesterday", { about: "spent", period: "yesterday" }], // the four she offers
     ["petrol ki entha kharchu ayyindi ee nela", null], ["Ramesh ki ee nela entha icham", null], ["ninna cash lo entha undi", null], ["ninna ivala entha kharchu", null],
   ])("%s", (q, what) => { expect(lookupOfWords(q)).toEqual(what); });
   it("an account by its own name", () => { expect(lookupOfWords("Nova lo entha undi")).toBeNull(); expect(lookupOfWords("Nova lo entha undi", ["Nova", "Cash"])).toEqual({ about: "balance" }); });

@@ -77,7 +77,7 @@ describe("a new phone", () => {
     expect(tid("tour-hello").querySelector(".mn-gate-row")!.childElementCount).toBe(0); // its place is kept: the button stands where it will stand on the next screen
     tap("tour-start");
     expect(tid("tour-hi").textContent).toContain(LINES.first);
-    expect(tid("tour-hi").textContent).toContain("Cheppandi");
+    expect(tid("tour-hi").textContent).toContain("Say it");
     expect(tid("her-face").dataset.mood).toBe("hello");
     tap("tour-next");
 
@@ -257,7 +257,7 @@ describe("somebody who has the app already", () => {
     await come("tour-hello");
     tap("tour-later");
     // The book has entries: she shows her place, and does not ask for the "first" one. Not a word aloud, now or later.
-    expect((await come("nidhi-coach")).textContent).toBe("Kharchu ayinappudu ee mic nokki cheppandi chalu.");
+    expect((await come("nidhi-coach")).textContent).toBe("When you spend something, just tap this mic and say it.");
     expect(localStorage.getItem(WELCOMED)).toBe("page");
     expect(said()).toEqual([]);
   });

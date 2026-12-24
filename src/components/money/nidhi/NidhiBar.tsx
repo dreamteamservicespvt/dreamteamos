@@ -9,10 +9,10 @@ import type { EarState } from "@/services/nidhi/wake";
 import type { Draft } from "@/utils/nidhiDrafts";
 
 /** What people say to her, one after the other: that is all the manual there is. */
-const EXAMPLES = ["Petrol ki 500 cash", "Cash lo entha undi?", "Bill photo chupinchandi", "Client nunchi 25,000 vachayi", "Ee nela entha kharchu?"];
+const EXAMPLES = ["500 cash for petrol", "What is the cash balance?", "Show a photo of a bill", "Got 25,000 from a client", "How much was spent this month?"];
 const EACH_MS = 3_800;
 /** She does not hear her name now, and this is why. */
-const EAR: Record<Exclude<EarState, "on">, string> = { touch: "Okasari screen touch cheyyandi", denied: "\u201CHey\u201D ki mic allow cheyyandi", trying: "Mic kosam chustunna\u2026" };
+const EAR: Record<Exclude<EarState, "on">, string> = { touch: "Touch the screen once", denied: "Allow the mic for \u201CHey\u201D", trying: "Waiting for the mic\u2026" };
 
 /** The camera is open: the app must not take a new version behind it, or the picture comes back to a page that has just begun. */
 function holdForPhoto(): void {
@@ -93,10 +93,10 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
       <button type="button" className="nb-main" onClick={onOpen} disabled={disabled} data-test="nidhi-open" tabIndex={reach}>
         <span className="nb-face"><img src={FACE} alt="" width={44} height={44} decoding="async" />{waits && <i className="mn-num" aria-hidden="true">{waiting.length}</i>}</span>
         <span className="nb-words">
-          <b>{words ? <><span>{words.what}</span>{words.sum && <span className="mn-num"> · {words.sum}</span>}</> : <span>{her} ki cheppandi</span>}</b>
-          <small key={waits ? "waiting" : hears || at}>{waits ? "Save cheyyaledu" : hears === "on" ? <><i aria-hidden="true" />{`Say \u201CHey ${her}\u201D`}</> : hears ? EAR[hears] : `\u201C${EXAMPLES[at]}\u201D`}</small>
+          <b>{words ? <><span>{words.what}</span>{words.sum && <span className="mn-num"> · {words.sum}</span>}</> : <span>Tell {her}</span>}</b>
+          <small key={waits ? "waiting" : hears || at}>{waits ? "Not saved yet" : hears === "on" ? <><i aria-hidden="true" />{`Say \u201CHey ${her}\u201D`}</> : hears ? EAR[hears] : `\u201C${EXAMPLES[at]}\u201D`}</small>
         </span>
-        {waits && <em className="mn-btn is-solid">Chudandi</em>}
+        {waits && <em className="mn-btn is-solid">View</em>}
       </button>
       {!waits && (
         <label className="nb-round" aria-label={`Show ${her} a photo`} title="Bill photo">

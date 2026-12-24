@@ -56,7 +56,7 @@ describe("without internet, and without anybody at Google", () => {
   });
   it("the microphone says how to go on without it", async () => {
     const w = world(); w.online = false; w.nidhi.talk(); await settle();
-    expect(last(w)).toMatchObject({ who: "note", form: true, text: expect.stringMatching(/type cheyyandi/) }); expect(w.nidhi.get().mood).toBe("caring");
+    expect(last(w)).toMatchObject({ who: "note", form: true, text: expect.stringMatching(/Type it/) }); expect(w.nidhi.get().mood).toBe("caring");
   });
 });
 

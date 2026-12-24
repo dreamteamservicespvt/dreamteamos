@@ -114,7 +114,7 @@ type Sheet = {
 };
 
 /** What she says from her place at the bottom to somebody who has kept the book for a while. */
-const SHOWN = "Kharchu ayinappudu ee mic nokki cheppandi chalu.";
+const SHOWN = "When you spend something, just tap this mic and say it.";
 
 /** "Not now" on the monthly check is this many days of quiet. */
 const LATER_DAYS = 3;
@@ -727,8 +727,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
   const nidhiBar = hers && !refused && (
     <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears}
-      coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : offersHey ? { words: taughtBefore() ? `Ippudu nenu inka baaga vintanu. “Hey ${her}” ani okkasari malli nerpinchandi.` : `Mic nokkakundane pilavachu: “Hey ${her}”. Moodu sarlu cheppi nerpinchandi.`, onClose: heyOffered,
-        go: { label: "Nerpinchu", onGo: () => { heyOffered(); void nidhi.start("look", { hey: true }); } } } : undefined}
+      coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : offersHey ? { words: taughtBefore() ? `I hear better now. Teach me “Hey ${her}” once more.` : `Call me without tapping the mic: “Hey ${her}”. Say it three times to teach me.`, onClose: heyOffered,
+        go: { label: "Teach", onGo: () => { heyOffered(); void nidhi.start("look", { hey: true }); } } } : undefined}
       onOpen={() => { coach?.end(); void nidhi.start("look"); }} onTalk={() => { coach?.end(); void nidhi.start("talk"); }} onPhoto={(photo) => { coach?.end(); void nidhi.start("look", { photo }); }} />
   );
   const download = <DownloadButton onClick={exportCsv} disabled={loading || shown.length === 0} />;

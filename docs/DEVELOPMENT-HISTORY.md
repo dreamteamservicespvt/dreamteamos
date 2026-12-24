@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (afternoon) — The app speaks English on its screens
+
+**Asked** (owner): why is there Telugu in English letters in the website, nobody asked for it; that is how we two talk, not the app's language.
+
+**Done.** The client message of Late Work (`clientHoldMessage`) and every Tenglish label, example, help and trouble text of the money page and Nidhi's room (`HeyRows`, `NidhiBar`, `NidhiRoom`, `cards`, `lines`,
+`Welcome`, `IncomeExpenses`, `nidhi.ts`, `nidhiWords`) are in English; the four questions she offers are ones the page can answer without internet too. **Left:** her own answers in a talk (she speaks Telugu), the sales
+scripts, and the Android helper app "Hey" (`android-money`: needs a new signed file). Rule in CLAUDE.md §28. Tested: 54 files of money, Nidhi and Late Work, typecheck, build. Not looked at in a browser.
+
 ## 2026-12-24 (afternoon) — Late Work: every late day counts, three warnings, then a penalty absent
 
 **Asked** (owner, over several voice notes): ads, websites and social media run late; a strict system, one pattern for every service, so nobody has to scold anybody. Late is measured against the time promised on the

@@ -41,7 +41,7 @@ or holiday entered later takes that day's count away. `runLateWork(db, now)` is 
 
 **Waiting for client** (`utils/clientHold`, `services/clientHold`, `ClientHoldControls` beside the `DeadlineChip`): the person doing the
 work, a leader or an admin stops the clock (`clientHold` on the order and a copy on its open jobs). Leaders are told and have the client's
-message (`clientHoldMessage`, Telugu in English letters) with Copy / WhatsApp. "Client replied" moves `promise.dueAt` by exactly the
+message (`clientHoldMessage`, in English) with Copy / WhatsApp. "Client replied" moves `promise.dueAt` by exactly the
 wait (`heldMs`, `clientHolds[]`); a leader may say the client was not the reason (no time back). Handing in ends the wait.
 
 **The page** `/late-work` (`pages/shared/LateWork`; tech member, team leader, tech admin; never switched off for a leader): My own (give a
@@ -64,5 +64,7 @@ and Tech Admin may forgive.
 - Not tried with real logins. Tested by `lateWork*Dec24` tests and the real app in a browser on made-up data.
 - The check trusts the times on the records: "Waiting for client" is the member's word until a leader refuses it, and an ad day counts as run
   only when its report is filled in.
+- From the security review of 2026-12-24, known and accepted for now: `canHoldForClient` / `canRefuseHold` are checked by the screens, not by the service or the Firestore rules, so a staff login
+  that writes to Firestore directly could move a promise or mark its own day a leave (the coarse rules, G2–G4); `api/late-work` runs without `CRON_SECRET` like the other crons (a second run changes nothing).
 - A penalty that cuts pay has legal limits in India; the owner was told to ask their CA.
 - For services with no preset the sale form opens on "custom", 1 day: sales must type the days really promised.

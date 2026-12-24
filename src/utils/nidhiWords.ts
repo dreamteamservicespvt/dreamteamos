@@ -5,7 +5,7 @@ import type { Draft, DraftKind, Missing } from "./nidhiDrafts";
  * ── What the app says in Nidhi's name (2026-12-23) ──
  *
  * After a draft, a save or an undo the answer is always the same few words, so the app writes them itself: at once, for nothing, and never wrong about
- * whether something is saved. Several ways to say each, so that she does not repeat herself. In Tenglish, as the team writes on WhatsApp.
+ * whether something is saved. Several ways to say each, so that she does not repeat herself. Her answers are in Tenglish, as she speaks Telugu; what the app says about itself (no internet, no mic) is in English like every screen (owner, 2026-12-24).
  *
  * Also here: the check that a ₹ figure she writes is one she was given. Pure.
  */
@@ -63,17 +63,17 @@ export const saidReminder = (what: string, day: string): string => `Sare, ${day}
 
 /** When she cannot answer, and what to do instead. */
 export const saidTrouble = {
-  offline: "Internet ledu. \u201cPetrol 500 cash\u201d laaga type cheyyandi, leda form lo add cheyyandi: rendu internet lekunda kuda save avuthayi.",
-  busy: "Ippudu line busy ga undi. Okka nimisham aagi malli cheppandi.",
-  refused: "Mee login ki idi open avvatledu. Sign out chesi malli login avvandi.",
-  error: "Adi ardham kaaledu. Inkosari cheppandi.",
+  offline: "No internet. Type it like \u201cpetrol 500 cash\u201d, or add it in the form: both are saved without internet.",
+  busy: "The line is busy. Wait a minute and try again.",
+  refused: "This does not open for your login. Sign out and sign in again.",
+  error: "I did not get that. Please say it once more.",
 } as const;
 /** The microphone needs the internet; what is typed does not (`draftOfWords`). */
-export const saidDeaf = "Internet ledu, mee matalu naaku vinipinchavu. Kinda \u201cpetrol 500 cash\u201d laaga type cheyyandi: adi internet lekunda kuda save avuthundi.";
+export const saidDeaf = "No internet, so I cannot hear you. Type it below like \u201cpetrol 500 cash\u201d: that is saved without internet.";
 /** Read by the app itself, without her: no internet, or nobody at Google who answers. */
 export const saidAlone = (words: string, offline: boolean): string => (offline ? `Internet ledu, ayina paravaledu. ${words}` : words);
 /** "Save" was said, and the message before it, perhaps a correction, never reached her. */
-export const saidUnheard = "Mundu pampinadi naaku raaledu. “Malli try cheyyandi” nokkandi. Card lo unnadi correct aithe, Save nokkandi.";
+export const saidUnheard = "Your last message did not reach me. Tap “Try again”. If the card is right, tap Save.";
 
 // ── Did she ask, did she claim? (the talk's saving guard) ─────────────────────────────────────────────────────────
 

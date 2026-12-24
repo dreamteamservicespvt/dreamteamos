@@ -66,9 +66,9 @@ export function Host() {
 }
 
 const WAYS = [
-  { icon: Mic, name: "Cheppandi", text: "\u201CPetrol ki 500 cash\u201D" },
-  { icon: Camera, name: "Chupinchandi", text: "Bill leda payment photo" },
-  { icon: MessageCircle, name: "Adagandi", text: "\u201CCash lo entha undi?\u201D" },
+  { icon: Mic, name: "Say it", text: "\u201C500 cash for petrol\u201D" },
+  { icon: Camera, name: "Show it", text: "A photo of a bill or a payment" },
+  { icon: MessageCircle, name: "Ask", text: "\u201CWhat is the cash balance?\u201D" },
 ];
 
 /**
@@ -81,13 +81,13 @@ export function Hello({ name = "", onDone, onLater }: { name?: string; onDone: (
   const first = name.trim().split(/\s+/)[0];
   if (!met) {
     return (
-      <Gate guide="hello" title="Meet Nidhi" test="tour-hello" text="Kharchu cheppandi, leda bill chupinchandi. Mee dabbu lekka aame raasthundi."
+      <Gate guide="hello" title="Meet Nidhi" test="tour-hello" text="Tell her an expense, or show her a bill. She keeps your accounts."
         foot={<BigButton onClick={() => { wakeSound(); kept.set(MET, "1"); setMet(true); }} data-test="tour-start">Start</BigButton>}
         row={onLater && <button type="button" className="mn-link" onClick={onLater} data-test="tour-later">Not now</button>} />
     );
   }
   return (
-    <Gate guide="hi" title={first ? `Nice to meet you, ${first} garu` : "Nice to meet you"} test="tour-hi" text={<Words>{LINES.first}</Words>}
+    <Gate guide="hi" title={first ? `Nice to meet you, ${first}` : "Nice to meet you"} test="tour-hi" text={<Words>{LINES.first}</Words>}
       foot={<BigButton onClick={onDone} data-test="tour-next">Continue</BigButton>}>
       <ul className="mn-group mn-ways">
         {WAYS.map(({ icon: Icon, name: way, text }, i) => (

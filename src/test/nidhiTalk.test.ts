@@ -151,7 +151,7 @@ describe("typed and shown", () => {
   });
   it("without internet it says what works", async () => {
     const w = world(); w.online = false; w.nidhi.ask("tea 200 coffee 150"); await settle();
-    expect(w.nidhi.get().items.at(-1)).toMatchObject({ who: "note", text: expect.stringMatching(/Internet ledu/), form: true });
+    expect(w.nidhi.get().items.at(-1)).toMatchObject({ who: "note", text: expect.stringMatching(/No internet/), form: true });
   });
   it("the picture goes with the entry it was made into, and with no other", async () => {
     const w = world(); w.answers = [calls("draft_entries", tea), calls("draft_entries", tea)];

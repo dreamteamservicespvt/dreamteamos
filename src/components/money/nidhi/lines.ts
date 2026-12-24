@@ -1,14 +1,14 @@
 /**
  * What Nidhi says outside a talk, recorded once for each of her voices (`public/dts-money/nidhi/1/<voice>-<line>.mp3`, 2026-12-23): spoken in Telugu, to be
- * read in Tenglish. The words here and in the recordings are the same: change one, record the other.
+ * read in English: the screens of the app are in English (owner, 2026-12-24). The meaning here and in the recordings is the same: change one, record the other.
  */
 export const LINES = {
-  first: "Namaste andi! Nenu Nidhi. Mee dabbu lekkalanni ika nunchi nene chusukuntanu.",
-  sample: "Hi! Naa gonthu ila untundhi. Bagundha?",
-  lock: "Mundu ee app ni lock cheddam. Meeru thappa evaru chudaleru.",
-  news: "Evaru kharchu raasina, ventane mee phone ki chepthanu.",
-  talk: "Type cheyyakkarledu. Mic nokki, mamuluga matladandi chalu.",
-  start: "Ippudu bank lo entha undo, chethilo entha undo raayandi. Lekka akkadi nunchi modalu.",
-  done: "Anthe andi! Anni set aipoyayi. Modati kharchu cheppandi.",
+  first: "Hello! I am Nidhi. From now on I look after all your money accounts.",
+  sample: "Hi! This is how I sound. Do you like it?",
+  lock: "First, let us lock this app, so that nobody but you can see it.",
+  news: "Whoever adds an expense, I tell your phone at once.",
+  talk: "No need to type. Tap the mic and just talk.",
+  start: "Write what is in the bank and in your hand now. The count starts from there.",
+  done: "That is all, everything is set! Tell me the first expense.",
 } as const;
 export type Line = keyof typeof LINES;

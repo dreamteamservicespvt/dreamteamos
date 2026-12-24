@@ -108,7 +108,7 @@ describe("from her card into the book", () => {
   });
   it("closed with an entry that waits: the bar says so, and it is there again", async () => {
     await start(); await write("tea 350 cash", calls("draft_entries", tea)); await come("nidhi-save");
-    tap("nidhi-close"); await gone("nidhi-room"); expect(tid("nidhi-open").textContent).toContain("Tea · ₹350Save cheyyaledu"); expect(book()).toEqual([]);
+    tap("nidhi-close"); await gone("nidhi-room"); expect(tid("nidhi-open").textContent).toContain("Tea · ₹350Not saved yet"); expect(book()).toEqual([]);
     expect(h.toast).not.toHaveBeenCalled(); // nothing was saved, so nothing is said about it
     tap("nidhi-open"); await come("nidhi-save"); tap("nidhi-save"); await come("nidhi-saved"); expect(book()).toHaveLength(1);
   });

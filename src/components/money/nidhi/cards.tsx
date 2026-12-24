@@ -119,7 +119,7 @@ export function DraftCard({ drafts, book, saving, busy, done, hint, voice, pictu
           <p className="nd-held" data-test="nidhi-held">{held ? "The typed balance had this already. " : `Before ${typed[0].date === book.today ? "today's" : "that day's"} balance was typed? `}
             <button type="button" className="mn-link" onClick={() => onHeld(typed.map(idOf), !held)} disabled={off}>{held ? "Count it" : "Leave the balance"}</button></p>
         )}
-        {hint && !what && ready && <p className="nd-hint" data-test="nidhi-hint">Thappu unte cheppandi, leda nokkandi.</p>}
+        {hint && !what && ready && <p className="nd-hint" data-test="nidhi-hint">Something wrong? Tell me, or tap it.</p>}
         <div className="mn-two">
           <button type="button" className="mn-btn" onClick={onDrop} disabled={off} data-test="nidhi-drop">Don't save</button>
           {ready ? <button type="button" className="mn-btn is-solid" onClick={onSave} disabled={off || busy} data-test="nidhi-save">{saving ? "Saving…" : one ? "Save" : `Save ${drafts.length}`}</button>
@@ -158,9 +158,9 @@ function Choice({ d, what, book, onPick, onForm }: { d: Draft; what: What; book:
 export function SavedCard({ item, latest, onUndo, onOpen }: { item: Extract<Item, { who: "saved" }>; /** The last saving: what its account holds now is said beside it. */ latest: boolean; onUndo: () => void; onOpen: () => void }) {
   const one = item.lines.length === 1, l = item.lines[0];
   const out = totalOf(item.lines, "expense"), came = totalOf(item.lines, "income"), mixed = out > 0 && came > 0;
-  const now = latest && !item.undone && item.now ? `${item.now.account} lo ${formatMoney(item.now.balance)} undi` : "";
+  const now = latest && !item.undone && item.now ? `${item.now.account} now has ${formatMoney(item.now.balance)}` : "";
   /** Under the row and as wide as the card: a balance in lakhs is never cut. */
-  const below = [now, item.kept && !item.undone ? "Internet vachaka daanike velthundi" : ""].filter(Boolean).join(" · ");
+  const below = [now, item.kept && !item.undone ? "It goes up by itself when the internet is back" : ""].filter(Boolean).join(" · ");
   const what = one ? l.what : mixed ? "" : item.lines.map((x) => x.what).join(", ");
   return (
     <section className="nd-card nd-saved" data-undone={item.undone || undefined} data-test="nidhi-saved">

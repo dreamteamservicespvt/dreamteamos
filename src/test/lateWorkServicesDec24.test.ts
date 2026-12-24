@@ -71,7 +71,7 @@ describe("waiting for the client", () => {
     expect(promiseAfterHold(once, 0, 3_600_000).heldMs).toBe(7_200_000);
     expect([heldFor(20 * 60000), heldFor(5 * 3_600_000), heldFor(51 * 3_600_000)]).toEqual(["20 min", "5 h", "2 days 3 h"]);
     const text = clientHoldMessage({ clientName: "Suresh", business: "Shop", service: "Logo", dueMs: at("2027-01-05T18:00"), sinceMs: at("2027-01-04T10:00"), waitingFor: "photos" });
-    for (const part of ["Suresh", "Logo work (Shop) ni", "5 Jan, 6:00 pm", "4 Jan, 10:00 am", "photos", "badhyulam kaadu"]) expect(text).toContain(part);
+    for (const part of ["Suresh", "Logo work (Shop) by", "5 Jan, 6:00 pm", "4 Jan, 10:00 am", "photos", "not responsible"]) expect(text).toContain(part);
     expect(text).not.toMatch(/undefined|null|NaN/);
   });
 });

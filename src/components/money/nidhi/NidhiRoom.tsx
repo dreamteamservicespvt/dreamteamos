@@ -37,14 +37,14 @@ import type { SavedLine } from "@/utils/nidhiWords";
  */
 
 /** Asked with one tap, and at the same time what one can ask. */
-const QUESTIONS = ["Ee roju entha ayyindi?", "Cash lo entha undi?", "Ee nela deniki ekkuva ayyindi?", "Ninna kharchulu chupinchu"];
+const QUESTIONS = ["How much was spent today?", "What is the cash balance?", "How much did we spend this month?", "Show what was spent yesterday"];
 /** While she listens and nobody has said a word yet: the three things she does, each in the words of somebody who asks for it. */
-const TO_SAY = ["Petrol ki 500 icha, cash lo", "Ee nela entha migilindi?", "Repu current bill gurthu cheyyi"];
+const TO_SAY = ["Paid 500 for petrol, in cash", "How much is left this month?", "Remind me of the current bill tomorrow"];
 
 /** What she is doing: short enough for the place between the keys at the top. */
 const statusOf = (s: NidhiState): string =>
-  s.line === "opening" ? "Connect avuthunna…" : s.line === "again" ? (s.drafts.length > 0 ? "Save nokkandi" : "Malli kaluputhunna…") : s.mic === "note" ? "Record avuthundhi" : s.speaking ? "Matladuthunna"
-    : s.saving ? "Save chesthunna…" : s.busy ? "Chustunna…" : s.hearing ? "Vintunnanu" : s.mood === "think" ? "Aalochisthunna…" : s.mic === "muted" ? "Mic off lo undi" : s.mic === "on" ? "Cheppandi…" : "";
+  s.line === "opening" ? "Connecting…" : s.line === "again" ? (s.drafts.length > 0 ? "Tap Save" : "Reconnecting…") : s.mic === "note" ? "Recording" : s.speaking ? "Speaking"
+    : s.saving ? "Saving…" : s.busy ? "Looking…" : s.hearing ? "Listening" : s.mood === "think" ? "Thinking…" : s.mic === "muted" ? "Mic is off" : s.mic === "on" ? "Go ahead…" : "";
 
 /** Somebody has corrected an entry on this device: how it is done need not be said any more. */
 const FIXED = "dts.money.nidhi.fixed";
@@ -123,7 +123,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
       stick.current = true;
       // In a talk the words come by themselves, also while the line is still being opened; typed, a word or two may go with it.
       if (now || nidhi.get().mic !== "off") nidhi.ask("", made); else setPicture(made);
-    } catch { setUnread("Ee photo open avvaledu. Vere photo try cheyyandi."); }
+    } catch { setUnread("This photo could not be opened. Try another one."); }
   }, [nidhi, choose, stick]);
   const { photo, now } = start;
   const shown = useRef<File | null>(null);
@@ -186,13 +186,13 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                   <div className="nd-flow" ref={hold} role="log" aria-label="Conversation" onScroll={onScroll}>
                     {empty && !live && (
                       <div className="nd-intro">
-                        <h2>Namaste{first && ` ${first} garu`}</h2>
-                        <p>{book.online ? "Kharchu ayina, vachina dabbu ayina: cheppandi, type cheyyandi, leda bill photo chupinchandi." : "Internet ledu, ayina paravaledu: “petrol 500 cash” laaga type cheyyandi, save avuthundi."}</p>
+                        <h2>Hello{first && `, ${first}`}</h2>
+                        <p>{book.online ? "Money spent or received: say it, type it, or show a photo of the bill." : "No internet, and that is fine: type it like “petrol 500 cash” and it is saved."}</p>
                       </div>
                     )}
                     {items.map((i) => <Said key={i.id} item={i} book={book} latest={i.id === saved} onAgain={() => nidhi.again(i.id)} onUndo={() => void nidhi.undoNow(i.id)} onBack={() => nidhi.bringBack(i.id)} onForm={() => onForm(i.id)}
                       onTalk={talk} onType={() => field.current?.focus()} onOpen={onOpen} onOpenSaved={onOpenSaved} onAll={onAll} />)}
-                    {waiting && !s.busy && <div className="nd-try" data-test="nidhi-try"><small>Ila cheppandi</small>{TO_SAY.map((t) => <p key={t}>“{t}”</p>)}</div>}
+                    {waiting && !s.busy && <div className="nd-try" data-test="nidhi-try"><small>Try saying</small>{TO_SAY.map((t) => <p key={t}>“{t}”</p>)}</div>}
                     {s.busy && !receipt && <div className="nd-her nd-dots" role="status" aria-label={`${her} is thinking`}><i /><i /><i /></div>}
                     {unread && <div className="nd-her" role="alert"><p>{unread}</p></div>}
                   </div>
@@ -228,7 +228,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                       <form className="nd-write" onSubmit={(e) => { e.preventDefault(); send(); }}>
                         {!live && camera}
                         <textarea ref={field} rows={1} value={text} autoFocus={typing} enterKeyHint="send" autoComplete="off" maxLength={2000} aria-label={`Write to ${her}`} data-test="nidhi-field"
-                          placeholder={picture ? "Idi enti?" : book.online ? `${her} ki cheppandi…` : "Petrol 500 cash"}
+                          placeholder={picture ? "What is this?" : book.online ? `Tell ${her}…` : "Petrol 500 cash"}
                           onChange={(e) => { setText(e.target.value); nidhi.here(); const el = e.target; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 132)}px`; }}
                           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
                         {live || text.trim() || picture
@@ -263,7 +263,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                   <button type="button" className="nd-glass" onClick={onClose} aria-label="Close" data-test="nidhi-close"><ChevronDown size={24} strokeWidth={2.3} aria-hidden="true" /></button>
                   {status && (
                     <p className="nd-status" data-on={(!broken && (s.mic === "on" || noting)) || undefined} data-broken={broken || undefined} data-test="nidhi-status">
-                      <i aria-hidden="true" /><span>{s.line === "again" && <em>Line poyindi, </em>}{status}</span>
+                      <i aria-hidden="true" /><span>{s.line === "again" && <em>Line lost, </em>}{status}</span>
                     </p>
                   )}
                   <div>
@@ -369,7 +369,7 @@ function Said({ item: i, book, latest, onAgain, onUndo, onBack, onForm, onTalk, 
 }) {
   switch (i.who) {
     case "me": return <div className="nd-me">{i.picture && <img src={i.picture} alt="The photo you showed" />}{i.text && <p>{i.text}</p>}</div>;
-    case "her": return <div className="nd-her"><p>{i.text}</p>{i.guess && <small>Idi andaja. Book lo lekka kaadu.</small>}</div>;
+    case "her": return <div className="nd-her"><p>{i.text}</p>{i.guess && <small>This is an estimate, not a figure from the book.</small>}</div>;
     case "card": return <AnswerCard card={i.card} book={book} onOpen={onOpen} onAll={onAll} />;
     case "saved": return <SavedCard item={i} latest={latest} onUndo={onUndo} onOpen={() => onOpenSaved(i.refs[0])} />;
     case "dropped": return <DroppedCard item={i} onUndo={onBack} />;
@@ -381,7 +381,7 @@ function Said({ item: i, book, latest, onAgain, onUndo, onBack, onForm, onTalk, 
           {(i.form || i.again) && (
             <div className="nd-do">
               {i.form && !i.brief && <button type="button" className="mn-btn is-short" onClick={onForm} data-test="nidhi-form"><Plus size={15} strokeWidth={2.6} aria-hidden="true" />Expense</button>}
-              {i.again && <button type="button" className="mn-btn is-short" onClick={onAgain} data-test="nidhi-again"><RotateCcw size={15} strokeWidth={2.4} aria-hidden="true" />Malli try cheyyandi</button>}
+              {i.again && <button type="button" className="mn-btn is-short" onClick={onAgain} data-test="nidhi-again"><RotateCcw size={15} strokeWidth={2.4} aria-hidden="true" />Try again</button>}
             </div>
           )}
         </div>
@@ -395,19 +395,19 @@ function Said({ item: i, book, latest, onAgain, onUndo, onBack, onForm, onTalk, 
  * phone (web.dev/articles/webapks).
  */
 const micSteps = (): React.ReactNode[] =>
-  platform === "ios" ? ["iPhone Settings → Apps → Safari", "Microphone → Allow", "App close chesi, malli open cheyyandi"]
-    : platform === "android" && isInstalled() ? ["Chrome open cheyyandi", "⋮ → Settings → Site settings → Microphone", <><b>{location.host}</b> → Allow</>, "Malli ikkadiki vachi, mic nokkandi"]
-      : ["Address pakkana unna icon nokkandi", platform === "android" ? "Permissions → Microphone → Allow" : "Microphone → Allow", "Malli mic nokkandi"];
+  platform === "ios" ? ["iPhone Settings → Apps → Safari", "Microphone → Allow", "Close the app and open it again"]
+    : platform === "android" && isInstalled() ? ["Open Chrome", "⋮ → Settings → Site settings → Microphone", <><b>{location.host}</b> → Allow</>, "Come back here and tap the mic"]
+      : ["Tap the icon beside the address", platform === "android" ? "Permissions → Microphone → Allow" : "Microphone → Allow", "Tap the mic again"];
 
 /** The microphone is not allowed. Nobody keeps a way through the settings in mind while the settings are open: one step to a line, and it stays until the mic works. */
 function MicHelp({ onAgain, onType }: { onAgain: () => void; onType: () => void }) {
   return (
     <section className="nd-card nd-help" role="status" aria-labelledby="nd-help" data-test="nidhi-mic-help">
-      <h3 id="nd-help"><MicOff size={19} strokeWidth={2.2} aria-hidden="true" />Mic off lo undi</h3>
+      <h3 id="nd-help"><MicOff size={19} strokeWidth={2.2} aria-hidden="true" />The mic is off</h3>
       <ol>{micSteps().map((step, i) => <li key={i}><i aria-hidden="true">{i + 1}</i><span>{step}</span></li>)}</ol>
       <div className="mn-two">
-        <button type="button" className="mn-btn" onClick={onType} data-test="nidhi-mic-type">Type cheyyandi</button>
-        <button type="button" className="mn-btn is-solid" onClick={onAgain} data-test="nidhi-mic-again">Malli try cheyyandi</button>
+        <button type="button" className="mn-btn" onClick={onType} data-test="nidhi-mic-type">Type</button>
+        <button type="button" className="mn-btn is-solid" onClick={onAgain} data-test="nidhi-mic-again">Try again</button>
       </div>
     </section>
   );

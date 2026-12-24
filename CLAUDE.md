@@ -94,6 +94,8 @@
 - **Routing:** add routes in `App.tsx` under the right `AppLayout allowedRoles` and nav items in
   `roleHelpers.NAV`. Notification links must be routes the recipient's role can open (or `/` +
   query).
+- **Language (owner, 2026-12-24):** every screen of the app is in simple English: labels, buttons, help, errors, ready-made messages to clients. Telugu in English letters
+  is how the owner and Claude talk, never the app's language (kept: sales scripts, ad scripts, and what Nidhi herself answers in a talk).
 - **UI:** shadcn + Tailwind; `useToast` for feedback; `useConfirm` for confirms; check phone widths
   (390/412px), 24px minimum tap targets, `min-w-0` on truncating grid/flex children.
 - **Documents:** never reintroduce fixed running headers for print; keep the paginator

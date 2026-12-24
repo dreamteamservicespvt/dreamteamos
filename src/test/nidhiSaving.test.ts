@@ -72,7 +72,7 @@ describe("one message after the other", () => {
     const w = world(); await drafted(w);
     w.answers.push(new NidhiOut("busy")); w.nidhi.ask("kaadu 400"); await settle();
     w.nidhi.ask("save chey"); await settle();
-    expect(w.saved).toEqual([]); expect(texts(w.nidhi).at(-1)).toMatch(/^her:Mundu pampinadi naaku raaledu/);
+    expect(w.saved).toEqual([]); expect(texts(w.nidhi).at(-1)).toMatch(/^her:Your last message did not reach me/);
     await w.nidhi.saveNow(); await settle(); expect(w.saved).toMatchObject([{ amount: 350 }]);
   });
   it("put right by hand after that, a typed yes is a yes again", async () => {
@@ -172,7 +172,7 @@ describe("saved is what is in the book", () => {
     w.answers.push(says("Avunu, save ayyindi.")); w.nidhi.ask("save ayyinda?"); await settle();
     expect(texts(w.nidhi).at(-1)).toBe("her:Avunu, save ayyindi.");
     w.answers.push(says("Petrol ₹500 save chesanu."), says("Save chesanu.")); w.nidhi.ask("petrol 500"); await settle();
-    expect(told(w)).toContain("nothing was saved now"); expect(texts(w.nidhi).at(-1)).toBe("her:Adi ardham kaaledu. Inkosari cheppandi."); expect(w.saved).toHaveLength(1);
+    expect(told(w)).toContain("nothing was saved now"); expect(texts(w.nidhi).at(-1)).toBe("her:I did not get that. Please say it once more."); expect(w.saved).toHaveLength(1);
   });
   it("taken back with Undo: it is not saved any more, whatever she says", async () => {
     const w = world(); await drafted(w); await w.nidhi.saveNow();
@@ -326,7 +326,7 @@ describe("a talk that does not go as it should", () => {
   it("a loud room and nobody who talks with her: it ends, and says so", async () => {
     const w = world(); const line = await begin(w); line.says("హలో", "చెప్పండి"); await settle();
     for (let i = 0; i < 160 && w.pieces; i++) { speak(w, 1); line.get({ serverContent: { inputTranscription: { text: "అరే " } } }); await vi.advanceTimersByTimeAsync(1_000); }
-    expect(w.nidhi.get()).toMatchObject({ line: "off", mic: "off" }); expect(texts(w.nidhi).at(-1)).toMatch(/^note:Evaru naatho/);
+    expect(w.nidhi.get()).toMatchObject({ line: "off", mic: "off" }); expect(texts(w.nidhi).at(-1)).toMatch(/^note:Nobody was talking/);
   });
 });
 

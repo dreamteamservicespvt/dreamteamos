@@ -190,7 +190,7 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
    also after the app was closed, and is then written on the entry (`voice` / `receiptUrl`). Undone within that time, it never goes up.
 5. She writes exactly as the form does (`useNidhiBook`): same rules, same news (several entries of one breath are one piece of news, `MoneyEvent.count`), same
    keeping without internet; several entries go in one batch, all or none (`moneyBook.addTogether`).
-6. **Captions are Tenglish** (`utils/tenglish`: "మూడు వందల యాభై రూపాయలు" → "₹350"); no Telugu script anywhere on the screen. The caption is what Google's
+6. **The screens are in English** (owner, 2026-12-24): labels, examples, help, trouble, and the text beside her recorded lines (`lines.ts`: heard in Telugu, read in English). **Only her own answers are Tenglish** (`utils/tenglish`: "మూడు వందల యాభై రూపాయలు" → "₹350"); no Telugu script anywhere on the screen. The caption is what Google's
    ear wrote down and may differ from what she understood: the card and her voice count.
 7. Sound starts only inside a tap (`sound.wakeSound`); her own voice coming back into the mic is not taken for the person's (`pcm`); she stops listening the
    moment the room closes, the app locks or goes to the back. While she listens the phone's screen stays on and the app's lock does not fall (`useNidhi.awake`

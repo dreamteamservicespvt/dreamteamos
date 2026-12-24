@@ -928,7 +928,7 @@ export class Nidhi {
     if (this.s.line !== "off" || this.s.mic !== "off") return;
     if (!this.deps.book().online) { this.trouble({ text: saidDeaf, form: true }); return; }
     const ctx = this.deps.wake();
-    if (!ctx) { this.trouble({ text: "Ee phone lo mic pani cheyyadu. Kinda type cheyyandi." }); return; }
+    if (!ctx) { this.trouble({ text: "The mic does not work on this phone. Type below." }); return; }
     this.ending = false; this.waitsForHer = false; this.gate = new EchoGate(); this.note = false;
     this.rec.cut();
     this.listens();
@@ -944,7 +944,7 @@ export class Nidhi {
     const mic = this.mic = this.deps.mic((p) => this.piece(p), () => {
       if (this.mic !== mic) return;
       this.stop();
-      this.trouble({ text: "Phone mic ni aapesindi. Malli nokki cheppandi." });
+      this.trouble({ text: "The phone stopped the mic. Tap it again and talk." });
     });
     this.set({ line: "opening", mic: "on" });
     this.deps.onLine?.(true);
@@ -959,7 +959,7 @@ export class Nidhi {
     }, (e: { why?: string }) => {
       if (this.mic !== mic) return;
       this.stop();
-      this.trouble(e?.why === "denied" ? { text: "Mic off lo undi", mic: true } : { text: "Mic open avvaledu. Vere app vaduthunte close chesi malli nokkandi." });
+      this.trouble(e?.why === "denied" ? { text: "The mic is off", mic: true } : { text: "The mic did not open. If another app is using it, close that and tap again." });
     });
   }
 
@@ -1045,7 +1045,7 @@ export class Nidhi {
         // What was said and not answered is not lost: it goes as a recording.
         if (this.s.mic === "on" && (why === "busy" || this.rec.spoke)) return this.asNote();
         this.stop();
-        this.trouble({ text: this.s.drafts.length > 0 ? "Line poyindi. Card lo unnadi correct aithe Save nokkandi." : "Line poyindi. Mic malli nokki cheppandi." });
+        this.trouble({ text: this.s.drafts.length > 0 ? "The line was lost. If the card is right, tap Save." : "The line was lost. Tap the mic and say it again." });
       },
     };
   }
@@ -1128,7 +1128,7 @@ export class Nidhi {
     if (!this.note) return;
     const own = this.rec.take(), made = recordingOf([own]);
     this.stop();
-    if (!made) { this.trouble({ text: "Emi vinipinchaledu. Mic malli nokki cheppandi." }); return; }
+    if (!made) { this.trouble({ text: "Nothing was heard. Tap the mic and say it again." }); return; }
     const bubble = this.push({ who: "me", text: `Voice note · ${Math.max(1, Math.round(made.spoken.seconds))} s`, spoken: true });
     this.send({ own, bubble, parts: [{ text: "[A voice note. Put its words into 'heard'.]" }, { inlineData: { mimeType: "audio/wav", data: toBase64(made.data) } }] });
   }
@@ -1166,7 +1166,7 @@ export class Nidhi {
     }
     if (this.s.busy || this.s.saving) return;
     if (this.waitsForHer && quiet > 12_000) { this.waitsForHer = false; this.set({}); }
-    if (now - this.aliveAt > ALONE_MS) { this.stop(); this.push({ who: "note", text: "Evaru naatho matladatledu anukunna, mic aapesanu. Malli nokki cheppandi." }); return; }
+    if (now - this.aliveAt > ALONE_MS) { this.stop(); this.push({ who: "note", text: "Nobody was talking to me, so I turned the mic off. Tap it to talk again." }); return; }
     const done = this.savedAt > 0 && now - this.savedAt < 60_000 && this.s.drafts.length === 0;
     if (quiet > (this.s.mic === "muted" ? MUTED_MS : done ? DONE_MS : QUIET_MS)) { const over = allDone(this.s) && !this.unsent; this.stop(); if (over) this.deps.onOver?.(); }
   }
