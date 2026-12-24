@@ -20,8 +20,13 @@ adb logcat -d -s DtsEar | tee "$OUT/ear.txt" | grep -q "listens"
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"
 adb shell input keyevent HOME; sleep 4
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"
-adb shell am start -W -n $APP/.HeyActivity; sleep 2; tap "Off cheyyi"; sleep 2; shot 4-off
+adb shell am start -W -n $APP/.HeyActivity; sleep 2; adb shell input swipe 500 1700 500 500 300; sleep 1; shot 4-on-below; tap "Off cheyyi"; sleep 2; shot 5-off
 if adb shell dumpsys activity services $APP | grep -q "isForeground=true"; then echo "still on"; exit 1; fi
+# The app itself, then what happens when her name is called. (Signed with a key of the moment, so Chrome shows its address bar here.)
+adb shell am start -W -n $APP/com.google.androidbrowserhelper.trusted.LauncherActivity || true; sleep 25; shot 6-app
+adb root || true; sleep 3; adb wait-for-device
+adb shell am start -W -n $APP/.CalledActivity; sleep 12; shot 7-called
+adb shell dumpsys activity activities | grep -o "ask=call[^ ]*" | sed -E 's/word=[0-9a-f]+/word=…/' | head -1 | grep "ask=call"
 adb logcat -d > "$OUT/log.txt"
 if grep -E "FATAL EXCEPTION|Fatal signal" "$OUT/log.txt"; then echo "it fell over"; exit 1; fi
 echo "the app stands"

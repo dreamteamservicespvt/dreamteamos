@@ -125,6 +125,8 @@ public final class EarService extends Service {
 
   /** Until the name is heard (true), or somebody else needs the microphone. */
   private boolean open(Ear ear) throws Exception {
+    // Taken back in the phone's settings meanwhile: asked again after a pause, never a crash.
+    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw new IllegalStateException("not allowed");
     int least = AudioRecord.getMinBufferSize(Ear.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
     AudioRecord mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, Ear.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(least, Ear.RATE * 2));
     try {
