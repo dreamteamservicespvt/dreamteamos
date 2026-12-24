@@ -28,6 +28,8 @@ paths:
 
 ## 9. APPLICATION MODULES (the entries for this module)
 
+**Penalty Absent (2026-12-24):** `penalty_absent` ("PA") on Team Attendance is written by the late-work check, is paid like an absent and keeps the earlier mark in `before` (`late-work.md` §9.27).
+
 **9.13 Attendance, check-in/out, leave** ✅. Tech: `components/attendance/*` (`DailyCheckinPrompt`,
 mandatory for tech members on working days — **not shown on Sundays or on an announced
 `holidays/{date}`**, so the platform opens directly; until the member has checked in on a working day it holds the popup

@@ -15,6 +15,7 @@
 import { format, getDate } from "date-fns";
 import { getClipCount } from "@/utils/assignmentDuration";
 import { isPosterCategory } from "@/utils/posterSpec";
+import { isServiceJob } from "@/utils/serviceJob";
 import type { WorkAssignment } from "@/types";
 
 /** The folder trail for one person on one day, outermost first. Ad type is chosen by the member. */
@@ -75,19 +76,22 @@ export const DRIVE_UPLOAD_TRACKED_FROM = "2026-10-03";
 
 /** A finished job still waiting for its file to go into the Drive. */
 export function needsDriveUpload(
-  job: Pick<WorkAssignment, "status" | "completedDate" | "driveUploadedAt">,
+  job: Pick<WorkAssignment, "status" | "completedDate" | "driveUploadedAt"> & { category?: string },
 ): boolean {
+  // A website or a logo is not a clip for the Drive folders (utils/serviceJob).
+  if (isServiceJob({ category: job.category || "" })) return false;
   if (job.status !== "completed" && job.status !== "verified") return false;
   if (isUploadedToDrive(job)) return false;
   return !!job.completedDate && job.completedDate >= DRIVE_UPLOAD_TRACKED_FROM;
 }
 
 /** Today's finished jobs, split by whether they are in the Drive — the list check-out shows. */
-export function todaysDriveUploads<T extends Pick<WorkAssignment, "status" | "completedDate" | "driveUploadedAt">>(
+export function todaysDriveUploads<T extends Pick<WorkAssignment, "status" | "completedDate" | "driveUploadedAt"> & { category?: string }>(
   jobs: T[],
   today: string,
 ): { uploaded: T[]; pending: T[] } {
-  const finished = jobs.filter((j) => (j.status === "completed" || j.status === "verified") && j.completedDate === today);
+  const finished = jobs.filter((j) => (j.status === "completed" || j.status === "verified") && j.completedDate === today
+    && !isServiceJob({ category: j.category || "" }));
   return {
     uploaded: finished.filter(isUploadedToDrive),
     pending: finished.filter((j) => !isUploadedToDrive(j)),

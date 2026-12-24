@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import type { DateRange } from 'react-day-picker';
@@ -6,7 +7,7 @@ import {
   Pencil, X, Save, Undo2, Copy, Check, MessageCircle, BarChart3,
 } from 'lucide-react';
 import { formatPhoneDisplay, getWhatsAppUrl, normalizePhone } from '@/utils/phone';
-import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/services/firebase';
 import { sendNotification } from '@/services/notifications';
 import { useAuthStore } from '@/store/authStore';
@@ -259,7 +260,7 @@ export default function WorkReports() {
 
   const handleSetEditing = async (assignmentId: string, assignedTo: string) => {
     try {
-      await updateDoc(doc(db, 'work_assignments', assignmentId), { status: 'editing' });
+      await updateDoc(doc(db, 'work_assignments', assignmentId), { status: 'editing', sentBackAt: serverTimestamp() });
       // Sent back for edits → order returns to the active queue.
       const orderId = assignments.find(a => a.id === assignmentId)?.orderId;
       if (orderId) await revertOrderToAssigned(orderId);
@@ -823,7 +824,7 @@ export default function WorkReports() {
                         <span>Assigned: <strong className="text-foreground">{getAssignedStamp(a)}</strong></span>
                         {(a.businessName || a.clientName) && <span>Business: <strong className="text-foreground">{a.businessName || a.clientName}</strong></span>}
                         <span>Category: <strong className="capitalize text-foreground">{a.category}</strong></span>
-                        <span>{isPosterCategory(a.category) ? assignmentSizeLabel(a) : `${a.clipCount} clips + EC · ${a.duration}`}</span>
+                        <span>{isPosterCategory(a.category) || isServiceJob(a) ? assignmentSizeLabel(a) : `${a.clipCount} clips + EC · ${a.duration}`}</span>
                         {showPricing && <span>Price: <strong className="text-foreground">{formatCurrency(a.totalPrice)}</strong></span>}
                         {a.totalDurationSeconds > 0 && <span>Time: {formatDuration(a.totalDurationSeconds)}</span>}
                         <span className="font-mono text-[10px] md:text-xs">Code: {a.accessCode}</span>
@@ -902,7 +903,7 @@ export default function WorkReports() {
                       <Undo2 className="w-3 h-3 md:w-3.5 md:h-3.5" /><span>Undo</span>
                     </button>
                   )}
-                  {a.status !== 'verified' && editingId !== a.id && (
+                  {a.status !== 'verified' && editingId !== a.id && !isServiceJob(a) && (
                     <button onClick={() => handleStartEdit(a)}
                       className="flex items-center space-x-1 px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-medium bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50 rounded-lg transition-colors">
                       <Pencil className="w-3 h-3 md:w-3.5 md:h-3.5" /><span>Edit</span>

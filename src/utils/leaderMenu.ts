@@ -16,8 +16,11 @@
 /** The three items a new Tech Team Leader starts with. */
 export const LEADER_DEFAULT_MENU: readonly string[] = ["/team-leader/orders", "/team-leader/work-assign", "/daily-ops"];
 
-/** Always shown, never switchable. My Attendance (2026-12-23) shows only on a login linked to a personal account. */
-export const LEADER_ALWAYS_ON: readonly string[] = ["/team-leader/profile", "/team-leader/my-day"];
+/**
+ * Always shown, never switchable. My Attendance (2026-12-23) shows only on a login linked to a personal account; Late Work
+ * (2026-12-24) is where the leader finds the messages for clients who hold work up.
+ */
+export const LEADER_ALWAYS_ON: readonly string[] = ["/team-leader/profile", "/team-leader/my-day", "/late-work"];
 
 /**
  * ── Attendance: "Only attendance" or "Full, with salary" (owner, 2026-12-16) ──

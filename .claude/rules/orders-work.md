@@ -51,6 +51,8 @@ lists, their tiles and counts, and the Drive strip. It is still loaded: the mont
 links with `back=/smm/<id>` (`monthJobLink`), and closing the studio, the chat, the code box or the
 Drive step returns there (`safeMonthReturn`: only a month page).
 
+**Late work, "Waiting for client" and service jobs (websites, logos: their own Assign dialog and job card) (2026-12-24):** `late-work.md` §9.27.
+
 ### 9.24 Daily Operations (2026-12-05) ✅
 Route `/daily-ops` (`pages/shared/DailyOps.tsx`) for **full-time, on-site** tech members and team leaders, and the
 tech admin (read). Access = `utils/dailyOps.hasDailyOpsAccess` via `hooks/useDailyOpsAccess`: `users.employmentType`

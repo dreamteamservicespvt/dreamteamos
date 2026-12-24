@@ -5,7 +5,7 @@ import {
   Settings, BookOpen, FolderOpen, Target, User, BarChart3,
   ClipboardList, Briefcase, Wrench, FileCheck, MessageSquare, Video, Eye, Film, ScrollText, CalendarClock, Trophy, History,
   ShoppingBag, Contact, Star, GraduationCap, LayoutGrid, PiggyBank, Banknote, Wand2, Search,
-  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles, IndianRupee, Scale,
+  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles, IndianRupee, Scale, TimerReset,
 } from "lucide-react";
 
 export interface NavItem {
@@ -45,6 +45,8 @@ const DEV_OS_NAV: NavItem = { title: "Development OS", path: "/dev-os", icon: Br
 /** Daily Operations + AI Influencers & Products (2026-12-05): full-time, on-site tech people only (`requiresDailyOps`). */
 const DAILY_OPS_NAV: NavItem = { title: "Daily Operations", path: "/daily-ops", icon: ListChecks, requiresDailyOps: true };
 const AI_INFLUENCERS_NAV: NavItem = { title: "AI Influencers & Products", path: "/ai-influencers", icon: Sparkles, requiresDailyOps: true };
+/** Late Work (2026-12-24): counts for late work and the work waiting for a client. Never switched off for a leader. */
+const LATE_WORK_NAV: NavItem = { title: "Late Work", path: "/late-work", icon: TimerReset };
 
 const NAV: Record<UserRole, NavItem[]> = {
   main_admin: [
@@ -81,6 +83,7 @@ const NAV: Record<UserRole, NavItem[]> = {
       title: "More", icon: LayoutGrid,
       children: [
         DAILY_OPS_NAV,
+        LATE_WORK_NAV,
         // A month that is behind is only fixed by somebody noticing it: keep Social Media high in the list.
         { title: "Social Media", path: "/smm", icon: Megaphone },
         { title: "Work Done & Reports", path: "/tech-admin/work-reports", icon: BarChart3 },
@@ -180,6 +183,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     DEV_OS_NAV,
     DAILY_OPS_NAV,
     { title: "My Work", path: "/tech/my-work", icon: Briefcase },
+    LATE_WORK_NAV,
     AI_INFLUENCERS_NAV,
     // Monthly retainers. A top-level link for every role that touches one: a month that is
     // behind is only ever fixed by somebody noticing, and nobody notices a submenu.
@@ -257,6 +261,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     // behind is only ever fixed by somebody noticing, and nobody notices a submenu.
     { title: "Social Media", path: "/smm", icon: Megaphone },
     { title: "Work Assign", path: "/team-leader/work-assign", icon: ClipboardList },
+    LATE_WORK_NAV,
     DAILY_OPS_NAV,
     AI_INFLUENCERS_NAV,
     DEV_OS_NAV,
@@ -465,7 +470,7 @@ export function defaultRouteForUser(user: Pick<AppUser, "role" | "externalCreato
   const home = getDefaultRoute(user.role);
   // A team leader whose Work Assign is switched off lands on their first page that is on.
   if (user.role === "tech_team_leader" && !leaderMenuAllows(user, home)) {
-    const first = NAV.tech_team_leader.find((i) => i.path && leaderMenuAllows(user, i.path) && !i.requiresInvoiceSwitch && !i.requiresDailyOps && !i.requiresLinkedAccount);
+    const first = NAV.tech_team_leader.find((i) => i.path && i.path !== LATE_WORK_NAV.path && leaderMenuAllows(user, i.path) && !i.requiresInvoiceSwitch && !i.requiresDailyOps && !i.requiresLinkedAccount);
     return first?.path || "/team-leader/profile";
   }
   return home;

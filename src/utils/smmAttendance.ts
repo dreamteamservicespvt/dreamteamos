@@ -180,7 +180,7 @@ export function handlesHeading(person: Pick<SmmTeamPerson, "handles" | "source">
 
 /** An admin's mark for a day (techAttendance's statuses — kept here as a plain union so this file stays pure). */
 export type DayMark =
-  | "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off" | "work_from_home";
+  | "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off" | "work_from_home" | "penalty_absent";
 
 /**
  * What a person's day says today:
@@ -223,6 +223,8 @@ const KIND_OF_MARK: Record<DayMark, TodayKind> = {
   holiday_work: "present", comp_off: "leave",
   // Work from home (2026-11-30): working today, from home — present, nobody needs to call them about being away.
   work_from_home: "present",
+  // A penalty for late work (2026-12-24) is about pay, not about being away.
+  penalty_absent: "present",
 };
 
 /**

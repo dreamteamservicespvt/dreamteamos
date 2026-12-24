@@ -14,6 +14,8 @@ paths:
 
 ## 9. APPLICATION MODULES (the entries for this module)
 
+**Late work on a month (2026-12-24):** each week's ad and poster posted, each ad day reported: `late-work.md` §9.27.
+
 **9.9 Social Media Management (SMM)** ✅. `pages/shared/SocialMedia.tsx` (`/smm`),
 `pages/shared/SmmCampaignPage.tsx` (`/smm/:campaignId`), `components/smm/*`, `services/smm.ts`,
 `services/smmTemplates.ts`, `utils/smmPlan.ts`, `smmPricing.ts`, `smmMessages.ts`,

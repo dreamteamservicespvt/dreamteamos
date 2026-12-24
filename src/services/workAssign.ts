@@ -284,6 +284,8 @@ export async function createWorkAssignment(input: CreateWorkAssignmentInput): Pr
      */
     ...(linkedOrder ? { chatId: linkedOrder.id } : sharedRoom ? { chatId: sharedRoom } : {}),
     ...(linkedOrder?.promise ? { promise: linkedOrder.promise } : !linkedOrder && ownPromise ? { promise: ownPromise } : {}),
+    // An order already waiting for its client hands the wait on with the job.
+    ...(linkedOrder?.clientHold?.since ? { clientHold: linkedOrder.clientHold } : {}),
     ...(tracks?.length ? { tracks } : {}),
     ...(smmCampaignId ? { smmCampaignId } : {}),
     };

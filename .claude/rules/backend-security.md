@@ -33,7 +33,7 @@ cache recovery. `pages/auth/Login.tsx`, `hooks/useAuth.ts`, `store/authStore.ts`
 
 The backend is Firestore (accessed directly from the client) plus **seven Vercel serverless
 functions** in `api/` (`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`). Each initialises `firebase-admin` from `FIREBASE_SERVICE_ACCOUNT_KEY` and
-accepts `POST` only (`OPTIONS` → 204) — except `devos` and `money` (GET = their crons, POST = actions with an ID token). There is no Express
+accepts `POST` only (`OPTIONS` → 204) — except `devos`, `money` and `late-work` (GET only, a cron) (GET = their crons, POST = actions with an ID token). There is no Express
 server, no middleware stack; the background jobs are the Development OS tick (2026-10-18) and the money book's two daily notices (2026-12-22), both
 below. (The SMM server checker `api/smm-monitor` was removed with SMM Delivery Control on 2026-12-19.)
 `vite dev` does **not** serve `/api/*`; use `vercel dev` or the DEV-only fallbacks.
@@ -306,7 +306,7 @@ setupSaleMonth / applyMonthSetup`, `smmAssign.fetchMyMonthJobs`, `workDrive.mark
 | Firebase Cloud Messaging | Push | `services/fcm.ts`, sw, `api/send-notification.ts`, `api/order-chat.ts` | tokens, data payloads | VAPID key; service account | invalid tokens deleted |
 | Google Gemini | Scripts, prompts, extraction, vision reads; the Development OS's question writer, solver, rubric judges, embeddings, coach, reports, practicals (2026-10-18, server-side REST); Nidhi in the money book (2026-12-23: her voice over the Live API with a one-time key, writing over REST on the server) | `services/geminiService.ts`, `cinematicAdsService.ts`, `gemini.ts`, `src/devos/engine/geminiPort.ts` (via `api/devos`), `src/utils/nidhiBrain.ts` (via `api/money-ai`), `src/services/nidhi/live.ts` | business info, uploaded images/audio/text as base64, prompts; Dev OS: fictional scenarios, rubrics and answer text only — no names; Nidhi: what is said, typed or shown to her, the names of accounts and categories, never a client or payee out of the book | API keys in bundle; Dev OS: the same keys on the server | key/model rotation (§17.3); Dev OS: dead keys remembered a day, bounded calls, answers stay pending when it fails |
 | Cloudinary | File/image uploads (avatars, signatures, chat files, proofs, frames) | `services/cloudinary.ts` | files → `secure_url` | unsigned upload preset | rejects on non-2xx |
-| Vercel | Hosting (two addresses: `dreamteamos.vercel.app`, and since 2026-12-23 `dtsmoney.vercel.app` for the DTS Money app) + 7 functions + 9 daily crons (7 `devos`, 2 `money`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
+| Vercel | Hosting (two addresses: `dreamteamos.vercel.app`, and since 2026-12-23 `dtsmoney.vercel.app` for the DTS Money app) + 9 functions + 12 daily crons (7 `devos`, 2 `money`, 3 `late-work`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
 | Metered.ca TURN + Google STUN | WebRTC relay | `services/webrtcConfig.ts` | media | hard-coded TURN credentials | call UI states |
 | WhatsApp | Deep links only (`wa.me`) for requirements, attendance updates, reports, client messages | ≈11 files | prefilled text | none | — |
 | Google Flow / Gemini app / ChatGPT / Grok | External generation tools (links only); their logins and Flow credit use are kept in AI Accounts (§9.21), entered by hand — no API | `generation/mission.ts`, `PosterConceptsPanel.tsx`, `services/aiAccounts.ts` | none (user copies prompts) | stored logins | — |

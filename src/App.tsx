@@ -90,6 +90,7 @@ const Orders = lazy(() => import("@/pages/tech-admin/Orders"));
 const Clients = lazy(() => import("@/pages/shared/Clients"));
 const FeedbackUpsell = lazy(() => import("@/pages/shared/FeedbackUpsell"));
 const MemberAssignments = lazy(() => import("@/pages/tech-admin/MemberAssignments"));
+const LateWorkPage = lazy(() => import("@/pages/shared/LateWork"));
 const DailyOpsPage = lazy(() => import("@/pages/shared/DailyOps"));
 const AiInfluencersPage = lazy(() => import("@/pages/shared/AiInfluencers"));
 const TeamLeaderWorkAssign = lazy(() => import("@/pages/tech-team-leader/WorkAssign"));
@@ -253,6 +254,8 @@ const App = () => (
           */}
           <Route element={<AppLayout allowedRoles={["tech_admin", "tech_member", "tech_team_leader"]} />}>
             <Route path="/daily-ops" element={<DailyOpsPage />} />
+            {/* Late Work (2026-12-24): a member's own counts; the team's for the leader and the admin. */}
+            <Route path="/late-work" element={<LateWorkPage />} />
             <Route path="/ai-influencers" element={<AiInfluencersPage />} />
           </Route>
 

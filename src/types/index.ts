@@ -235,6 +235,11 @@ export interface WorkAssignment {
   savedGenerationId?: string;
   // Delivery promise / turnaround SLA, carried from the originating sale → order
   promise?: PromiseDeadline;
+  /** Waiting for the client since …; null / absent = not waiting (`utils/clientHold`). */
+  clientHold?: ClientHold | null;
+  clientHolds?: ClientHoldRecord[];
+  /** When it was last sent back for changes: a day more before it can be late (`utils/lateWork`). */
+  sentBackAt?: any;
   // Link back to the originating Order (set when assigned from the Orders queue)
   orderId?: string;
   /** The sale behind the job (2026-10-08), copied from its order at assignment. Absent on direct jobs. */
@@ -754,6 +759,31 @@ export interface PromiseDeadline {
   originalDueAt?: any | null;
   /** The one extension this promise is allowed. Absent until somebody uses it. See `extension`. */
   extension?: PromiseExtension | null;
+  /** Time given back because the client was the one holding the job up (`utils/clientHold`), already in `dueAt`. */
+  heldMs?: number;
+}
+
+/** What the client owes us before the work can go on. */
+export type ClientHoldReason = "approval" | "details" | "photos" | "payment" | "access" | "other";
+
+/**
+ * The job is waiting for the client since `since`: its clock stands still (owner, 2026-12-24,
+ * `utils/clientHold`). On the order, copied onto its jobs; null / absent = not waiting. Times in ms.
+ */
+export interface ClientHold {
+  since: number;
+  waitingFor: ClientHoldReason;
+  note?: string | null;
+  byUid: string;
+  byName: string;
+}
+
+/** A wait that is over, kept so "why was this late" has an answer. */
+export interface ClientHoldRecord extends ClientHold {
+  until: number;
+  endedByName: string;
+  /** False = a leader said the client was not the reason, so no time was given back. */
+  gaveBack: boolean;
 }
 
 /**
@@ -993,6 +1023,9 @@ export interface Order {
   salesAdminId: string;         // verifying sales admin
   // SLA
   promise: PromiseDeadline | null;
+  /** Waiting for the client since …; null / absent = not waiting (`utils/clientHold`). */
+  clientHold?: ClientHold | null;
+  clientHolds?: ClientHoldRecord[];
   // The client's ad brief from the sale — pre-fills New Assignment so tech never re-types it.
   requirement?: AdRequirement | null;
   // Whether the source sale has been approved by a sales admin yet. Orders now reach the tech

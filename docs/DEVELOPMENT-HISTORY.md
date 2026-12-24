@@ -4,6 +4,20 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (afternoon) — Late Work: every late day counts, three warnings, then a penalty absent
+
+**Asked** (owner, over several voice notes): ads, websites and social media run late; a strict system, one pattern for every service, so nobody has to scold anybody. Late is measured against the time promised on the
+sale; each late day is one count; three warnings, then absent; the client's delay is not the team's, and the Team Lead gets a message to copy to the client; Team Lead and Tech Admin may forgive.
+
+**Built.** `utils/lateWork` + `lateWorkDay` (rules), `api/late-work` (three crons), `late_strikes`, `services/lateWork`, `/late-work`, `penalty_absent` in attendance and pay; `utils` / `services/clientHold` with
+`ClientHoldControls` and `ClientMessageDialog`. **Found on the way:** websites and logos were handed out as two-clip ad jobs, so a late one had no usable card: `utils/serviceJob`, `AssignServiceDialog`, `ServiceJobView`.
+**Decided:** at most one absent a day; kinds counted apart; fresh start each pay period; trial to 31 December; a member's own extension does not move their count; no big popups (SMM Delivery Control was removed on
+19 December for that).
+
+**Tested.** 40 new tests (`lateWork*Dec24`: rules, services, the server check on the in-memory Firestore). Full suite: four files ran out of time under load and passed when run again by themselves, all others passed.
+Typecheck 0, build OK. The real app on made-up data in Chrome (390 and 1440 px, dark and light) and WebKit (360 / 412 / 430): assign a website → open → complete, hold → message → copy → client replied, remove / put
+back → attendance. Not tried: real logins, the crons on Vercel's own clock.
+
 ## 2026-12-24 (afternoon) — "Hey Nidhi" outside the app: built, tried on a made phone, offered for download
 
 **Asked** (owner): "Hey Nidhi" must work outside the app too; "don't ask me anything, do everything yourself". The code was written the same day (entry below); it had never been built.

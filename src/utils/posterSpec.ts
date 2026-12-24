@@ -20,6 +20,7 @@
  * the shorter side at 1080 and scaling the other. A member who needs a print size types pixels
  * and gets exactly those.
  */
+import { isServiceJob } from "@/utils/serviceJob";
 
 export interface PosterRatioPreset {
   value: string;
@@ -203,5 +204,7 @@ export function assignmentSizeLabel(a: {
     const count = a.posterCount && a.posterCount > 1 ? ` × ${a.posterCount}` : "";
     return `Poster ${parsePosterSize(a.posterSize).ratio}${count}`;
   }
+  // A website or a logo has no clips either (utils/serviceJob).
+  if (isServiceJob({ category: a.category || "" })) return "Full job";
   return `${a.clipCount ?? 0} clips + EC`;
 }

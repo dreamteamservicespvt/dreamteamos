@@ -39,9 +39,15 @@ import type { UserRole } from "@/types";
  *  • `work_from_home` (W) — "Work from home": a working day worked from home. Paid exactly like a Full Day and never
  *    touches the paid-leave allowance. Written by an approved work-from-home request (`services/leave`, at most
  *    `PayrollConfig.workFromHomeQuota` — 2 — per pay period) or by hand on the grid.
+ *
+ * And one with the late-work counts (owner, 2026-12-24):
+ *  • `penalty_absent` (PA) — "Penalty Absent": the fourth late count of its kind in a pay period (`utils/lateWork`). Pays
+ *    nothing, like Absent, but says why: the person may well have been at work that day, and the record must not claim
+ *    otherwise. Written only by the late-work check (with what the day said `before`), never offered for hand-marking.
  */
 export type AttendanceStatus =
-  | "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off" | "work_from_home";
+  | "full" | "half" | "absent" | "leave" | "half_leave" | "holiday" | "holiday_work" | "comp_off" | "work_from_home"
+  | "penalty_absent";
 
 export const ATTENDANCE_META: Record<AttendanceStatus, { label: string; short: string; tone: string }> = {
   full: { label: "Full Day", short: "P", tone: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30" },
@@ -57,6 +63,8 @@ export const ATTENDANCE_META: Record<AttendanceStatus, { label: string; short: s
   comp_off: { label: "Comp Off", short: "C", tone: "bg-teal-500/15 text-teal-600 border-teal-500/30" },
   // Pink: a worked day (paid like P) that is plainly not the office's green P.
   work_from_home: { label: "Work from home", short: "W", tone: "bg-pink-500/15 text-pink-600 border-pink-500/30" },
+  // Red like Absent, but solid: a day lost to late work, not a day away.
+  penalty_absent: { label: "Penalty Absent", short: "PA", tone: "bg-rose-600 text-white border-rose-700" },
 };
 
 /**
@@ -246,6 +254,8 @@ export interface AttendanceSummary {
   full: number;
   half: number;
   absent: number;
+  /** Of those absences, the ones late work cost (PA, 2026-12-24). */
+  penaltyAbsent: number;
   leave: number;
   /** Half-day leave days (HL), paid or not (2026-10-12). */
   halfLeave: number;
@@ -280,6 +290,7 @@ export function summarize(days: ResolvedDay[], config?: Partial<PayrollConfig>):
     full: t.full,
     half: t.half,
     absent: t.absent,
+    penaltyAbsent: t.penaltyAbsent,
     leave: t.leave,
     halfLeave: t.halfLeave,
     holiday: t.holiday,

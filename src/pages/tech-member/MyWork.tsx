@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Briefcase, Clock, Play, CheckCircle2, ChevronDown, Loader2, AlertCircle, Sparkles, Edit3, Copy, Check, Undo2,
@@ -24,11 +25,13 @@ import { isPinnedOrder } from '@/utils/orderProgress';
 import OrderProgressPanel from '@/components/work/OrderProgressPanel';
 import DeadlineChip from '@/components/work/DeadlineChip';
 import ExtendPromiseButton from '@/components/work/ExtendPromiseButton';
+import ClientHoldControls from "@/components/work/ClientHoldControls";
 import { isBulkVideoOrder } from '@/utils/bulkVideos';
 import CodeVerificationModal from '@/components/ai-platform/CodeVerificationModal';
 import { isWorkUnlocked, rememberWorkUnlock } from '@/utils/workUnlock';
 import AIPlatformApp from '@/components/ai-platform/AIPlatformApp';
 import SaleDeletedBanner from '@/components/work/SaleDeletedBanner';
+import ServiceJobView from '@/components/work/ServiceJobView';
 import StaffOrderChat from '@/components/order-chat/StaffOrderChat';
 import { useOrderChatUnread } from '@/hooks/useOrderChat';
 import { reopenOrderChat, syncOrderChatWorkStatus } from '@/services/orderChat';
@@ -240,6 +243,17 @@ export default function MyWork() {
     setOpenAssignment(null);
     return driveStep.submit(finished, (onSaved) => complete(finished, { sessionStart, onSaved }));
   });
+
+  /** A service job has no Flow credits and no Drive step: saved, and the page closes (utils/serviceJob). */
+  const handleServiceComplete = async () => {
+    const finished = openAssignment;
+    const sessionStart = sessionStartRef.current;
+    sessionStartRef.current = null; // `complete` writes this session itself
+    const ok = await complete(finished, { sessionStart });
+    if (!ok) { sessionStartRef.current = sessionStart; return; }
+    toast({ title: "Work submitted", description: "Your Team Lead will check it." });
+    handleClose();
+  };
 
   const handleUndoComplete = async (assignment: WorkAssignment) => {
     const { confirmed } = await confirm({ title: "Undo Completion", description: "Revert this to In Progress? This will undo the completion.", confirmText: "Undo", variant: "destructive" });
@@ -509,6 +523,20 @@ export default function MyWork() {
     setCompletedShown(COMPLETED_PAGE_SIZE);
   }, [selectedDate, dayFilter]);
 
+  // A website, a logo…: its brief and "Mark complete", never the ad studio (utils/serviceJob).
+  if (openAssignment && liveOpenAssignment && isServiceJob(liveOpenAssignment)) {
+    return (
+      <ServiceJobView
+        job={liveOpenAssignment}
+        order={orderFor(liveOpenAssignment)}
+        completing={completing}
+        onComplete={handleServiceComplete}
+        onClose={handleClose}
+        onChat={() => { setOpenChatFor(liveOpenAssignment); setOpenAssignment(null); }}
+      />
+    );
+  }
+
   // Show AI Platform when assignment is opened
   if (openAssignment && liveOpenAssignment) {
     return (
@@ -656,7 +684,7 @@ export default function MyWork() {
                     ) : (
                       <span>{assignmentSizeLabel(a)}</span>
                     )}
-                    {!isPosterCategory(a.category) && <span>{a.duration}</span>}
+                    {!isPosterCategory(a.category) && a.duration && <span>{a.duration}</span>}
                     <span>Assigned: {getAssignedStamp(a)}</span>
                     {a.totalDurationSeconds > 0 && (
                       <span className="flex items-center space-x-1"><Clock className="w-3 h-3" /><span>{formatDuration(a.totalDurationSeconds)}</span></span>
@@ -670,8 +698,11 @@ export default function MyWork() {
                       the first to know the client is the reason it has slipped — an unanswered
                       script is visible to them and to nobody else.
                     */}
-                    <DeadlineChip promise={a.promise} />
+                    <DeadlineChip promise={a.promise} hold={a.clientHold} />
                     {order && <ExtendPromiseButton order={order} assignment={a} />}
+                    {["assigned", "in_progress", "editing"].includes(a.status) && (
+                      <ClientHoldControls work={{ ...a, assignmentId: a.id }} />
+                    )}
                   </div>
 
                   {/* The shared counters — or, for a bulk order, this member's own videos with a
@@ -796,7 +827,7 @@ export default function MyWork() {
                     <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${cfg.color}`}>{cfg.label}</span>
                     <div>
                       <span className="font-medium text-card-foreground text-sm">{a.businessName || a.displayTitle}</span>
-                      <span className="ml-3 text-xs text-muted-foreground capitalize">{a.category} · {isPosterCategory(a.category) ? assignmentSizeLabel(a) : `${a.clipCount} clips · ${a.duration}`} · Assigned: {getAssignedStamp(a)}</span>
+                      <span className="ml-3 text-xs text-muted-foreground capitalize">{a.category} · {isPosterCategory(a.category) || isServiceJob(a) ? assignmentSizeLabel(a) : `${a.clipCount} clips · ${a.duration}`} · Assigned: {getAssignedStamp(a)}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

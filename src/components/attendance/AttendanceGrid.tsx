@@ -68,6 +68,12 @@ function Totals({ days, statuses, size, config }: {
           <span className="text-indigo-600 font-semibold">{sum.halfLeave}HL</span>
         </div>
       )}
+      {/* Penalty absences (2026-12-24): how many of the A days are late work, not days away. */}
+      {sum.penaltyAbsent > 0 && (
+        <div className="text-[9px] mt-0.5 whitespace-nowrap" data-test="grid-penalty">
+          <span className="text-rose-600 font-semibold">{sum.penaltyAbsent} PA</span>
+        </div>
+      )}
       {/* Work from home (2026-11-30), once there is any — worked days, paid like P, never leave. */}
       {sum.workFromHome > 0 && (
         <div className="text-[9px] mt-0.5 whitespace-nowrap" data-test="grid-work-from-home">

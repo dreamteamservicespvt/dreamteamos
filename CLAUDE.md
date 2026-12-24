@@ -34,6 +34,7 @@
 | `.claude/rules/sales.md` | §9.3 leads, §9.4 sales, §9.11 clients / feedback / upsell, §9.18 training & scripts | sales pages, `components/sales`, leads / clients / upsell services |
 | `.claude/rules/orders-work.md` | §9.5 orders, §9.6 work assignment + Drive step, §16 task management | orders / work services, `components/work`, Orders, Work Assign, My Work, Recent Ads |
 | `.claude/rules/smm.md` | §9.9 Social Media Management | any file named `*smm*` / `*Smm*`, `components/smm`, the Social Media pages |
+| `.claude/rules/late-work.md` | §9.27 Late Work (counts, 3 warnings → penalty absent, waiting for client, service jobs; `api/late-work`) | the late-work / client-hold / service-job files, `api/late-work.ts` |
 | `.claude/rules/ai-ads.md` | §9.7 AI Ads Platform, §9.8 Cinematic Ads, §17 advertisement generation | `components/ai-platform`, `components/cinematic-ads`, Gemini / prompt services, ad utils |
 | `.claude/rules/ai-accounts.md` | §9.21 AI Accounts (Flow credits, paid logins) | `components/ai-accounts`, AI Accounts pages, `aiAccounts` / `flowCredits` |
 | `.claude/rules/invoices.md` | §9.22 Invoice Builder (GST invoices, `DTS/26-27/0001` numbers, live A4 preview, PDF) | `components/invoice`, Invoices pages, `invoice*` utils / services, `utils/gst`, `useLeaveGuard` |
@@ -231,6 +232,10 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-24 (afternoon) — **Late Work** (`late-work.md` §9.27): every late day is one count, 3 warnings, then a Penalty Absent; "Waiting for client" stops the clock and gives the Team Lead
+  the message; Team Lead / Tech Admin can forgive; websites and logos have a job card of their own. Trial to 31 Dec, real from 1 Jan. Owner to try: Orders → "Waiting for client" on one order
+  → copy the message → Client replied; then the Late Work page.
+
 - 2026-12-24 (midday) — **The wallet of accounts, smooth on the phone**: nothing follows the phone's movement, a tap moves the cards at once (`money.md` §9.26). Owner to try on the phone: tap the cards, scroll.
 
 - 2026-12-24 (midday) — **Blank pages with "App Update Available" that Reload never cured**: a missing part of the app was kept by the browser as a web page for a year; the server says 404 now and the app
@@ -355,15 +360,15 @@ the ads with Gemini-written prompts (visuals made in external tools). The app al
 attendance, payroll, commission and finance.
 
 **Stack.** React 18 + TS (non-strict) + Vite 5 + Tailwind/shadcn + zustand; Firebase
-Auth/Firestore/FCM called **directly from the browser**; 8 Vercel functions in `api/`
-(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`, `gone`); Gemini via `@google/genai` from the browser
+Auth/Firestore/FCM called **directly from the browser**; 9 Vercel functions in `api/`
+(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`, `gone`, `late-work`); Gemini via `@google/genai` from the browser
 with key/model rotation (Nidhi, the money book's AI, through `api/money-ai`); Cloudinary uploads; WebRTC; Capacitor Android; PWA with self-update. One build, two addresses: `dreamteamos.vercel.app`
 and `dtsmoney.vercel.app` (`money.html`, the DTS Money phone app; `money.md`).
 
 **Architecture.** Thick client with no CRUD backend. Rules live in `src/utils` (pure, tested) and
 `src/services` (Firestore ops with side-effects: notifications, activity logs, mirrors). Realtime
 `onSnapshot` everywhere. Free-tier read quota shapes everything: scope queries, keep listeners
-session-long, key effects on `uid`. Crons: `api/devos` (seven a day) and `api/money` (two), both without `CRON_SECRET`; other
+session-long, key effects on `uid`. Crons: `api/devos` (seven a day), `api/money` (two) and `api/late-work` (three), all without `CRON_SECRET`; other
 sweeps run when pages open. The **Development OS** is the exception to the thick client: all its writes are the
 server's (`api/devos` + the isomorphic engine `src/devos/`; `devos.md`).
 

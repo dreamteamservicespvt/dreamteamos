@@ -17,6 +17,7 @@
  *
  * Pure: no Firestore, no React. Tested in `src/test/saleEdit.test.ts`.
  */
+import { isServiceJob } from "@/utils/serviceJob";
 import { categoryLabel, effectiveAdCategory, isAdCategory, isBulkCategory } from "@/utils/serviceCatalog";
 import { discountSummary } from "@/utils/bulkDiscount";
 import { formatCurrency } from "@/utils/formatters";
@@ -319,7 +320,17 @@ export function jobPatchForSaleEdit(
   // Only a greeting video (or a poster) has an occasion — see createWorkAssignment.
   if (before.festival !== after.festival && (job.category === "wishes" || poster)) set("festival", (after.festival || "").trim());
 
-  if (!poster) {
+  /*
+    A website or a logo was assigned with the sale's own amount and no model, attire or length
+    (utils/serviceJob): only the money and the promise can follow, never the ad fields.
+  */
+  const service = isServiceJob(job as WorkAssignment);
+  if (service && prevOrder.amount !== nextOrder.amount) {
+    set("pricePerUnit", nextOrder.amount);
+    set("totalPrice", nextOrder.amount);
+  }
+
+  if (!poster && !service) {
     if (before.modelGender !== after.modelGender || before.attireType !== after.attireType || before.customAttire !== after.customAttire
       || before.characterPack !== after.characterPack) {
       const spec = resolveModelSpec({

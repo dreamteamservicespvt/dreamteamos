@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import React, { useState, useMemo, useRef } from 'react';
 
 /** Recent ads load a page at a time; searching always looks at the full history. */
@@ -70,8 +71,9 @@ export default function RecentAds() {
   /**
    * Social-media months are worked from Social Media, not listed here (2026-10-04) — the same rule as
    * My Work, so a member has one place for a month (utils/smmPackage.isSmmMonthJob).
+   * Nor is a website or a logo an ad: those are in My Work (utils/serviceJob, 2026-12-24).
    */
-  const assignments = useMemo(() => allAssignments.filter((a) => !isSmmMonthJob(a)), [allAssignments]);
+  const assignments = useMemo(() => allAssignments.filter((a) => !isSmmMonthJob(a) && !isServiceJob(a)), [allAssignments]);
 
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState(ADS_PAGE_SIZE);

@@ -5,6 +5,7 @@ import { db } from "@/services/firebase";
 import { sendNotification, notifyTechTeamLeaders } from "@/services/notifications";
 import { markOrderCompleted } from "@/services/orders";
 import { lockOrderChat } from "@/services/orderChat";
+import { endClientHold } from "@/services/clientHold";
 import { orderChatIdOf } from "@/utils/orderChatId";
 import { upsertClientOnWorkComplete } from "@/services/clients";
 import { useAuthStore } from "@/store/authStore";
@@ -87,6 +88,15 @@ export function useCompleteWork() {
       }
       saved = true;
       onSaved?.();
+
+      // Handed in while it was waiting for the client: the wait is over, and its time is given back.
+      if (assignment.clientHold?.since && user) {
+        await endClientHold(
+          { orderId: assignment.orderId, assignmentId: assignment.id },
+          { giveBack: true, quiet: true, jobId: assignment.id },
+          { uid: user.uid, name: user.name, role: user.role },
+        );
+      }
 
       const title = assignment.businessName || assignment.displayTitle;
 

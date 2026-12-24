@@ -297,6 +297,8 @@ export function dayCreditFactor(status: AttendanceStatus, config: PayrollConfig)
     case "full": return 1;
     case "half": return config.halfDayFactor;
     case "absent": return 0;
+    // A day lost to late work (2026-12-24): pays exactly what an absence pays.
+    case "penalty_absent": return 0;
     // A declared holiday is the company closing, not the employee choosing not to work.
     case "holiday": return config.holidaysPaid ? 1 : 0;
     // "leave" is resolved into paid/unpaid by the quota pass before it reaches here.
@@ -350,6 +352,8 @@ export interface AttendanceTally {
   full: number;
   half: number;
   absent: number;
+  /** The penalty absences (PA, late work) already counted in `absent`. */
+  penaltyAbsent: number;
   /** Every working day marked Leave, paid or not — what the grid's "L" counts. */
   leave: number;
   /** Leave (L) days the allowance pays — 1 each, ½ for the day it ran out halfway through. */
@@ -428,7 +432,7 @@ export function tallyAttendance(days: ResolvedDay[], config?: Partial<PayrollCon
   const coveredCompOff = new Set(compOffDates.slice(0, holidayWorkDates.length));
 
   const t: AttendanceTally = {
-    full: 0, half: 0, absent: 0, leave: 0, paidLeave: 0, unpaidLeave: 0,
+    full: 0, half: 0, absent: 0, penaltyAbsent: 0, leave: 0, paidLeave: 0, unpaidLeave: 0,
     halfLeave: 0, halfLeavePaid: 0, halfLeaveUnpaid: 0, allowanceUsed: 0, holiday: 0, pending: 0,
     presentDays: 0, leavesLeft: 0, paidLeaveDates,
     holidayWork: holidayWorkDates.length, holidayWorkDates, compOff: 0, compOffUnpaid: 0, compOffLeft: 0,
@@ -439,6 +443,7 @@ export function tallyAttendance(days: ResolvedDay[], config?: Partial<PayrollCon
       case "full": t.full += 1; break;
       case "half": t.half += 1; break;
       case "absent": t.absent += 1; break;
+      case "penalty_absent": t.absent += 1; t.penaltyAbsent += 1; break;
       case "holiday": t.holiday += 1; break;
       // Worked on an announced weekday holiday: still that holiday for pay (the credit is counted above).
       case "holiday_work": t.holiday += 1; break;

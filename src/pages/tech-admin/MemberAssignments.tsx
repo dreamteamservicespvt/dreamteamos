@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import type { DateRange } from 'react-day-picker';
@@ -289,7 +290,7 @@ export default function MemberAssignments() {
 
   const handleSetEditing = async (assignmentId: string, assignedTo: string) => {
     try {
-      await updateDoc(doc(db, 'work_assignments', assignmentId), { status: 'editing' });
+      await updateDoc(doc(db, 'work_assignments', assignmentId), { status: 'editing', sentBackAt: serverTimestamp() });
       // Work still in progress means the client may still need to say something about it.
       await reopenOrderChat(chatIdFor(assignmentId), undefined, 'The team is making changes — this chat is open again.');
       await sendNotification({
@@ -858,7 +859,7 @@ export default function MemberAssignments() {
                   </div>
                   <div>
                     <p className="text-[10px] text-muted-foreground mb-0.5">{isPosterCategory(a.category) ? 'Size' : 'Duration & Clips'}</p>
-                    <p className="text-sm font-medium text-foreground">{isPosterCategory(a.category) ? assignmentSizeLabel(a) : `${a.duration} · ${a.clipCount} clips`}</p>
+                    <p className="text-sm font-medium text-foreground">{isPosterCategory(a.category) || isServiceJob(a) ? assignmentSizeLabel(a) : `${a.duration} · ${a.clipCount} clips`}</p>
                   </div>
                   <div>
                     <p className="text-[10px] text-muted-foreground mb-0.5">Price</p>
@@ -978,7 +979,7 @@ export default function MemberAssignments() {
                     <Undo2 className="w-3 h-3 md:w-3.5 md:h-3.5" /><span>Undo</span>
                   </button>
                 )}
-                {a.status !== 'verified' && (
+                {a.status !== 'verified' && !isServiceJob(a) && (
                   <button onClick={() => handleStartEdit(a)}
                     className="flex items-center space-x-1 px-2.5 py-1 text-[10px] md:text-xs font-medium bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50 rounded-lg transition-colors">
                     <Pencil className="w-3 h-3 md:w-3.5 md:h-3.5" /><span>Edit</span>

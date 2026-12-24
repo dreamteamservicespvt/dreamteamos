@@ -1,3 +1,5 @@
+import { isServiceOrder } from "@/utils/serviceJob";
+import AssignServiceDialog from "@/components/work/AssignServiceDialog";
 import { Fragment, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -23,6 +25,7 @@ import { useOrderCategory } from "@/hooks/useOrderCategory";
 import ViewToggle from "@/components/common/ViewToggle";
 import DeadlineChip from "@/components/work/DeadlineChip";
 import ExtendPromiseButton from "@/components/work/ExtendPromiseButton";
+import ClientHoldControls from "@/components/work/ClientHoldControls";
 import { format } from "date-fns";
 import type { AppUser, Order, WorkAssignment } from "@/types";
 
@@ -123,6 +126,8 @@ export default function Orders() {
   const [tab, setTab] = useState<OrderTab>("unassigned");
   const [penaltyFor, setPenaltyFor] = useState<Order | null>(null);
   const [splitFor, setSplitFor] = useState<Order | null>(null);
+  /** A website, a logo…: only who does it is asked, not the ad form (utils/serviceJob). */
+  const [serviceFor, setServiceFor] = useState<Order | null>(null);
   const [search, setSearch] = useState("");
   /**
    * Which kind of work is being looked at. Deliberately ONE piece of state for the whole page:
@@ -1063,11 +1068,14 @@ export default function Orders() {
                   {/* A promise only means something while the job is still owed. "1d 19h overdue"
                       on an order that was delivered in July — or deleted in August — is a clock
                       still running on work nobody is doing. */}
-                  {!isHistoryTab && <DeadlineChip promise={o.promise} />}
+                  {!isHistoryTab && <DeadlineChip promise={o.promise} hold={o.clientHold} />}
                   {/* The leader's copy of the one extension. They are the person who reviews the
                       queue and the one most often told, by the seller, that the client is the
                       reason a job has stalled — so the button is where they are already looking. */}
                   {!isHistoryTab && <ExtendPromiseButton order={o} assignment={byOrderId.get(o.id) ?? null} />}
+                  {!isHistoryTab && (o.status === "unassigned" || o.status === "assigned") && (
+                    <ClientHoldControls work={{ ...o, orderId: o.id, assignedTo: byOrderId.get(o.id)?.assignedTo ?? o.assignedTo }} />
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-x-3 md:gap-x-4 gap-y-1 text-xs md:text-sm text-muted-foreground">
                   {showSalesInfo && <span>Amount: <strong className="text-foreground">{formatCurrency(o.amount)}</strong></span>}
@@ -1260,7 +1268,8 @@ export default function Orders() {
                     <Split className="w-3.5 h-3.5" /> Assign jobs
                   </button>
                 ) : o.status === "unassigned" && (
-                  <button onClick={() => navigate(`${workAssignBase}?order=${encodeURIComponent(o.id)}`)}
+                  <button data-test="order-assign"
+                    onClick={() => (isServiceOrder(o) ? setServiceFor(o) : navigate(`${workAssignBase}?order=${encodeURIComponent(o.id)}`))}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
                     <UserPlus className="w-3.5 h-3.5" /> Assign
                   </button>
@@ -1341,6 +1350,17 @@ export default function Orders() {
 
       {penaltyFor && user && (
         <PenaltyDialog order={penaltyFor} actor={user} onClose={() => setPenaltyFor(null)} />
+      )}
+
+      {serviceFor && user && (
+        <AssignServiceDialog
+          order={serviceFor}
+          members={assignableMembers}
+          assignments={assignments}
+          assigner={user}
+          onClose={() => setServiceFor(null)}
+          onAsAd={() => navigate(`${workAssignBase}?order=${encodeURIComponent(serviceFor.id)}&as=ad`)}
+        />
       )}
 
       {splitFor && user && (

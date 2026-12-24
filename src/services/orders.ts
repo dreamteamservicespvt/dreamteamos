@@ -275,9 +275,10 @@ export function orderUpdateForSale(
    * (2026-10-03): a social-media month's own last day (`monthPromise`, "smm_month") or the one
    * extension somebody used. This runs again on every edit and on the sales admin's approval, and
    * writing the sale's few-day promise back undid both — a set-up month went "overdue" the morning
-   * after its sale was verified, and an extended job lost the time it had been given.
+   * after its sale was verified, and an extended job lost the time it had been given. The time given
+   * back for a client who kept us waiting (`heldMs`, 2026-12-24) is kept the same way.
    */
-  const promisePatch = existing.promise && (existing.promise.presetKey === "smm_month" || existing.promise.extension)
+  const promisePatch = existing.promise && (existing.promise.presetKey === "smm_month" || existing.promise.extension || existing.promise.heldMs)
     ? { promise: existing.promise } : {};
   return { ...saleFields, ...statusPatch, ...verifiedPatch, ...progressPatch, ...promisePatch };
 }
@@ -1108,7 +1109,8 @@ export async function notifyDueOrdersOnOpen(
   };
 
   for (const order of orders) {
-    if (order.status !== "assigned" || !order.promise) continue;
+    // Waiting for the client: the clock stands still, so nobody is chased (2026-12-24).
+    if (order.status !== "assigned" || !order.promise || order.clientHold?.since) continue;
 
     const work = byOrderId.get(order.id);
     // Delivered work is never late, whatever the order still says.
@@ -1166,7 +1168,7 @@ export async function notifyDueOrdersOnOpen(
           before this counts as delivered (no burst on release); an EXTENDED promise is a new deadline
           and gets its own key, so it is told once more.
         */
-        dedupeKey: `work_deadline_${order.id}_${state}${order.promise.extension ? "_ext" : ""}_${uid}`,
+        dedupeKey: `work_deadline_${order.id}_${state}${order.promise.extension ? "_ext" : ""}${order.promise.heldMs ? `_h${promiseDueMs(order.promise)}` : ""}_${uid}`,
         once: true,
       })));
       await updateDoc(doc(db, "orders", order.id), { lastDeadlineNotifiedAt: serverTimestamp() });

@@ -130,6 +130,11 @@ export default function ExtendPromiseButton({ order, assignment, compact = false
                 Only when the <b>client</b> held it up — they hadn't confirmed their business details, or
                 left the script unanswered. This can be done <b>once</b>, and it is recorded against your name.
               </p>
+              {user?.role === "tech_member" && (
+                <p className="mt-1 text-[11px] leading-relaxed text-warning">
+                  Your own extension does not change your late count. If the client is late, use <b>Waiting for client</b>.
+                </p>
+              )}
             </div>
 
             <div className="rounded-md border border-border bg-background px-2.5 py-2 text-[11px] text-muted-foreground">

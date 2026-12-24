@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { DateRange } from 'react-day-picker';
@@ -444,7 +445,7 @@ export default function WorkDoneReport({
                               title={a.businessName || a.clientName || a.displayTitle}>
                               {a.businessName || a.clientName || a.displayTitle}
                             </span>
-                            <span className="shrink-0 text-[10px] text-muted-foreground">{isPosterCategory(a.category) ? assignmentSizeLabel(a) : `${a.duration} · ${a.clipCount} clips`}</span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground">{isPosterCategory(a.category) || isServiceJob(a) ? assignmentSizeLabel(a) : `${a.duration} · ${a.clipCount} clips`}</span>
                             <span className="hidden shrink-0 font-mono text-[10px] text-muted-foreground sm:inline">{a.uniqueId}</span>
                             {showRevenue && (
                               <span className="w-16 shrink-0 text-right font-medium tabular-nums text-primary">{formatCurrency(a.totalPrice || 0)}</span>

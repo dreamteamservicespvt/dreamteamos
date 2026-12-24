@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { CalendarDays, ChevronLeft, ChevronRight, PartyPopper, Trash2, Users, X, CheckCircle2, User, CalendarClock, Clock3, UserCheck, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { isMyPersonalAccount, OWN_ACCOUNT_MESSAGE } from "@/services/ownAccount";
+import { removeCountsOfDay } from "@/services/lateWork";
 import type { AppUser } from "@/types";
 import {
   ATTENDANCE_META,
@@ -213,13 +214,17 @@ export default function TeamAttendance() {
 
   const applyStatus = async (member: AppUser, date: string, status: AttendanceStatus | "auto") => {
     if (!user) return;
+    // Overriding a Penalty Absent forgives the late work behind it too, or the nightly check would write it again.
+    const wasPenalty = overrides.get(attendanceKey(member.uid, date)) === "penalty_absent" || editing?.current === "penalty_absent";
     try {
       if (status === "auto") {
         await clearAttendanceOverride(member.uid, date);
+        if (wasPenalty) await removeCountsOfDay(member.uid, date, { uid: user.uid, name: user.name });
         setEditing(null);
         return;
       }
       await setAttendanceOverride(member, date, status, { uid: user.uid, name: user.name });
+      if (wasPenalty) await removeCountsOfDay(member.uid, date, { uid: user.uid, name: user.name });
       // In-app popup/notification to the member about the update. No admin name in the
       // message by design; `meta` carries the structured status/date for UpdatePopup's
       // rich attendance card so it never has to parse the message string.
@@ -354,7 +359,7 @@ export default function TeamAttendance() {
       {/* Legend + announced holidays. Every mark the grid can show — on the sales side too, where H is not offered
           for hand-marking but an approved half-day leave past the allowance writes one (see `statusOptions`). */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        {[...STATUS_ORDER, "work_from_home" as const, "holiday_work" as const, "comp_off" as const].map((s) => (
+        {[...STATUS_ORDER, "work_from_home" as const, "holiday_work" as const, "comp_off" as const, "penalty_absent" as const].map((s) => (
           <span key={s} className={cn("text-[11px] px-2 py-0.5 rounded-full border", ATTENDANCE_META[s].tone)}>
             {/* A Sunday keeps "—"; an announced holiday shows 🎉 (2026-11-09, `techAttendance.dayMark`). */}
             {s === "holiday" ? "— · Sunday" : `${ATTENDANCE_META[s].short} · ${ATTENDANCE_META[s].label}`}

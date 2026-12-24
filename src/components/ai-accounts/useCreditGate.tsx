@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import { useCallback, useRef, useState } from "react";
 import CreditUsageDialog from "./CreditUsageDialog";
 import { useAuthStore } from "@/store/authStore";
@@ -22,7 +23,7 @@ export function useCreditGate() {
   const recordedFor = useRef(new Set<string>());
 
   const request = useCallback(async (assignment: WorkAssignment | null, proceed: () => Promise<unknown>) => {
-    if (!assignment || isPosterCategory(assignment.category) || assignment.status === "completed" || assignment.status === "verified"
+    if (!assignment || isPosterCategory(assignment.category) || isServiceJob(assignment) || assignment.status === "completed" || assignment.status === "verified"
       || recordedFor.current.has(assignment.id)) {
       await proceed();
       return;

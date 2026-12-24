@@ -389,10 +389,11 @@ service cloud.firestore {
     // numbers (`smm_delivery`, services/smmDeliverySettings): only the tech admin and the main admin
     // change it — turning it off stops every weekly plan and alert (the owner's decision 14). The server
     // checker writes its heartbeat (`lastRunAt`) with the Admin SDK, which rules do not apply to.
+    // `late_work` (2026-12-24) is the late-work system's switch and the last day it counted: the same two.
     // `app_settings` is kept out of the catch-all below so this rule is the whole story.
     match /app_settings/{docId} {
       allow read:  if isStaff();
-      allow write: if isStaff() && (docId != 'smm_delivery' || role() in ['main_admin', 'tech_admin']);
+      allow write: if isStaff() && (!(docId in ['smm_delivery', 'late_work']) || role() in ['main_admin', 'tech_admin']);
     }
 
     // ── DREAM TEAM AI Development OS (`devos_*`, 2026-10-18) ──────────────────────────────────────
@@ -590,12 +591,30 @@ service cloud.firestore {
       allow delete: if moneyWriter();
     }
 
+    // ── Late-work counts (`late_strikes/{uid}_{type}_{day}`, 2026-12-24) ─────────────────────────
+    // A count can cost a day's pay, so nobody's browser makes or deletes one: only the server's daily check
+    // (`api/late-work`, Admin SDK). A person reads their own; leaders and tech admins read the team's. A leader
+    // or an admin may only take one away or put it back (`removed`), never on their own record; the person
+    // may only write their reason.
+    match /late_strikes/{id} {
+      function mineToo(uid) {
+        return uid == request.auth.uid
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('personalUid', '') == uid;
+      }
+      function touched() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      allow read:   if isStaff() && (resource.data.uid == request.auth.uid
+                      || role() in ['main_admin', 'tech_admin', 'tech_team_leader']);
+      allow update: if isStaff() && (
+        (role() in ['main_admin', 'tech_admin', 'tech_team_leader'] && !mineToo(resource.data.uid) && touched().hasOnly(['removed']))
+        || (mineToo(resource.data.uid) && touched().hasOnly(['reason', 'reasonAt'])));
+    }
+
     match /{collection}/{document=**} {
       allow read, write: if isStaff() && !(collection in [
         'flow_accounts', 'flow_account_secrets', 'flow_usage', 'paid_accounts', 'paid_account_secrets', 'gemini_api_keys',
         'invoices', 'invoice_counters', 'invoice_numbers', 'invoice_settings',
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
-        'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
+        'late_strikes', 'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
         'users', 'payroll_lines', 'expenses', 'other_income', 'money_accounts', 'money_transfers',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
       ]) && !collection.matches('devos_.*');
@@ -660,6 +679,8 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**Published 2026-12-24 (afternoon IST), by the Firebase CLI as manaclgs@gmail.com (live compared with this file first: the same; compiled, released; anonymous `late_strikes`, `orders`, `app_settings` → 403; not tried with real logins or the emulator):** `late_strikes` and the `late_work` switch.
 
 **Published 2026-12-23 (18:05 IST), by the Firebase CLI as manaclgs@gmail.com (compiled, released; anonymous `users`, `daily_ops`, `daily_checkins`, `payroll_lines` → 403, `public_badges` → 200; not tried with real logins):** `daily_ops` (a team leader may also write the plan of the
 personal account they are linked to; a day that does not exist yet may be read) and `users` (`personalUid` / `leadUid` are set only by the tech admin). 34 emulator

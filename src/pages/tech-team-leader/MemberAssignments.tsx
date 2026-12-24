@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import AgreementListForMember from '@/components/agreement/AgreementListForMember';
@@ -230,7 +231,7 @@ export default function TeamLeaderMemberAssignments() {
 
   const handleSetEditing = async (assignmentId: string, assignedTo: string) => {
     try {
-      await updateDoc(doc(db, 'work_assignments', assignmentId), { status: 'editing' });
+      await updateDoc(doc(db, 'work_assignments', assignmentId), { status: 'editing', sentBackAt: serverTimestamp() });
       // Work still in progress means the client may still need to say something about it.
       await reopenOrderChat(chatIdFor(assignmentId), undefined, 'The team is making changes — this chat is open again.');
       await sendNotification({
@@ -749,7 +750,7 @@ export default function TeamLeaderMemberAssignments() {
                       <span>Assigned: <strong className="text-foreground">{getAssignedStamp(a)}</strong></span>
                       {(a.businessName || a.clientName) && <span>Business: <strong className="text-foreground">{a.businessName || a.clientName}</strong></span>}
                       <span>Category: <strong className="capitalize text-foreground">{a.category}</strong></span>
-                      <span>{isPosterCategory(a.category) ? assignmentSizeLabel(a) : `${a.clipCount} clips + EC · ${a.duration}`}</span>
+                      <span>{isPosterCategory(a.category) || isServiceJob(a) ? assignmentSizeLabel(a) : `${a.clipCount} clips + EC · ${a.duration}`}</span>
                       {a.totalDurationSeconds > 0 && <span>Time: {formatDuration(a.totalDurationSeconds)}</span>}
                       <span className="font-mono text-[10px] md:text-xs">Code: {a.accessCode}</span>
                     </div>
@@ -853,7 +854,7 @@ export default function TeamLeaderMemberAssignments() {
                     <Undo2 className="w-3 h-3 md:w-3.5 md:h-3.5" /><span>Undo</span>
                   </button>
                 )}
-                {a.status !== 'verified' && editingId !== a.id && (
+                {a.status !== 'verified' && editingId !== a.id && !isServiceJob(a) && (
                   <button onClick={() => handleStartEdit(a)}
                     className="flex items-center space-x-1 px-2 md:px-3 py-1 md:py-1.5 text-[10px] md:text-xs font-medium bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50 rounded-lg transition-colors">
                     <Pencil className="w-3 h-3 md:w-3.5 md:h-3.5" /><span>Edit</span>

@@ -7,9 +7,9 @@ const paths = (items: { path?: string }[]) => items.map((i) => i.path);
 const ALL = { invoiceBuilder: true, dailyOps: true };
 
 describe("Tech Team Leader menu switches (2026-12-10)", () => {
-  it("a new leader sees only Orders, Work Assign, Daily Operations + My Profile", () => {
+  it("a new leader sees only Orders, Work Assign, Daily Operations + Late Work and My Profile", () => {
     expect(paths(getNavItems("tech_team_leader", leader([...LEADER_DEFAULT_MENU]), ALL))).toEqual([
-      "/team-leader/orders", "/team-leader/work-assign", "/daily-ops", "/team-leader/profile",
+      "/team-leader/orders", "/team-leader/work-assign", "/late-work", "/daily-ops", "/team-leader/profile",
     ]);
   });
 

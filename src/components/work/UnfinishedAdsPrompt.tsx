@@ -1,3 +1,4 @@
+import { isServiceJob } from "@/utils/serviceJob";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { CheckCircle2, ClipboardCheck } from "lucide-react";
@@ -99,7 +100,8 @@ function UnfinishedAds({ ads, today, onClose }: { ads: WorkAssignment[]; today: 
     if (ads.length === 0 && !busy) onClose();
   }, [ads.length, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const finish = (ad: WorkAssignment) =>
+  // A website or a logo has no Flow credits and no Drive step (utils/serviceJob).
+  const finish = (ad: WorkAssignment) => isServiceJob(ad) ? complete(ad) :
     creditGate.request(ad, () => driveStep.submit(ad, (onSaved) => complete(ad, { onSaved })));
 
   return (

@@ -40,6 +40,8 @@ const DAY_TONE: Record<AttendanceStatus, string> = {
   comp_off: "bg-teal-500/15 text-teal-600 border-teal-500/30",
   // Work from home (2026-11-30) — the pink of its W mark everywhere else.
   work_from_home: "bg-pink-500/15 text-pink-600 border-pink-500/30",
+  // Late work (2026-12-24).
+  penalty_absent: "bg-rose-600 text-white border-rose-700",
 };
 
 export default function MySalaryDashboard() {

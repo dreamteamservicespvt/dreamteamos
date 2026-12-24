@@ -1,7 +1,7 @@
 import { Clock } from "lucide-react";
 import { useNow } from "@/hooks/useNow";
 import { promiseDueMs, deadlineState, formatRemaining } from "@/utils/promiseSla";
-import type { PromiseDeadline } from "@/types";
+import type { ClientHold, PromiseDeadline } from "@/types";
 
 /**
  * Live delivery-promise countdown chip. Colours by state (ok / near / overdue) and ticks every
@@ -10,9 +10,14 @@ import type { PromiseDeadline } from "@/types";
  * An extended promise says so. Without it a 48-hour countdown is indistinguishable from a job that
  * was always given two days, and "was this late, or did we give them longer?" — the question asked
  * whenever a client complains — has no answer on the card.
+ *
+ * While the job waits for the client (`hold`, 2026-12-24) the clock stands still at what was left then.
  */
-export default function DeadlineChip({ promise, className = "" }: { promise?: PromiseDeadline | null; className?: string }) {
-  const now = useNow(30000);
+export default function DeadlineChip({ promise, hold, className = "" }: {
+  promise?: PromiseDeadline | null; hold?: ClientHold | null; className?: string;
+}) {
+  const clock = useNow(30000);
+  const now = hold?.since ? Math.min(clock, hold.since) : clock;
   if (!promise) return null;
   const due = promiseDueMs(promise);
   if (!due) return null;
@@ -31,6 +36,7 @@ export default function DeadlineChip({ promise, className = "" }: { promise?: Pr
         : `Delivery promise: ${promise.label}`}
     >
       <Clock size={11} /> {formatRemaining(due, now)}
+      {hold?.since && <span className="opacity-70">· stopped</span>}
       {promise.extension && <span className="opacity-70">· extended</span>}
     </span>
   );

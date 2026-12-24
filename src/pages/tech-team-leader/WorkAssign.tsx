@@ -18,6 +18,8 @@ import DurationPicker from '@/components/work/DurationPicker';
 import { formatDate, formatTime } from '@/utils/formatters';
 import { format } from 'date-fns';
 import type { WorkAssignment, AppUser, DailyCheckin, Order } from '@/types';
+import AssignServiceDialog from '@/components/work/AssignServiceDialog';
+import { isServiceOrder } from '@/utils/serviceJob';
 import { AttireType, ModelGender, ATTIRE_OPTIONS_BY_GENDER } from '@/types/aiPlatform';
 import {
   assignmentFormFromOrder, buildAssignmentRequirementsMessage, blankAssignmentForm, categorySwitch, resolveModelSpec,
@@ -108,6 +110,8 @@ export default function TeamLeaderWorkAssign() {
   const [form, setForm] = useState(blankAssignmentForm);
   /** The order being fulfilled, when the form was opened from the Orders queue. */
   const [sourceOrder, setSourceOrder] = useState<Order | null>(null);
+  /** A website, a logo…: handed out through its own small dialog (components/work/AssignServiceDialog). */
+  const [serviceOrder, setServiceOrder] = useState<Order | null>(null);
   /** Which videos of a bulk order this assignment is for — see the tech admin's page. */
   const [bulkVideoNumbers, setBulkVideoNumbers] = useState<number[]>([]);
   /** Shared language list — grows whenever anyone sells in a language that wasn't listed. */
@@ -165,13 +169,20 @@ export default function TeamLeaderWorkAssign() {
     (async () => {
       const order = await fetchOrder(orderId);
       if (cancelled || !order) return;
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('order');
+      nextParams.delete('videos');
+      nextParams.delete('as');
+      // A website or a logo is not an ad: only who does it is asked (utils/serviceJob).
+      if (isServiceOrder(order) && searchParams.get('as') !== 'ad') {
+        setServiceOrder(order);
+        setSearchParams(nextParams, { replace: true });
+        return;
+      }
       setSourceOrder(order);
       setBulkVideoNumbers(videos);
       setForm(prev => ({ ...prev, ...assignmentFormFromOrder(order, languages) }));
       setShowForm(true);
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete('order');
-      nextParams.delete('videos');
       setSearchParams(nextParams, { replace: true });
     })();
     return () => { cancelled = true; };
@@ -821,6 +832,14 @@ export default function TeamLeaderWorkAssign() {
             </button>
           </div>
         </div>
+      )}
+
+      {serviceOrder && user && (
+        <AssignServiceDialog
+          order={serviceOrder} members={techMembers} assignments={assignments} assigner={user}
+          onClose={() => setServiceOrder(null)}
+          onAsAd={() => { const id = serviceOrder.id; setServiceOrder(null); navigate(`/team-leader/work-assign?order=${encodeURIComponent(id)}&as=ad`); }}
+        />
       )}
 
       {/* How many ads landed in a period and where each one has got to. No pricing for a lead. */}
