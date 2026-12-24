@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+  <shortcut android:shortcutId="talk" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/s_talk">
+    <intent android:action="android.intent.action.VIEW" android:targetPackage="app.vercel.dtsmoney" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://dtsmoney.vercel.app/money?in=android&amp;ask=talk" />
+  </shortcut>
+  <shortcut android:shortcutId="expense" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/s_expense">
+    <intent android:action="android.intent.action.VIEW" android:targetPackage="app.vercel.dtsmoney" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://dtsmoney.vercel.app/money?in=android&amp;add=expense" />
+  </shortcut>
+  <shortcut android:shortcutId="bill" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/s_bill">
+    <intent android:action="android.intent.action.VIEW" android:targetPackage="app.vercel.dtsmoney" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://dtsmoney.vercel.app/money?in=android&amp;ask=picture" />
+  </shortcut>
+</shortcuts>

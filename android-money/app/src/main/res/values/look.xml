@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="page">#F2F2F7</color><color name="page_dark">#09090B</color>
+  <color name="icon_back">#F08A50</color><color name="back">#F2F2F7</color><color name="card">#FFFFFF</color><color name="ink">#111114</color><color name="soft">#63636B</color><color name="go">#0A66D6</color><color name="good">#1B7F3B</color>
+  <bool name="day">true</bool>
+  <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/back</item><item name="android:colorAccent">@color/go</item>
+    <item name="android:statusBarColor">@color/back</item><item name="android:navigationBarColor">@color/back</item><item name="android:windowLightStatusBar">@bool/day</item>
+  </style>
+  <style name="Open" parent="android:Theme.Translucent.NoTitleBar"><item name="android:windowAnimationStyle">@null</item></style>
+</resources>

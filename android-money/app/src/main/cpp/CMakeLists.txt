@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+project(ear CXX)
+add_library(ear SHARED jni.cpp wake.cpp)
+target_compile_features(ear PRIVATE cxx_std_17)
+target_compile_options(ear PRIVATE -O3 -ffast-math -fvisibility=hidden -Wall -Wextra)

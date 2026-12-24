@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">DTS Money</string>
+  <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://dtsmoney.vercel.app\"}}]</string>
+  <string name="share_target" translatable="false">{\"action\":\"https://dtsmoney.vercel.app/money/share\",\"method\":\"POST\",\"enctype\":\"multipart/form-data\",\"params\":{\"title\":\"title\",\"text\":\"text\",\"url\":\"url\",\"files\":[{\"name\":\"picture\",\"accept\":[\"image/*\"]}]}}</string>
+  <string name="s_talk">Tell Nidhi</string>
+  <string name="s_expense">Add an expense</string>
+  <string name="s_bill">Show Nidhi a bill</string>
+</resources>
