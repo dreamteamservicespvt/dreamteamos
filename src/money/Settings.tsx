@@ -185,12 +185,12 @@ export function FaceRow({ uid, lock }: { uid: string; lock: LockKept }) {
   };
   const done = (end: FaceEnd) => {
     setLearning(false); setOn(knowsFace(uid));
-    setSaid(end === "yes" ? "It knows your face now. Look and blink once, and it opens." : FACE_SAID[end] ?? null);
+    setSaid(end === "yes" ? "It knows your face now. Look at the phone, and it opens." : FACE_SAID[end] ?? null);
   };
   const words = proof.said ?? said;
   return (
     <>
-      <label className="mn-field is-tall"><span>Face unlock<small>Kept on this {here} only. The {here}'s own lock is stronger.</small>{words && <small role="status" className="mn-look-said" data-test="face-said">{words}</small>}</span>
+      <label className="mn-field is-tall"><span>Face unlock<small>Kept on this {here} only. For a day after your {here}'s lock or the PIN it opens without a blink, so a good photo of you could open it too.</small>{words && <small role="status" className="mn-look-said" data-test="face-said">{words}</small>}</span>
         <input type="checkbox" role="switch" className="mn-switch" checked={on || proof.on || learning} onChange={(e) => turn(e.target.checked)} data-test="face-switch" /></label>
       {proof.form}
       {learning && <div className="mn-look-box"><FaceRun uid={uid} run={learnFace} onEnd={done} /></div>}

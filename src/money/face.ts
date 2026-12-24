@@ -1,5 +1,5 @@
-import { isFaceOpen, knownFace, Lesson, Look, readKnownFace, viewOf, type Face, type Hint, type KnownFace, type LessonHint, type LookEnd, type View } from "@/utils/faceLock";
-import { kept } from "@/money/device";
+import { isFaceOpen, knownFace, Lesson, Look, needsNoBlink, readKnownFace, viewOf, type Face, type Hint, type KnownFace, type LessonHint, type LookEnd, type View } from "@/utils/faceLock";
+import { kept, passing } from "@/money/device";
 import type { Answer, Asking } from "@/money/faceReader";
 
 /**
@@ -15,7 +15,7 @@ const BETWEEN_MS = 350, LEARN_MS = 45_000;
 
 // ── What this device knows ─────────────────────────────────────────────────────────────────────────────────────────
 
-const KEY = (uid: string) => `dts.money.face.${uid}`;
+const FACES = "dts.money.face.", KEY = (uid: string) => FACES + uid;
 const read = (uid: string): KnownFace | null => readKnownFace(kept.get(KEY(uid)));
 const write = (uid: string, known: KnownFace): void => kept.set(KEY(uid), JSON.stringify(known));
 
@@ -24,8 +24,11 @@ export const knowsFace = (uid: string): boolean => !!read(uid);
 export const faceOpens = (uid: string): boolean => isFaceOpen(read(uid));
 export const forgetFace = (uid: string): void => kept.set(KEY(uid), null);
 export function faceMissed(uid: string): void { const known = read(uid); if (known) write(uid, { ...known, misses: known.misses + 1 }); }
-/** The app was opened, whatever way: the count starts again. */
-export function faceTrusted(uid: string): void { const known = read(uid); if (known?.misses) write(uid, { ...known, misses: 0 }); }
+/** The app was opened, whatever way: the count starts again. `strong`: by the finger, the PIN or the password, and the face needs no blink for a day. */
+export function faceTrusted(uid: string, strong: boolean): void {
+  const known = read(uid);
+  if (known && (known.misses || strong)) write(uid, { ...known, misses: 0, ...(strong ? { strongAt: Date.now() } : {}) });
+}
 
 /** A camera, and a browser that can read a face beside the page (an iPhone from iOS 16.4 on). */
 export const hasCamera = (): boolean => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof OffscreenCanvas !== "undefined" && typeof Worker !== "undefined";
@@ -39,7 +42,7 @@ export async function cameraAllowed(): Promise<boolean> {
 interface Reader { ready: Promise<void>; ask: (picture: ImageBitmap | null, numbers: boolean) => Promise<Answer>; stop: () => void }
 let reader: Reader | null = null;
 /** The first time its files have to come; a frame that is not answered at all means that it is dead. */
-const COMES_MS = 45_000, ANSWERS_MS = 10_000, KEPT_MS = 3 * 60_000;
+const COMES_MS = 45_000, ANSWERS_MS = 10_000, KEPT_MS = 10 * 60_000;
 let resting: ReturnType<typeof setTimeout> | undefined;
 /** Kept a while after its last use: locked again a minute later, it is there at once. */
 const rest = () => { clearTimeout(resting); resting = setTimeout(() => { if (!looking) reader?.stop(); }, KEPT_MS); };
@@ -78,6 +81,14 @@ function getReader(): Reader {
 }
 /** The lock is up and a face is known: the reader gets ready while the person is still lifting the phone. */
 export function warmFace(uid: string): void { if (hasCamera() && faceOpens(uid)) { getReader(); rest(); } }
+/**
+ * The app was just started: the reader begins before anything is drawn or anybody is signed in, about a second before the lock asks for it. Not for a page that loaded itself
+ * again and stays open (`useAppLock` keeps when it was last seen).
+ */
+export function warmAtStart(): void {
+  if (passing.get("dts.money.seen")) return;
+  try { const uid = Object.keys(localStorage).find((key) => key.startsWith(FACES))?.slice(FACES.length); if (uid) warmFace(uid); } catch { /* nothing is kept here: no face either */ }
+}
 
 // ── The camera ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -153,7 +164,7 @@ export const learnFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, asy
     if (gone()) break;
     if (view && face && count < 2 && lesson.add(view, face)) {
       last = performance.now();
-      if (lesson.done) { ask.tell("look", 1); write(ask.uid, knownFace(lesson.faces)); return "yes"; }
+      if (lesson.done) { ask.tell("look", 1); write(ask.uid, { ...knownFace(lesson.faces), strongAt: Date.now() }); return "yes"; }
     }
     // Nothing wrong with it, and it was not taken yet: the last word stands.
     const wrong = count > 1 ? "alone" as const : lesson.hint(view, light);
@@ -167,7 +178,7 @@ export const learnFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, asy
 export const checkFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, async (take, gone) => {
   const known = read(ask.uid);
   if (!known || !isFaceOpen(known)) return "other";
-  const look = new Look(known.faces), begun = performance.now();
+  const look = new Look(known.faces, needsNoBlink(known, Date.now())), begun = performance.now();
   let blinking = 0, counted = false;
   ask.tell("look", 0);
   while (!gone() && performance.now() - begun < CHECK_MS) {

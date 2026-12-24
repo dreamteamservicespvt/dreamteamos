@@ -56,7 +56,7 @@ body { touch-action: pan-x pan-y; overscroll-behavior: none; }
 .mn-look { display: grid; justify-items: center; gap: 12px; }
 .mn-look-ring { position: relative; display: grid; place-items: center; width: var(--look, 168px); aspect-ratio: 1; }
 .mn-look-ring video { width: calc(100% - 18px); aspect-ratio: 1; border-radius: 50%; clip-path: circle(50%); object-fit: cover; background: var(--mn-fill); transform: scaleX(-1); /* as in a mirror */ }
-.mn-look-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 3; stroke-linecap: round; transform: rotate(-90deg); }
+.mn-look-ring video + svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 3; stroke-linecap: round; transform: rotate(-90deg); }
 .mn-look-ring .is-way { stroke: var(--mn-fill); }
 .mn-look-ring .is-done { stroke: var(--mn-tint-mark); stroke-dasharray: calc(100 * var(--part, 0)) 200; transition: stroke-dasharray .45s var(--mn-ease); }
 .mn-look-ring[style*="--part: 0;"] .is-done, .mn-look-ring[style="--part: 0"] .is-done { stroke-width: 0; } /* a round end draws a dot of nothing */
@@ -87,7 +87,16 @@ button.mn-look.is-again:active .mn-look-ring { transform: scale(.95); transition
 .mn-pad-keys button { display: grid; place-items: center; width: var(--k); height: var(--k); padding: 0; border: 0; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink); font-size: calc(var(--k) * .42); font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background-color .28s ease, transform .2s var(--mn-ease); }
 .mn-pad-keys button:active { background: var(--mn-hold); color: #fff; transform: scale(.95); transition-duration: 0s; }
 .mn-pad-keys .is-sign { background: none; }
-.mn-pad-keys button[data-test="unlock"] { color: var(--mn-tint); }
+/* The place for the thumb: low in the middle, where the sensor lies under the glass. Camera, keys and thumb are on one screen, also of the smallest phone. */
+.mn-gate-in.has-thumb { padding-top: calc(env(safe-area-inset-top) + 12px); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.mn-gate-in.has-thumb .mn-gate-top { padding-block: 3cqh 4px; }
+.has-thumb .mn-look { --look: clamp(64px, 13.5cqh, 124px); gap: 6px; }
+.has-thumb .mn-pad-line { min-height: 36px; margin-top: 2px; font-size: 14.5px; line-height: 1.24; }
+.has-thumb .mn-pad { --k: clamp(42px, 8.9cqh, 74px); gap: clamp(9px, 2.1cqh, 22px); margin-top: clamp(4px, 1.6cqh, 20px); }
+.mn-thumb { display: grid; justify-items: center; gap: 5px; margin-top: clamp(8px, 1.8cqh, 18px); padding: 0 18px; border: 0; background: none; color: var(--mn-tint); font-size: 15px; font-weight: 600; letter-spacing: -.012em; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mn-thumb span { display: grid; place-items: center; width: clamp(54px, 9.6cqh, 74px); aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--mn-tint-mark); transition: transform .18s var(--mn-ease), background-color .18s ease; }
+.mn-thumb svg { width: 56%; height: 56%; }
+.mn-thumb:active span, .mn-thumb[data-waiting] span { background: var(--mn-fill); transform: scale(.95); }
 .mn-pad-keys .is-sign:disabled { opacity: 0; }
 @keyframes mn-shake { 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .mn-pad[data-wrong] .mn-pad-dots { animation: none; } }

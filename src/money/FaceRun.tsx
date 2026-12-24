@@ -16,14 +16,16 @@ export const FACE_SAID: Partial<Record<FaceEnd, string>> = {
  * The front camera in a round picture, a ring that fills, and one line of what to do: for learning a face (the settings) and for opening with it
  * (the lock). It runs as long as it is on the screen; taken off, the camera is off.
  */
-export default function FaceRun({ uid, run, onEnd }: { uid: string; /** `learnFace` or `checkFace`. */ run: (ask: FaceAsk) => Promise<FaceEnd>; onEnd: (end: FaceEnd) => void }) {
+export default function FaceRun({ uid, run, onEnd, onHint }: { /** What it says now. */ onHint?: (hint: FaceHint) => void; uid: string; /** `learnFace` or `checkFace`. */ run: (ask: FaceAsk) => Promise<FaceEnd>; onEnd: (end: FaceEnd) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [at, setAt] = useState<{ hint: FaceHint; part: number }>({ hint: "load", part: 0 });
   const ended = useRef(onEnd);
   ended.current = onEnd;
+  const told = useRef(onHint);
+  told.current = onHint;
   useEffect(() => {
     const stop = new AbortController(), gone = () => stop.signal.aborted;
-    void run({ uid, video: video.current!, signal: stop.signal, tell: (hint, part) => { if (!gone()) setAt((was) => (was.hint === hint && was.part === part ? was : { hint, part })); } })
+    void run({ uid, video: video.current!, signal: stop.signal, tell: (hint, part) => { if (gone()) return; told.current?.(hint); setAt((was) => (was.hint === hint && was.part === part ? was : { hint, part })); } })
       .then((end) => { if (!gone()) ended.current(end); });
     return () => stop.abort();
   }, [uid, run]);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { FACE_NUMBERS, FACE_TRIES, faceDistance, hasBlinked, hasTurned, isAlive, isFaceOpen, isStillThere, Look, readKnownFace, sameFace, viewOf, type Face, type Point, type View } from "@/utils/faceLock";
+import { FACE_NUMBERS, FACE_TRIES, faceDistance, hasBlinked, hasTurned, isAlive, isFaceOpen, isStillThere, Look, needsNoBlink, readKnownFace, sameFace, viewOf, type Face, type Point, type View } from "@/utils/faceLock";
 
 /**
  * The app's own face check of DTS Money (2026-12-23): the rules (`utils/faceLock`), and the lock screen with it. The camera and the library are
@@ -121,6 +121,21 @@ describe("a whole look at the camera", () => {
     expect(nobody.hint(view({ size: 0.1 }))).toBe("closer");
     expect(nobody.end()).toBe("nobody");
   });
+  it("quick, for a day after a stronger way: the known face twice opens it without a blink; not a face that is only near, nor one good frame between two others", () => {
+    const quick = () => new Look([face()], true), d = (away: number) => face(away);
+    expect(quick().add(view(), face())).toBe(false); // one frame is no proof
+    expect(go(quick(), [[view(), face()], [view(), face()]])).toBe(true);
+    expect(go(quick(), [[view(), face()], [null, null], [view(), face()]])).toBe(false);
+    expect(go(quick(), [[view(), face()], [view({ x: 0.9 }), face()]])).toBe(false); // another place in the picture: another face
+    expect(go(quick(), [[view(), d(3)], [view(), face()], [view(), d(3)], [view(), face()]])).toBe(false);
+    expect(go(quick(), Array.from({ length: 30 }, () => [view(), d(0.43)]))).toBe(false);
+    expect(go(quick(), [[view(), d(0.43)], ...blink.map((v): [View, Face] => [v, d(0.43)]), [view(), d(0.43)]])).toBe(true); // it blinks: as always
+    const said = quick(); said.add(view(), d(0.43));
+    expect(said.hint(view())).toBe("look"); // no "Blink once" that nobody needs
+    for (let i = 0; i < 8; i++) said.add(view(), d(0.43));
+    expect(said.hint(view())).toBe("blink");
+    expect(live(quick(), Array.from({ length: 9 }, () => [view(), d(0.43)])).worked).toBeLessThan(10);
+  });
   it("a photo first and somebody's own eyes after it do not add up", () => {
     const swapped = new Look([face()]);
     expect(go(swapped, [[view(), face()], [null, null], ...blink.map((v): [View, Face] => [v, face(3)]), [view(), face()], [view(), face()]])).toBe(false);
@@ -145,13 +160,27 @@ describe("what this device keeps", () => {
     faceMissed(uid);
     expect(faceOpens(uid)).toBe(false);
     expect(knowsFace(uid)).toBe(true);
-    faceTrusted(uid);
+    faceTrusted(uid, false);
     expect(faceOpens(uid)).toBe(true);
     expect(faceOpens("ravi")).toBe(false); // each person their own
-    faceMissed("ravi"); faceTrusted("ravi");
+    faceMissed("ravi"); faceTrusted("ravi", true);
     expect(knowsFace("ravi")).toBe(false);
     forgetFace(uid);
     expect(localStorage.getItem(KEY)).toBeNull();
+  });
+  it("no blink for a day after the finger, the PIN or the password; the face itself does not make that day longer", () => {
+    const saved = () => readKnownFace(localStorage.getItem(KEY))!, day = 24 * 3600_000;
+    know();
+    expect(needsNoBlink(saved(), Date.now())).toBe(false); // learned before this was there
+    faceTrusted(uid, true);
+    const at = saved().strongAt!;
+    faceTrusted(uid, false);
+    expect(saved().strongAt).toBe(at);
+    expect([at, at + day - 1, at + day, at - 1].map((now) => needsNoBlink(saved(), now))).toEqual([true, true, false, false]);
+    faceMissed(uid);
+    expect(needsNoBlink(saved(), at + 5)).toBe(false); // somebody else tried
+    faceTrusted(uid, false);
+    expect(needsNoBlink(saved(), at + 5)).toBe(true);
   });
   it("what cannot be read opens nothing", () => {
     for (const raw of [null, "", "{", "[]", '{"faces":[[1,2]]}', JSON.stringify({ faces: [face().map(() => null)] })]) expect(readKnownFace(raw)).toBeNull();
@@ -190,6 +219,55 @@ describe("the lock screen", () => {
   });
   afterEach(() => { cleanup(); delete (document as { visibilityState?: string }).visibilityState; });
 
+  it("the face did not open it in a moment: the finger is asked for by itself, once; sent away, the face looks on", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      start();
+      await running(1);
+      act(() => last().tell("look", 0));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+      expect(cam.asked).toBe(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(600); });
+      expect(cam.asked).toBe(1);
+      expect(last().signal.aborted).toBe(true); // its window cannot be closed from here: nothing may open the app under it
+      await act(async () => { cam.answer!(false); });
+      await running(2);
+      act(() => last().tell("look", 0));
+      await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+      expect(cam.asked).toBe(1);
+      expect(last().signal.aborted).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+  it("the face is known and only its blink is missing: it gets longer; a camera that never comes does not hold the finger up", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      start();
+      await running(1);
+      act(() => last().tell("blink", 0.5));
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(cam.asked).toBe(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+      expect(cam.asked).toBe(1);
+      cleanup();
+      start();
+      await running(2); // "load", and nothing after it
+      await act(async () => { await vi.advanceTimersByTimeAsync(6500); });
+      expect(cam.asked).toBe(2);
+    } finally { vi.useRealTimers(); }
+  });
+  it("three times in a row with the finger: it is asked for at once; a face that opens it begins anew", async () => {
+    for (let i = 0; i < 3; i++) { start(); await running(i + 1); tap("unlock"); await act(async () => { cam.answer!(true); }); cleanup(); }
+    start();
+    await waitFor(() => expect(cam.asked).toBe(4));
+    expect(cam.runs).toHaveLength(3);
+    await act(async () => { cam.answer!(false); });
+    await running(4);
+    await end("yes");
+    cleanup();
+    start();
+    await running(5);
+    expect(cam.asked).toBe(4);
+  });
   it("the face is looked at by itself and opens; the phone is not asked meanwhile", async () => {
     start();
     await running(1);
@@ -216,12 +294,15 @@ describe("the lock screen", () => {
   it("a miss: “Try again” and the ways there were; asking the phone turns the camera off", async () => {
     start();
     await running(1);
+    await end("stopped");
+    tap("unlock-face"); // by hand: then the phone waits for a tap too
+    await running(2);
     await end("nobody");
     expect(find("gate-error")!.textContent).toContain("No face was seen");
     expect(cam.asked).toBe(0);
     expect(find("unlock-face")!.textContent).toBe("Try again");
     tap("unlock-face");
-    await running(2);
+    await running(3);
     expect(last().signal.aborted).toBe(false);
     tap("unlock");
     expect(last().signal.aborted).toBe(true);

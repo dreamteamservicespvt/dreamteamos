@@ -92,7 +92,7 @@ why it was not saved through `moneyBook.whyNotSaved`: our own sentence, never th
 from 980px of PAGE width, else a phone column with a bottom bar) · `BalanceHero` + `BalanceChart` (the balance day by day; drag or arrow keys) ·
 `AccountWallet` (two columns: a stack of cards; on the phone a wallet of 3D cards, one behind the other, a tap brings one to the front: `wallet.css`, `mw-*`; **nothing is pushed
 sideways there and it is no plain list**, owner 2026-12-23 / 24; **smooth on a phone**: no phone sensor and no scroll moves anything, only `transform` / `opacity`
-move, a tap moves the cards at once (`chosen`) and the page follows as a transition; on Android the head bar, the dock and Nidhi's bar are solid, a blur behind them is made again in every frame) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
+move, a tap moves the cards at once (`chosen`) and the page follows as a transition; **like real cards**: a card's layer is its place in the row and never changes, its face is always drawn, one curve that does not swing; on Android the head bar, the dock and Nidhi's bar are solid, a blur behind them is made again in every frame) · `PeriodControl` · `ActivityList` (swipe on touch, buttons under the mouse) · `EntrySheet` (details) · `AddMoneySheet` (all
 three kinds) · `AccountsSheet` · `StartSheet` · `CheckSheet` · `UsualBills` · `MoneyInsights` · `Breakdown` + `MonthBars` (shared with P&L) ·
 `MoneySheet` (the one sheet) · `MoneyAlert` + `screen.useQuestion` · `parts` (small ones) · `screen.ts` / `chartMath.ts` / `lineWords.ts` (no
 drawing) · `categoryStyle` / `accountStyle` (one colour each; white on it ≥ 3.5:1). **Keep:**
@@ -133,13 +133,17 @@ finger / PIN, news on top of the phone like Instagram's.
 - **Gate** (`MoneyApp` → `SignIn` → role check → `LockScreen` → `IncomeExpenses`). Another role is told that the app is not for them.
 - **Lock** (`utils/appLock`, `src/money/lock.ts`, `useAppLock`; made easy 2026-12-24, owner: "face, thumb or PIN, whichever works opens it"). Asked at every opening, after being away (at once / 1 / 5 /
   15 / 60 min, usual 1) and after 10 idle minutes. It guards against somebody holding the phone; the data is guarded by the login and the rules. `leave.ts` clears everything on sign-out.
-  - **One screen** (`LockScreen.Inside`): the app's own PIN pad, the phone's key in its corner (WebAuthn: finger, on some phones the face), and the camera looking meanwhile when a face is known. The first
-    that works opens it; any of them clears the misses of all (`faceTrusted`, `pinTrusted`). "Forgot the PIN?" = the DTS password, always there.
+  - **One screen** (`LockScreen.Inside`): the camera on top when a face is known, the app's own PIN pad, and low in the middle **"Put your thumb here"** (`Thumb`: asks as the thumb comes DOWN, so one that stays is read by a
+    sensor under the glass). The first that works opens it; any of them clears the misses of all (`faceTrusted`, `pinTrusted`).
+  - **Nobody has to tap for the finger** (owner, 2026-12-24 evening: "not a separate step"): the face looks first; not opened after 1.8 s (4 s when only its blink is missing, 6 s whatever the camera does) the phone's own window comes by itself, once
+    (`byItself`; typing or choosing a way ends that). Sent away, the face looks on. Three openings in a row with the finger (`dts.money.thumbs`): it is asked for at once, before the camera.
+    **A web page can never read the finger itself, and Chrome on Android cannot take the phone's window back once it stands there: so the face pauses meanwhile**, or the app would open under it. "Forgot the PIN?" = the DTS password, always there.
   - **Set up** (`LockSetup` → `LockSteps`): PIN, then finger, then face, one screen each; all but the PIN can be left out. Who had a lock before is offered what is missing once, after unlocking (`LockMore`,
     `dts.money.askedMore`). Later in Settings (`PinRow`, `FaceRow`); there the lock is asked first who is there (`useProof`), or whoever holds the open app could teach it theirs.
   - **PIN** (`utils/appPin`, `money/pin`): four digits, no easy one, kept on this phone as a salted PBKDF2 hash; a try is counted before it is looked at, five misses close it until another way opened the app.
   - **Face** (`money/face`, `faceReader`, `FaceRun`, `utils/faceLock`): five looks (straight, one side, the other, straight; near, in light, eyes open) are learned as 128 numbers each, kept on this phone. It opens
-    on a match (≤ 0.45), a blink or a turn of the head, and a match again. The reader runs in a thread of its own on the processor: the graphics-chip way before it needed 11 to 22 s at every opening, this about
+    on a match (≤ 0.45), a blink or a turn of the head, and a match again. **For 24 h after the finger, the PIN or the password opened the app here (`strongAt`), and with no miss since, no blink**: two frames in a row ≤ 0.42 (`needsNoBlink`,
+    `Look.quick`; a phone's own camera-only face does it the same way). The price, said in the settings: a good photo could pass in that time. The reader starts with the page (`warmAtStart`). The reader runs in a thread of its own on the processor: the graphics-chip way before it needed 11 to 22 s at every opening, this about
     2 s. **Keep:** the frames that prove life are compared with the known face too, a stranger or a second face starts it anew; a try is counted when a face was tried, not at its end; it begins by itself only when
     the camera was allowed before, never after "Lock it now". A film of the face could pass: the phone's own lock is the stronger one. Numbers learned before 2026-12-24 (`v` 1) count as not learned.
     Library and models: `public/dts-money/face/2` (27 MB, less on the way since the server compresses part of it; fetched once, when a face is first learned; worker cache `dts-money-face`); a changed file needs folder `3`.

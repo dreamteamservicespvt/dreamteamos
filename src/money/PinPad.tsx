@@ -10,7 +10,7 @@ const WRONG_MS = 420;
  * Four dots and ten keys, like the phone's own. A key counts when the finger comes down on it, so fast typing loses nothing; the fourth digit asks by
  * itself (`onPin`: true = taken). On a computer the keyboard types too.
  */
-export default function PinPad({ onPin, corner }: { onPin: (pin: string) => boolean | Promise<boolean>; /** What stands in the free place at the lower left. */ corner?: React.ReactNode }) {
+export default function PinPad({ onPin, onType }: { onPin: (pin: string) => boolean | Promise<boolean>; /** A key was pressed: somebody is typing. */ onType?: () => void }) {
   const [count, setCount] = useState(0);
   const [wrong, setWrong] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -18,10 +18,13 @@ export default function PinPad({ onPin, corner }: { onPin: (pin: string) => bool
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const latest = useRef(onPin);
   latest.current = onPin;
+  const typing = useRef(onType);
+  typing.current = onType;
   useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(timer.current); }; }, []);
 
   const show = (pin: string) => { typed.current = pin; setCount(pin.length); };
   const press = useCallback(async (key: string) => {
+    typing.current?.();
     if (asking.current) return;
     clearTimeout(timer.current); setWrong(false);
     if (key === "back") { show(typed.current.slice(0, -1)); return; }
@@ -61,7 +64,7 @@ export default function PinPad({ onPin, corner }: { onPin: (pin: string) => bool
       <p className="mn-pad-dots" role="img" aria-label={`${count} of ${PIN_LENGTH} digits typed`}>{Array.from({ length: PIN_LENGTH }, (_, i) => <i key={i} data-on={i < count || undefined} />)}</p>
       <div className="mn-pad-keys">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => <button type="button" key={d} {...on(d)} data-test={`pin-${d}`}>{d}</button>)}
-        <span>{corner}</span>
+        <span />
         <button type="button" {...on("0")} data-test="pin-0">0</button>
         <button type="button" className="is-sign" {...on("back")} disabled={!count} aria-label="Delete the last digit" data-test="pin-back"><Delete size={26} strokeWidth={1.7} aria-hidden="true" /></button>
       </div>

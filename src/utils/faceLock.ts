@@ -15,6 +15,8 @@ export const FACE_NUMBERS = 128;
 
 /** The library's own line between two people is 0.6. Here a stranger let in is worse than one more try. */
 export const SAME_FACE = 0.45;
+/** Opened without a sign of life (`needsNoBlink`), it has to be this near, in two frames. */
+export const SURELY_THEM = 0.42;
 /** Eyes shut or the head turned change the numbers of one's own face too: in such a frame it is still the same person up to the library's own line. */
 export const STILL_THEM = 0.6;
 
@@ -102,9 +104,13 @@ const REMEMBERED = 60;
 /** Between two frames that prove something, whose face it is is asked again after so many. */
 const ASKED_EVERY = 10;
 
+/** The quick look works out the numbers of so many frames in a row; not opened by then, it is the slow way with its blink. */
+const QUICK_FRAMES = 8;
+
 /**
  * Frame after frame: first the known face, then a sign of life of that same face without a break, then the known face once more. The frames that show
  * the sign of life have to be the known face themselves: a photo and somebody's own blinking eyes, one after the other, do not add up to a person.
+ * `quick` (owner, 2026-12-24: "as fast as the phone's own"): the known face twice, nearer than usual, opens it at once.
  */
 export class Look {
   private views: View[] = [];
@@ -113,10 +119,12 @@ export class Look {
   private strangers = 0;
   private wasSure = false;
   private unasked = 0;
-  constructor(private readonly known: readonly Face[]) {}
+  private near = 0;
+  private tried = 0;
+  constructor(private readonly known: readonly Face[], private readonly quick = false) {}
 
   /** Working out the 128 numbers is the slow part: only for the frames that need them. `view` null: already needed whatever the frame shows. */
-  wants(view: View | null): boolean { return !this.sure || this.alive || this.unasked + 1 >= ASKED_EVERY || (!!view && this.proves(view)); }
+  wants(view: View | null): boolean { return !this.sure || this.alive || this.isQuick || this.unasked + 1 >= ASKED_EVERY || (!!view && this.proves(view)); }
 
   /** Eyes shut, open again after that, or the head on its way to a side: what `isAlive` is made of. */
   private proves(view: View): boolean {
@@ -129,6 +137,11 @@ export class Look {
     if (!view || view.size < NEAR_ENOUGH || (this.views.length && !isStillThere(this.views[this.views.length - 1], view))) this.again();
     if (!view || view.size < NEAR_ENOUGH) return false;
     const same = face ? sameFace(this.known, face) : false;
+    if (face && this.quick) {
+      this.tried += 1;
+      this.near = nearest(this.known, face) <= SURELY_THEM ? this.near + 1 : 0;
+      if (this.near >= 2) return true;
+    }
     if (!this.sure) {
       if (!face) return false;
       if (!same) { this.strangers += 1; return false; }
@@ -146,10 +159,12 @@ export class Look {
     this.alive ||= isAlive(this.views);
     return false;
   }
-  hint(view: View | null): Hint { return this.sure ? "blink" : view && view.size < NEAR_ENOUGH ? "closer" : "look"; }
+  /** Nobody is told to blink while it may open without. */
+  private get isQuick(): boolean { return this.quick && this.tried < QUICK_FRAMES; }
+  hint(view: View | null): Hint { return this.sure && !this.isQuick ? "blink" : view && view.size < NEAR_ENOUGH ? "closer" : "look"; }
   end(): LookEnd { return this.wasSure ? "still" : this.strangers > 2 ? "other" : "nobody"; }
 
-  private again(): void { this.views = []; this.sure = this.alive = false; }
+  private again(): void { this.views = []; this.sure = this.alive = false; this.near = 0; }
 }
 
 // ── Learning a face ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -204,7 +219,7 @@ export class Lesson {
 export const FACE_TRIES = 5;
 /** The way the numbers are worked out changed on 2026-12-24: a face learned before is learned once more. */
 const WRITTEN = 2;
-export interface KnownFace { v: typeof WRITTEN; faces: Face[]; /** Misses since the app was last opened, whatever way. */ misses: number }
+export interface KnownFace { v: typeof WRITTEN; faces: Face[]; /** Misses since the app was last opened, whatever way. */ misses: number; /** When the finger, the PIN or the password last opened the app on this phone. */ strongAt?: number }
 
 export function readKnownFace(raw: string | null): KnownFace | null {
   try {
@@ -212,8 +227,14 @@ export function readKnownFace(raw: string | null): KnownFace | null {
     if (had?.v !== WRITTEN) return null;
     const faces = Array.isArray(had?.faces) ? had.faces.filter((f) => Array.isArray(f) && f.length === FACE_NUMBERS && f.every(Number.isFinite)) : [];
     // A count nobody can read is a closed way, not an open one.
-    return faces.length ? { v: WRITTEN, faces, misses: Number.isInteger(had?.misses) && had!.misses! >= 0 ? had!.misses! : FACE_TRIES } : null;
+    return faces.length ? { v: WRITTEN, faces, misses: Number.isInteger(had?.misses) && had!.misses! >= 0 ? had!.misses! : FACE_TRIES, ...(Number.isFinite(had?.strongAt) ? { strongAt: had!.strongAt } : {}) } : null;
   } catch { return null; }
 }
 export const knownFace = (faces: Face[]): KnownFace => ({ v: WRITTEN, faces, misses: 0 });
+/**
+ * No blink is asked for a day after a stronger way opened the app, as phones do it with a face seen by the camera alone. A miss since then, a day gone by, or a clock that was put back:
+ * the blink again. The price: in that time a good photo of the face could open it, so the phone's own lock stands before it.
+ */
+export const STRONG_FOR_MS = 24 * 3600_000;
+export const needsNoBlink = (known: KnownFace, now: number): boolean => known.misses === 0 && known.strongAt !== undefined && now >= known.strongAt && now - known.strongAt < STRONG_FOR_MS;
 export const isFaceOpen = (known: KnownFace | null): boolean => !!known && known.misses < FACE_TRIES;

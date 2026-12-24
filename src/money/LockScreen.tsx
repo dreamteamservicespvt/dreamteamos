@@ -5,8 +5,8 @@ import { buzz } from "@/components/money/screen";
 import { MONEY_APP_NAME } from "@/utils/moneyApp";
 import { LINES } from "@/components/money/nidhi/lines";
 import Gate, { AppIcon, BigButton, Problem, Words } from "@/money/Gate";
-import { isPhone, ownCheck } from "@/money/device";
-import { cameraAllowed, checkFace, faceOpens, faceTrusted, hasCamera, knowsFace, warmFace, type FaceEnd } from "@/money/face";
+import { isApple, isPhone, kept, ownCheck } from "@/money/device";
+import { cameraAllowed, checkFace, faceOpens, faceTrusted, hasCamera, knowsFace, warmFace, type FaceEnd, type FaceHint } from "@/money/face";
 import FaceRun, { FACE_SAID } from "@/money/FaceRun";
 import { openWithPassword, openWithPhone, phoneCanCheck, readLock, setPhoneLock, stopAsking, type LockKept } from "@/money/lock";
 import LockSteps, { missingWays, Sign, type LockStep, type Who } from "@/money/LockSteps";
@@ -50,6 +50,28 @@ export function Lock({ open, lock, who, calm, onOpen, onAgain, onSignOut }: { op
 
 /** Two taps in one moment are one question to the phone; later than this it is asked anew. */
 const ONE_TAP_MS = 1200;
+/** Looking so long and not opened, the phone is asked by itself: a finger needs no tap first. Longer when the face is known already and only its blink is missing; and at the latest, whatever the camera does. */
+const LOOKS_MS = 1800, BLINKS_MS = 4000, LATEST_MS = 6000;
+/** The face is looked at first. Whoever opened with the finger so many times in a row is asked for the finger at once; a face that opens it starts the count anew. */
+const THUMBS = "dts.money.thumbs", HABIT = 3;
+const thumbs = (): number => Number(kept.get(THUMBS)) || 0;
+
+/** The finger, not the phone's own face check: what the place on the lock says. */
+const THUMB = isPhone && !isApple;
+/**
+ * The place for the thumb, low in the middle where phones have their sensor under the glass. The phone's own window reads the finger (no page can), so it is asked the moment the thumb
+ * comes DOWN: whoever leaves it lying there is read by the sensor under it. An iPhone answers only a finished tap.
+ */
+function Thumb({ onPress, waiting }: { onPress: () => void; waiting: boolean }) {
+  const down = useRef(false);
+  return (
+    <button type="button" className="mn-thumb" data-waiting={waiting || undefined} aria-busy={waiting} data-test="unlock" onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => { if (!THUMB || e.button > 0) return; down.current = true; onPress(); }} onClick={() => { const was = down.current; down.current = false; if (!was) onPress(); }}>
+      <span aria-hidden="true"><Sign size={38} strokeWidth={1.6} /></span>
+      {THUMB ? waiting ? "Touch the finger sensor" : "Put your thumb here" : waiting ? "Waiting…" : `Use ${ownCheck}`}
+    </button>
+  );
+}
 
 function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters<typeof Lock>[0], "open">) {
   /** The PIN of this device: none, open, or closed after five misses. */
@@ -79,24 +101,36 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
     setWaiting(false);
   };
   const dropFace = () => { setFace((was) => (was === "runs" ? (faceOpens(who.uid) ? "ready" : "closed") : was)); setFaceSaid(null); };
-  const opened = (then: () => void) => { if (last.current.at) dropPhone(); faceTrusted(who.uid); pinTrusted(who.uid); then(); };
+  const opened = (then: () => void, way?: "face" | "phone") => {
+    if (last.current.at) dropPhone();
+    if (way) kept.set(THUMBS, String(way === "phone" ? thumbs() + 1 : 0));
+    faceTrusted(who.uid, way !== "face"); pinTrusted(who.uid);
+    then();
+  };
   /** What stands on the screen while no password is typed. */
   const pad = pin === "ready" && !typing;
 
-  // Never two questions at once: whichever is asked for ends the other.
+  /** The phone may still be asked without a tap: once each time the lock comes up, and not when somebody types or chose a way themselves. */
+  const byItself = useRef(true);
+  const hint = useRef<FaceHint>("load");
+  // Never two questions at once: whichever is asked for ends the other. (The phone's window stays on the screen until it is answered, nothing here can close it on Android: a face
+  // that opened the app meanwhile would leave it lying over the money.)
   const withFace = () => {
     if (last.current.at) dropPhone();
     setError(null); setFaceSaid(null);
     setFace("runs");
   };
   const onFace = (end: FaceEnd) => {
-    if (end === "yes") { buzz(); opened(onOpen); return; }
+    if (end === "yes") { buzz(); opened(onOpen, "face"); return; }
     setFace(faceOpens(who.uid) ? "ready" : "closed");
     setFaceSaid(FACE_SAID[end] ?? null);
+    if (end !== "stopped" && byItself.current && lock.way === "phone") void withPhone();
   };
+  const faceByHand = () => { byItself.current = false; withFace(); };
 
   const withPhone = async () => {
     if (Date.now() - last.current.at < ONE_TAP_MS) return;
+    byItself.current = false;
     dropFace();
     const turn = last.current.turn + 1;
     last.current = { turn, at: Date.now() };
@@ -105,7 +139,9 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
     if (!alive.current || turn !== last.current.turn) return; // asked again since, or the password was chosen
     last.current.at = 0;
     setWaiting(false);
-    if (yes) { buzz(); opened(onOpen); } else setRefused((n) => n + 1);
+    if (yes) { buzz(); opened(onOpen, "phone"); return; }
+    setRefused((n) => n + 1);
+    if (!calm) void look(); // its window was sent away: the face looks on, and the PIN stands there
   };
   const withPin = async (typed: string) => {
     setError(null);
@@ -126,15 +162,15 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
   /** Can the camera begin by itself now? Not over the phone's own question, and not while a password is being typed. */
   const mayLook = useRef<() => boolean>(() => false);
   mayLook.current = () => alive.current && face === "ready" && !last.current.at && !password && (!typing || lock.way !== "phone");
+  const look = async () => { if (!mayLook.current() || !await cameraAllowed() || !mayLook.current()) return false; hint.current = "load"; withFace(); return true; };
   useEffect(() => {
     alive.current = true;
     warmFace(who.uid); // it is ready by the time the phone is in front of the face
-    const look = async () => { if (!mayLook.current() || !await cameraAllowed() || !mayLook.current()) return false; withFace(); return true; };
     const go = () => {
       if (!document.hasFocus() || document.visibilityState !== "visible") return;
       window.removeEventListener("focus", go);
       const phone = () => { if (lock.way === "phone" && alive.current && !last.current.at) void start.current(); };
-      if (calm || !mayLook.current()) phone(); else void look().then((runs) => { if (!runs) phone(); });
+      if (calm || !mayLook.current() || (lock.way === "phone" && thumbs() >= HABIT)) phone(); else void look().then((runs) => { if (!runs) phone(); });
     };
     go();
     if (!document.hasFocus()) window.addEventListener("focus", go);
@@ -149,6 +185,19 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
       last.current.at = 0;
     };
   }, [lock.way]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when the lock comes up
+
+  // The face did not open it in a moment (dark, a mask, somebody else holds it): the finger is asked for, and nobody had to tap.
+  useEffect(() => {
+    if (face !== "runs" || lock.way !== "phone") return;
+    const begun = Date.now();
+    let looks = 0;
+    const timer = setInterval(() => {
+      const now = Date.now(), says = hint.current;
+      if (says !== "load") looks ||= now;
+      if (byItself.current && (now - begun > LATEST_MS || (looks && now - looks > (says === "blink" || says === "turn" ? BLINKS_MS : LOOKS_MS)))) void start.current();
+    }, 100);
+    return () => clearInterval(timer);
+  }, [face, lock.way]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,16 +216,17 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
   if (pad) {
     const line = error ?? faceSaid ?? (refused > 1 && face !== "runs" ? "The phone did not open it. The PIN does." : null);
     return (
-      <div className="mn-gate-in is-pad">
+      <div className={`mn-gate-in is-pad${lock.way === "phone" ? " has-thumb" : ""}`}>
         <Dialog.Title className="mn-sr">{MONEY_APP_NAME} is locked for {who.name.split(" ")[0] || "you"}</Dialog.Title>
         <div className="mn-gate-top">
-          {face === "runs" ? <FaceRun uid={who.uid} run={checkFace} onEnd={onFace} />
-            : face === "ready" ? <button type="button" className="mn-look is-again" onClick={withFace} data-test="unlock-face"><span className="mn-look-ring"><ScanFace size={42} strokeWidth={1.5} aria-hidden="true" /></span><p>{faceSaid ? "Tap to try again" : "Tap to use your face"}</p></button>
+          {face === "runs" ? <FaceRun uid={who.uid} run={checkFace} onEnd={onFace} onHint={(h) => { hint.current = h; }} />
+            : face === "ready" ? <button type="button" className="mn-look is-again" onClick={faceByHand} data-test="unlock-face"><span className="mn-look-ring"><ScanFace size={42} strokeWidth={1.5} aria-hidden="true" /></span><p>{faceSaid ? "Tap to try again" : "Tap to use your face"}</p></button>
               : <div className="mn-look is-again"><AppIcon size={72} /><p>Hello {who.name.split(" ")[0]}</p></div>}
           {line ? <p className="mn-pad-line is-wrong" role="alert" data-test="gate-error">{line}</p>
             : face === "closed" ? <p className="mn-pad-line" data-test="face-closed">Your face was missed five times. The PIN opens it.</p>
-              : <p className="mn-pad-line">{lock.way === "phone" ? `Type the PIN, or tap the ${Sign === ScanFace ? "sign" : "finger"} below` : "Type the PIN"}</p>}
-          <PinPad onPin={withPin} corner={lock.way === "phone" && <button type="button" className="is-sign" onClick={withPhone} aria-busy={waiting} aria-label={`Use ${ownCheck}`} data-test="unlock">{waiting ? <LoaderCircle size={26} className="animate-spin" aria-hidden="true" /> : <Sign size={30} strokeWidth={1.7} aria-hidden="true" />}</button>} />
+              : <p className="mn-pad-line">{`${face === "none" ? "" : lock.way === "phone" ? "Face, " : "Face or "}PIN${lock.way === "phone" ? ` or ${THUMB ? "thumb" : ownCheck}` : ""} opens it`}</p>}
+          <PinPad onPin={withPin} onType={() => { byItself.current = false; }} />
+          {lock.way === "phone" && <Thumb onPress={withPhone} waiting={waiting} />}
         </div>
         <div className="mn-gate-links">
           <button type="button" className="mn-link" onClick={otherWay} data-test="unlock-other">Forgot the PIN?</button>
@@ -188,7 +238,7 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
   return (
     <form className="mn-gate-in" noValidate onSubmit={submit}>
       <div className="mn-gate-top">
-        {face === "runs" ? <FaceRun uid={who.uid} run={checkFace} onEnd={onFace} /> : <AppIcon size={76} />}
+        {face === "runs" ? <FaceRun uid={who.uid} run={checkFace} onEnd={onFace} onHint={(h) => { hint.current = h; }} /> : <AppIcon size={76} />}
         <Dialog.Title asChild><h1>{MONEY_APP_NAME}</h1></Dialog.Title>
         <p className="mn-gate-text">Locked for {who.name.split(" ")[0] || "you"}</p>
         {typing && (
@@ -203,7 +253,7 @@ function Inside({ lock, who, calm, onOpen, onAgain, onSignOut }: Omit<Parameters
         {!error && faceSaid && face !== "closed" && <Problem>{faceSaid}</Problem>}
         {pin === "closed" && <p className="mn-gate-small" data-test="pin-closed">The PIN is closed after five misses. Open it once {lock.way === "phone" ? "another way" : "with the password"}, and it is back.</p>}
         {face === "closed" && <p className="mn-gate-small" data-test="face-closed">The face way is closed after five misses. Open it once {lock.way === "phone" ? "the other way" : "with the password"}, and it is back.</p>}
-        {face === "ready" && (lock.way === "phone" ? !typing : !password) && <button type="button" className="mn-btn is-big" onClick={withFace} data-test="unlock-face"><ScanFace size={20} strokeWidth={2} aria-hidden="true" />{faceSaid ? "Try again" : "Unlock with face"}</button>}
+        {face === "ready" && (lock.way === "phone" ? !typing : !password) && <button type="button" className="mn-btn is-big" onClick={faceByHand} data-test="unlock-face"><ScanFace size={20} strokeWidth={2} aria-hidden="true" />{faceSaid ? "Try again" : "Unlock with face"}</button>}
         {typing ? <BigButton type="submit" busy={busy} data-test="unlock-go">{busy ? "Opening…" : "Open"}</BigButton>
           : <BigButton onClick={withPhone} aria-busy={waiting} data-test="unlock">{waiting ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Sign size={20} strokeWidth={2} aria-hidden="true" />}{waiting ? "Waiting for the phone…" : "Unlock"}</BigButton>}
         <div className="mn-gate-links">

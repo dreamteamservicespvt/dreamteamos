@@ -68,6 +68,18 @@ describe("the wallet of accounts", () => {
     rerender(at("all")); expect(front()).toBe("account-all");
     rerender(at("DTS")); expect(front()).toBe("account-DTS");
   });
+  // The same day, owner: "glitches". Seen picture by picture: the card jumped over the others at once, was empty on its way, and swung 30px over the heading.
+  it("moves like real cards: no card changes its layer, none is empty on its way, nothing swings past its place", () => {
+    const layers = (selected: string) => { cleanup(); show(selected); return names.map((n) => card(n).style.zIndex); };
+    expect(layers("all")).toEqual(["1", "2", "3", "4", "5"]);
+    for (const front of ["DTS", "Cash", "New"]) expect(layers(front)).toEqual(["1", "2", "3", "4", "5"]);
+    const css = readFileSync("src/components/money/wallet.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/linear\(\d|--spring/);
+    for (const [, y1, y2] of css.matchAll(/cubic-bezier\([^,]+,\s*([\d.]+),[^,]+,\s*([\d.]+)\)/g)) expect([+y1 <= 1, +y2 <= 1]).toEqual([true, true]);
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, name, what]) => [name.trim(), what] as const);
+    expect(rules.filter(([name, what]) => /\.mw-body$/.test(name) && /opacity/.test(what))).toEqual([]);
+    expect(rules.filter(([name, what]) => /data-front\][^:]*\.mw-face$/.test(name) && /shadow|origin/.test(what))).toEqual([]);
+  });
   it("follows no sensor of the phone, and moves nothing that has to be drawn anew", () => {
     const heard = vi.spyOn(window, "addEventListener");
     show();

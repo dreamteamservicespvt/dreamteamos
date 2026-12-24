@@ -94,13 +94,31 @@ describe("the lock with a PIN", () => {
     await act(async () => h.runs[0].end("yes"));
     expect(calls.open).toHaveBeenCalledTimes(1);
   });
-  it("the face did not work: nothing else pops up, the PIN stands there", async () => {
+  it("typing: the phone does not ask by itself any more; the thumb's place asks as the thumb comes down, once", async () => {
+    localStorage.setItem("face.boss", "1"); h.allowed = true;
+    await start();
+    await waitFor(() => expect(h.runs).toHaveLength(1));
+    await digits("2");
+    await act(async () => h.runs[0].end("nobody"));
+    expect(find("gate-error")!.textContent).toContain("No face was seen");
+    expect(h.asked).toBe(0);
+    expect(find("unlock")!.textContent).toBe("Put your thumb here");
+    fireEvent.pointerDown(find("unlock")!);
+    expect(h.asked).toBe(1);
+    expect(find("unlock")!.textContent).toBe("Touch the finger sensor");
+    fireEvent.click(find("unlock")!);
+    expect(h.asked).toBe(1);
+    await act(async () => h.answer!(true));
+    expect(calls.open).toHaveBeenCalledTimes(1);
+  });
+  it("the face did not work: the finger is asked for by itself, and the PIN stands there", async () => {
     localStorage.setItem("face.boss", "1"); h.allowed = true;
     await start();
     await waitFor(() => expect(h.runs).toHaveLength(1));
     await act(async () => h.runs[0].end("nobody"));
-    expect(find("gate-error")!.textContent).toContain("No face was seen");
-    expect(h.asked).toBe(0);
+    expect(h.asked).toBe(1);
+    await act(async () => h.answer!(false));
+    await waitFor(() => expect(h.runs).toHaveLength(2)); // sent away: the face looks on
     await digits("2718");
     await waitFor(() => expect(calls.open).toHaveBeenCalled());
   });

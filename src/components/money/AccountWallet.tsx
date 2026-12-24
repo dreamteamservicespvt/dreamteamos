@@ -16,6 +16,10 @@ import type { AccountFigures, MoneyAccount } from "@/utils/moneyAccounts";
  * Smooth on a phone (2026-12-24, owner: "smooth ga ledhy"). Until then the front card leaned with the phone's own movement, so in a hand it was
  * drawn anew without end: 8 frames a second where 60 are possible. Keep: nothing here follows a sensor of the phone or the scroll; what moves are
  * `transform` and `opacity` alone; a tap moves the cards at once and the rest of the page (figures, line, list) follows as a transition.
+ *
+ * Like real cards (the same day, owner: "glitches"). A card used to jump over the others in the first frame, was empty while it moved and swung over
+ * the heading. Keep: a card's layer is its place in the row and never changes (in front it touches nobody), so it slides out from behind the later
+ * ones and over the earlier; everything of it moves on one curve that does not swing; what is written on it is always there.
  */
 
 export type AccountFilter = "all" | (string & {});
@@ -139,7 +143,7 @@ export default function AccountWallet({ accounts, skins, figures, total, selecte
             const isFront = i === front, place = i > front ? i - 1 : i;
             return (
               <button type="button" key={c.id} className="mw-card" data-test={c.test} data-front={isFront || undefined} aria-pressed={isFront} onClick={() => pick(isFront ? "all" : c.id)}
-                style={{ ...skinVars(c.skin), "--y": `${isFront ? 0 : topOf(place)}px`, zIndex: isFront ? 40 : place + 1 } as React.CSSProperties}>
+                style={{ ...skinVars(c.skin), "--y": `${isFront ? 0 : topOf(place)}px`, zIndex: i + 1 } as React.CSSProperties}>
                 <span className="mw-face">
                   <span className="mw-head">
                     <span className="mw-name"><c.Icon size={18} aria-hidden="true" /><span>{c.name}</span></span>

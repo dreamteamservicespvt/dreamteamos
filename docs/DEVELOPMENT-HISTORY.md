@@ -4,6 +4,17 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-24 (evening) — DTS Money: unlocking in one go, and cards that move like cards
+
+The owner tried the phone app: the camera by default is fine, but the thumb was a step of its own and the face not as fast as the phone's; the cards "have glitches".
+
+- **Why the thumb was a separate step:** while the camera looked, the phone was never asked, so one had to find a small sign in the pad's corner, tap it, and then touch the sensor. Now: a place for the thumb low in the middle, asked for as the thumb comes down, and the phone's window comes by itself when the face has not opened it in 1.8 s; at once for whoever always uses the finger. The face pauses while that window stands: read in Chromium's source, a page cannot take it back.
+- **Why the face was slow** (measured with a filmed face as the camera): recognised in 0.2 s, then up to 1.5 s of waiting for a blink, and about 1 s for the reader to load. Now no blink for 24 h after a stronger way (two frames ≤ 0.42), and the reader starts with the page. From the lock standing there to open: 2.0 s → 0.9 s after a fresh start, 0.6 s when the reader is ready (a laptop; no phone was measured). Loading the reader's two halves side by side gained nothing and was left out.
+- **The cards**, filmed picture by picture: the tapped card jumped over the others in the first frame (its layer changed), was empty while it moved, hinge and shadow switched at once, and the spring ran 30px over the heading. The morning's check had measured only frames a second. Now a card's layer is fixed, its face always drawn, one curve without a swing.
+- Found on the way: the picture of "Tap to use your face" was drawn turned and far too large (the ring's rule caught it).
+- Files: `src/money/{LockScreen,PinPad,FaceRun,LockSteps,Settings,main}.tsx`, `face.ts`, `app.css`, `utils/faceLock.ts`, `components/money/{AccountWallet.tsx,wallet.css}`. Tests: `faceLockDec23`, `appPinDec24`, `moneyAccountsPanelDec23`.
+- Tried in Chrome with a filmed face and a made finger sensor (right face, somebody else's, finger, habit), 360 / 390 / 412 / 430, light and dark; the cards also in the Safari engine. Not possible here: a real finger, a living face, a real phone's speed.
+
 ## 2026-12-24 (afternoon) — The app speaks English on its screens
 
 **Asked** (owner): why is there Telugu in English letters in the website, nobody asked for it; that is how we two talk, not the app's language.
