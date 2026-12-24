@@ -10,7 +10,8 @@ public final class BootReceiver extends BroadcastReceiver {
   @Override public void onReceive(Context c, Intent intent) {
     String what = intent.getAction();
     if (!Intent.ACTION_BOOT_COMPLETED.equals(what) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(what)) return;
-    if (!Kept.on(c) || !EarService.mayListen(c)) return;
+    // Android may bring this news minutes late: switched on by a finger meanwhile, she listens already.
+    if (!Kept.on(c) || !EarService.mayListen(c) || !EarService.state.isEmpty()) return;
     if (Build.VERSION.SDK_INT >= 34) { EarService.again(c); return; }
     try { EarService.start(c); } catch (RuntimeException e) { EarService.again(c); }
   }

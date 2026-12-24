@@ -9,6 +9,15 @@ tap() { # the middle of the first thing on the screen with these words
   [ -n "$P" ] || { echo "not on the screen: $1"; shot missing; exit 1; }
   set -- $P; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
+# Whatever stops this script, the phone's log comes out with it, and what fell over stands in the run.
+end() { R=$?; adb logcat -d > "$OUT/log.txt" || true; grep -E -A 30 "FATAL EXCEPTION|Fatal signal" "$OUT/log.txt" | cut -c1-260 | head -90 || true; exit $R; }
+trap end EXIT
+stands() { if adb logcat -d | grep -qE "FATAL EXCEPTION|Fatal signal"; then echo "it fell over: $1"; exit 1; fi; }
+news() { adb shell cmd notification list | tr -d '\r' | grep -F "|$APP|" | cut -d'|' -f3 | sort | tr '\n' ' '; }
+adb root || true; sleep 3; adb wait-for-device
+# The made phone's Chrome shall not begin with its questions for a first time.
+adb shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"
+adb shell am set-debug-app --persistent com.android.chrome
 adb install -r "$1"
 adb logcat -c
 adb shell am start -W -n $APP/.HeyActivity; sleep 3; shot 1-not-taught
@@ -20,13 +29,19 @@ adb logcat -d -s DtsEar | tee "$OUT/ear.txt" | grep -q "listens"
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"
 adb shell input keyevent HOME; sleep 4
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"
-adb shell am start -W -n $APP/.HeyActivity; sleep 2; adb shell input swipe 500 1700 500 500 300; sleep 1; shot 4-on-below; tap "Off cheyyi"; sleep 2; shot 5-off
+adb shell am start -W -n $APP/.HeyActivity; sleep 2; adb shell input swipe 500 1700 500 500 300; sleep 1; shot 4-on-below; 
+# The phone's "I have started" may come late: she listens already, and nobody is told that she stopped.
+adb shell am broadcast -a android.intent.action.BOOT_COMPLETED -p $APP >/dev/null; sleep 3
+echo "news while she listens: $(news)"; [ "$(news)" = "1 " ]
+tap "Off cheyyi"; sleep 3; shot 5-off
+echo "news when she is off: $(news)"; [ "$(news)" = "" ]
+stands "Hey"
 if adb shell dumpsys activity services $APP | grep -q "isForeground=true"; then echo "still on"; exit 1; fi
 # The app itself, then what happens when her name is called. (Signed with a key of the moment, so Chrome shows its address bar here.)
 adb shell am start -W -n $APP/com.google.androidbrowserhelper.trusted.LauncherActivity || true; sleep 25; shot 6-app
-adb root || true; sleep 3; adb wait-for-device
+stands "the app"
 adb shell am start -W -n $APP/.CalledActivity; sleep 12; shot 7-called
-adb shell dumpsys activity activities | grep -o "ask=call[^ ]*" | sed -E 's/word=[0-9a-f]+/word=…/' | head -1 | grep "ask=call"
-adb logcat -d > "$OUT/log.txt"
-if grep -E "FATAL EXCEPTION|Fatal signal" "$OUT/log.txt"; then echo "it fell over"; exit 1; fi
+stands "called"
+# The library writes down which address it opens.
+adb logcat -d -s TWALauncherActivity | grep -o "ask=call[^ ]*" | sed -E 's/word=[0-9a-f]+/word=…/' | head -1 | grep "ask=call"
 echo "the app stands"
