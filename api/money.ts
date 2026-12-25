@@ -5,6 +5,7 @@
  *
  *   POST {action:"tell", event}  an admin's device says what was just added, changed or deleted (`utils/moneyNews.MoneyEvent`): it goes into the
  *                                bell of each of the four admins, and to every phone that has the app. Told once, however often it is sent.
+ *   POST {action:"key", of}      the key of "My details" (`utils/moneySeal`): `company` to the four admins, `me` to that person alone. Made at the first call, never changed.
  *   POST {action:"test"}         "Send a test" in the app's settings: a push to the caller's own phones.
  *   GET                          the daily crons (`vercel.json`). About 09:30: a month nobody has checked against the bank, and the usual bills
  *                                not added yet. About 20:30: the day in one line. These only for people who have the app on a phone. At both:
@@ -21,6 +22,7 @@
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import admin from "firebase-admin";
+import { randomBytes } from "node:crypto";
 import { addDays, istDay, istHour } from "../src/devos/core/days.js";
 import { cronAuthProblem } from "../src/utils/cronAuth.js";
 import { accountFigures, booksStart, buildLedger, isCounted, ledgerTotals, toMoneyAccount, toTransfer, totalBalance, type MoneyAccount } from "../src/utils/moneyAccounts.js";
@@ -218,6 +220,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (only) me.phones = me.phones.filter((f) => f.token === only);
       const news = { type: "money_test", title: "Notifications work", body: "This is how an expense, an income or a reminder reaches this phone.", at: Date.now() };
       return res.status(200).json({ ok: true, phones: me.phones.length, rang: await ring(db, [{ person: me, news, id: `test_${news.at}` }]) });
+    }
+
+    if (req.body?.action === "key") {
+      const of = req.body.of === "company" ? "company" : req.body.of === "me" ? uid : null;
+      if (!of) return res.status(400).json({ error: "Whose key?" });
+      const place = db.collection("money_vault_keys").doc(of);
+      // Two phones that ask in the same moment get the same one.
+      const key = await db.runTransaction(async (tx) => {
+        const had = (await tx.get(place)).data()?.key;
+        if (typeof had === "string" && had) return had;
+        const made = randomBytes(32).toString("base64");
+        tx.set(place, { key: made, at: Date.now() });
+        return made;
+      });
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ ok: true, key });
     }
 
     if (req.body?.action === "tell") {

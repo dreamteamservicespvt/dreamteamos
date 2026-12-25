@@ -591,6 +591,29 @@ service cloud.firestore {
       allow delete: if moneyWriter();
     }
 
+    // ── "My details" of DTS Money (2026-12-25): bank accounts, cards, PAN, addresses ────────────
+    // Sealed on the device before they come here (`utils/moneySeal`). `owner` = 'company' (the four money admins)
+    // or the uid of the one person; it never changes, or a private one could be made everybody's.
+    // The keys are in `money_vault_keys`: no rule here lets anybody near it, only the server (`api/money`).
+    function ownDetails(owner) { return moneyWriter() && (owner == 'company' || owner == request.auth.uid); }
+    function validSealed(d) {
+      return d.owner is string && d.iv is string && d.iv.size() == 16 && d.data is string && d.data.size() > 0 && d.data.size() <= 1000000
+        && d.keys().hasOnly(['owner', 'v', 'iv', 'data', 'by', 'at', 'of']);
+    }
+    match /money_details/{id} {
+      allow read:   if ownDetails(resource.data.owner);
+      allow create: if ownDetails(request.resource.data.owner) && validSealed(request.resource.data) && request.resource.data.by == request.auth.uid;
+      allow update: if ownDetails(resource.data.owner) && request.resource.data.owner == resource.data.owner
+                    && validSealed(request.resource.data) && request.resource.data.by == request.auth.uid;
+      allow delete: if ownDetails(resource.data.owner);
+    }
+    // The photos of a detail (`of` = its id), sealed the same way. Never changed, only added and deleted.
+    match /money_detail_photos/{id} {
+      allow read:   if ownDetails(resource.data.owner);
+      allow create: if ownDetails(request.resource.data.owner) && validSealed(request.resource.data) && request.resource.data.by == request.auth.uid;
+      allow delete: if ownDetails(resource.data.owner);
+    }
+
     // ── Late-work counts (`late_strikes/{uid}_{type}_{day}`, 2026-12-24) ─────────────────────────
     // A count can cost a day's pay, so nobody's browser makes or deletes one: only the server's daily check
     // (`api/late-work`, Admin SDK). A person reads their own; leaders and tech admins read the team's. A leader
@@ -616,6 +639,7 @@ service cloud.firestore {
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
         'late_strikes', 'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
         'users', 'payroll_lines', 'expenses', 'other_income', 'money_accounts', 'money_transfers',
+        'money_details', 'money_detail_photos', 'money_vault_keys',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
       ]) && !collection.matches('devos_.*');
     }
@@ -679,6 +703,9 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**Published 2026-12-25 (midday IST), by the Firebase CLI as manaclgs@gmail.com (compiled, released; anonymous reads of the three → 403; not tried with real logins or the emulator):** `money_details` and
+`money_detail_photos` (the company's for the four money admins, a person's own for that person alone; the owner never changes; only the sealed shape is taken) and `money_vault_keys` (no browser at all, server only).
 
 **Published 2026-12-24 (afternoon IST), by the Firebase CLI as manaclgs@gmail.com (live compared with this file first: the same; compiled, released; anonymous `late_strikes`, `orders`, `app_settings` → 403; not tried with real logins or the emulator):** `late_strikes` and the `late_work` switch.
 

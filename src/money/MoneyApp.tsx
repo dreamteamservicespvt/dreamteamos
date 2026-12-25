@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType } from "react";
+import { AnimatePresence } from "framer-motion";
 import { useLocation, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
-import { BellRing } from "lucide-react";
+import { BellRing, ChevronRight, WalletCards } from "lucide-react";
 import "@/components/money/money.css";
 import MoneyAlert from "@/components/money/MoneyAlert";
 import type { StartFrame } from "@/components/money/StartSheet";
@@ -10,6 +11,7 @@ import { LINES } from "@/components/money/nidhi/lines";
 import { holdBack, useKeyboardRoom, useQuestion } from "@/components/money/screen";
 import { pageUnderClock, useMoneyTheme } from "@/components/money/theme";
 import { Toaster } from "@/components/ui/toaster";
+import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { auth } from "@/services/firebase";
 import IncomeExpenses from "@/pages/shared/IncomeExpenses";
@@ -29,6 +31,7 @@ import { leave } from "@/money/leave";
 import { isAsking } from "@/money/lock";
 import { pushState, refreshPhone, startWorker, stopRinging, turnOnPush } from "@/money/push";
 import { takeSharedPicture } from "@/money/shared";
+import { isSure, noteSure, notSure } from "@/money/sure";
 import { firstTime, useTour, useTourPart, type Tour, type TourPart, type TourStep } from "@/money/tour";
 import { useAppLock } from "@/money/useAppLock";
 
@@ -136,6 +139,20 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
   useEffect(() => { if (locked) asked.current?.answer(false); }, [locked]);
   useEffect(() => { holdBack(locked); return () => holdBack(false); }, [locked]);
 
+  // ── "My details": a part of its own, fetched when nothing else is to be done. What is secret in it is shown only to somebody who has just proved who they are ──
+  const [details, setDetails] = useState(0);
+  const Details = useDetailsPart(details > 0, () => setDetails(0));
+  const wanted = useRef<(() => void) | null>(null);
+  const [asking, setAsking] = useState(false);
+  const sure = useCallback((run: () => void) => {
+    if (lock?.way === "off" || isSure()) { noteSure(); run(); return; }
+    wanted.current = run;
+    setAsking(true);
+  }, [lock?.way]);
+  const answered = (yes: boolean) => { const run = wanted.current; wanted.current = null; setAsking(false); if (yes) { noteSure(); run?.(); } };
+  useEffect(() => { if (locked) { notSure(); wanted.current = null; setAsking(false); } }, [locked]);
+  const openDetails = useCallback(() => setDetails((n) => n + 1), []);
+
   // ── The first time: she greets, then stands beside each question this phone has not answered yet ──
   const [hurried] = useState(leadsSomewhere);
   const { phase, toPage, end } = tour, here = part === "gone" ? null : part;
@@ -161,17 +178,52 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
       <div className="mn-app" data-behind={behind || undefined}>
         <main>
           <IncomeExpenses shell={{
-            title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture,
+            title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture, busy: details > 0, onDetails: openDetails,
+            shortcuts: <DetailsButton onClick={openDetails} busy={details > 0 && !Details} />,
             tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={goOut} onWelcome={tour.again} /></>,
           }} />
         </main>
       </div>
       {behind && (here ? <here.Talk onDone={toPage} /> : <Splash />)}
+      <AnimatePresence>{details > 0 && Details && <Details key={`details-${details}`} uid={user.uid} locked={locked || asking} sure={sure} onClose={() => setDetails(0)} />}</AnimatePresence>
+      <Lock sure open={asking && !locked} lock={lock} who={who} onOpen={() => answered(true)} onAgain={() => { again(); answered(true); }} onSignOut={() => answered(false)} />
       <Lock open={locked} lock={lock} who={who} calm={inFront} onOpen={open} onAgain={again} onSignOut={goOut} />
       <MoneyAlert question={question} overLock />
       {going && <Leaving />}
       <Toaster />
     </>
+  );
+}
+
+type DetailsPart = ComponentType<ComponentProps<typeof import("@/money/details/Details").default>>;
+
+/** Fetched a while after the page is there, or at the tap; not there and not to be had: said, and nothing hangs. */
+function useDetailsPart(wanted: boolean, onGone: () => void): DetailsPart | null {
+  const [part, setPart] = useState<{ Part: DetailsPart } | null>(null);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    if (part) return;
+    let over = false;
+    const fetchIt = () => import("@/money/details/Details").then((m) => { if (!over) setPart({ Part: m.default }); }, () => {
+      if (over || !wanted) return;
+      gone.current();
+      toast({ title: "My details could not open", description: "Look at the internet and tap again.", className: "mn mn-toast", variant: "destructive" });
+    });
+    const late = wanted ? undefined : setTimeout(fetchIt, 6000);
+    if (wanted) void fetchIt();
+    return () => { over = true; clearTimeout(late); };
+  }, [wanted, part]);
+  return part?.Part ?? null;
+}
+
+function DetailsButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  return (
+    <button type="button" className="mn-short" onClick={onClick} aria-busy={busy || undefined} data-test="my-details">
+      <span aria-hidden="true"><WalletCards size={22} strokeWidth={2} /></span>
+      <span><b>My details</b><small>Bank, UPI, cards, PAN: copy in one tap</small></span>
+      <ChevronRight size={18} strokeWidth={2.4} aria-hidden="true" />
+    </button>
   );
 }
 

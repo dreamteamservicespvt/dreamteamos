@@ -41,7 +41,7 @@
 | `.claude/rules/devos.md` | §9.23 DREAM TEAM AI Development OS (ten skills, daily quests, evidence-gated ranks, Control Center; `api/devos` + its cron) | `src/devos/**`, `api/devos.ts`, `components/devos`, `pages/shared/DevOs.tsx`, `useDevOs`, `devosApi` / `devosLocal`, `devos*` tests |
 | `.claude/rules/chat.md` | §9.10 client order chat + calls, §9.12 team chat / calls / meetings | chat, order-chat and call files, `api/order-chat.ts` |
 | `.claude/rules/people.md` | §9.13 attendance & leave, §9.14 payroll & commission, §9.15 HR & documents, §9.16 finance (accounts admin, the revenue rule) | HR, agreements, payroll, attendance, onboarding, accounts-admin, salary pages |
-| `.claude/rules/money.md` | §9.26 Money: Income & Expenses, Nidhi (its AI), the DTS Money phone app, Profit & Loss | `components/money`, `components/profit`, `src/money`, `services/nidhi`, `IncomeExpenses` / `Profit`, `money*` / `nidhi*` utils / services / tests, `api/money.ts`, `api/money-ai.ts`, `money.html` |
+| `.claude/rules/money.md` | §9.26 Money: Income & Expenses, Nidhi (its AI), the DTS Money phone app, Profit & Loss | `components/money`, `components/profit`, `src/money`, `services/nidhi`, `IncomeExpenses` / `Profit`, `money*` / `nidhi*` / `picture*` utils / services / tests, `api/money.ts`, `api/money-ai.ts`, `money.html` |
 | `docs/DEVELOPMENT-HISTORY.md` | §31 development history (newest first) | never; read it on demand |
 
 - Each module file also carries its own share of **§24 business rules**, **§25 status** and **§27 risks**.
@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-25 (afternoon) — **My details in DTS Money**: a photo of a passbook, cheque, card or PAN is read on the phone, kept sealed with its photo, and given out with one tap (`money.md` §9.26). Owner to try on the phone: Home → My details → Take a photo → Save → tap a line.
+
 - 2026-12-25 — **DTS Money is light by default**, also on a dark phone; Settings → Look → Automatic goes with the phone (`money.md` §9.26).
 
 - 2026-12-24 (evening) — **The accounts as tiles with 3D objects**, in place of the wallet of cards the owner did not like (`money.md` §9.26). Owner to try on the phone: Home → tap Cash → Show all accounts.
@@ -323,7 +325,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 373 files, 5965 tests (2026-12-25, in three shards beside a build; three ran out of time on the busy laptop and pass alone). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx vitest run` ✅ 376 files, 6024 tests (2026-12-25, in three shards beside a build; two ran out of time on the busy laptop and pass alone). Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-24).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a
@@ -399,7 +401,7 @@ SMM posting needs client approval; a sale the tech team started can be edited (n
 `leave_requests`, `daily_checkins`, `attendance`, `holidays`, `salesCheckins`), AI accounts
 (`flow_accounts`, `flow_usage`, `paid_accounts`, and their `*_secrets`, `gemini_api_keys`), invoices (`invoices` with embedded
 lines, `invoice_counters`, `invoice_numbers`, `invoice_settings` — §9.22; one engine, `utils/invoiceMath`), money (`expenses`,
-`other_income`, `money_accounts`, `money_transfers` — §9.26; one ledger, `utils/moneyAccounts`), the
+`other_income`, `money_accounts`, `money_transfers`, the sealed `money_details` / `money_detail_photos` — §9.26; one ledger, `utils/moneyAccounts`), the
 Development OS (`devos_users/{uid}` + subcollections, `devos_questions` (sealed keys), `devos_config/policy`, boards,
 leagues, missions, queue, health — §9.23, server-written only).
 

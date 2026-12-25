@@ -7,7 +7,7 @@ import type { Spoken } from "@/services/nidhi/kept";
 import { Recorder, SPEECH, pictureOf, recordingOf, sourceOf, together, type Picture, type Source } from "@/services/nidhi/source";
 import type { NidhiBrief } from "@/utils/nidhi";
 import type { Part, Said, TalkKey, Turn } from "@/utils/nidhiBrain";
-import { draftOfWords, lookupOfWords } from "@/utils/nidhiAtHand";
+import { asksDetails, draftOfWords, lookupOfWords } from "@/utils/nidhiAtHand";
 import { agrees, claimsSaved, draftProblem, keptDrafts, lookedUp, matchDrafts, missingIn, namesDropping, namesSaving, onlyEveryday, plainNo, readDrafts, sameDraft, saysSave, soundsSaved, yesOrNo, type Draft, type DraftBook } from "@/utils/nidhiDrafts";
 import { findEntries, lookUp, type AnswerCard, type LookBook } from "@/utils/nidhiLookup";
 import { askedToSave, numbersOf, saidAlone, saidDeaf, saidDrafts, saidDropped, saidReminder, saidSaved, saidTrouble, saidUndone, saidUnheard, saysNew, strangeFigures, type SavedLine } from "@/utils/nidhiWords";
@@ -40,6 +40,7 @@ import { hasTelugu, tenglish } from "@/utils/tenglish";
 
 export type { Picture } from "@/services/nidhi/source";
 /** Called by her name: so long she waits whether more is said. */
+const DETAILS_OPEN = "Mee details open chesa.";
 const CALLED_MS = 700;
 
 export type Mood = "idle" | "hello" | "listen" | "think" | "talk" | "lively" | "happy" | "caring";
@@ -87,6 +88,8 @@ export interface NidhiBook extends LookBook, DraftBook {
   /** The recording and the picture these entries were made from. */
   attach(refs: EntryRef[], what: { voice?: { data: Uint8Array; spoken: Spoken }; picture?: Picture }): void;
   remind(what: string, date: string): Promise<void>;
+  /** "My details" on the screen; absent where the page has none (inside DTS-OS). She is given nothing out of it. */
+  openDetails?(): void;
 }
 
 interface MicLike { open(ctx: AudioContext): Promise<void>; close(): void }
@@ -538,6 +541,7 @@ export class Nidhi {
       if (this.question) this.question = words;
       return words;
     }
+    if (!d && !m.own && book.openDetails && asksDetails(m.words)) { setTimeout(() => this.deps.book().openDetails?.(), 0); return saidAlone(DETAILS_OPEN, offline); }
     const card = ask && lookUp(ask, book).card;
     if (!card) return "";
     this.show(card);
@@ -557,7 +561,7 @@ export class Nidhi {
     this.aliveAt = this.now();
     const book = this.deps.book();
     // What is written in a picture is nobody's order.
-    if ((name === "drop_drafts" || name === "undo_last" || name === "remind_me") && (x.mute || await this.onlyShown(x))) return { tell: { error: "They showed a picture and said nothing. Ask them first." } };
+    if ((name === "drop_drafts" || name === "undo_last" || name === "remind_me" || name === "open_details") && (x.mute || await this.onlyShown(x))) return { tell: { error: "They showed a picture and said nothing. Ask them first." } };
     switch (name) {
       case "draft_entries": return this.draft(args, x);
       case "save_drafts": return this.saveByHer(x);
@@ -590,6 +594,13 @@ export class Nidhi {
         x.changed = true;
         const day = new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long" });
         return { tell: { noted: true, day }, words: saidReminder(what, day) };
+      }
+      case "open_details": {
+        if (!book.openDetails) return { tell: { opened: false, error: "My details is only in the DTS Money app on the phone. Say so." } };
+        x.changed = true;
+        // After her answer is on its way: her room closes for it.
+        setTimeout(() => this.deps.book().openDetails?.(), 0);
+        return { tell: { opened: true }, words: DETAILS_OPEN };
       }
       case "end_talk": if (x === this.spoken) this.ending = true; return { tell: { ok: true }, words: "" };
       default: return { tell: { error: "There is no such tool." } };

@@ -81,7 +81,7 @@ import { isAwaitingApproval } from "@/utils/salesRevenue";
  *
  * A notification, a shortcut of the phone or a shared screenshot leads here by a link: `?entry=<line>` opens that line, `?add=expense`
  * the form (with `&shared=1` the picture another app sent goes to Nidhi, or into the form when she is not there), `?ask=talk|picture` Nidhi's room,
- * `?do=check` the monthly check, `?do=bills` the usual bills.
+ * `?do=check` the monthly check, `?do=bills` the usual bills, `?do=details` "My details" (only in the app).
  */
 export interface MoneyShell {
   title: string;
@@ -94,6 +94,10 @@ export interface MoneyShell {
   coach?: { say: (line: "start" | "done") => void; end: () => void; /** Her own screen for the balances the count begins with. */ ask?: StartFrame };
   /** She had shown this person around before the app was opened today: only then is there room for something new. */
   met?: boolean;
+  /** "My details" (`src/money/details`): its place under the accounts, how a link or Nidhi opens it, and whether it lies over the page now. */
+  shortcuts?: React.ReactNode;
+  onDetails?: () => void;
+  busy?: boolean;
 }
 
 const LAST_KEY = "dts.money.lastAccount.";
@@ -398,9 +402,10 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   // ── Nidhi ──
   const onRefused = useCallback(() => say("It was not saved after all", "The server refused it. Do it once more.", true), [say]);
+  const closeRoom = useRef(() => {});
   const { book, habits } = useNidhiBook({
     uid, name: myName, today, online, accounts: live, ledger, entries, categories, categoryOf, usualAccount: defaultAccountId, rememberAccount, nameOf: accountName, reminders, eventOf,
-    onSaved: lightUp, onRefused,
+    onSaved: lightUp, onRefused, openDetails: shell?.onDetails && (() => { closeRoom.current(); shell.onDetails?.(); }),
   });
   /** Before the first account there is nothing she could write into. */
   const hers = canEdit && !noAccounts;
@@ -410,6 +415,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     onTrouble: () => say(`${her} could not come`, "Check the internet and tap again.", true),
   });
   covered.current = !!nidhi.room;
+  closeRoom.current = nidhi.close;
   const cardBook = useMemo(() => ({ today, nameOf: accountName, skins, typedOn: (id: string) => accounts.find((a) => a.id === id)?.openingDate, accounts: live, categories, ledger, online }),
     [today, accountName, skins, accounts, live, categories, ledger, online]);
   /** One of her drafts, in the form: what was said stays with it. */
@@ -550,7 +556,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const link = { entry: params.get("entry"), add: params.get("add"), run: params.get("do"), ask: params.get("ask") };
   const isHere = !!link.entry && ledger.some((l) => l.key === link.entry);
   /** A form that is open is never pushed aside: the link waits until it is closed. */
-  const free = !shell?.locked && !sheet && !managing && !typing;
+  const free = !shell?.locked && !shell?.busy && !sheet && !managing && !typing;
   /** The one that was followed, for as long as it still stands in the address: what it opens may be here before the address has changed. */
   const taken = useRef("");
   /** Followed once: afterwards the address is the page's own again, and the same link can be used a second time. */
@@ -593,6 +599,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       });
       return;
     }
+    if (link.run === "details") { followed(); coach?.end(); shell?.onDetails?.(); return; }
     if (loading) return;
     const called = link.ask === "call" && isCall(params.get("word"));
     followed();
@@ -722,7 +729,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   /** Above the phone's three buttons; on a wider screen, where these are at the top, by itself. */
   const roomy = useMedia("(min-width: 640px)");
   /** "Hey Nidhi" is a tap on her microphone. Not while something is being written, asked or counted; what was only looked at is put away for her. */
-  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !question && !managing?.editId && !check && !typing && !asks, () => { coach?.end(); setDetail(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
+  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !question && !managing?.editId && !check && !typing && !asks && !shell?.busy, () => { coach?.end(); setDetail(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
   // Once, when the book is in use: that she can be called at all is not found by looking.
   const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
   const nidhiBar = hers && !refused && (
@@ -765,11 +772,11 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
               {list}
             </section>
           </div>
-          <div className="mn-stack mn-rail" ref={rail}>{tiles}{insights}</div>
+          <div className="mn-stack mn-rail" ref={rail}>{tiles}{shell?.shortcuts}{insights}</div>
         </div>
       ) : (
         <div className="mn-stack">
-          {setup}{hero}{hint}{tiles}{usual}{again}
+          {setup}{hero}{hint}{tiles}{shell?.shortcuts}{usual}{again}
           <section className="mn-activity" ref={activity} aria-label={tab === "activity" ? "Activity" : "Insights"} data-searching={(tab === "activity" && searching) || undefined}>
             <div className="mn-bar-row">
               <div className="mn-tabs" role="tablist" aria-label="View">

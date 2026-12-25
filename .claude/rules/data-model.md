@@ -132,6 +132,9 @@ the escalation timings and limits, clientChaseDays[], and since phase 1 weeklyLo
 `services/smmDeliverySettings` (main / tech admin only; own rule in `docs/firestore-rules.md`), read leniently by
 `utils/smmDeliverySettings.parseSmmDeliverySettings` — see `smm.md` §9.9).
 
+`money_details/{id}` and `money_detail_photos/{id}` (2026-12-25, "My details" of DTS Money, `money.md` §9.26): `{v: 1, iv, data, owner: "company" | uid, by, at}`, a photo also `of` (its detail's id). `data` is sealed on the device:
+nothing in it can be read or searched in the database. Written only by `services/moneyDetails`. `money_vault_keys/{company | uid}` `{key, at}`: server only (`api/money`), never changed and never deleted.
+
 ### Key relationships
 ```
 users(admin) 1─* users(member)            via member.createdBy

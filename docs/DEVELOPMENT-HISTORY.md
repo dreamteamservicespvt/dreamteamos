@@ -4,6 +4,18 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (afternoon) — DTS Money: My details
+
+Owner: "take my bank details and cards out with AI, store them, reuse them wherever I must give or enter them, copy and paste"; then: "I take a photo, you extract and store it, with the images".
+
+- **Now:** one screen with bank accounts, UPI, cards, PAN, GST, addresses. Photo, paste or typing → fields to check → Save; a tap copies, "Copy all", Share, a UPI QR with an amount. The photo stays with it.
+- **Read on the phone, not by Gemini:** the company's keys are free ones, and Google may use what those get. Tesseract was measured with 30 made-up photos before anything was built on it (figures in `money.md`); a second reading of a cleaned picture and "Check this" where two readings differ came out of that.
+- **Sealed before it is sent;** the key is made and kept by the server, so a new phone needs only the login. A key only on the phone, or a password of its own, was left out: lost with the phone or forgotten, and everything with it.
+- **A minute's proof** for a full number, and a blink always: the look without a blink (24 h after the finger) is good enough for the app, not for a card.
+- Nidhi: "bank details" opens the screen; nothing of it goes to Google.
+- Files: `utils/{moneyDetails,moneySeal,pictureDetails,pictureClean}`, `services/{moneyDetails,readPicture}`, `money/{sure,details/*,face,LockScreen,leave,MoneyApp}`, `IncomeExpenses`, `api/money`, Nidhi's tool `open_details`, `public/dts-money/read/1`, `tesseract.js`, rules (published first).
+- Tests: `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, more in `moneyApiDec22` and `moneyAppDec22`. Driven in Chrome (360 dark, 390, 430, 1280) and the Safari engine (390) with the real reader and a made-up database. Not possible here: a real phone, a real passbook or card.
+
 ## 2026-12-25 — DTS Money opens in light
 
 Owner: "put the app in light mode by default". Until now it went with the phone, so a dark phone got a dark app.

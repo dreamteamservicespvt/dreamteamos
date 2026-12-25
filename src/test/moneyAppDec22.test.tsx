@@ -620,3 +620,26 @@ describe("the settings", () => {
     expect(localStorage.getItem(LOCK)).toBeNull();
   });
 });
+
+describe("My details", () => {
+  it("opens from the home page and from its own address", async () => {
+    settled(); start(); await book(); tap("my-details"); await come("way-type");
+    cleanup(); start("/money?do=details"); await book(); await come("way-type");
+    expect(address).not.toContain("do=details");
+  });
+  it("a full number asks who it is when the last proof is older than a minute; Not now shows nothing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(String(url) === "/api/money" ? JSON.stringify({ ok: true, key: Buffer.alloc(32, 7).toString("base64") }) : "{}", { status: 200 })));
+    signedIn(); localStorage.setItem(ASKED, "1"); start(); await come("lock-start"); await pinTwice();
+    await waitFor(() => { const skip = [...document.querySelectorAll<HTMLElement>("button")].find((b) => /^(Not now|Later|Skip)/.test(b.textContent ?? "")); if (skip) fireEvent.click(skip); tid("my-details"); });
+    tap("my-details"); await come("way-type"); tap("way-type"); await come("field-number");
+    type("field-name", "ANIL KUMAR"); type("field-number", "195145475277"); type("field-ifsc", "UBIN0204056"); tap("detail-save"); await come("detail-add");
+    const tile = await waitFor(() => { const t = document.querySelector<HTMLElement>(".md-tile-open"); if (!t) throw new Error("no tile"); return t; });
+    fireEvent.click(tile); await come("detail-eye");
+    vi.setSystemTime(NOW + 120_000);
+    tap("detail-eye"); await waitFor(() => expect(document.querySelector("[data-lock]")).toBeTruthy());
+    tap("lock-sign-out"); await waitFor(() => expect(document.querySelector("[data-lock]")).toBeNull());
+    expect(leaving).not.toHaveBeenCalled(); expect(tid("detail-main").textContent).not.toMatch(/1951/);
+    tap("detail-eye"); await come("pin-2"); for (const d of "2718") { tap(`pin-${d}`); await act(async () => {}); }
+    await waitFor(() => expect(tid("detail-main").textContent!.replace(/\s/g, "")).toContain("195145475277"));
+  });
+});

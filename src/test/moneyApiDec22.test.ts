@@ -392,3 +392,19 @@ describe("the daily notices", () => {
     expect((await call("GET", "s3cret")).body).toMatchObject({ ran: true });
   });
 });
+
+describe("the key of My details", () => {
+  const ask = async (token: string | undefined, of: unknown) => { const r = await call("POST", token, { action: "key", of }); return { code: r.statusCode, key: (r.body as { key?: string }).key, cache: r.headers["Cache-Control"] }; };
+  it("one for the company, the same for every admin and for ever; one for each person alone", async () => {
+    const first = await ask("t_srinu", "company");
+    expect(first.code).toBe(200); expect(Buffer.from(first.key!, "base64")).toHaveLength(32); expect(first.cache).toBe("no-store");
+    expect((await ask("t_gov", "company")).key).toBe(first.key);
+    const mine = await ask("t_srinu", "me");
+    expect(mine.key).not.toBe(first.key); expect((await ask("t_srinu", "me")).key).toBe(mine.key); expect((await ask("t_gov", "me")).key).not.toBe(mine.key);
+  });
+  it("nobody else gets one, and no key of somebody else can be named", async () => {
+    for (const t of ["t_mem", "t_old", undefined]) { const r = await ask(t, "company"); expect(r.code).toBeGreaterThanOrEqual(401); expect(r.key).toBeUndefined(); }
+    for (const whose of ["gov", "", null, { x: 1 }]) expect((await ask("t_srinu", whose)).code).toBe(400);
+    expect(__all("money_vault_keys")).toHaveLength(0);
+  });
+});

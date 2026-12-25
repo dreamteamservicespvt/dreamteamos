@@ -4,6 +4,7 @@ import { auth, db } from "@/services/firebase";
 import type { Question } from "@/components/money/screen";
 import { keepLock } from "@/money/lock";
 import { unlistPhone } from "@/money/push";
+import { closePhotos, forgetDetailKeys } from "@/services/moneyDetails";
 import { anyWaiting, forgetNidhi, sendKept, talkOf } from "@/services/nidhi/kept";
 
 const within = <T,>(job: Promise<T>, ms: number): Promise<T | null> => Promise.race([job.catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), ms))]);
@@ -29,6 +30,8 @@ export async function leave(uid: string, ask: (q: Question) => Promise<boolean>,
   await within(unlistPhone(uid), 2500);
   keepLock(uid, null);
   await within(forgetNidhi(uid), 1500);
+  closePhotos();
+  await within(forgetDetailKeys(), 1500);
   await signOut(auth).catch(() => undefined);
   await within(terminate(db).then(() => clearIndexedDbPersistence(db)), 2500);
   location.replace("/money");

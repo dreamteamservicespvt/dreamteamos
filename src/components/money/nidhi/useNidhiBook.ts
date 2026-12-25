@@ -51,6 +51,8 @@ function useSteady(habits: Habit[], today: string): Habit[] {
 }
 
 export interface BookParts {
+  /** "My details", where the page has it. */
+  openDetails?: () => void;
   uid: string;
   name: string;
   today: string;
@@ -133,7 +135,9 @@ export function useNidhiBook(p: BookParts): { book: NidhiBook; habits: Habit[] }
     await Promise.race([job, new Promise((late) => setTimeout(late, 4_000))]);
   }, [uid]);
 
-  const book = useMemo<NidhiBook>(() => ({ today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind }),
-    [today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind]);
+  const toDetails = useRef(p.openDetails), has = !!p.openDetails;
+  toDetails.current = p.openDetails;
+  const book = useMemo<NidhiBook>(() => ({ ...(has ? { openDetails: () => toDetails.current?.() } : {}), today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind }),
+    [today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind, has]);
   return { book, habits };
 }

@@ -105,6 +105,12 @@ export function draftOfWords(typed: string, book: DraftBook): Draft | null {
   return refused.length === 0 ? drafts[0] ?? null : null;
 }
 
+/** "Bank details kavali", "naa UPI ID", "card number chupinchu": the screen of that name, and no question about the book. */
+export const asksDetails = (typed: string): boolean => {
+  const said = ` ${plain(hasTelugu(typed) ? tenglish(typed) : typed)} `;
+  return amountsSaid(said).length === 0 && said.split(" ").length <= 9 && !NO.test(said) && / (bank|account|card|upi|pan|gst|ifsc|naa|na|my|mana|company)( \p{L}+)? (details?|numbers?|id|code) /u.test(said);
+};
+
 /** The days such a question is about, in the words people use. "Poyina nela" before "nela". */
 const WHEN: [RegExp, NidhiPeriod][] = [
   [/ (poyina|gata|last) (nela|month)(?= )/, "last_month"], [/ (poyina|gata|last) (varam|week)(?= )/, "last_week"], [/ (ninna|yesterday)(?= )/, "yesterday"],

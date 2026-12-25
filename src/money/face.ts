@@ -174,11 +174,16 @@ export const learnFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, asy
   return gone() ? "stopped" : "nobody";
 });
 
-/** Is it the person this device knows, and are they here themselves? */
-export const checkFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, async (take, gone) => {
+let livedAt = 0;
+/** When a face last opened something here with a blink or a turn of the head: a photo could not have done it. */
+export const faceLivedAt = (): number => livedAt;
+
+/** Is it the person this device knows, and are they here themselves? `alive`: the blink is asked for whatever opened the app before ("My details"). */
+const lookAt = (ask: FaceAsk, alive: boolean): Promise<FaceEnd> => withCamera(ask, async (take, gone) => {
   const known = read(ask.uid);
   if (!known || !isFaceOpen(known)) return "other";
-  const look = new Look(known.faces, needsNoBlink(known, Date.now())), begun = performance.now();
+  const quick = !alive && needsNoBlink(known, Date.now());
+  const look = new Look(known.faces, quick), begun = performance.now();
   let blinking = 0, counted = false;
   ask.tell("look", 0);
   while (!gone() && performance.now() - begun < CHECK_MS) {
@@ -186,7 +191,7 @@ export const checkFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, asy
     if (gone()) break;
     // Two people: whose blink it was could not be told.
     if (count > 1) { look.add(null, null); blinking = 0; ask.tell("alone", 0); await breathe(); continue; }
-    if (look.add(view, face)) { ask.tell("look", 1); return "yes"; }
+    if (look.add(view, face)) { ask.tell("look", 1); if (!quick) livedAt = Date.now(); return "yes"; }
     // A try counts from the moment a face was tried, not at its end: whoever leaves in the middle has used it up too. Opened, the count is cleared.
     if (!counted && look.end() !== "nobody") { counted = true; faceMissed(ask.uid); }
     const hint = look.hint(view);
@@ -196,3 +201,5 @@ export const checkFace = (ask: FaceAsk): Promise<FaceEnd> => withCamera(ask, asy
   }
   return gone() ? "stopped" : look.end();
 });
+export const checkFace = (ask: FaceAsk): Promise<FaceEnd> => lookAt(ask, false);
+export const checkLivingFace = (ask: FaceAsk): Promise<FaceEnd> => lookAt(ask, true);

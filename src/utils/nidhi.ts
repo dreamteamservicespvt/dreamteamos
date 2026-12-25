@@ -90,7 +90,7 @@ export type NidhiPeriod = (typeof NIDHI_PERIODS)[number];
 export const NIDHI_CHARTS = ["pie", "bars", "days"] as const;
 export type NidhiChart = (typeof NIDHI_CHARTS)[number];
 
-export const NIDHI_TOOL_NAMES = ["draft_entries", "save_drafts", "drop_drafts", "look_up", "find_entries", "undo_last", "remind_me", "end_talk"] as const;
+export const NIDHI_TOOL_NAMES = ["draft_entries", "save_drafts", "drop_drafts", "look_up", "find_entries", "undo_last", "remind_me", "open_details", "end_talk"] as const;
 export type NidhiToolName = (typeof NIDHI_TOOL_NAMES)[number];
 
 const S = (description: string, more: object = {}) => ({ type: "STRING", description, ...more });
@@ -157,6 +157,10 @@ export const NIDHI_TOOLS: { name: NidhiToolName; description: string; parameters
     name: "remind_me",
     description: "Notes something down that the app reminds this person of in the morning (about 9:30) of that day: 'remind me to pay the rent on the 1st'.",
     parameters: { type: "OBJECT", required: ["what", "date"], properties: { what: S("In a few words, in ENGLISH LETTERS."), date: S("yyyy-MM-dd, tomorrow or later.") } },
+  },
+  {
+    name: "open_details",
+    description: "Opens 'My details' on the screen: their own bank account numbers, IFSC, UPI IDs, cards, PAN, GST and addresses, to copy or share. Call it when they ask for one of those ('bank details kavali', 'naa UPI ID enti', 'account number chupinchu'). You never get what is written there: never say such a number, never ask them to say one to you.",
   },
   { name: "end_talk", description: "Ends the talk, after your goodbye, when the person says bye, thank you that is all, or that nothing else is needed." },
 ];

@@ -3,10 +3,10 @@ paths:
   - "src/components/{money,profit}/**"
   - "src/money/**"
   - "src/pages/shared/{IncomeExpenses,Profit}.tsx"
-  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,bankStatement,sheetFile,appLock,faceLock,profitView,profitAnalytics}.ts"
+  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,moneyDetails,moneySeal,pictureDetails,pictureClean,bankStatement,sheetFile,appLock,faceLock,profitView,profitAnalytics}.ts"
   - "src/utils/{nidhi*,tenglish,pcm,mouthShape,wakeWord}.ts"
   - "src/services/nidhi/**"
-  - "src/services/{moneyBook,moneyAccounts,moneyAuto,moneyNews,moneyReceipt,statementFile,deploymentReload}.ts"
+  - "src/services/{moneyBook,moneyAccounts,moneyAuto,moneyNews,moneyReceipt,moneyDetails,readPicture,statementFile,deploymentReload}.ts"
   - "src/hooks/{useMoneyRecords,useProfitRecords}.ts"
   - "src/test/{money*,nidhi*,incomeExpenses*,bankStatement*,statementFile*,cashSale*,appLock*,faceLock*,profit*}"
   - "api/{money,money-ai}.ts"
@@ -35,7 +35,8 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
 | Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` + `talkingFace` (how she speaks), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
-| Server | `api/money.ts` (who is told; two daily notices) · `api/money-ai.ts` (Nidhi's keys and answers) |
+| My details | rules `utils/moneyDetails`, `pictureDetails`, `pictureClean`, `moneySeal` · device `services/moneyDetails`, `readPicture` · screens `src/money/details/*` (`md-*`) · `src/money/sure` |
+| Server | `api/money.ts` (who is told; two daily notices; the key of "My details") · `api/money-ai.ts` (Nidhi's keys and answers) |
 
 **The book.** An expense is an `expenses` doc, an income an `other_income` doc (the two P&L reads); optional `paymentMode`, `party`,
 `accountId`, `receiptUrl`, `updatedAt` / `updatedBy`. Validation in `moneyBook` and again in `services/moneyBook`: date not in the
@@ -164,6 +165,21 @@ finger / PIN, news on top of the phone like Instagram's.
   silent on a Sunday / holiday with nothing. Once a day each, by a claim in `app_settings/money_reminders`; only for people with the app on a phone.
   Without `CRON_SECRET` the GET is open but runs only in its hours.
 
+### My details (2026-12-25, owner: "take a photo, take my bank details and cards out of it, keep them, copy them whenever I must give them")
+
+Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in DTS Money** (home page → My details, `?do=details`, or "bank details" said to Nidhi, who opens the screen and is told nothing of it).
+- **In:** a photo (camera or gallery), a paste, or typed. **A photo is read on the phone** (`readPicture`: Tesseract, `public/dts-money/read/1`, 2 MB, fetched at the first photo; the photo is read raw, then cleaned one or two ways; where the
+  readings differ, or nothing confirms a number, the field says "Check this"). **Never sent to Google or Cloudinary**; the free Gemini keys let Google use what they get. A UPI QR in the photo is read as such (where the browser can). The person looks at every field before Save.
+- **The photo is kept with it** (at most 4, made small), a CVV in it covered first; `RubOut`: anything can be rubbed out by finger, and that picture is the one kept.
+- **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out").
+- **Out:** a tap copies a line, "Copy all" and Share give a ready text (never a card's number), a UPI QR with an amount (`upi://pay`). The most used stand first. A secret leaves the clipboard after 60 s only while the app stayed in front: a page may
+  not touch it from the back. It cannot fill in another app's form.
+- **A full number, its copy or its photo** needs a proof not older than a minute (`sure.ts`; `MoneyApp.sure` → `<Lock sure>`); a face must blink here, always (`checkLivingFace`).
+- **Company or Only me** (`owner` = `company` or the uid). Moved from one to the other it is written anew under the other key: an owner never changes (rules).
+- **Sealed on the device** (`moneySeal`, AES-GCM 256) before Firestore. The keys are the server's (`money_vault_keys`, no rule lets a browser in), handed out by `api/money` `{action:"key"}`; on the phone the key cannot be taken out again, works
+  without internet, and goes at sign-out. A new phone: sign in. A lost one: change the DTS password. **Limit: somebody with the server's own access has key and data both.** Never delete or change a doc of `money_vault_keys`: everything sealed with it is lost.
+- Measured on 30 made-up photos: card numbers 12 of 12, IFSC 11 of 12, account numbers 11 of 12, PAN 5 of 6; no wrong value without "Check this"; about 2 to 3 s on a laptop. **Not tried:** real passbooks, cards with raised letters, a real phone.
+
 ### Nidhi, the AI of the book (2026-12-23, owner)
 
 "Give a picture and a few words, or say it with the mic on; keep the recording with it; I want to talk and discuss with her; a lovely girl, with
@@ -285,6 +301,7 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Transfers are neither income nor expense. A salary is never typed as an expense.
 - News of an entry goes to all four admins; it rings only phones with DTS Money. Its figures are never written where the rest of the staff can read.
 - A bank statement never leaves the device.
+- Bank details, cards and their photos are read on the phone, kept sealed, and never go to Google or Cloudinary. A CVV, PIN, OTP or password is never kept.
 - Nidhi saves nothing without a yes, and says no figure that is not the book's. What is said or shown to her goes to Google; names out of the book do not.
 - Paid before the balance was typed, added after it: "Leave the balance", or it is taken off twice.
 - A phone is lost: change the DTS password. It rings no more, and its sign-in ends within the hour; everybody signs in to DTS Money again.
@@ -307,6 +324,6 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
-  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
+  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.
