@@ -5,11 +5,12 @@ import {
 } from "@/utils/moneyDetails";
 import { seal, toKey, unseal } from "@/utils/moneySeal";
 import { isAadhaar, passportCheck } from "@/utils/papers";
-import { cvvMayShow, cvvMissed, gathered, isSettled, mendRow, readPicture, secretPatches } from "@/utils/pictureDetails";
+import { cvvMayShow, gathered, isSettled, mendRow, readPicture, secretsIn } from "@/utils/pictureDetails";
 import type { ReadLine } from "@/utils/textInPicture";
 import { asksDetails } from "@/utils/nidhiAtHand";
 
 // Made-up numbers: 4111… and 5555… are the card companies' own test numbers.
+const secretPatches = (lines: ReadLine[]) => secretsIn(lines).patches;
 const only = (text: string) => { const r = readDetails(text); expect(r.drafts).toHaveLength(1); return r.drafts[0]; };
 
 describe("a text becomes fields", () => {
@@ -155,7 +156,7 @@ describe("read out of a photo", () => {
   });
   it("a card's side with the CVV, where none was found, is looked at by a person first", () => {
     const front = [at("HDFC BANK", 0, 20), at("4111 1111 1111 1111", 0, 120, 0.98, 14), at("VALID THRU 08/29", 0, 160)], back = [at("AUTHORISED SIGNATURE", 0, 20)], pan = [at("INCOME TAX DEPARTMENT", 0, 20), at("ABCPE1234F", 0, 80)];
-    const shot = (lines: ReadLine[], failed = false) => ({ ...readPicture(failed ? [] : lines), failed, covered: secretPatches(lines).length > 0, missed: cvvMissed(lines, secretPatches(lines)) });
+    const shot = (lines: ReadLine[], failed = false) => ({ ...readPicture(failed ? [] : lines), failed, covered: secretsIn(lines).sure, missed: secretsIn(lines).missed });
     const open = (...shots: ReturnType<typeof shot>[]) => gathered(shots).map((f) => cvvMayShow(f, shots));
     expect(open(shot(front))).toEqual([false]);
     expect(open(shot(front), shot([...back, at("123", 500, 60)]))).toEqual([false]);
@@ -169,8 +170,33 @@ describe("read out of a photo", () => {
   });
   it("an American Express has four digits on its front, and they are covered", () => {
     const amex = [at("AMERICAN EXPRESS", 0, 20), at("3782 822463 10005", 0, 120, 0.98, 14), at("1234", 500, 60)];
-    expect(secretPatches(amex)).toHaveLength(1); expect(secretPatches([at("3782", 0, 0), ...amex.slice(0, 1)])).toHaveLength(0);
+    expect(secretPatches(amex)).toHaveLength(1); expect(secretsIn(amex)).toMatchObject({ sure: true, missed: false });
+    // Its number read in three pieces: the first four are not the code.
+    expect(secretsIn([amex[0], at("3782", 0, 120), at("822463", 200, 120), at("10005", 400, 120)])).toMatchObject({ patches: [], missed: true });
     expect(secretPatches([at("195145475277", 0, 0), at("0533", 400, 0)])).toEqual([]);
+  });
+  it("an American Express without its code found asks somebody to look, whatever else was covered", () => {
+    const front = [at("AMERICAN EXPRESS", 0, 20), at("3782 822463 10005", 0, 120, 0.98, 14)];
+    expect(secretsIn(front).missed).toBe(true);
+    expect(secretsIn([at("3782 822463 10006", 0, 120)]).missed).toBe(true); // one digit misread, no name on it
+    expect(secretsIn([...front, at("2019", 300, 200)])).toMatchObject({ sure: false, missed: true }); // member since
+    expect(secretsIn([...front, at("3456", 500, 60)])).toMatchObject({ sure: true, missed: false }); // a code that begins like a card
+    expect(secretsIn([...front, at("3456", 500, 60)]).patches).toHaveLength(1);
+  });
+  it("another lone number on a card's back is covered, but not taken for the CVV", () => {
+    const back = [at("AUTHORISED SIGNATURE", 0, 20)];
+    expect(secretsIn([...back, at("533", 0, 900)])).toMatchObject({ sure: false, missed: true });
+    expect(secretsIn([...back, at("1800 209", 0, 60)])).toMatchObject({ sure: false, missed: true });
+    expect(secretsIn([...back, at("533", 0, 900)]).patches).toHaveLength(1);
+    expect(secretsIn([...back, at("1111 123", 0, 60)])).toMatchObject({ sure: true, missed: false });
+    expect(secretsIn([...back, at("CVV 123", 0, 900)])).toMatchObject({ sure: true, missed: false });
+    // A card of today has number and CVV on its back, without any word beside it.
+    const today = [at("4111 1111 1111 1111", 0, 120, 0.98, 14), at("VALID THRU 08/29", 0, 160), at("If found please return to HDFC Bank", 0, 300)];
+    expect(secretsIn([today[0], at("123", 500, 130), ...today.slice(1)])).toMatchObject({ sure: true, missed: false });
+    expect(secretsIn(today)).toMatchObject({ patches: [], missed: true });
+    // Said to be found = covered, always.
+    const unsigned = secretsIn([at("NOT VALID UNLESS SIGNED", 0, 20), at("123", 500, 60)]);
+    expect(unsigned.sure).toBe(true); expect(unsigned.patches).toHaveLength(1);
   });
   it("what is kept already is filled up and not kept twice; what a person wrote stays", () => {
     const had = { id: "a", owner: "company", photos: ["p"], kind: "bank" as const, title: "Shop account", extras: [], fields: { number: "195145475277", ifsc: "UBIN0204056", name: "Ravi" } };

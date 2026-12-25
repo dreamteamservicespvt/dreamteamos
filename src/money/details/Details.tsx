@@ -135,7 +135,7 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     if (writing) { // more photos for what is being typed: they fill only what is empty
       setTyped(true);
       const blank = !Object.values(writing.draft.fields).some(Boolean) && !writing.draft.extras.some((x) => x.value), all = gathered(got), found = all.find((f) => f.draft.kind === writing.draft.kind) ?? (blank ? all[0] : undefined), typedIn = writing.draft.fields;
-      setForm({ ...writing, owner: found ? ownerFor(writing, found.draft.kind) : writing.owner, add: [...writing.add, ...photos], note: [got.some((g) => g.failed || g.missed) ? LOOK : "", note].filter(Boolean).join(" ") || writing.note, unsure: [...writing.unsure, ...(found?.unsure ?? []).filter((u) => !typedIn[u.split(".")[1]])],
+      setForm({ ...writing, owner: found ? ownerFor(writing, found.draft.kind) : writing.owner, add: [...writing.add, ...photos], note: [got.some((g) => g.failed || g.missed || (writing.draft.kind === "card" && !g.drafts.length && !g.covered)) ? LOOK : "", note].filter(Boolean).join(" ") || writing.note, unsure: [...writing.unsure, ...(found?.unsure ?? []).filter((u) => !typedIn[u.split(".")[1]])],
         draft: found ? { ...writing.draft, kind: found.draft.kind, extras: blank ? found.draft.extras : writing.draft.extras, fields: { ...found.draft.fields, ...Object.fromEntries(Object.entries(typedIn).filter(([, v]) => v)) } } : writing.draft });
       setStep({ at: "form" });
       return;

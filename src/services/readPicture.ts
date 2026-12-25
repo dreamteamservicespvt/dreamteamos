@@ -1,5 +1,5 @@
 import type { Asking, Told } from "@/services/pageReader";
-import { cvvMissed, plainRows, readPicture, secretPatches, type Patch, type PictureRead } from "@/utils/pictureDetails";
+import { plainRows, readPicture, secretsIn, type Patch, type PictureRead } from "@/utils/pictureDetails";
 import { readUpiLink } from "@/utils/moneyDetails";
 import type { ReadPage } from "@/utils/textInPicture";
 
@@ -131,7 +131,7 @@ async function qrIn(c: HTMLCanvasElement): Promise<string> {
 export interface TakenPhoto extends PictureRead {
   /** The photo as it will be kept: upright, small, and with a CVV covered. */
   photo: Uint8Array;
-  /** Something in it was covered. */
+  /** The CVV was found and covered (a lone number that may be something else is covered too, and not said). */
   covered: boolean;
   /** The side of a card with the CVV, and none was found to cover. */
   missed: boolean;
@@ -153,8 +153,8 @@ export async function takePhoto(file: Blob, gone: () => boolean, tell: (how: How
     if (page) {
       if (page.quarters) c = turned(c, page.quarters);
       read = readPicture(page.lines); rows = plainRows(page.lines);
-      const patches = secretPatches(page.lines);
-      cover(c, patches); covered = patches.length > 0; missed = cvvMissed(page.lines, patches);
+      const secrets = secretsIn(page.lines);
+      cover(c, secrets.patches); covered = secrets.sure; missed = secrets.missed;
     } else failed = !gone();
     if (upi) read = { ...read, drafts: [upi, ...read.drafts.filter((d) => d.kind !== "upi")], unsure: read.unsure.filter((u) => !u.startsWith("upi.")) };
   } catch { failed = true; } finally { busy--; rest(); }
