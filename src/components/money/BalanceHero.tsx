@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight, ChevronRight } from "lucide-react";
 import BalanceChart from "@/components/money/BalanceChart";
 import { RollingRupees, Rupees, Swatch, Waiting } from "@/components/money/parts";
 import { dayName } from "@/components/money/chartMath";
@@ -17,7 +17,7 @@ const entries = (n: number) => (n === 1 ? "1 entry" : `${n} entries`);
 /** Room for the widest of these figures, in ems. */
 const widest = (figures: number[], paise?: number) => Math.max(...figures.map((n) => emsOf(formatMoney(n), paise)));
 
-export default function BalanceHero({ label, skin, value, now, points, change, totals, moved, span, today, loading, chartNote, viewOnly, period, foot, totalRef }: {
+export default function BalanceHero({ label, skin, value, now, points, change, totals, moved, span, today, loading, chartNote, viewOnly, period, foot, totalRef, onFlow }: {
   label: string;
   /** The chosen account's card; none for all accounts together. */
   skin?: AccountSkin;
@@ -44,6 +44,8 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
   /** Whether the bank says the same, for one account. */
   foot?: React.ReactNode;
   totalRef: React.RefObject<HTMLParagraphElement>;
+  /** Show what the money in (or out) is made of. */
+  onFlow: (kind: "income" | "expense") => void;
 }) {
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => setActive(null), [points]);
@@ -56,6 +58,8 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
   const since = points.length ? `since ${shortDay(points[0].date)}` : "";
   const changeEms = useMemo(() => widest([change ?? 0, ...points.map((p) => p.balance - points[0].balance)]) + Math.max(span.length, since.length) * 0.5, [change, points, span, since]);
   const flowEms = widest([totals.income, totals.expense, moved], 0.6);
+  const words = (kind: "income" | "expense", name: string) => (loading ? name
+    : <button type="button" onClick={() => onFlow(kind)} aria-label={`${name}: show these entries`} data-test={`flow-${kind}`}>{name}<ChevronRight size={14} strokeWidth={2.6} aria-hidden="true" /></button>);
   const Trend = delta < 0 ? ArrowDownRight : ArrowUpRight;
 
   return (
@@ -88,12 +92,12 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
 
       <dl className="mn-flows" style={fitVars(flowEms)}>
         <div className="mn-flow">
-          <dt><i data-in><ArrowDown size={13} strokeWidth={3} aria-hidden="true" /></i>Money in</dt>
+          <dt><i data-in><ArrowDown size={13} strokeWidth={3} aria-hidden="true" /></i>{words("income", "Money in")}</dt>
           <dd data-test="total-income">{loading ? <Waiting /> : <Rupees value={totals.income} />}</dd>
           <dd>{loading ? <Waiting /> : entries(totals.incomeCount)}</dd>
         </div>
         <div className="mn-flow">
-          <dt><i><ArrowUp size={13} strokeWidth={3} aria-hidden="true" /></i>Money out</dt>
+          <dt><i><ArrowUp size={13} strokeWidth={3} aria-hidden="true" /></i>{words("expense", "Money out")}</dt>
           <dd data-test="total-expense">{loading ? <Waiting /> : <Rupees value={totals.expense} />}</dd>
           <dd>{loading ? <Waiting /> : entries(totals.expenseCount)}</dd>
         </div>

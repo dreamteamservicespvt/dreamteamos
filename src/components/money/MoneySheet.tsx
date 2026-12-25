@@ -18,7 +18,7 @@ import { liftSpeed, onEscape, useBackCloses, useGiveFocusBack, useKeyboardRoom, 
 /** How much further a flick (px per ms) would have carried the sheet (Apple's projection, at 0.994 per ms): a quick short pull closes it too. */
 const thrown = (speed: number) => speed * (0.994 / (1 - 0.994));
 
-export default function MoneySheet({ title, onClose, onBack, locked = false, onSubmit, onPaste, onDrop, focusRef, footer, children }: {
+export default function MoneySheet({ title, onClose, onBack, locked = false, onSubmit, onPaste, onDrop, focusRef, footer, onPull, children }: {
   title: string;
   onClose: () => void;
   /** Shows a back arrow, for a step inside the sheet. Escape goes back too. */
@@ -32,6 +32,8 @@ export default function MoneySheet({ title, onClose, onBack, locked = false, onS
   /** Focused on opening, on a computer only: on a phone it would throw the keyboard over a sheet nobody has read yet. */
   focusRef?: React.RefObject<HTMLElement>;
   footer?: React.ReactNode;
+  /** A finger pulls what is in the sheet: a number pad in the footer makes room then. */
+  onPull?: () => void;
   children: React.ReactNode;
 }) {
   const desktop = useMedia("(min-width: 640px)");
@@ -40,6 +42,7 @@ export default function MoneySheet({ title, onClose, onBack, locked = false, onS
   const giveFocusBack = useGiveFocusBack();
   const sheet = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const touched = useRef(0);
 
   useKeyboardRoom();
 
@@ -68,7 +71,8 @@ export default function MoneySheet({ title, onClose, onBack, locked = false, onS
         <Dialog.Title>{title}</Dialog.Title>
         <button type="button" className="mn-round" onClick={close} aria-label="Close"><X size={19} strokeWidth={2.4} /></button>
       </div>
-      <div className="mn-sheet-body" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}>{children}</div>
+      <div className="mn-sheet-body" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}
+        onTouchStart={onPull && ((e) => { touched.current = e.touches[0]?.clientY ?? 0; })} onTouchMove={onPull && ((e) => { if (Math.abs((e.touches[0]?.clientY ?? 0) - touched.current) > 14) onPull(); })}>{children}</div>
       {footer && <div className="mn-sheet-foot">{footer}</div>}
     </>
   );

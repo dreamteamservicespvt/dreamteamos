@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night, 4) — DTS Money: adding in one look, finding anything, eight more expressions
+
+The owner gave the night for "better, more convenient, more and better faces". Looked at every screen as a person with one thumb: the phone's keyboard covered the categories and accounts of the add form; a list could not say its own sum; a name could be read but not opened; the search was far down.
+- **Add:** the form's own number pad with sums, earlier entries offered while typing, a hint when the same is in the book today.
+- **Find:** Money in / Money out open their list, a sum over every filtered list, search in the head, a sheet for each name, two cards in Insights.
+- **Repaired on the way:** what was scrolled to stopped half behind the app's head; the "Hey" offer lay over the list while somebody read it (it folds away with the bar now).
+- **Nidhi:** eight more films (doubt-lips, really, idea, giggle, tell-below, think-side, wow, tell-soft): 40 of 78. The rest waits for video credits (29 December).
+
+Files: `NumberPad`, `pad.css`, `NameSheet`, `amountSum`, `moneySuggest`, `moneyNames` (new); `AddMoneySheet`, `MoneySheet`, `EntrySheet`, `BalanceHero`, `MoneyInsights`, `MonthBars` (`only`), `IncomeExpenses`, `NidhiBar`, `films`. No new database field. Tests: `moneyAddDec25`, `moneyFindDec25`. Looked at in Chromium and WebKit at 360 and 390 px, light and dark. Not tried on a real phone.
+
 ## 2026-12-25 (night, 3) — My details: "covered" is said only when it surely is the CVV
 
 Two findings of the security review of `ec9e9a5`, both right. An American Express whose four-digit code was not read was kept without a question, and any lone three digits that were covered counted as "the CVV is covered". `secretsIn` (was

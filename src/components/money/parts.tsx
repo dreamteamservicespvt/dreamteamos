@@ -115,10 +115,12 @@ export function DateField({ value, min, max, label, onChange, children, classNam
  * The big amount. It groups the digits the Indian way while they are typed, grows with them, and keeps the cursor where the
  * person left it: the commas move as digits are added, so the cursor is put back after the same number of digits.
  */
-export function AmountField({ value, onChange, label, inputRef, test, allowMinus, row }: {
+export function AmountField({ value, onChange, label, inputRef, test, allowMinus, row, pad }: {
   value: string; onChange: (raw: string) => void; label: string; inputRef?: React.RefObject<HTMLInputElement>; test?: string; allowMinus?: boolean;
   /** Inside a grouped row: ordinary size, at the right edge. */
   row?: boolean;
+  /** The form's own number pad types here (`NumberPad`): the phone's keyboard stays away. */
+  pad?: { has: boolean; open: boolean; setOpen: (open: boolean) => void };
 }) {
   const own = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? own;
@@ -135,12 +137,13 @@ export function AmountField({ value, onChange, label, inputRef, test, allowMinus
   });
 
   return (
-    <label className={`mn-amount${row ? " is-row" : ""}`} style={fitVars(emsOf(`₹${shown}`))} data-empty={!value || undefined}>
+    <label className={`mn-amount${row ? " is-row" : ""}`} style={fitVars(emsOf(`₹${shown}`))} data-empty={!value || undefined} data-pad={pad?.has ? (pad.open ? "open" : "shut") : undefined}>
       <span className="mn-sr">{label}</span>
       <span className="mn-cur" aria-hidden="true">₹</span>
       <span className="mn-amount-box">
         <span aria-hidden="true">{shown || "0"}</span>
-        <input ref={ref} value={shown} inputMode="decimal" placeholder="0" autoComplete="off" data-test={test}
+        <input ref={ref} value={shown} inputMode={pad?.has ? "none" : "decimal"} placeholder="0" autoComplete="off" data-test={test}
+          onFocus={() => pad?.setOpen(true)} onClick={() => pad?.setOpen(true)}
           onChange={(e) => {
             const before = e.target.value.slice(0, e.target.selectionStart ?? e.target.value.length);
             keep.current = cleanAmount(before, allowMinus).length;

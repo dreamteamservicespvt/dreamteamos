@@ -12,6 +12,9 @@
 .mt-words small[data-warn] { color: var(--mn-down); }
 @media (hover: hover) and (pointer: fine) { .mt-tile:hover:not(:active) { transform: translateY(-2px); } }
 
+/* The month bars inside a sheet stand on its own grey, like the rest there. */
+.mt-months .mn-panel { background: var(--mn-group); box-shadow: none; }
+
 /* A sheet's first figure. */
 .mt-top { padding: 18px 16px; border-radius: 22px; background: var(--mn-group); }
 .mt-top > small { display: block; font-size: 14px; color: var(--mn-ink2); }

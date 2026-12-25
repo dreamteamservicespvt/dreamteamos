@@ -9,6 +9,7 @@ import { inWords, shortDay } from "@/components/money/screen";
 import type { AccountSkin } from "@/components/money/accountStyle";
 import { onItsWay } from "@/services/nidhi/kept";
 import { paymentModeLabel } from "@/utils/moneyBook";
+import { whoKey, whoOf } from "@/utils/moneyNames";
 import { PAID_BY_LABEL } from "@/utils/salePayments";
 import { bookStart, isInside, signOf, type LedgerLine, type MoneyAccount } from "@/utils/moneyAccounts";
 
@@ -25,7 +26,7 @@ const ORIGIN: Partial<Record<LedgerLine["source"], string>> = {
   incentive: "Settlements paid this incentive, so it was added by itself. It changes only in Settlements.",
 };
 
-export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onAgain, onDelete, onMove, onInside, onClose }: {
+export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onAgain, onDelete, onMove, onInside, onName, onBack, onClose }: {
   line: LedgerLine;
   accountId?: string;
   /** Live (not archived) accounts, in display order. */
@@ -42,6 +43,10 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   onMove: (to: MoneyAccount) => Promise<boolean>;
   /** Says whether the balance typed for these accounts that day held the money already. */
   onInside: (inside: boolean, accounts: MoneyAccount[]) => void;
+  /** Everything with the name this line carries. */
+  onName: (key: string) => void;
+  /** Back to where it was opened from (a name's sheet). */
+  onBack?: () => void;
   onClose: () => void;
 }) {
   const [choosing, setChoosing] = useState(false);
@@ -68,11 +73,12 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
     ? [["From", account(l.accountId)], ["To", account(l.toAccountId)]]
     : [...(movable ? [] : [[went, account(l.accountId)] as [string, React.ReactNode]]), ["Category", l.category]];
   facts.push(["Date", Number.isNaN(day.getTime()) ? l.date || "No date" : format(day, "EEE, d MMM yyyy")]);
-  if (l.party) facts.push([income ? "Received from" : "Paid to", l.party]);
   if (l.entry?.paymentMode) facts.push(["Paid by", paymentModeLabel(l.entry.paymentMode)]);
   if (l.paidBy) facts.push(["Client paid by", PAID_BY_LABEL[l.paidBy]]);
   if (l.byUid) facts.push([l.source === "sale" ? "Sold by" : "Paid by", nameOfUser(l.byUid)]);
   if (l.addedBy) facts.push(["Added by", nameOfUser(l.addedBy)]);
+
+  const who = whoOf(l);
 
   const choose = async (to: MoneyAccount) => {
     if (moving) return;
@@ -84,7 +90,7 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   };
 
   return (
-    <MoneySheet title={choosing ? went : transfer ? "Transfer" : income ? "Income" : "Expense"} onClose={onClose} onBack={choosing ? () => step(false) : undefined} locked={moving}
+    <MoneySheet title={choosing ? went : transfer ? "Transfer" : income ? "Income" : "Expense"} onClose={onClose} onBack={choosing ? () => step(false) : onBack} locked={moving}
       footer={canEdit && !l.auto && (
         <div className="mn-two">
           <button type="button" className="mn-btn is-big is-danger" onClick={onDelete} data-test="detail-delete"><Trash2 size={18} aria-hidden="true" /> Delete</button>
@@ -120,6 +126,11 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
             <dl className="mn-facts">
               {facts.map(([name, value]) => <div className="mn-fact" key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
             </dl>
+            {who && (
+              <button type="button" className="mn-fact is-tap" onClick={() => onName(whoKey(l))} data-test="detail-name" aria-label={`Everything with ${who}`}>
+                <span>{income ? "Received from" : "Paid to"}</span><span>{who}<ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" /></span>
+              </button>
+            )}
           </div>
           {l.auto && (
             <p className="mn-tip">

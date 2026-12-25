@@ -234,7 +234,9 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
-- 2026-12-25 (night) — **Nidhi answers with her face** (no talking mouth; 32 of 78 expressions filmed), **a photo fills in My details by itself**, **new soft sounds and touch** (`money.md` §9.26, rule 15, My details, Sounds). Owner to try on the phone: Nidhi → "tea ki 20, auto ki 150";
+- 2026-12-25 (late night) — **DTS Money: adding in one look** (own number pad with sums, earlier entries offered) **and finding** (Money in / out open their list, search on top, a sheet for each name) (`money.md` §9.26). Owner to try on the phone: + Expense → 120+45; tap a name in an entry.
+
+- 2026-12-25 (night) — **Nidhi answers with her face** (no talking mouth; 40 of 78 expressions filmed), **a photo fills in My details by itself**, **new soft sounds and touch** (`money.md` §9.26, rule 15, My details, Sounds). Owner to try on the phone: Nidhi → "tea ki 20, auto ki 150";
   Home → My details → Take a photo; add an expense with the sound on.
 
 - 2026-12-25 (evening) — **Budget, Coming up, Collect, a one-page report, whole-book search, and notices that can be answered** in the money pages (`money.md` §9.26, Tools and limits). Owner to try on the phone: Home → Budget → Add a budget; Collect → a client → Copy; Activity → the page icon → Save PDF.
@@ -335,7 +337,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 382 files, 6178 tests (2026-12-25 night, in three shards beside a build; five tests in four files failed on the busy laptop and pass alone, all 88 tests of them). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx vitest run` ✅ 384 files (2026-12-25 late night, in three shards beside a build: 6176 passed, 23 skipped; two AI-ads tests and one AI-ads file failed on the busy laptop and pass alone). Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-24).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a

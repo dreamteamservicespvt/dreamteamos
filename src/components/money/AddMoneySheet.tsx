@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { addDays, format } from "date-fns";
 import { CircleAlert, LoaderCircle, MessageSquareText, Plus, ScanLine, X } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
+import NumberPad, { usePad } from "@/components/money/NumberPad";
 import { AmountField, CategoryTile, DateField, Segmented, Waiting, type SegmentOption } from "@/components/money/parts";
 import { emsOf, fitVars, inWords, shortDay } from "@/components/money/screen";
 import { accountIcon, skinVars, type AccountSkin } from "@/components/money/accountStyle";
@@ -11,6 +12,7 @@ import { attachReceipt } from "@/services/moneyReceipt";
 import { looksLikeBankMessage } from "@/utils/bankMessage";
 import { bankGuess } from "@/utils/bankStatement";
 import { formatMoney } from "@/utils/formatters";
+import { sameToday, suggestionsFor, type Suggestion } from "@/utils/moneySuggest";
 import { validateMoneyEntry, whyNotSaved, type MoneyEntry, type MoneyEntryInput, type MoneyKind, type PaymentMode } from "@/utils/moneyBook";
 import {
   balanceAfter, bookStart, entryLine, isCounted, isInside, partOf, transferLine, validateTransfer, type MoneyAccount, type Movement, type Transfer, type TransferInput,
@@ -53,13 +55,14 @@ export interface SheetStart {
 }
 
 const CUSTOM = "__custom__";
+const NONE: MoneyEntry[] = [];
 const MODES: readonly SegmentOption<SheetMode>[] = [
   { key: "income", label: "Income", test: "mode-income" }, { key: "expense", label: "Expense", test: "mode-expense" }, { key: "transfer", label: "Transfer", test: "mode-transfer" },
 ];
 /** Three lines of chips on a phone, with "More" and "+ Other"; the rest are one tap away. */
 const FIRST_CHIPS = 5;
 
-export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, categories, categoryOf, defaultAccountId, onManageAccounts, onMessage, onClose, onSave }: {
+export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, entries = NONE, categories, categoryOf, defaultAccountId, onManageAccounts, onMessage, onClose, onSave }: {
   mode: SheetMode;
   entry?: MoneyEntry;
   transfer?: Transfer;
@@ -73,6 +76,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   /** The book is still on its way: people open the page and press "+ Expense" at once, so the sheet does not wait for it. */
   loading: boolean;
   today: string;
+  /** The book's own entries: what was typed before is offered again. */
+  entries?: MoneyEntry[];
   /** Every category of a kind, the most used first. */
   categories: (kind: MoneyKind) => string[];
   /** What this name was filed under the last time. */
@@ -125,6 +130,29 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   const kinds = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const typedAmount = useRef(editing || (!!start?.amount && !start.guess));
+  const pad = usePad(amount, (v) => { typedAmount.current = true; setAmount(v); }, !editing && !start?.amount && !start?.picture);
+  /** The field whose earlier words are offered. */
+  const [asks, setAsks] = useState<"description" | "party" | null>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const old = useMemo(() => (asks && mode !== "transfer" ? suggestionsFor(entries, kind, asks, asks === "party" ? party : description, today) : []), [asks, mode, entries, kind, party, description, today]);
+  const askFor = (field: "description" | "party") => {
+    setAsks(field); pad.setOpen(false);
+    // Above the phone's keyboard, which comes a moment later and covers the lower half.
+    if (pad.has) for (const wait of [80, 380]) setTimeout(() => {
+      // Only what scrolls in the sheet: `scrollIntoView` moved the sheet itself up as well, and left an empty space under it.
+      const el = details.current, pane = el?.closest(".mn-sheet-body");
+      if (el && pane) pane.scrollTo?.({ top: pane.scrollTop + el.getBoundingClientRect().top - pane.getBoundingClientRect().top, behavior: "smooth" });
+    }, wait);
+  };
+  /** One tap on something typed before: it is said there what it fills in. What was typed or chosen here already stays. */
+  const again = (s: Suggestion) => {
+    if (asks === "party") { setParty(s.party); if (!description.trim()) setDescription(s.description); } else { setDescription(s.description); if (!party.trim()) setParty(s.party); }
+    if (!chose.current) choose(s.category);
+    if (!Number(amount)) { typedAmount.current = true; setAmount(String(s.amount)); }
+    if (!chosenId && s.accountId && accounts.some((a) => a.id === s.accountId && !a.archived)) setChosenId(s.accountId);
+    setAsks(null);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  };
   // What was wrong is being put right: the red line goes as soon as anything is changed.
   useEffect(() => setError(null), [amount, date, chosenId, chosenFromId, toId, category, custom, description, party]);
 
@@ -192,7 +220,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
     ev.preventDefault();
     if (busy.current || uploading) return;
     // What is missing is where the eye goes next.
-    if (!Number(amount)) amountRef.current?.focus();
+    if (!Number(amount)) { pad.setOpen(true); amountRef.current?.focus(); }
     else if (unsorted) kinds.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     let payload: SheetSave;
     if (mode === "transfer") {
@@ -244,6 +272,9 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   /** In their list, and older than the balance that was typed again later. */
   const older = ends.filter((a) => date < a.openingDate && partOf(next, a) !== 0);
 
+  /** Nothing is stopped: two teas a day are two teas. */
+  const twin = editing || draft || mode === "transfer" ? undefined : sameToday(entries, { kind, date, amount: next.amount, category: category === CUSTOM ? custom.trim() : category });
+
   const yesterday = format(addDays(new Date(`${today}T00:00:00`), -1), "yyyy-MM-dd");
   const picked = date !== today && date !== yesterday;
   /** Nothing to choose from yet. Saved now, the entry would have no account. */
@@ -256,11 +287,12 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
         : unsorted ? "Choose a category" : `Add ${formatMoney(next.amount)}${opened ? ` · ${opened.name}` : ""}`;
 
   return (
-    <MoneySheet title={title} onClose={onClose} locked={saving} onSubmit={submit} focusRef={amountRef}
+    <MoneySheet title={title} onClose={onClose} locked={saving} onSubmit={submit} focusRef={amountRef} onPull={pad.open ? () => pad.setOpen(false) : undefined}
       onPaste={(e) => { const file = pictureIn(e.clipboardData.files); if (file) { e.preventDefault(); void attach(file); return; } const words = e.clipboardData.getData("text"); if (offersMessage && looksLikeBankMessage(words)) { e.preventDefault(); onMessage!(words); } }}
       onDrop={(e) => { e.preventDefault(); void attach(pictureIn(e.dataTransfer.files) ?? e.dataTransfer.files[0]); }}
       footer={
         <>
+          <NumberPad pad={pad} />
           {error && <p className="mn-error" role="alert" data-test="money-error"><CircleAlert size={17} strokeWidth={2.3} aria-hidden="true" /><span>{error}</span></p>}
           <button type="submit" className="mn-btn is-big is-solid" disabled={saving || uploading || noneYet} data-test="save-money">
             {saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}<span>{saving ? "Saving…" : verb}</span>
@@ -269,7 +301,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
       }>
       {!editing && <Segmented label="Type" value={mode} onChange={switchMode} options={MODES} />}
 
-      <AmountField value={amount} label="Amount in rupees" inputRef={amountRef} test="amount" onChange={(v) => { typedAmount.current = true; setAmount(v); }} />
+      <AmountField value={amount} label="Amount in rupees" inputRef={amountRef} test="amount" pad={pad} onChange={(v) => { typedAmount.current = true; setAmount(v); }} />
+      {pad.words && <p className="np-sum mn-num" data-test="sum">{pad.words}</p>}
       {start?.note && <p className="mn-tip is-start">{start.note}</p>}
 
       {mode !== "transfer" && (
@@ -296,6 +329,30 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
             </div>
           )}
         </>
+      )}
+
+      {twin && (
+        <p className="mn-tip" role="status" data-test="twin">{formatMoney(twin.amount)} for <b>{twin.description || shortCategory(twin.category)}</b> is in the book {date === today ? "today" : "that day"} already. Add it only if this is another one.</p>
+      )}
+
+      {mode !== "transfer" && (
+        <div className="mn-block" ref={kinds}>
+          <p className="mn-cap">Category{!category && <span data-ask>Choose one</span>}</p>
+          <div className="mn-chips" role="group" aria-label="Category">
+            {chips.map((c) => (
+              <button type="button" key={c} className="mn-chip" onClick={() => choose(c)} aria-pressed={category === c} title={c === shortCategory(c) ? undefined : c}>
+                <CategoryTile category={c} size="tiny" />{shortCategory(c)}
+              </button>
+            ))}
+            {!allChips && options.length > FIRST_CHIPS && <button type="button" className="mn-chip is-text" onClick={() => setAllChips(true)}>More</button>}
+            <button type="button" className="mn-chip is-text" onClick={() => { choose(CUSTOM); pad.setOpen(false); requestAnimationFrame(() => customRef.current?.focus()); }} aria-pressed={category === CUSTOM}>+ Other</button>
+          </div>
+          {category === CUSTOM && (
+            <div className="mn-group" style={{ marginTop: 10 }}>
+              <label className="mn-field"><span>Name</span><input ref={customRef} value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={60} placeholder="New category" aria-label="Category name" /></label>
+            </div>
+          )}
+        </div>
       )}
 
       {noneYet ? (
@@ -339,39 +396,21 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
         </>
       )}
 
-      {mode !== "transfer" && (
-        <div className="mn-block" ref={kinds}>
-          <p className="mn-cap">Category{!category && <span data-ask>Choose one</span>}</p>
-          <div className="mn-chips" role="group" aria-label="Category">
-            {chips.map((c) => (
-              <button type="button" key={c} className="mn-chip" onClick={() => choose(c)} aria-pressed={category === c} title={c === shortCategory(c) ? undefined : c}>
-                <CategoryTile category={c} size="tiny" />{shortCategory(c)}
-              </button>
-            ))}
-            {!allChips && options.length > FIRST_CHIPS && <button type="button" className="mn-chip is-text" onClick={() => setAllChips(true)}>More</button>}
-            <button type="button" className="mn-chip is-text" onClick={() => { choose(CUSTOM); requestAnimationFrame(() => customRef.current?.focus()); }} aria-pressed={category === CUSTOM}>+ Other</button>
-          </div>
-          {category === CUSTOM && (
-            <div className="mn-group" style={{ marginTop: 10 }}>
-              <label className="mn-field"><span>Name</span><input ref={customRef} value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={60} placeholder="New category" aria-label="Category name" /></label>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="mn-block">
+      <div className="mn-block" ref={details}>
         <p className="mn-cap">Details</p>
         <div className="mn-group">
           <label className="mn-field">
             <span>{mode === "transfer" ? "Note" : "What for"}</span>
-            <input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="Optional" aria-label={mode === "transfer" ? "Note" : "What was it for"} enterKeyHint="done" autoComplete="off" />
+            <input value={description} onChange={(e) => setDescription(e.target.value)} onFocus={() => askFor("description")} onBlur={() => setAsks(null)} maxLength={200} placeholder="Optional" aria-label={mode === "transfer" ? "Note" : "What was it for"} enterKeyHint="done" autoComplete="off" />
           </label>
+          {asks === "description" && <Earlier list={old} by="description" onPick={again} />}
           {mode !== "transfer" && (
             <label className="mn-field">
               <span>{mode === "income" ? "Received from" : "Paid to"}</span>
-              <input value={party} onChange={(e) => setParty(e.target.value)} maxLength={100} placeholder="Optional" aria-label={mode === "income" ? "Received from" : "Paid to"} enterKeyHint="done" autoComplete="off" />
+              <input value={party} onChange={(e) => setParty(e.target.value)} onFocus={() => askFor("party")} onBlur={() => setAsks(null)} maxLength={100} placeholder="Optional" aria-label={mode === "income" ? "Received from" : "Paid to"} enterKeyHint="done" autoComplete="off" />
             </label>
           )}
+          {asks === "party" && <Earlier list={old} by="party" onPick={again} />}
         </div>
       </div>
 
@@ -382,6 +421,23 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
         </Segmented>
       </div>
     </MoneySheet>
+  );
+}
+
+/** Typed before, and offered under the field it belongs to. */
+function Earlier({ list, by, onPick }: { list: Suggestion[]; by: "description" | "party"; onPick: (s: Suggestion) => void }) {
+  return (
+    <>
+      {list.map((s) => {
+        const name = by === "party" ? s.party : s.description, more = [shortCategory(s.category), by === "party" ? s.description : s.party].filter(Boolean).join(" · ");
+        return (
+          // Held back from taking the keyboard: the field would lose it first, and the list with it, before the tap arrives.
+          <button type="button" key={s.key} className="np-old" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(s)} data-test="earlier">
+            <CategoryTile category={s.category} size="tiny" /><span><b>{name}</b><small>{more}</small></span><span className="mn-num">{formatMoney(s.amount)}</span>
+          </button>
+        );
+      })}
+    </>
   );
 }
 

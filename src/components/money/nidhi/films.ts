@@ -11,16 +11,17 @@ const HOME = "/dts-money/feel/1";
  * with its file (`nidhiFeelingsDec25.test` compares the two), and is chosen from then on.
  */
 export const FILMED: ReadonlySet<Feeling> = new Set<Feeling>([
-  "ayyo", "caring", "confused", "count-eyes", "count-fingers", "courage", "dust-hands", "fist-pump", "happy", "hello", "idle", "idle-hair", "laugh",
-  "listen", "listen-lean", "listen-nod", "listen-tilt", "ok-sign", "proud", "shrug", "sigh", "smile-big", "sorry", "tell-bright", "think", "think-chin",
-  "think-temple", "think-up", "thumbs-up", "wave", "worried", "yes",
+  "ayyo", "caring", "confused", "count-eyes", "count-fingers", "courage", "doubt-lips", "dust-hands", "fist-pump", "giggle", "happy", "hello",
+  "idea", "idle", "idle-hair", "laugh", "listen", "listen-lean", "listen-nod", "listen-tilt", "ok-sign", "proud", "really", "shrug", "sigh",
+  "smile-big", "sorry", "tell-below", "tell-bright", "tell-soft", "think", "think-chin", "think-side", "think-temple", "think-up", "thumbs-up",
+  "wave", "worried", "wow", "yes",
 ]);
 const loading = new Map<Feeling, Promise<string>>();
 const ready = new Map<Feeling, string>();
 const watchers = new Set<() => void>();
 /** This browser plays no film out of its memory (some WebKits): it gets them by their address. */
 let byAddress = false;
-const addressOf = (f: Feeling): string => new URL(`${HOME}/${f}.mp4`, window.location.href).href;
+export const addressOf = (f: Feeling): string => new URL(`${HOME}/${f}.mp4`, window.location.href).href;
 
 /** The film as something this page holds: an iPhone does not play one that comes out of the app's own store any other way. */
 export function filmOf(f: Feeling): Promise<string> {

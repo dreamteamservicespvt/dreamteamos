@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { addDays, format } from "date-fns";
 import { AnimatePresence } from "framer-motion";
-import { ArrowLeftRight, BadgeCheck, CalendarClock, CircleAlert, CloudOff, Gauge, HandCoins, Plus, Sparkles, Wallet, WalletCards, X } from "lucide-react";
+import { ArrowLeftRight, BadgeCheck, CalendarClock, ChevronRight, CircleAlert, CloudOff, Gauge, HandCoins, Plus, Sparkles, User, Wallet, WalletCards, X } from "lucide-react";
 import "@/components/money/money.css";
 import AccountsSheet from "@/components/money/AccountsSheet";
 import AccountTiles, { type AccountFilter } from "@/components/money/AccountTiles";
@@ -15,6 +15,7 @@ import EntrySheet from "@/components/money/EntrySheet";
 import { GetAppButton, GetAppLink, GetAppSheet } from "@/components/money/GetApp";
 import MessageSheet from "@/components/money/MessageSheet";
 import MoneyAlert from "@/components/money/MoneyAlert";
+import NameSheet from "@/components/money/NameSheet";
 import MoneyInsights, { InsightsWait } from "@/components/money/MoneyInsights";
 import PeriodControl from "@/components/money/PeriodControl";
 import Reminders, { useReminders } from "@/components/money/Reminders";
@@ -57,6 +58,7 @@ import { forgetMoneyNews, holdMoneyNews, sendMoneyNews, startMoneyNews, tellMone
 import { saveBudget } from "@/services/moneySettings";
 import { formatMoney } from "@/utils/formatters";
 import { isMoneyRole } from "@/utils/moneyApp";
+import { nameBook, namesLike, type NameBook } from "@/utils/moneyNames";
 import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodBounds, periodLabel, shiftMonth, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
 import { categoriesByUse, categoryOfParty, whyNotSaved, type MoneyEntry, type MoneyKind } from "@/utils/moneyBook";
 import type { Habit } from "@/utils/moneyHabits";
@@ -194,8 +196,10 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
-  /** What Nidhi found, on the list: exactly these, of whatever time, until any other filter is touched. */
-  const [only, setOnly] = useState<{ title: string; keys: Set<string> } | null>(null);
+  /** What Nidhi found, or everything with one name, on the list: exactly these, of whatever time, until any other filter is touched. */
+  const [only, setOnly] = useState<{ title: string; keys: Set<string>; name?: boolean } | null>(null);
+  /** Everything with one name lies open (`NameSheet`); `from` = the entry it was opened from. An entry tapped in it lies over it. */
+  const [person, setPerson] = useState<{ key: string; from?: string } | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   /** A bank's message that is being read (`MessageSheet`); "" = it has to be pasted yet. */
   const [message, setMessage] = useState<{ id: number; text: string } | null>(null);
@@ -752,6 +756,19 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     setOnly({ title: found.title, keys: new Set(found.keys) }); setKind("all"); setCategory(null); setSearch(""); setSearching(false); setTab("activity");
     showActivity();
   };
+  const showKind = (k: MoneyKind) => {
+    setOnly(null); setKind(k); setCategory(null); setSearch(""); setSearching(false); setTab("activity");
+    showActivity();
+  };
+  const showName = (b: NameBook) => {
+    setPerson(null); setSelected("all");
+    setOnly({ title: b.name, keys: new Set(b.lines.map((l) => l.key)), name: true }); setKind("all"); setCategory(null); setSearch(""); setSearching(false); setTab("activity");
+    showActivity();
+  };
+  /** From an entry: its name. The sheet it was opened from is still there, then it is only uncovered. */
+  const openName = (key: string, from?: string) => { setDetail(null); setPerson((p) => (p?.key === key ? p : { key, from })); };
+  /** From the head: the whole book, not what a filter had left. */
+  const searchAll = () => { setOnly(null); setKind("all"); setCategory(null); setTab("activity"); startSearch(); };
   /** On a phone the field and what it finds go to the top, above the keyboard. */
   const startSearch = () => { setSearching(true); showActivity(); };
 
@@ -762,12 +779,14 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const choices = sheet?.entry || sheet?.transfer
     ? [...live, ...accounts.filter((a) => a.archived && [sheet.entry?.accountId, sheet.transfer?.fromId, sheet.transfer?.toId].includes(a.id))] : live;
   const label = account ? account.name : noAccounts && !loading ? "Money left" : "Total money";
+  const personBook = useMemo(() => (person ? nameBook(ledger, person.key) : null), [person, ledger]);
+  const likely = useMemo(() => (only ? [] : namesLike(scopedAll, search)), [only, scopedAll, search]);
   const filtered = !!search.trim() || kind !== "all" || !!category || !!only;
   const checked = account && canCheck ? checkState(account, ledger) : null;
 
   const hero = (
     <BalanceHero label={label} skin={account && skins.get(account.id)} value={heroValue} now={!noAccounts && !!bounds && bounds.to < today} points={points} change={change} totals={totals}
-      moved={change === null ? 0 : Math.round((change - totals.net) * 100) / 100} span={span} today={today} loading={loading} chartNote={chartNote} viewOnly={!canEdit} totalRef={totalRef}
+      moved={change === null ? 0 : Math.round((change - totals.net) * 100) / 100} span={span} today={today} loading={loading} chartNote={chartNote} viewOnly={!canEdit} totalRef={totalRef} onFlow={showKind}
       period={<PeriodControl value={period} onChange={(p) => { setOnly(null); setPeriod(p); }} today={today} />}
       foot={account && canCheck && (
         <div className="mn-checked" data-test="account-checked">
@@ -809,7 +828,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     <AccountTiles accounts={live} skins={skins} figures={figures} selected={account ? account.id : "all"} onSelect={(a) => { setOnly(null); setSelected(a); }} loading={loading} onEdit={canEdit && !loading ? () => manage() : undefined} onCheck={canCheck ? () => startCheck(account?.id) : undefined} />
   );
   const insights = loading ? <InsightsWait /> : (
-    <MoneyInsights accounts={live} skins={skins} figures={figures} periodLines={scopedPeriod} allLines={scopedAll} basis={basis} chartEnd={chartEnd} today={today} nameOfUser={userName} onPick={pick} showAccounts={!account && live.length > 1} />
+    <MoneyInsights accounts={live} skins={skins} figures={figures} periodLines={scopedPeriod} allLines={scopedAll} basis={basis} chartEnd={chartEnd} today={today} nameOfUser={userName} onPick={pick} onName={(key) => openName(key)} showAccounts={!account && live.length > 1} />
   );
   const list = (
     <>
@@ -821,9 +840,15 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       )}
       {only && (
         <p className="mn-only">Only
-          <button type="button" className="mn-chip is-found" onClick={() => setOnly(null)} aria-label={`Only what ${her} found: ${only.title}. Show everything again.`} data-test="only-found"><Sparkles size={15} strokeWidth={2.2} aria-hidden="true" /><span>{only.title}</span><X size={14} strokeWidth={2.8} aria-hidden="true" /></button>
+          <button type="button" className="mn-chip is-found" onClick={() => setOnly(null)} aria-label={`${only.name ? "Only" : `Only what ${her} found:`} ${only.title}. Show everything again.`} data-test="only-found">{only.name ? <User size={15} strokeWidth={2.2} aria-hidden="true" /> : <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />}<span>{only.title}</span><X size={14} strokeWidth={2.8} aria-hidden="true" /></button>
         </p>
       )}
+      {!loading && likely.length > 0 && (
+        <div className="mn-names" data-test="names-like">
+          {likely.map((n) => <button type="button" key={n.key} className="mn-chip" onClick={() => openName(n.key)} aria-label={`Everything with ${n.name}`}><User size={15} strokeWidth={2.2} aria-hidden="true" /><span>{n.name}</span><ChevronRight size={14} strokeWidth={2.6} aria-hidden="true" /></button>)}
+        </div>
+      )}
+      {!loading && filtered && shown.length > 0 && <Sums lines={shown} />}
       <ActivityList lines={shown} loading={loading} today={today} accountId={account?.id} freshKey={fresh} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onOpen={open} onEdit={edit} onDelete={remove}
         empty={only ? { title: "Nothing left of it", text: "These entries are not in the book any more." } : filtered && (search.trim() ? scopedAll : scopedPeriod).length > 0
           ? { title: "Nothing found", text: search.trim() ? `No entry matches “${search.trim()}” in ${account ? account.name : "the whole book"}.` : `There is none of this in ${periodTitle(period, today)}.` }
@@ -864,6 +889,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
           <p className="mn-head-mini mn-num" aria-hidden="true"><b>{loading ? "" : formatMoney(heroValue)}</b>{label}</p>
         </div>
         <div className="mn-head-tools">
+          {shell && !wide && !blank && !refused && <SearchButton onClick={searchAll} />}
           {shell ? shell.tools : <><GetAppButton onClick={() => setGetApp(++openings.current)} /><ThemeSwitch /></>}
           {canEdit && <div className="mn-actions">
             <button type="button" className="mn-btn" onClick={() => add("transfer")} data-test="add-transfer" aria-label="Transfer" title="Transfer"><ArrowLeftRight size={16} strokeWidth={2.3} aria-hidden="true" /><span>Transfer</span></button>
@@ -923,10 +949,15 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
             onHabit={(h) => herself?.quick(draftOfHabit(h, today, defaultAccountId("expense"))) ?? Promise.resolve(false)} onForgetReminder={(r) => { dropReminder(r).catch(cannot); }} choose={nidhi.choose} onClose={nidhi.close} />
         )}
         {line && (
-          <EntrySheet key="detail" line={line} accountId={account?.id} accounts={live} skins={skins} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onEdit={() => edit(line)} onAgain={() => repeat(line)} onDelete={() => remove(line)} onMove={(to) => move(line, to)} onInside={(inside, typed) => holdInside(line.key, inside, typed)} onClose={() => setDetail(null)} />
+          <EntrySheet key="detail" line={line} accountId={account?.id} accounts={live} skins={skins} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onEdit={() => edit(line)} onAgain={() => repeat(line)} onDelete={() => remove(line)} onMove={(to) => move(line, to)} onInside={(inside, typed) => holdInside(line.key, inside, typed)}
+            onName={(key) => openName(key, line.key)} onBack={person ? () => setDetail(null) : undefined} onClose={() => { setDetail(null); setPerson(null); }} />
+        )}
+        {person && personBook && !line && !sheet && !managing && (
+          <NameSheet key={`name-${person.key}`} book={personBook} basis={basis} month={basis === "cycle" ? currentCycleMonth() : currentMonth()} today={today} nameOfAccount={accountName}
+            onOpen={open} onAll={() => showName(personBook)} onBack={person.from && ledger.some((l) => l.key === person.from) ? () => { setDetail(person.from!); setPerson(null); } : undefined} onClose={() => setPerson(null)} />
         )}
         {canEdit && sheet && (
-          <AddMoneySheet key={`add-${sheet.id}`} mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} start={sheet.start} draft={sheet.draft !== undefined} accounts={choices} skins={skins} balances={balances} loading={loading} today={today} categories={categories} categoryOf={categoryOf} defaultAccountId={defaultAccountId}
+          <AddMoneySheet key={`add-${sheet.id}`} mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} start={sheet.start} draft={sheet.draft !== undefined} accounts={choices} skins={skins} balances={balances} loading={loading} today={today} entries={entries} categories={categories} categoryOf={categoryOf} defaultAccountId={defaultAccountId}
             onManageAccounts={() => { setSheet(null); manage(); }} onMessage={sheet.note === undefined ? fromMessage : undefined} onClose={() => setSheet(null)} onSave={save} />
         )}
         {canEdit && message && (
@@ -972,6 +1003,18 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       {asks && <StartSheet frame={asks} shut={!!shell?.locked} accounts={sortAccounts(accounts)} balances={balances} today={today} newId={newAccountId} onClose={() => setNotNow(true)} onSave={countFrom} />}
       <MoneyAlert question={question} />
     </div>
+  );
+}
+
+/** What the filtered list comes to. */
+function Sums({ lines }: { lines: LedgerLine[] }) {
+  const t = ledgerTotals(lines);
+  return (
+    <p className="mn-sums mn-num" data-test="list-sums">
+      <span>{lines.length === 1 ? "1 entry" : `${lines.length} entries`}</span>
+      {t.incomeCount > 0 && <span>In <b>{formatMoney(t.income)}</b></span>}
+      {t.expenseCount > 0 && <span>Out <b>{formatMoney(t.expense)}</b></span>}
+    </p>
   );
 }
 

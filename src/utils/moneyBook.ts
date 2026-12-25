@@ -339,7 +339,7 @@ export function categoriesByUse(entries: MoneyEntry[], kind: MoneyKind): string[
 }
 
 /** "Jio Fiber", "JIO FIBER." and "jio-fiber" are one shop. */
-const nameKey = (name: string | null | undefined) => (name ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+export const nameKey = (name: string | null | undefined) => (name ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /**
  * What this shop or person was filed under the last time: a payment that fills the form in by itself (a screenshot, a line of the bank

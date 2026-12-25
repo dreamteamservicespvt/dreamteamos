@@ -122,7 +122,15 @@ button.mn-look.is-again:active .mn-look-ring { transform: scale(.95); transition
 /* ── The title bar: the look, the bell, the person ──────────────────────────────────────────────── */
 
 .mn-page[data-app] .mn-head-tools { gap: 8px; }
+/* The app's bar is there on a phone too (the web page has none): what is scrolled to stops under it, not behind it. */
+@media (max-width: 639px) { .mn-page[data-app] :is(.mn-activity, .mn-bills) { scroll-margin-top: calc(80px + env(safe-area-inset-top)); } }
 @media (max-width: 639px) { .mn-page[data-app] .mn-h1 { font-size: 30px; } }
+/* Search, light or dark, the bell and the person: on a phone each is one round button, and the look shows the one that is on. */
+@media (max-width: 639px) {
+  .mn-page[data-app] .mn-head-tools .mn-mode { display: grid; grid-template-columns: 1fr; width: 40px; padding: 0; }
+  .mn-page[data-app] .mn-head-tools .mn-mode::before { display: none; }
+  .mn-page[data-app] .mn-head-tools .mn-mode[aria-checked="false"] svg:last-child, .mn-page[data-app] .mn-head-tools .mn-mode[aria-checked="true"] svg:first-child { display: none; }
+}
 @media (max-width: 345px) { .mn-page[data-app] .mn-h1 { font-size: 25px; } .mn-page[data-app] .mn-head { gap: 8px; } }
 .mn-bell { position: relative; }
 .mn-bell b { position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: #e02d2a; box-shadow: 0 0 0 2px var(--ground); font-size: 11.5px; font-weight: 700; line-height: 19px; letter-spacing: 0; text-align: center; color: #fff; }

@@ -308,6 +308,14 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 .mn-flow dt i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--mn-fill); color: var(--mn-ink); }
 .mn-flow dt i[data-in] { background: var(--mn-up-mark); color: #fff; }
 :root[data-mn="dark"] .mn-flow dt i[data-in] { color: #06230f; }
+/* The whole box is the button; only the name says so. */
+.mn-flow { position: relative; }
+.mn-flow dt button { display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
+.mn-flow dt button::after { content: ""; position: absolute; inset: -8px; border-radius: 14px; }
+.mn-flow dt button:active::after { background: var(--mn-wash); }
+.mn-flow dt button:focus-visible { outline: none; }
+.mn-flow dt button:focus-visible::after { outline: 3px solid var(--mn-ring); }
+.mn-flow dt button svg { color: var(--mn-ink3); }
 .mn-flow dd { margin-top: 5px; font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -.028em; white-space: nowrap; }
 @supports (width: 1cqi) { .mn-flow dd { font-size: min(var(--most), calc(100cqi / var(--ems))); } }
 .mn-flow dd + dd { margin-top: 1px; font-size: 13px; font-weight: 400; letter-spacing: -.004em; color: var(--mn-ink2); }
@@ -499,6 +507,12 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 /* ── Insights ───────────────────────────────────────────────────────────────────────────────────── */
 
 .mn-card { padding: 18px 20px; }
+.mn-names { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.mn-names .mn-chip { min-width: 0; padding-left: 12px; background: var(--mn-card); }
+.mn-names .mn-chip svg { flex: none; color: var(--mn-ink3); }
+.mn-names .mn-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-sums { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 14px 4px 0; font-size: 14px; color: var(--mn-ink2); }
+.mn-sums b { font-weight: 620; color: var(--mn-ink); }
 .mn-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .mn-card-head h3 { font-size: 17px; font-weight: 600; letter-spacing: -.018em; }
 .mn-card-head span { font-size: 15px; font-weight: 500; color: var(--mn-ink2); }

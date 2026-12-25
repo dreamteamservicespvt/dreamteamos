@@ -74,7 +74,8 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   const [at, setAt] = useState(0);
   const bar = useRef<HTMLElement>(null);
   const waits = waiting.length > 0;
-  const folded = useFolded(bar, docked && !waits && !coach && !away);
+  // The offer of "Hey" lies over the list: it goes with the bar while somebody reads, and comes back with it.
+  const folded = useFolded(bar, docked && !waits && (!coach || !!coach.go) && !away);
   useEffect(() => {
     if (waits || away || hears || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const t = setInterval(() => { if (document.visibilityState === "visible") setAt((n) => (n + 1) % EXAMPLES.length); }, EACH_MS);
@@ -84,7 +85,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   const reach = folded ? -1 : undefined;
   return (
     <section className="nb" ref={bar} data-docked={docked || undefined} data-aside={away || undefined} data-folded={folded || undefined} data-waits={waits || undefined} data-busy={opening || undefined} data-hears={hears === "on" || undefined} aria-label={her} data-test="nidhi-bar">
-      {coach && (
+      {coach && !folded && (
         <div className="nb-coach" role="status" data-test="nidhi-coach">
           <p>{coach.words}{coach.go && <button type="button" className="mn-btn is-solid nb-go" onClick={coach.go.onGo} data-test="nidhi-coach-go">{coach.go.label}</button>}</p>
           <button type="button" onClick={coach.onClose} aria-label="Got it" data-test="nidhi-coach-x"><X size={15} strokeWidth={2.6} aria-hidden="true" /></button>

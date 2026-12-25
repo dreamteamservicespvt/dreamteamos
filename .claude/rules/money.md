@@ -197,6 +197,16 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **Never read by itself, on purpose:** in India Google's Play Protect blocks the install of an app from a browser that asks for SMS, notification-listener or accessibility rights. Never put `READ_SMS`, `RECEIVE_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE` or an
   accessibility service into `android-money/`: the whole app could no longer be installed. An iPhone cannot share into a web app: paste.
 
+### Adding in one look, and finding (2026-12-25 night, owner: "better, more convenient")
+
+- **The form's own number pad** (`NumberPad` + `pad.css`, `np-*`; only where the finger is the pointer, `usePad`): it stands open in the sheet's footer, so categories and accounts stay in sight and the phone's
+  keyboard does not cover them. It adds up (`utils/amountSum`: "120+45", also × ), a held back key empties. A field for words puts it away, the amount brings it back; a sheet pulled down puts it away first (`MoneySheet.onPull`).
+- **What was typed before is offered** under "What for" and "Paid to" (`utils/moneySuggest.suggestionsFor`, 120 days); one tap fills category, account, name, and the amount when none stands there. Still nothing without a tap. **"In the book today already"** (`sameToday`) is a hint, it stops nobody.
+- **Money in / Money out** on the balance open that list (`BalanceHero.onFlow`); any filter or search says its sum above the list (`Sums`). **Search** is in the app's head.
+- **A name's own sheet** (`utils/moneyNames`, `NameSheet`; key = `moneyBook.nameKey`): all paid to and got from them, six months, their entries. Opened from an entry's name, from the search (chips) and from Insights ("Paid the most to", "Got the most from").
+  An automatic line's name is the part before its last " · "; the placeholder "Client" is nobody.
+- **The app has a head on a phone, the web page has none:** what is scrolled to needs `scroll-margin-top` in `app.css` (it lay half behind the head until this night).
+
 ### Tools and limits (2026-12-25, owner's plan parts 6 and 7)
 
 Tiles under the accounts, in both apps (My details only in DTS Money); each opens a sheet (`MoneyTools`).
@@ -363,6 +373,6 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
-  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyLimitsDec25`, `moneyToolsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `coverCvvDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
+  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyAddDec25`, `moneyFindDec25`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyLimitsDec25`, `moneyToolsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `coverCvvDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiFeelingsDec25`, `nidhiChartsDec23`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.
