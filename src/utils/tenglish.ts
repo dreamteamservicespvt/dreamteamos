@@ -170,9 +170,18 @@ const ONES: Record<string, number> = {
 };
 const SCALES: Record<string, number> = {
   వందలు: 100, వందల: 100, వందలా: 100, వంద: 100, నూట: 100, న్నూట: 100, నూరు: 100, వెయ్యి: 1000, వేలు: 1000, వేల: 1000, లక్షలు: 100_000, లక్షల: 100_000, లక్ష: 100_000, కోట్లు: 10_000_000, కోట్ల: 10_000_000, కోటి: 10_000_000,
+  // With the long vowel that joins what follows: "లక్షా యాభై వేలు" is one amount, and was read as 50,000.
+  వందా: 100, వెయ్యీ: 1000, వేయి: 1000, వేలా: 1000, లక్షా: 100_000, లక్షలా: 100_000, కోటీ: 10_000_000, కోట్లా: 10_000_000,
 };
 // "యాభై" is written "యాభయ్" and "యాభయ్యి" as well.
 for (const [ten, value] of Object.entries(ONES)) if (ten.endsWith("ై")) for (const end of ["య్", "య్యి", "యి"]) ONES[ten.slice(0, -1) + end] ??= value;
+// And said in one breath with what follows: "ఇరవయ్యైదు", "డెబ్బయారు".
+for (const [ten, value] of Object.entries(ONES)) if (ten.endsWith("ై")) {
+  for (const [one, n] of [["ొకటి", 1], ["ైదు", 5], ["ారు", 6], ["ేడు", 7], ["ెనిమిది", 8]] as const) for (const by of ["య్య", "య"]) ONES[ten.slice(0, -1) + by + one] ??= value + n;
+}
+/** A part of a lakh or a thousand: "అర లక్ష", "ముప్పావు లక్ష". Only before a scale; "అర కిలో" is no money. */
+const SHARES: Record<string, number> = { అర: 0.5, పావు: 0.25, ముప్పావు: 0.75 };
+Object.assign(ONES, SHARES);
 /** "మూడొందలు", as hundreds are really said: the number and its hundreds in one. */
 const HUNDREDS: Record<string, number> = {
   రెండ: 2, మూడ: 3, నాలుగ: 4, ఐద: 5, అయిద: 5, ఆర: 6, ఏడ: 7, ఎనిమిద: 8, తొమ్మిద: 9, పదకొండ: 11, పన్నెండ: 12, పదమూడ: 13, పద్నాలుగ: 14, పదిహేన: 15, పదహార: 16, పదిహేడ: 17, పద్దెనిమిద: 18,
@@ -199,15 +208,18 @@ function numberParts(word: string): { parts: Part[]; rest: string } | null {
   }
   if (parts.length === 0) return null;
   if (left && !ENDINGS.includes(left)) return null;
+  // "అరలు" are shelves.
+  if (!(word in SHARES) && parts.some((p, i) => p.value !== undefined && p.value % 1 !== 0 && !parts[i + 1]?.scale)) return null;
   return { parts, rest: left };
 }
 
 function valueOf(parts: Part[]): number {
   let total = 0, now = 0, open = false;
-  for (const p of parts) {
+  for (const [i, p] of parts.entries()) {
     if (p.half) {
+      if (parts[i - 1]?.scale === 100) { now += 50; continue; } // "వందన్నర" is 150
       // "రెండున్నర వేలు" is 2.5 thousand; "వెయ్యిన్నర" one and a half thousand.
-      if (open) now += 0.5; else { const last = [...parts.slice(0, parts.indexOf(p))].reverse().find((x) => x.scale)?.scale ?? 1; total += last / 2; }
+      if (open) now += 0.5; else { const last = [...parts.slice(0, i)].reverse().find((x) => x.scale)?.scale ?? 1; total += last / 2; }
     } else if (p.scale === 100) { now = (open ? now : 1) * 100; open = true; }
     else if (p.scale === 10_000_000) { total = (total + now || 1) * p.scale; now = 0; open = false; }
     else if (p.scale) { total += (open ? now : 1) * p.scale; now = 0; open = false; }
@@ -272,7 +284,7 @@ function numberAt(tokens: Token[], i: number): { value: number; next: number; wo
     const n = written === null ? numberParts(tokens[next].word) : { parts: [{ value: written }], rest: "" };
     if (!n || (next > i && tokens[next].before)) break;
     // "ఒక" is "a" unless a scale follows: "ఒక entry", but "ఒక లక్ష".
-    if (/^ఒక్?క$/.test(tokens[next].word)) {
+    if (/^ఒక్?క$/.test(tokens[next].word) || tokens[next].word in SHARES) {
       const after = tokens[next + 1] && !tokens[next].after ? numberParts(tokens[next + 1].word) : null;
       if (!after?.parts[0]?.scale) break;
     }

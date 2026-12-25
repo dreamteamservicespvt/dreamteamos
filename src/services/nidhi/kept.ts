@@ -139,6 +139,7 @@ function later(): void {
 async function send(): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+  let refused = false;
   for (const { id } of await all()) {
     const w = await one(id);
     if (!w) continue;
@@ -152,7 +153,11 @@ async function send(): Promise<void> {
         url = await goUp(new File([w.data], `${w.what}-${id}.${ending}`, { type: w.type }));
         uploaded.set(id, url);
       }
-    } catch { return later(); } // no way up now: later, all of it
+    } catch (e) {
+      // This one file is refused, and the others need not wait behind it. Anything else: no way up now, so later, all of it.
+      if (/failed: 4(?!08|20|29)\d\d/.test(e instanceof Error ? e.message : "")) { refused = true; continue; }
+      return later();
+    }
     // Sent by another window while it went up from here: the entry has it, and may have been put right since.
     for (const ref of (await one(id))?.refs ?? []) {
       if (gone.has(keyOf(ref))) continue;
@@ -163,6 +168,7 @@ async function send(): Promise<void> {
     await drop(id);
     wait = 60_000;
   }
+  if (refused) later();
 }
 
 /** While the book is open: what waits goes up now, when the internet is back, and when somebody comes back to the page. */

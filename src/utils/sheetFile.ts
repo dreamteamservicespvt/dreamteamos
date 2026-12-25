@@ -11,7 +11,12 @@
 /** The file is locked with a password. */
 export class LockedSheet extends Error {}
 
-const asText = (n: number): string => (Number.isFinite(n) ? String(Math.round(n * 100) / 100) : "");
+/** Rounded to paise. A day with its time in the last minutes (46371.998) must not become the next day. */
+const asText = (n: number): string => {
+  if (!Number.isFinite(n)) return "";
+  const round = Math.round(n * 100) / 100;
+  return String(round % 1 === 0 && round - n > 1e-6 && n > 36_526 && n < 73_416 ? Math.floor(n) : round);
+};
 
 /** Puts a cell in its place; the ones left out stay empty. */
 function put(rows: string[][], row: number, col: number, text: string): void {

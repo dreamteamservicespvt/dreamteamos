@@ -62,6 +62,24 @@ describe("a plain sentence, without her", () => {
   });
 });
 
+describe("amounts in words (2026-12-26)", () => {
+  const amount = (s: string) => read(s)?.amount;
+  it("as they are really said: joined, in halves, in parts of a lakh", () => {
+    expect(["రెంట్ కి లక్షా యాభై వేల రూపాయలు", "పెట్రోల్ వెయ్యీ ఐదు వందలు", "పెట్రోల్ రెండు వేలా ఐదు వందలు", "పెట్రోల్ వేయి రూపాయలు"].map(amount)).toEqual([150000, 1500, 2500, 1000]);
+    expect(["రెంట్ డెబ్బయ్యైదు వేల రూపాయలు", "రెంట్ ఇరవయ్యైదు వేలు", "రెంట్ అరవయారు వేలు", "రెంట్ ఇరవయ్యొకటి వేలు"].map(amount)).toEqual([75000, 25000, 66000, 21000]);
+    expect(["పెట్రోల్ వందన్నర రూపాయలు", "పెట్రోల్ రెండు వందలన్నర", "రెంట్ అర లక్ష", "రెంట్ పావు లక్ష", "రెంట్ ముప్పావు లక్ష"].map(amount)).toEqual([150, 250, 50000, 25000, 75000]);
+    expect(["tea 2 vandalu", "petrol 5 hundred", "పెట్రోల్ 5 వందలు"].map(amount)).toEqual([200, 500, 500]);
+  });
+  it("shelves and half a kilo are no money", () => {
+    expect(read("అరలు 500")).toMatchObject({ amount: 500, description: "Aralu" });
+    expect(amount("అర కిలో స్వీట్స్ 200")).toBe(200);
+  });
+  it("where a part of the amount was not understood, it is not entered without that part", () => {
+    for (const s of ["rent laksha 50 velu", "rent oka laksha 50 velu bank", "petrol veyyi 500", "petrol 5 vandala 50", "రెంట్ పావు తక్కువ లక్ష", "పెట్రోల్ ఐదారు వేలు", "tea okkokkariki 50"]) expect([s, read(s)]).toEqual([s, null]);
+    expect(read("Koti ki 500")).toMatchObject({ amount: 500 }); // a man's name
+  });
+});
+
 describe("a plain question, without her", () => {
   it.each<[string, object]>([
     ["Ee roju entha ayyindi?", { about: "spent", period: "today" }], ["Cash lo entha undi?", { about: "balance" }], ["Ee nela deniki ekkuva ayyindi?", { about: "spent", period: "this_month" }],

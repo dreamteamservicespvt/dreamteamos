@@ -4,6 +4,17 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 13) — DTS Money and Profit & Loss: twelve faults in the bank statement, the profit and spoken amounts
+
+A fourth helper read what the first three had not: the check against the bank's statement, Profit & Loss, amounts in words, the waiting uploads. Every finding was checked in the code before it was repaired. Nothing new was added.
+- **Profit & Loss:** what a member had been paid cost nothing any more once the member was deleted or moved to an office role, so older months showed too much profit; the payment itself counts now. Somebody who joined in the middle of a pay period costs only their days. The page took what the browser had kept of other pages for the whole book: it waits for the server now, and says after 25 seconds (at once without internet) that it cannot be read. **Older months can show a lower profit than before.** The Accounts Dashboard uses the same figures.
+- **Bank statement:** Back while a file was read could put its result on another account; "Everything matches" was said of a file with no balance and no line to compare; a file of more than 300 pages was cut without a word; an Excel time just before midnight fell on the next day; an unsigned first line of a table got a guessed direction; "ATM annual charges" opened as a transfer, "Self Care Salon" as cash taken out.
+- **Amounts in words** (without internet): joined and stretched Telugu number words, "vandalu" and half or quarter lakhs are read; where only a part of an amount is understood ("laksha 50 velu", "500 each") nothing is guessed.
+- **Uploads:** one recording or photo the store refused stopped all behind it; the others go up now.
+- One title of Nidhi's pie was in Telugu.
+- Left as it is: the category of a statement line is not taken from the last entry with that name (the owner refused categories chosen by themselves).
+- Files: `utils/profitAnalytics`, `utils/bankStatement`, `utils/sheetFile`, `utils/tenglish`, `utils/nidhiWords`, `utils/nidhiAtHand`, `hooks/useProfitRecords`, `services/statementFile`, `services/nidhi/kept`, `CheckSheet`, `nidhi/charts`. Tests: new cases in seven files, and `useProfitRecordsDec26`. Not tried with a real statement, real logins or a real phone.
+
 ## 2026-12-26 (night, 12) — DTS Money: what Nidhi, the bank messages and the bills got wrong
 
 A third helper read Nidhi, the bank messages and the tools; every finding was checked in the code before it was repaired. The security check of the last release named three more. Nothing new was added.

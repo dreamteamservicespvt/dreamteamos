@@ -99,6 +99,12 @@ describe("Excel", () => {
     expect(s).toMatchObject({ closing: 110000.5, gaps: 0 });
   });
 
+  it("a payment in the last minutes of a day stays on that day", async () => {
+    const late = SHEET.replace("46328.58", "46328.998");
+    expect(late).not.toBe(SHEET);
+    expect(short(await openStatement(zip({ "xl/worksheets/sheet1.xml": late, "xl/sharedStrings.xml": STRINGS }, true)))[1]).toBe("2026-11-02 25000.5 LAKSHMI SILKS ₹");
+  });
+
   it("the names other programs give the same parts", async () => {
     const named = (xml: string) => xml.replace(/<(\/?)(worksheet|sheetData|row|c|v|is|t|sst|si|r)\b/g, "<$1x:$2");
     expect(short(await openStatement(zip({ "xl/worksheets/sheet.xml": named(SHEET), "xl/sharedStrings.xml": named(STRINGS) }, true)))).toHaveLength(2);

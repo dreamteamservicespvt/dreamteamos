@@ -13,6 +13,7 @@ import { toMoneyAccount } from "@/utils/moneyAccounts";
  */
 
 const toast = vi.hoisted(() => vi.fn());
+const slow = vi.hoisted(() => ({ wait: Promise.resolve() as Promise<void> }));
 vi.mock("firebase/firestore", async () => import("./memoryFirestore"));
 vi.mock("@/services/firebase", () => ({ db: {}, auth: {} }));
 vi.mock("@/services/moneyReceipt", () => ({ attachReceipt: vi.fn() }));
@@ -24,6 +25,7 @@ vi.mock("@/services/statementFile", async (orig) => {
     ...real,
     openStatement: async (file: File, key?: string) => {
       if (file.name === "locked.pdf" && key !== "ravi1234") throw new real.StatementError(key ? "wrong-password" : "password");
+      if (file.name === "slow.csv") await slow.wait;
       return real.openStatement(file);
     },
   };
@@ -368,6 +370,25 @@ describe("once a month", () => {
     expect(says("check-verdict")).toContain("both say ₹500 at the end of 31 Dec 2026.");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(find("check-due")).toBeNull());
+  });
+  it("while a statement is read there is no way to another account, where it would come up", async () => {
+    let done = () => {};
+    slow.wait = new Promise<void>((r) => { done = r; });
+    await ask("DTS");
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+    await give(file("Date,Narration,Withdrawal,Deposit,Balance\n12/12/2026,LANDLORD RENT,10000.00,,40000.00\n", "slow.csv"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Back" })).toBeNull());
+    done();
+    await waitFor(() => expect(says("check-verdict")).toContain("Everything matches"));
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+    expect(checks("cash")).toBeUndefined();
+  });
+  it("a statement whose last line is before the books began compares nothing, and says so", async () => {
+    await ask("DTS");
+    await give(file("Statement from 01/11/2026 to 31/12/2026\nDate,Narration,Withdrawal,Deposit,Balance\n20/11/2026,OLD THING,100.00,,900.00\n21/11/2026,OLD THING,100.00,,800.00\n", "old.csv"));
+    await waitFor(() => expect(says("check-error")).toContain("This statement ends on 21 Nov"));
+    expect(find("check-verdict")).toBeNull();
+    expect(checks("dts")).toBeUndefined();
   });
   it("a reader is not asked and cannot check", async () => {
     vi.setSystemTime(new Date("2027-01-02T06:00:00.000Z"));

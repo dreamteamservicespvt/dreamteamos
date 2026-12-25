@@ -42,7 +42,7 @@ const PROBLEMS: Record<Exclude<StatementProblem, "password" | "wrong-password">,
   scan: "This PDF is a picture, so its lines cannot be read. Download the statement from the bank's app or website, or type the balance.",
   unread: "No list of payments was found in this file. Choose the account statement (PDF, Excel or CSV), or type the balance.",
   "locked-sheet": "This Excel file has a password. Choose the PDF instead, or save a copy without the password.",
-  big: "This file is over 25 MB. Download a shorter period.",
+  big: "This file is too long. Download a shorter period.",
   offline: "The reader could not be loaded. Check the connection and try again. Still the same? Close the app and open it again.",
 };
 const FILES = ".pdf,.xls,.xlsx,.csv,.txt,.tsv,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -95,7 +95,8 @@ export default function CheckSheet({ draft, onChange, accounts, skins, ledger, a
   }, [step, locked]);
 
   const go = (part: Partial<CheckDraft>, side: "left" | "right" = "right") => { from.current = side; setError(null); setLocked(null); setPassword(""); onChange(part); };
-  const back = step === "result" ? () => go({ step: "ask", statement: undefined }, "left")
+  // Not while a statement is read: it belongs to this account, and would come up on the one chosen meanwhile.
+  const back = reading ? undefined : step === "result" ? () => go({ step: "ask", statement: undefined }, "left")
     : locked ? () => { setLocked(null); setPassword(""); setError(null); }
       : step === "ask" && accounts.length > 1 ? () => go({ step: "pick" }, "left") : undefined;
 
@@ -139,13 +140,15 @@ export default function CheckSheet({ draft, onChange, accounts, skins, ledger, a
     try {
       const { openStatement } = await import("@/services/statementFile");
       const opened = await openStatement(file, key);
-      if (opened.to < account.openingDate) {
+      // The last day that is compared: a statement "to 31 Dec" taken on the 15th says nothing after its last line.
+      const { to } = matchStatement({ account, ledger, awaiting, statement: opened, today });
+      if (to < account.openingDate) {
         setLocked(null);
-        setError(`This statement ends on ${shortDay(opened.to)}, and the balance of ${account.name} was typed on ${shortDay(account.openingDate)}. Choose one that goes past that day.`);
+        setError(`This statement ends on ${shortDay(to)}, and the balance of ${account.name} was typed on ${shortDay(account.openingDate)}. Choose one that goes past that day.`);
         return;
       }
-      go({ step: "result", statement: opened });
-      if (opened.closing !== undefined) save(account, matchStatement({ account, ledger, awaiting, statement: opened, today }).to, opened.closing);
+      go({ step: "result", accountId: account.id, statement: opened });
+      if (opened.closing !== undefined) save(account, to, opened.closing);
     } catch (e) {
       const problem = (e as { problem?: StatementProblem }).problem ?? "offline";
       if (problem === "password" || problem === "wrong-password") {
@@ -335,12 +338,13 @@ function StatementVerdict({ account, compared, total }: { account: MoneyAccount;
   const { found, bank, app, off } = compared;
   const open = found!.missing.length + found!.extra.length;
   const span = found!.from === found!.to ? shortDay(found!.to) : `${shortDay(found!.from)} – ${shortDay(found!.to)}`;
-  const good = open === 0 && !off;
+  // Without a balance on the statement, only lines that were found say that it matches.
+  const good = open === 0 && (off === 0 || (off === null && total > 0));
   return (
     <>
       <div className="mn-verdict" role="status" data-test="check-verdict">
         {good && <Tick />}
-        <h3>{good ? "Everything matches" : off === 0 ? "The balance matches" : open > 0 ? `${plural(open, "line")} to look at` : <><span className="mn-num">{formatMoney(Math.abs(off ?? 0))}</span> {off! > 0 ? "more in the bank" : "less in the bank"}</>}</h3>
+        <h3>{good ? "Everything matches" : off === null && open === 0 ? "Nothing to compare" : off === 0 ? "The balance matches" : open > 0 ? `${plural(open, "line")} to look at` : <><span className="mn-num">{formatMoney(Math.abs(off ?? 0))}</span> {off! > 0 ? "more in the bank" : "less in the bank"}</>}</h3>
         <p>{good && total > 0 ? `All ${plural(total, "line")} of the statement are in the app` : total > 0 ? `${found!.found} of ${plural(total, "line")} of the statement are in the app` : "The statement has no payments in these days"}, {span}.</p>
       </div>
       {bank !== undefined && app !== null && (

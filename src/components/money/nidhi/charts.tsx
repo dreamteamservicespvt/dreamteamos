@@ -166,7 +166,7 @@ function Columns({ steps, about, hue, today }: { steps: Step[]; about: FiguresCa
   };
   return (
     <>
-      <Said name={`${on === null ? (spent ? "Ekkuva kharchu: " : "Ekkuva vachindi: ") : ""}${name(at)}`}>
+      <Said name={`${on === null ? (spent ? "Most spent: " : "Most received: ") : ""}${name(at)}`}>
         {both ? <span className="nc-two mn-num"><span><i data-came />In {formatMoney(at.received)}</span><span><i />Out {formatMoney(at.spent)}</span></span> : <b className="mn-num">{formatMoney(over(at))}</b>}
       </Said>
       <div className="nc-cols" tabIndex={0} role="slider" aria-label="Day by day" aria-valuemin={0} aria-valuemax={last} aria-valuenow={on ?? best} aria-valuetext={`${name(at)}: ${words(at)}`} data-on={on !== null || undefined} data-test="nidhi-columns"

@@ -99,7 +99,7 @@ describe("on the card", () => {
     show({ about: "spent", period: "this_month" });
     expect(screen.getByRole("img", { name: /Pie chart, Ads spend 92%/ })).toBeInTheDocument();
     fireEvent.click(tid("nidhi-chart-bars")!); expect(tid("nidhi-bars")!.querySelectorAll("li")).toHaveLength(6); expect(tid("nidhi-pie-mid")).toBeNull();
-    fireEvent.click(tid("nidhi-chart-days")!); expect(tid("nidhi-day")!.textContent).toBe("Ekkuva kharchu: Sat, 12 Dec₹41,700");
+    fireEvent.click(tid("nidhi-chart-days")!); expect(tid("nidhi-day")!.textContent).toBe("Most spent: Sat, 12 Dec₹41,700");
   });
   it("a finger along the days says each one, and lifted it leaves the day marked", () => {
     show({ about: "overview", period: "this_month" });
@@ -109,7 +109,7 @@ describe("on the card", () => {
     touch("pointerDown", 25); expect(said()).toBe("Sat, 12 DecIn ₹0Out ₹41,700");
     touch("pointerMove", 55); touch("pointerUp", 55); expect(said()).toBe("Tue, 15 DecIn ₹60,000Out ₹80.20");
     fireEvent.keyDown(days, { key: "End" }); expect(said()).toBe("TodayIn ₹0Out ₹500.50");
-    touch("pointerDown", 135); touch("pointerUp", 135); expect(said()).toMatch(/^Ekkuva kharchu: Sat, 12 Dec/);
+    touch("pointerDown", 135); touch("pointerUp", 135); expect(said()).toMatch(/^Most spent: Sat, 12 Dec/);
   });
   it("opens with the one asked for, and with what there is when that cannot be drawn", () => {
     show({ about: "spent", period: "this_month", chart: "bars" }); expect(tid("nidhi-bars")).toBeInTheDocument(); cleanup();

@@ -217,6 +217,24 @@ describe("salary cost — pay period by pay period (2026-10-15)", () => {
     expect(p.salesSalary).toBe(10000);
   });
 
+  // 2026-12-26: a member deleted (or moved to the office) took what they had been paid out of every past month, and those months showed more profit.
+  it("what was paid stays a cost when the member is deleted, or has another role today", () => {
+    const paid = (memberId: string, netSalary: number, memberRole?: string) => ({ id: `2026-07_${memberId}`, month: "2026-07", memberId, netSalary, paymentStatus: "completed", ...(memberRole ? { memberRole } : {}) });
+    const p = computeProfit({
+      filter: julyCycle, leads: [], assignments: [], expenses: [],
+      users: [user({ uid: "moved", role: "accounts_admin", salary: 30000 }), user({ uid: "seller", role: "tech_member", salary: 9000 }), user({ uid: "made", externalCreator: true })],
+      payrollLines: [paid("deleted", 14000, "tech_member"), paid("moved", 12000, "tech_member"), paid("seller", 8000, "sales_member"), paid("old", 5000), paid("office", 25000, "sales_admin"), paid("made", 700, "tech_member")] as never,
+    });
+    expect(p.techSalary).toBe(14000 + 12000 + 5000);
+    expect(p.salesSalary).toBe(8000);
+  });
+
+  it("somebody who joined in the middle of a period costs their own days of it, and the next one whole", () => {
+    const joiner = user({ uid: "t3", role: "tech_member", salary: 31000, createdAt: secondsFor("2026-07-31") }); // 10 of the 31 days
+    const cost = (month: string) => computeProfit({ filter: { ...julyCycle, month }, users: [joiner], leads: [], assignments: [], expenses: [] }).techSalary;
+    expect([cost("2026-07"), cost("2026-08")]).toEqual([10000, 31000]);
+  });
+
   it("charges nobody for a period before they joined", () => {
     const joiner = user({ uid: "t2", role: "tech_member", salary: 12000, createdAt: secondsFor("2026-09-01") });
     expect(computeProfit({ filter: julyCycle, users: [joiner], leads: [], assignments: [], expenses: [] }).techSalary).toBe(0);

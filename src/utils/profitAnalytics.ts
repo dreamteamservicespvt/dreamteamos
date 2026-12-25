@@ -166,16 +166,29 @@ export function computeProfit(input: ComputeProfitInput): ProfitBreakdown {
   let salesSalary = 0;
   for (const { month, share, end, shareToDate } of periodsInWindow(window.from, window.to, cycleStartDay, todayStr)) {
     for (const u of staff) {
-      const line = linesByKey.get(`${month}_${u.uid}`);
-      let cost = 0;
-      let part = share;
-      if (line) cost = salaryPartOf(line, u);
-      else if (u.isActive !== false && employedBy(u, end)) {
-        cost = salaryFor(u, month);
-        part = shareToDate ?? share; // not paid: only the days up to today (all of them once it has ended)
-      }
-      if (u.role === "sales_member") salesSalary += cost * part;
-      else techSalary += cost * part;
+      if (linesByKey.has(`${month}_${u.uid}`)) continue; // paid: below
+      if (u.isActive === false || !employedBy(u, end)) continue;
+      // Not paid: only the days up to today (all of them once it has ended), and none before they joined.
+      const joined = joinedOn(u);
+      const part = joined && joined > window.from && joined > payPeriodForMonth(month, cycleStartDay).start
+        ? periodsInWindow(joined, end < window.to ? end : window.to, cycleStartDay, todayStr)[0]?.shareToDate ?? 0
+        : shareToDate ?? share;
+      const cost = salaryFor(u, month) * part;
+      if (u.role === "sales_member") salesSalary += cost;
+      else techSalary += cost;
+    }
+    /*
+      ── What was paid stays paid (2026-12-26) ──
+      It was looked up for today's members only: with a member deleted, or moved to an office role, the months they had been paid for
+      cost nothing any more and showed a higher profit. The payment says itself which team it was for.
+    */
+    for (const line of linesByKey.values()) {
+      if (line.month !== month) continue;
+      const member = users.find((u) => u.uid === line.memberId);
+      if (member?.externalCreator) continue;
+      const role = line.memberRole ?? member?.role ?? (line.incentive ? "sales_member" : "tech_member");
+      if (role === "sales_member") salesSalary += salaryPartOf(line, role) * share;
+      else if (role === "tech_member" || role === "tech_team_leader") techSalary += salaryPartOf(line, role) * share;
     }
   }
   techSalary = Math.round(techSalary);
@@ -237,18 +250,20 @@ export function computeProfit(input: ComputeProfitInput): ProfitBreakdown {
  * commission on its own line). An older sales payment without its incentive recorded: the computation's
  * payable salary.
  */
-function salaryPartOf(line: PayrollLine, member: AppUser): number {
+function salaryPartOf(line: PayrollLine, role: string): number {
   if (line.incentive) return Math.max(0, (line.netSalary || 0) - (line.incentive.amount || 0));
-  const sales = (line.memberRole ?? member.role) === "sales_member";
-  if (sales && line.computation && Array.isArray(line.computation.lines)) return netPayable(line.computation);
+  if (role === "sales_member" && line.computation && Array.isArray(line.computation.lines)) return netPayable(line.computation);
   return line.netSalary || 0;
 }
 
 /** Was this person on the books by `day`? Their account's creation day; unknown counts as yes. */
 function employedBy(u: AppUser, day: string): boolean {
+  const joined = joinedOn(u);
+  return !joined || joined <= day;
+}
+function joinedOn(u: AppUser): string | null {
   const seconds = (u.createdAt as { seconds?: number } | null | undefined)?.seconds;
-  if (!seconds) return true;
-  return format(new Date(seconds * 1000), "yyyy-MM-dd") <= day;
+  return seconds ? format(new Date(seconds * 1000), "yyyy-MM-dd") : null;
 }
 
 /**

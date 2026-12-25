@@ -78,8 +78,9 @@ async function wordsOfPdf(bytes: Uint8Array, password?: string): Promise<Word[][
       if (e?.name !== "PasswordException") throw e;
       throw new StatementError(e.code === pdf.PasswordResponses.INCORRECT_PASSWORD ? "wrong-password" : "password");
     });
+    if (doc.numPages > MOST_PAGES) throw new StatementError("big"); // not half of it, as if it were the whole
     const pages: Word[][] = [];
-    for (let n = 1; n <= Math.min(doc.numPages, MOST_PAGES); n++) {
+    for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const { transform } = page.getViewport({ scale: 1 });
       const { items } = await page.getTextContent();

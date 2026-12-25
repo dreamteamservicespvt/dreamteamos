@@ -62,7 +62,7 @@ function openStore(): Req {
 }
 
 // ── Cloudinary: `net` says what the way up is like ──
-let net: "up" | "down" | "silent" | "slow", tries: number, sent: { name: string; type: string; size: number; url: string }[], during: (() => Promise<void>) | null;
+let net: "up" | "down" | "silent" | "slow" | "picky", tries: number, sent: { name: string; type: string; size: number; url: string }[], during: (() => Promise<void>) | null;
 class Xhr {
   status = 0; responseText = ""; timeout = 0; upload = { addEventListener: (_: string, run: (e: object) => void) => { this.moved = run; } };
   private moved: (e: object) => void = () => undefined;
@@ -76,6 +76,7 @@ class Xhr {
     if (net === "silent") { if (this.timeout) setTimeout(() => this.on.timeout?.(), this.timeout); return; }
     const arrive = async () => {
       if (net === "down") { this.on.error?.(); return; }
+      if (net === "picky" && file.type === "image/jpeg") { this.status = 400; this.on.load(); return; }
       await during?.();
       const url = `https://res.example/${sent.length + 1}/${file.name}`;
       sent.push({ name: file.name, type: file.type, size: file.size, url });
@@ -135,6 +136,14 @@ describe("a recording made without internet", () => {
     __refuseWrites("money_transfers"); const kept = await openApp();
     await kept.keepFor([{ kind: "transfer", id: "t1" }], say("cash ki")); await kept.keepFor([tea], say("tea")); await kept.sendKept();
     expect(read("tea")!.voice!.text).toBe("tea"); expect(phone.rows.size).toBe(0);
+  });
+  it("one file that is refused does not hold back the ones after it, and is not thrown away", async () => {
+    const kept = await openApp(); online(false);
+    await kept.keepFor([petrol], photo()); await kept.keepFor([tea], say("tea"));
+    online(true); net = "picky"; await kept.sendKept();
+    expect(read("tea")!.voice!.text).toBe("tea"); expect(read("petrol")!.receiptUrl).toBeUndefined(); expect(phone.rows.size).toBe(1);
+    net = "up"; await kept.sendKept();
+    expect(read("petrol")!.receiptUrl).toBe(sent[1].url); expect(phone.rows.size).toBe(0);
   });
   it("a voice and a photo of one entry are both on it, and the book reads them back", async () => {
     const kept = await openApp();

@@ -284,9 +284,9 @@ uses them at `/invoices`; see `invoices.md` §9.22. They are not yet linked to r
 **Periods and days (2026-10-15).** **P&L salary cost** (`profitAnalytics.computeProfit`; input `salaryMonths` and
 `salaryMonthsFor` removed, new optional `payrollLines`, `earliestDate`, `todayStr`, `cycleStartDay`): each pay period the
 window touches × the share of its days inside (`periodsInWindow`) — a PAID period (a paid `payroll_lines`) costs what was
-paid (the salary part: `netSalary − incentive.amount`; an older sales line `netPayable(computation)`), inactive people
-included; an UNPAID period costs `salaryFor(user, period)` for people active whose account existed by its end, and a
-running one only its days so far, today included (`shareToDate`; a period not started costs 0). Tech = tech members +
+paid (the salary part: `netSalary − incentive.amount`; an older sales line `netPayable(computation)`), whoever it was paid to:
+inactive, deleted or moved to another role since (2026-12-26; the team is the line's own `memberRole`); an UNPAID period costs `salaryFor(user, period)` for people active whose account existed by its end, and a
+running one only its days so far, today included (`shareToDate`; a period not started costs 0), and none before the person joined. Tech = tech members +
 team leaders, sales = sales members, external creators out; commission per salesperson by `commissionInWindow`.
 The page (`pages/shared/Profit.tsx`, `money.md`) takes the career view from the first SALE's local day. **Accounts Dashboard** (`accounts-admin/Dashboard.tsx`): the four cards are `computeProfit` for
 ONE pay period, the running one (`accounts-period`) — Revenue (verified sales), Expenses, Salaries & incentives, Net Profit,

@@ -157,6 +157,16 @@ Date,Particulars,Ref,Amount,Balance
     expect(s).toMatchObject({ gaps: 0, closing: 110000 });
   });
 
+  it("without that opening line the first way is not known: the line is left out and counted, never put in the wrong way", () => {
+    const s = csv(`
+Date,Particulars,Ref,Amount,Balance
+01/11/2026,LAKSHMI SILKS,1,"25,000.00","1,25,000.00"
+02/11/2026,RAVI TEJA,2,"15,000.00","1,10,000.00"
+03/11/2026,ACT FIBERNET,3,"1,000.00","1,09,000.00"`);
+    expect(short(s)).toEqual(["2026-11-02 -15000", "2026-11-03 -1000"]);
+    expect(s).toMatchObject({ gaps: 1, closing: 109000 });
+  });
+
   it("Excel keeps days as numbers; a long description goes on in the next row", () => {
     const s = readTable([
       ["Txn Date", "Description", "Debit", "Credit", "Balance"],
@@ -337,6 +347,10 @@ describe("bankGuess", () => {
     expect(bankGuess("SMS CHRG JUL-SEP", true)).toEqual({ mode: "expense", category: "Taxes & fees" });
     expect(bankGuess("INT.PD:01-07-2026 to 30-09-2026", false)).toEqual({ mode: "income", category: "Interest" });
     expect(bankGuess("UPI/RAVI TEJA", true)).toEqual({ mode: "expense" });
+    // 2026-12-26: a card's yearly fee was a transfer, a recharge a bank fee, and a salon cash for oneself.
+    for (const fee of ["ATM ANNUAL CHARGES", "ATM AMC CHARGE", "DEBIT CARD FEE"]) expect(bankGuess(fee, true)).toEqual({ mode: "expense", category: "Taxes & fees" });
+    for (const paid of ["UPI/JIO RECHARGE", "UPI/SELF CARE SALON"]) expect(bankGuess(paid, true)).toEqual({ mode: "expense" });
+    for (const cash of ["CHQ PAID SELF", "SELF CHQ 000123", "CASH/SELF/KAKINADA"]) expect(bankGuess(cash, true)).toEqual({ mode: "transfer" });
     expect(bankGuess("UPI/RAVI TEJA", false)).toEqual({ mode: "income" });
   });
 });

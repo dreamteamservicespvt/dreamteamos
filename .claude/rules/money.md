@@ -80,7 +80,8 @@ never asks for balances because the accounts have not come yet (`listenMoneyAcco
 reasons that are exact to the paisa; or give the bank's statement (PDF with a password, .xls, .xlsx, CSV) → `matchStatement` lists what the
 bank has and the app has not (tap to add, filled in) and the other way round. A check is stored on the account (`checks[]`: date, balance,
 app, at, who); whether it agrees is worked out each time. **The statement is read on the device only: never uploaded, never given to Gemini, its
-password never kept.** The reader knows no bank by name; it trusts the running balance. A scanned PDF cannot be read and says so.
+password never kept.** The reader knows no bank by name; it trusts the running balance. A scanned PDF cannot be read and says so, and so does one of over 300 pages.
+No Back while a file is read, and the result keeps its own account. Without a balance on the statement, "Everything matches" needs lines that were found.
 
 **Usual bills (2026-12-22).** A second payment within 5 days before the next month's usual day is the next month's (`monthsPaid`: rent of the 1st paid on the 30th). `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
 alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`billsAside` on an account, "2026-12|Rent|office rent": only the admins can read those; `api/money` reads it too) and for that month alone: the next month asks again (`everAside`, given to `billsDue` / `billsAhead`).
@@ -271,7 +272,7 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
   instructions and tools are locked into the key). Breaks of the line are picked up again; what is said meanwhile is kept and sent.
 - *typed or a picture*: our server asks Google (`nidhiBrain.answer`; the fastest models first, a slow one gets company), she writes back.
 - *voice note*: when the line cannot be opened (free talks used up, a poor connection), what is said goes to the server as one recording.
-- and with nobody at Google to be reached, a plain sentence ("petrol 500 cash") is read by the app itself (`nidhiAtHand.draftOfWords`), also without internet. **What may be money in or money out ("Ramesh paid 500", "interest 300") is not guessed:** null, and she says how to go on.
+- and with nobody at Google to be reached, a plain sentence ("petrol 500 cash") is read by the app itself (`nidhiAtHand.draftOfWords`), also without internet. **What may be money in or money out ("Ramesh paid 500", "interest 300") is not guessed:** null, and she says how to go on. The same when only a part of an amount was understood (`UNREAD`: "laksha 50 velu", "500 each").
 - Her room closed, or another app opened, in the middle of a voice note: `end()`, not `stop()`: it goes to her, and waits as a draft.
 
 **Keep:**
@@ -286,7 +287,7 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
    Google, of course, and with the free keys Google may use it to improve its products (the owner is told).
 4. **A recording or photo belongs to the entry it became** (`source.ts`): each draft has its own sources, a correction adds one, what led to no entry is
    kept with none. The entry is saved at once; the file waits on the phone (IndexedDB `dts-money-nidhi`, `kept.ts`), goes up to Cloudinary when it can,
-   also after the app was closed, and is then written on the entry (`voice` / `receiptUrl`). Undone within that time, it never goes up.
+   also after the app was closed, and is then written on the entry (`voice` / `receiptUrl`). Undone within that time, it never goes up. A file the store refuses (4xx) is passed over, never in the way of the others.
 5. She writes exactly as the form does (`useNidhiBook`): same rules, same news (several entries of one breath are one piece of news, `MoneyEvent.count`), same
    keeping without internet; several entries go in one batch, all or none (`moneyBook.addTogether`).
 6. **The screens are in English** (owner, 2026-12-24): labels, examples, help, trouble, and the text beside her recorded lines (`lines.ts`: heard in Telugu, read in English). **Only her own answers are Tenglish** (`utils/tenglish`: "మూడు వందల యాభై రూపాయలు" → "₹350"); no Telugu script anywhere on the screen. The caption is what Google's
@@ -362,11 +363,12 @@ heard once; from Settings it can be seen again. Without internet the app opens a
 
 ### Profit & Loss (this look 2026-12-23, owner: "both pages the same")
 
-Every figure is `computeProfit`'s (unchanged; also behind the Accounts Dashboard). `utils/profitView` only asks it for other days or splits its totals:
+Every figure is `computeProfit`'s (also behind the Accounts Dashboard; its salary rule: `people.md` §9.16). `utils/profitView` only asks it for other days or splits its totals:
 `daysBefore` / `profitBefore` (a running month against as many FIRST days of the month before; nothing before the first day written down),
 `profitMonths` (six pay months), `incomeRows` / `costRows` (they add up to the totals; a typed category that has a computed line's name is "…, typed by
 hand"), `stillOpen` (waiting for approval: not counted; money to collect: counted in full), `teamMark` (≥ ₹2 per ₹1 of cost good, ≥ ₹1 just
-enough, else low), `profitCsv`. `useProfitRecords` gives nothing until all six collections answered, and `trouble` when one was refused: the
+enough, else low), `profitCsv`. `useProfitRecords` gives nothing until the SERVER answered for all six collections (the browser's own store holds only what other pages read),
+and `trouble` when one was refused, after 25 s, or at once without internet: the
 page then shows no profit at all rather than a wrong one. No person's salary is shown. The DTS Money app does not have this page.
 
 ## 24. BUSINESS RULES

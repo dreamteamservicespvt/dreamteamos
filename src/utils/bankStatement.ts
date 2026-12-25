@@ -147,7 +147,8 @@ function settle(drafts: Draft[], opening: number | null, said: Period): BankStat
   /** For the one line without a balance before it: the side whose column it stands in. With one side known, the other is wherever that is not. */
   const byPlace = (d: Draft): number | null => {
     const figure = d.figures[0];
-    if (!figure || (!ends.in.length && !ends.out.length)) return null;
+    // A table has no places (every end is 0): one column of amounts without a sign says nothing about the way.
+    if (!figure || figure.end === 0 || (!ends.in.length && !ends.out.length)) return null;
     const fromIn = ends.in.length ? Math.abs(figure.end - middle(ends.in)) : null, fromOut = ends.out.length ? Math.abs(figure.end - middle(ends.out)) : null;
     const into = fromIn !== null && fromOut !== null ? fromIn < fromOut : fromIn !== null ? fromIn < SAME_COLUMN : fromOut! >= SAME_COLUMN;
     return into ? figure.paise : -figure.paise;
@@ -433,8 +434,10 @@ const score = (p: string) => (/^[a-z .&']+$/i.test(p) ? 20 : 0) + (p.includes(" 
 
 /** What a line most likely was, from the bank's own words: the form opens on it, and the person decides. */
 export function bankGuess(text: string, out: boolean): { mode: "expense" | "income" | "transfer"; category?: string } {
-  if (/\batm\b|cash\s?(wdl|withdraw|wd)|\bself\b|\bcash dep|by cash|\bcdm\b/i.test(text)) return { mode: "transfer" };
-  if (out && /charge|\bchrg|\bchgs?\b|\bfee\b|\bgst\b|\btax\b|penal|\bmin bal/i.test(text)) return { mode: "expense", category: "Taxes & fees" };
+  // Before the machine and the card: "ATM ANNUAL CHARGES" is a fee. A "RECHARGE" is none.
+  if (out && /\bcharges?\b|\bchrg|\bchgs?\b|\bfee\b|\bgst\b|\btax\b|penal|\bmin bal/i.test(text)) return { mode: "expense", category: "Taxes & fees" };
+  // "SELF" on a cheque is cash for oneself; "SELF CARE SALON" is a shop.
+  if (/\batm\b|cash\s?(wdl|withdraw|wd)|\bself\b(?!\s+(?!chq|cheque|wdl|withdraw)[a-z])|\bcash dep|by cash|\bcdm\b/i.test(text)) return { mode: "transfer" };
   if (!out && /\bint(erest)?\b[. ]?(pd|paid|cr)|interest/i.test(text)) return { mode: "income", category: "Interest" };
   if (!out && /refund|reversal|\brev\b/i.test(text)) return { mode: "income", category: "Refund received" };
   return { mode: out ? "expense" : "income" };

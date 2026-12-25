@@ -118,12 +118,12 @@ export function saysNew(words: string, lines: SavedLine[], told: number[] = []):
 
 // ── Figures ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const SCALE: Record<string, number> = { k: 1e3, velu: 1e3, vela: 1e3, veyyi: 1e3, thousand: 1e3, lakh: 1e5, lakhs: 1e5, laksha: 1e5, lakshalu: 1e5, lakshala: 1e5, l: 1e5, crore: 1e7, crores: 1e7, cr: 1e7, kotlu: 1e7, koti: 1e7 };
+const SCALE: Record<string, number> = { hundred: 100, hundreds: 100, vanda: 100, vandalu: 100, vandala: 100, k: 1e3, velu: 1e3, vela: 1e3, veyyi: 1e3, thousand: 1e3, lakh: 1e5, lakhs: 1e5, laksha: 1e5, lakshalu: 1e5, lakshala: 1e5, l: 1e5, crore: 1e7, crores: 1e7, cr: 1e7, kotlu: 1e7, koti: 1e7 };
 
 /** The amounts of money in a text: "₹2,12,000", "Rs 350", "2.1 lakhs". Days, counts and percentages are none. */
 export function figuresIn(text: string): number[] {
   const out: number[] = [];
-  const re = /(₹|\brs\.?\s?)?\s?(\d[\d,]*(?:\.\d+)?)\s?(%|k\b|l\b|cr\b|velu|vela|veyyi|thousand|lakshalu|lakshala|laksha|lakhs?|crores?|kotlu|koti|rupa\w*|rupees?|rs\b)?/gi;
+  const re = /(₹|\brs\.?\s?)?\s?(\d[\d,]*(?:\.\d+)?)\s?(%|k\b|l\b|cr\b|hundreds?\b|vanda(?:lu|la)?\b|velu|vela|veyyi|thousand|lakshalu|lakshala|laksha|lakhs?|crores?|kotlu|koti|rupa\w*|rupees?|rs\b)?/gi;
   for (const m of text.matchAll(re)) {
     const n = Number(m[2].replace(/,/g, "")), unit = (m[3] ?? "").toLowerCase();
     if (!Number.isFinite(n) || unit === "%" || (!m[1] && !unit)) continue;
@@ -134,7 +134,7 @@ export function figuresIn(text: string): number[] {
 
 /** Every number of a sentence, as somebody types it who means money: "petrol 500", "1,200/-", "2.5k", "2 lakhs". */
 export function amountsSaid(text: string): number[] {
-  return [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(k\b|l\b|cr\b|velu|vela|veyyi|thousand|lakshalu|lakshala|laksha|lakhs?|crores?|kotlu|koti)?/gi)]
+  return [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(k\b|l\b|cr\b|hundreds?\b|vanda(?:lu|la)?\b|velu|vela|veyyi|thousand|lakshalu|lakshala|laksha|lakhs?|crores?|kotlu|koti)?/gi)]
     .map((m) => Math.round(Number(m[1].replace(/,/g, "")) * (SCALE[(m[2] ?? "").toLowerCase()] ?? 1) * 100) / 100).filter((n) => Number.isFinite(n));
 }
 

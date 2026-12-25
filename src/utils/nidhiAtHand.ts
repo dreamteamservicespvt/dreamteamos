@@ -75,6 +75,8 @@ const TO_US = / (paid|gave|sent) (me|us|naa?ku|maa?ku) /, WHO_PAID = / (\S+) (?:
 const SPEAKER = new Set("nenu memu i we have just today ivala ninna yesterday monna cash upi and".split(" "));
 /** "Petrol 5l" is five litres and not five lakhs. */
 const LITRES = /\d\s?l\b/i, LIQUID = /\b(petrol|diesel|milk|palu|paalu|water|neeru|neellu|oil|nune|noone|paint|sanitizer|phenyl)\b/;
+/** Part of an amount in words, beside the figure that was read: "laksha 50 velu" is no 50,000, "veyyi 500" no 500. And an amount for each of several. */
+const UNREAD = /\b(vanda(l[ua])?|hundreds?|veyyi|vel[ua]|thousands?|laksha(lu|la)?|lakhs?|crores?|kotlu|muppaa?vu|takkuva|thakkuva|aida+ru|okk?okk\w*|each)\b/;
 const BY_PHONE = /\b(upi|phone ?pe|g ?pay|google pay|paytm)\b/;
 /** Words that carry the sentence and say nothing about what it was for. */
 const CARRIES = new Set(`ki ke ku kosam lo loki nunchi nundi tho to from for on of at by in the a an and rs rupees rupayalu rupayala inr only just nenu memu naa maa mana meeru andi garu please plz add save chey cheyyi cheyyandi chesey rasey raasey raayi
@@ -87,9 +89,9 @@ const CARRIES = new Set(`ki ke ku kosam lo loki nunchi nundi tho to from for on 
  */
 export function draftOfWords(typed: string, book: DraftBook): Draft | null {
   const words = hasTelugu(typed) ? tenglish(typed) : typed, amounts = amountsSaid(words);
-  let said = ` ${plain(words.replace(/(\d[\d,]*(?:\.\d+)?)\s?(\/-|k\b|l\b|cr\b|velu|vela|veyyi|thousand|lakshalu|lakshala|laksha|lakhs?|crores?|kotlu|koti)?/gi, " "))} `;
+  let said = ` ${plain(words.replace(/(\d[\d,]*(?:\.\d+)?)\s?(\/-|k\b|l\b|cr\b|hundreds?\b|vanda(?:lu|la)?\b|velu|vela|veyyi|thousand|lakshalu|lakshala|laksha|lakhs?|crores?|kotlu|koti)?/gi, " "))} `;
   if (amounts.length !== 1 || /\?/.test(words) || said.split(" ").length > 14 || NO.test(said) || ASKS.test(said) || NOT_PLAIN.test(said)) return null;
-  if (LITRES.test(words) && LIQUID.test(said)) return null;
+  if (UNREAD.test(said) || (LITRES.test(words) && LIQUID.test(said))) return null;
   const take = (what: RegExp) => { const there = what.test(said); if (there) said = said.replace(what, " "); return there; };
 
   // Its account: "cash" wherever it stands; another one only where nothing else can be meant ("nova lo", or at the end), since people have such names, too.
