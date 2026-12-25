@@ -83,7 +83,7 @@ app, at, who); whether it agrees is worked out each time. **The statement is rea
 password never kept.** The reader knows no bank by name; it trusts the running balance. A scanned PDF cannot be read and says so.
 
 **Usual bills (2026-12-22).** A second payment within 5 days before the next month's usual day is the next month's (`monthsPaid`: rent of the 1st paid on the 30th). `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
-alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`billsAside` on an account, "2026-12|Rent|office rent": only the admins can read those; `api/money` reads it too).
+alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`billsAside` on an account, "2026-12|Rent|office rent": only the admins can read those; `api/money` reads it too) and for that month alone: the next month asks again (`everAside`, given to `billsDue` / `billsAhead`).
 
 **Offline.** An entry saved without internet is on the phone at once and goes up later (`sendOrKeep`); the page says so. Its news is written into
 `localStorage` `dts.money.outbox` BEFORE the entry is sent (`holdMoneyNews`; somebody who saves and closes the app has still told the others), goes out
@@ -176,7 +176,7 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **The reader is on the phone** (`services/pageReader`: PP-OCRv5 mobile, Apache-2.0, with `onnxruntime-web`, in a worker; `public/dts-money/read/2`, fetched at the first photo, worker cache `dts-money-read`). **Never sent to Google or Cloudinary**; the free Gemini keys let Google
   use what they get. A UPI QR in the photo is read as such (where the browser can). `/assets/ort-wasm*` (12 MB) is left to the browser's own store, so a new version of the app does not fetch it again.
 - **The photo is kept with it** (at most 4, made small), a CVV in it covered first; `RubOut`: anything can be rubbed out by finger, and that picture is the one kept. A card's back (or an American Express) on which nothing is surely the CVV (`secretsIn`), or a photo that could not be read, is **not saved by itself**: the form opens and asks to look (`cvvMayShow`). After a change here LOOK at a kept photo of a card held sideways: "The CVV is covered" was once said and not true.
-- **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out"), also with the digits right behind the word ("cvv123"), before it ("482113 is your OTP") or alone on the next line (`withoutSecrets`: every raw text goes through it before it is shown or kept).
+- **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out"), also with the digits right behind the word ("cvv123"), before it ("482113 is your OTP") or alone on the next line (`withoutSecrets`: every raw text goes through it before it is shown or kept). Only a line that says so itself ("… is my PIN") lets the next line pass unlooked at; where it is not clear which side holds the secret, both go.
 - **One account, not two people's (2026-12-26):** without a number on both photos another name or another IFSC is another account (`sameThing`); a number and an IFSC that come from different photos without a name that agrees are asked about.
 - **Changed on another phone while its form was open:** Save says so first; the second Save is somebody's choice.
 - **Out:** a tap copies a line, "Copy all" and Share give a ready text (never a card's number), a UPI QR with an amount (`upi://pay`). The most used stand first. A secret leaves the clipboard after 60 s only while the app stayed in front: a page may
@@ -249,6 +249,8 @@ Tiles under the accounts, in both apps (My details only in DTS Money); each open
 - **Read through with fresh eyes (2026-12-25, late night; test `moneyReadThroughDec25`):** a name's key keeps its **vowel signs** (`\p{M}`, in every `nameKey` / `flat`: without it two Telugu names were one person). An entry the
   server has not answered yet is `pending` and stands first in its day (`moneyBook.lastWritten`, the one order inside a day; `createdAtSec` stays 0, the "seen" clock counts with it). "Spent using ATM/Debit card" is an expense, not cash taken out
   (`bankMessage.isCash`). A loan of an **archived account** stays in it when it is corrected. The report says what was **lent or came back** (`MoneyReport.lent`), or its accounts and boxes do not add up; a full page draws its lines closer. The eye covers Nidhi's bar too. The pad shows + − × at once.
+- **The third reading (2026-12-26):** what is read once for a list or a balance (`moneyAuto.fetchSoldLeads`, `fetchAutoRecords`) comes from the server or not at all (`getDocsFromServer`): the phone's own copy is a part, and "Everybody has paid" was wrong.
+  A bank message that is paid and names the next date too is paid (`bankMessage.NEXT_ONE`); a charge or a cash-back counts when it is the only figure (`NEVER_THIS`).
 - **Less to look at (2026-12-25, night):** the form shows "+ Other" only behind "More", so "Paid from" stays in sight above the number pad; what is added in the form has **Undo** in its message (`takeBack`; a correction has none); Settings → Notifications is one row
   ("Everything" / "3 of 6") that unfolds the switches (`rings`); the "Hey <name>" bubble comes on one visit only (`herName.heyShown`; teaching stays in her menu); the line just added rolls clear of the message over the buttons (`TodayCard`, `scroll-margin` in `days.css`).
 - **Calendar** (`CalendarSheet`, `days.css` `dy-*`): from the Today card, or a tap on one of its seven days. A month with each day's money out, darker = more, a green dot = money in; the chosen day's entries, and "+" to add for that day. Never a scolding for an empty day; a Sunday without an entry neither breaks nor counts in the row.
@@ -269,7 +271,8 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
   instructions and tools are locked into the key). Breaks of the line are picked up again; what is said meanwhile is kept and sent.
 - *typed or a picture*: our server asks Google (`nidhiBrain.answer`; the fastest models first, a slow one gets company), she writes back.
 - *voice note*: when the line cannot be opened (free talks used up, a poor connection), what is said goes to the server as one recording.
-- and with nobody at Google to be reached, a plain sentence ("petrol 500 cash") is read by the app itself (`nidhiAtHand.draftOfWords`), also without internet.
+- and with nobody at Google to be reached, a plain sentence ("petrol 500 cash") is read by the app itself (`nidhiAtHand.draftOfWords`), also without internet. **What may be money in or money out ("Ramesh paid 500", "interest 300") is not guessed:** null, and she says how to go on.
+- Her room closed, or another app opened, in the middle of a voice note: `end()`, not `stop()`: it goes to her, and waits as a draft.
 
 **Keep:**
 1. **She never saves by saying so.** What she understood is a draft on the screen (`nidhiDrafts`: made safe, what nobody said is dotted). Only `write()`

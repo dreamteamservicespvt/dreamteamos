@@ -74,29 +74,32 @@ export const asideKey = (month: string, bill: string): string => `${month}|${bil
 /** Which bills were put aside for this month, whichever account it was written on. */
 export function billsAside(accounts: { billsAside?: string[] }[], month: string): string[] {
   const start = asideKey(month, "");
-  return accounts.flatMap((a) => a.billsAside ?? []).filter((k) => k.startsWith(start)).map((k) => k.slice(start.length));
+  return everAside(accounts).filter((k) => k.startsWith(start)).map((k) => k.slice(start.length));
 }
+/** The same of every month, as they are kept: a bill nobody paid in November because it was put aside is asked for in December all the same. */
+export const everAside = (accounts: { billsAside?: string[] }[]): string[] => accounts.flatMap((a) => a.billsAside ?? []);
 
 /** From which day the entries are needed to answer `billsDue` on `today`. */
 export const billsFrom = (today: string): string => `${monthsFrom(today.slice(0, 7), -3)}-01`;
 
 /**
  * The bills that are due about now and not in the book yet this month, the earliest first. `since` = the day the book is counted from: a bill of
- * an earlier day was paid out of the balance typed on that day, and adding it now would take it off twice.
+ * an earlier day was paid out of the balance typed on that day, and adding it now would take it off twice. `ever`: `everAside`.
  */
-export const billsDue = (entries: MoneyEntry[], today: string, since = ""): Bill[] =>
-  billsOf(entries, today.slice(0, 7), (day) => Number(today.slice(8)) >= Number(day.slice(8)) - DAYS_BEFORE && day >= since);
+export const billsDue = (entries: MoneyEntry[], today: string, since = "", ever: string[] = []): Bill[] =>
+  billsOf(entries, today.slice(0, 7), (day) => Number(today.slice(8)) >= Number(day.slice(8)) - DAYS_BEFORE && day >= since, ever);
 
 export interface ComingBill extends Bill { /** Its day is over and it is not in the book. */ late: boolean; /** It belongs to next month: nothing to add yet. */ next: boolean }
 
 /**
  * The usual bills of the coming days (2026-12-25), the ones of this month that are still open first, whenever their day was. Next month's are worked out as
- * they will be then: what is open now is taken as paid on its day; what was put aside this month is not.
+ * they will be then: what is open now is taken as paid on its day; what was put aside this month (`aside`) comes again then.
  */
-export function billsAhead(entries: MoneyEntry[], today: string, until: string, since = "", aside: string[] = []): ComingBill[] {
+export function billsAhead(entries: MoneyEntry[], today: string, until: string, since = "", aside: string[] = [], ever: string[] = []): ComingBill[] {
   const month = today.slice(0, 7), next = monthsFrom(month, 1);
-  const open = billsOf(entries, month, (day) => day >= since).filter((b) => !aside.includes(b.key));
-  const then = until.slice(0, 7) > month ? billsOf([...entries, ...open.map((b) => ({ ...b.last, date: b.day, description: b.title }))], next, (day) => day <= until) : [];
+  const all = [...ever, ...aside.map((k) => asideKey(month, k))];
+  const open = billsOf(entries, month, (day) => day >= since, all).filter((b) => !aside.includes(b.key));
+  const then = until.slice(0, 7) > month ? billsOf([...entries, ...open.map((b) => ({ ...b.last, date: b.day, description: b.title }))], next, (day) => day <= until, all) : [];
   return [...open.filter((b) => b.day <= until).map((b) => ({ ...b, late: b.day < today, next: false })), ...then.map((b) => ({ ...b, late: false, next: true }))];
 }
 
@@ -117,7 +120,7 @@ function monthsPaid(list: MoneyEntry[], usual: number): Map<MoneyEntry, string> 
 }
 
 /** The bills of one month that are not in the book yet, those whose usual day is `wanted`. */
-function billsOf(entries: MoneyEntry[], month: string, wanted: (day: string) => boolean): Bill[] {
+function billsOf(entries: MoneyEntry[], month: string, wanted: (day: string) => boolean, ever: string[]): Bill[] {
   const earlier = [1, 2, 3].map((n) => monthsFrom(month, -n));
   const groups = new Map<string, MoneyEntry[]>();
   for (const e of entries) {
@@ -132,7 +135,9 @@ function billsOf(entries: MoneyEntry[], month: string, wanted: (day: string) => 
     if (paidFor.includes(month) || list.some((e) => e.date.startsWith(month))) continue;
     const months = earlier.filter((m) => paidFor.includes(m));
     const often = Math.max(...months.map((m) => list.filter((e) => e.date.startsWith(m)).length));
-    const known = MONTHLY.has(list[0].category) ? months[0] === earlier[0] : months.length >= 2;
+    // The month before; when it was put aside then, the one before that.
+    const newest = earlier.find((m) => months.includes(m) || !ever.includes(asideKey(m, key)));
+    const known = MONTHLY.has(list[0].category) ? months.length > 0 && months[0] === newest : months.length >= 2;
     if (!known || often > 2) continue;
     const last = list.reduce((a, b) => (b.date > a.date ? b : a));
     const usual = Math.min(middle, daysIn(month));

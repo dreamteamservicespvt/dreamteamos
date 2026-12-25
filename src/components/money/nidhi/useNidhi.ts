@@ -95,7 +95,7 @@ export function useNidhi(given: {
   }, [over]);
   useEffect(() => {
     const away = () => {
-      if (document.visibilityState === "hidden") { if (Date.now() > choosing.current) hers.current?.stop(); }
+      if (document.visibilityState === "hidden") { if (Date.now() > choosing.current) hers.current?.end(); }
       // Back from the camera, and the talk goes on: the phone had let go of the screen.
       else if ("talk" in document.documentElement.dataset) awake(true);
     };
@@ -127,7 +127,7 @@ export function useNidhi(given: {
     enter(later);
     hers.current?.prepare();
   }, [locked, later, enter]);
-  const close = useCallback(() => { hers.current?.stop(); setRoom(null); }, []);
+  const close = useCallback(() => { hers.current?.end(); setRoom(null); }, []);
   /** Choosing a photo in the middle of a talk: she does not listen to the camera's click, and does not hang up either. */
   const choose = useCallback((busy: boolean) => {
     choosing.current = busy ? Date.now() + CHOOSING_MS : 0;

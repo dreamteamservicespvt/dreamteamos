@@ -103,6 +103,15 @@ describe("the bills to come", () => {
   it("put aside this month, it is not said; before the book began neither", () => {
     expect(billsAhead(book, "2026-12-25", "2027-01-24", "2026-12-20", ["Internet & phone|airtel"]).map((b) => b.title)).toEqual(["Flowers"]);
   });
+  it("not this month is this month only: the next one is asked for, also after several", () => {
+    const rent = [book[0]], dec = "2026-12|Rent|office rent", jan = "2027-01|Rent|office rent";
+    expect(billsDue(rent, "2027-01-05")).toEqual([]); // nobody said why December has none
+    expect(billsDue(rent, "2027-01-05", "", [dec]).map((b) => b.title)).toEqual(["Office rent Jan"]);
+    expect(billsDue(rent, "2027-02-05", "", [dec])).toEqual([]);
+    expect(billsDue(rent, "2027-02-05", "", [dec, jan]).map((b) => b.title)).toEqual(["Office rent Feb"]);
+    expect(billsAhead(rent, "2026-12-25", "2027-01-24", "", ["Rent|office rent"], [dec]).map((b) => [b.title, b.next])).toEqual([["Office rent Jan", true]]);
+    expect(billsDue([], "2027-01-05", "", [dec])).toEqual([]);
+  });
   it("the offer on the page is as before: from three days ahead", () => {
     expect(billsDue(book, "2026-12-24").map((b) => b.title)).toEqual(["Office rent Dec"]);
     expect(billsDue(book, "2026-12-25").map((b) => b.title)).toEqual(["Office rent Dec", "Airtel"]);

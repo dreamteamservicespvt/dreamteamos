@@ -177,6 +177,11 @@ describe("figures", () => {
     expect(card).toMatchObject({ before: { value: 20_000, pct: 113 } }); // 10 – 23 Nov: the 9,000 of the 28th is later
     expect(String(tell.spent)).toContain("₹42,580");
   });
+  it("on the last day of a long month, the days before it are not counted into it", () => {
+    const row = (date: string, amount: number) => ({ ...ledger.find((l) => l.kind === "expense")!, key: `expense#${date}`, date, amount });
+    const { card } = lookUp({ about: "spent", period: "this_month" }, { ...look, today: "2027-01-09", ledger: [row("2026-11-12", 100), row("2026-12-10", 900), row("2027-01-02", 100)] });
+    expect(card).toMatchObject({ value: 1000, before: { value: 100, pct: 900 } });
+  });
   it("gives the balances of the accounts", () => {
     const { card } = lookUp({ about: "balance" }, look);
     expect(card).toMatchObject({ value: 100_000 + 20_000 + 5000 + 3000 + 60_000 - 41_000 - 20_000 - 9000 - 500 - 1080 });

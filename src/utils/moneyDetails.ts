@@ -223,29 +223,39 @@ function lengthOf(word: string, keyword: string): (digits: string) => boolean {
 }
 /** "… is your", "… = ", "… as the": what stands before these words is the value itself. */
 const SAYS = /(?:\b(?:is|as|was)\b|=)\s*(?:(?:my|your|the|our|a)\b)?[^\d]{0,24}$/i;
+/** One word that could be a password: a digit or a sign in it. */
+const SHAPED = /^\S*[\d@#$!%&]\S*$/, UPI_LIKE = /^[\w.-]+@[a-z]+$/i;
 /**
  * The front of a line whose secret stands BEFORE its word ("482113 is your OTP", "Exp 08/29 123 CVV"), without it. A date, a card's or an
- * account's number stays. Where the value stands behind the word as well as in front, only what touches the word goes.
+ * account's number stays. Where the value stands behind the word as well as in front, only what touches the word goes. `sure`: the line itself says that
+ * this was the value ("is my", "="); without it the next line is still looked at, since a lone number in front may be something else ("Card ending 1111 CVV").
  */
-function withoutValueBefore(before: string, word: string, fits: (digits: string) => boolean, behind: boolean): string {
-  if (word === "password") return SAYS.test(before) || (!behind && /^\s*\S*[\d@#$!%&]\S*[\s:–-]*$/.test(before)) ? "" : before;
-  let cut = false;
+function withoutValueBefore(before: string, word: string, fits: (digits: string) => boolean, behind: boolean): { left: string; sure: boolean } {
+  if (word === "password") {
+    if (SAYS.test(before)) return { left: "", sure: true };
+    const only = tidy(before);
+    if (SHAPED.test(only) && !(behind && UPI_LIKE.test(only))) return { left: "", sure: false };
+    return { left: behind ? before : before.replace(/(^|\s)\S*[\d@#$!%&]\S*[\s:–-]*$/, "$1"), sure: false };
+  }
+  let cut = false, sure = false;
   const left = before.replace(/\d{1,2}\s?\/\s?\d{2,4}|\d+(?:[ -]\d+)*/g, (run: string, at: number) => {
     if (run.includes("/")) return run;
     const next = before.slice(at + run.length), touches = /^[^\dA-Za-z]*$/.test(next) || SAYS.test(next);
     // An address's PIN code may stand right before "ATM PIN 4821".
     if (behind && (!touches || (word === "PIN" && run.length > 5 && !SAYS.test(next)))) return run;
-    if (fits(run)) { cut = true; return ""; }
+    if (fits(run)) { cut = true; sure ||= SAYS.test(next); return ""; }
     // Behind other digits: "4111 1111 1111 1111 123 CVV".
     const last = /^(.*\d)[ -](\d+)$/.exec(run);
     if (!last || !touches || !fits(last[2])) return run;
-    const front = last[1].replace(/\D/g, "");
-    if (front.length + last[2].length > 8 && !isCardNumber(front)) return run;
-    if (isCardNumber(run.replace(/\D/g, ""))) return run;
-    cut = true;
+    const front = last[1].replace(/\D/g, ""), whole = front + last[2];
+    // Longer than a phone number, it is a card's or an account's with the secret behind it, also when one digit was misread.
+    if (whole.length > 8 && front.length < 14 && !isCardNumber(front)) return run;
+    // A card's own last four. Nineteen digits that happen to add up are a card of sixteen and its CVV.
+    if (isCardNumber(whole) && (whole.length === 15 || whole.length === 16 || (front.length < 14 && !isCardNumber(front)))) return run;
+    cut = true; sure ||= SAYS.test(next);
     return last[1];
   });
-  return cut ? left.replace(/(?:^|\s)[^\w\s]*\s*(?:is|as|was)\b[^\d]*$/i, "") : before;
+  return { left: cut ? left.replace(/(?:^|\s)[^\w\s]*\s*(?:is|as|was)\b[^\d]*$/i, "") : before, sure };
 }
 /** The lines of a text without what is never kept, wherever its value stands: behind the word, before it, or alone on the next line. Only the secret goes: "Exp 08/29 CVV 123" still says until when the card is good. */
 export function withoutSecrets(raw: string): { lines: string[]; leftOut: string[] } {
@@ -260,11 +270,12 @@ export function withoutSecrets(raw: string): { lines: string[]; leftOut: string[
     const at = SECRET.exec(line);
     if (!at) continue;
     const word = neverKept(at[0]) ?? said, digits = lengthOf(word, at[0]);
-    const value = line.slice(at.index + at[0].length).replace(/^\W*(?:is\b)?\W*/i, ""), before = line.slice(0, at.index);
-    const behind = word === "password" ? !!tidy(value) : digits(/^\d+(?:[ -]\d+)*/.exec(value)?.[0] ?? "");
-    const front = withoutValueBefore(before, word, digits, behind);
-    if (!behind && front === before) below = { word, fits: word === "password" ? (s) => /^\S+$/.test(s) && !isLabel(s) : digits };
-    if (tidy(front)) lines.push(front);
+    const rest = line.slice(at.index + at[0].length), value = rest.replace(/^\W*(?:is\b)?\W*/i, ""), before = line.slice(0, at.index), words = tidy(value);
+    // "Password: abc" has it behind the word; "abc@123 password for net banking" does not.
+    const behind = word === "password" ? !!words && (/^\s*(?:[:=]|is\b)/i.test(rest) || SHAPED.test(rest.trim())) : digits(/^\d+(?:[ -]\d+)*/.exec(value)?.[0] ?? "");
+    const { left, sure } = withoutValueBefore(before, word, digits, behind);
+    if (!behind && !sure) below = { word, fits: word === "password" ? (s) => /^\S+$/.test(s) && !isLabel(s) && (!words || (SHAPED.test(s) && !/^[A-Z]{4}0[A-Z\d]{6}$/i.test(s))) : digits };
+    if (tidy(left)) lines.push(left);
   }
   return { lines, leftOut };
 }

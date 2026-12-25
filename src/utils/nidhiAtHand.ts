@@ -67,7 +67,14 @@ const dayBack = (today: string, n: number): string => new Date(Date.parse(`${tod
 
 const CAME = /\b(vach(ay|aay|ch)\w*|vach(i|ai|aai|indi|indhi|innayi)|vachesay\w*|vachesindi|received|recieved|credited|ich+a+du|ich+a+ru|ich+indi|ichesadu|ichesaru|vesadu|vesaru|pampadu|pamparu|pampinaru|kattadu|kattaru)\b/;
 /** Between two of our own accounts, borrowed money, a salary, a cash-back, something for later: each has a rule of its own, and needs a mind or the form. */
-const NOT_PLAIN = /\b(transfer\w*|withdr[ae]w\w*|deposit\w*|th?ee?s(anu|a|ukunna\w*)|moved?|marchanu|atm|appu|loan|emi|salary|salaries|jeetham|jeetalu|cash ?back|refund|repu|ellundi|tomorrow|gurthu\w*|remind\w*|undo|delete|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/;
+const NOT_PLAIN = /\b(transfer\w*|withdr[ae]w\w*|deposit\w*|th?ee?s(anu|a|ukunna\w*)|moved?|marchanu|atm|appu|loan|emi|salary|salaries|jeetham|jeetalu|cash ?back|refund|repu|ellundi|tomorrow|gurthu\w*|remind\w*|undo|delete|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(poyina|gata|last) (nela|month|varam|week))\b/;
+/** Money that comes in by nature, said without a word of coming or going: which of the two it was, only the person knows. */
+const EITHER = /\b(income(?! tax)|interest|vaddi|commission|sales?)\b/, WENT = /\b(paid|gave|sent|spent|kat+(a|anu|esanu)|ich+a(nu)?|ichesanu)\b/;
+/** "Ramesh paid me 500" came in; "Ramesh paid 500" may be either. "Petrol paid 500" names nobody. */
+const TO_US = / (paid|gave|sent) (me|us|naa?ku|maa?ku) /, WHO_PAID = / (\S+) (?:paid|gave|sent) (?:rs )?\d/;
+const SPEAKER = new Set("nenu memu i we have just today ivala ninna yesterday monna cash upi and".split(" "));
+/** "Petrol 5l" is five litres and not five lakhs. */
+const LITRES = /\d\s?l\b/i, LIQUID = /\b(petrol|diesel|milk|palu|paalu|water|neeru|neellu|oil|nune|noone|paint|sanitizer|phenyl)\b/;
 const BY_PHONE = /\b(upi|phone ?pe|g ?pay|google pay|paytm)\b/;
 /** Words that carry the sentence and say nothing about what it was for. */
 const CARRIES = new Set(`ki ke ku kosam lo loki nunchi nundi tho to from for on of at by in the a an and rs rupees rupayalu rupayala inr only just nenu memu naa maa mana meeru andi garu please plz add save chey cheyyi cheyyandi chesey rasey raasey raayi
@@ -82,6 +89,7 @@ export function draftOfWords(typed: string, book: DraftBook): Draft | null {
   const words = hasTelugu(typed) ? tenglish(typed) : typed, amounts = amountsSaid(words);
   let said = ` ${plain(words.replace(/(\d[\d,]*(?:\.\d+)?)\s?(\/-|k\b|l\b|cr\b|velu|vela|veyyi|thousand|lakshalu|lakshala|laksha|lakhs?|crores?|kotlu|koti)?/gi, " "))} `;
   if (amounts.length !== 1 || /\?/.test(words) || said.split(" ").length > 14 || NO.test(said) || ASKS.test(said) || NOT_PLAIN.test(said)) return null;
+  if (LITRES.test(words) && LIQUID.test(said)) return null;
   const take = (what: RegExp) => { const there = what.test(said); if (there) said = said.replace(what, " "); return there; };
 
   // Its account: "cash" wherever it stands; another one only where nothing else can be meant ("nova lo", or at the end), since people have such names, too.
@@ -94,8 +102,12 @@ export function draftOfWords(typed: string, book: DraftBook): Draft | null {
   account ??= cash ? accountNamed("cash", book.accounts) : undefined;
   if ((phone || bank) && account?.kind === "cash") return null;
 
-  const income = CAME.test(said), date = /\bmonna\b/.test(said) ? dayBack(book.today, 2) : /\b(ninna|yesterday)\b/.test(said) ? dayBack(book.today, 1) : book.today;
-  const about = said.split(" ").filter((w) => w && !CARRIES.has(w)).join(" ");
+  const before2 = take(/\b(the )?day before (yesterday|ninna)\b/), got = /\bgot\b/.test(said), spoken = ` ${plain(words)} `;
+  if (got && !/\b(from|nunchi|nundi)\b/.test(` ${plain(typed)} ${spoken}`)) return null; // "got tea 20": bought, or given?
+  const income = CAME.test(said) || got || TO_US.test(spoken), payer = income ? undefined : WHO_PAID.exec(spoken)?.[1];
+  if (!income && ((EITHER.test(said) && !WENT.test(said)) || (payer && !SPEAKER.has(payer) && !EITHER.test(payer) && !onlyEveryday(payer)))) return null;
+  const date = before2 || /\bmonna\b/.test(said) ? dayBack(book.today, 2) : /\b(ninna|yesterday)\b/.test(said) ? dayBack(book.today, 1) : book.today;
+  const about = said.split(" ").filter((w) => w && !CARRIES.has(w) && !(income && /^(me|us|naa?ku|maa?ku)$/.test(w))).join(" ");
   // Nobody knows what it was for, or it is a whole story.
   if (!about || about.split(" ").length > 6) return null;
   const { drafts, refused } = readDrafts([{

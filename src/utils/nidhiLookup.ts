@@ -240,7 +240,7 @@ export function lookUp(raw: unknown, book: LookBook): Answer {
     const until = span.to < book.today ? span.to : book.today;
     const length = Math.round((at(until).getTime() - at(span.from).getTime()) / 86_400_000) + 1;
     const then = o.period === "this_month" || o.period === undefined
-      ? (() => { const f = spanOf("last_month", book.today)!.from; return { from: f, to: plus(f, length - 1) }; })()
+      ? (() => { const m = spanOf("last_month", book.today)!, to = plus(m.from, length - 1); return { from: m.from, to: to < m.to ? to : m.to }; })()
       : { from: plus(span.from, -length), to: plus(span.from, -1) };
     if (length > 0 && start && then.from >= start) {
       const was = ledgerTotals(within(then))[side];

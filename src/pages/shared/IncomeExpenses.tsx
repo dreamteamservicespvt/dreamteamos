@@ -84,7 +84,7 @@ import {
 } from "@/utils/moneyAccounts";
 import { checksDue, checkState } from "@/utils/moneyCheck";
 import { budgetRows, budgetWords, crossed, levelEvent, levelsOf, type Level } from "@/utils/moneyLimits";
-import { billsAhead, billsDue, billsSum, type Bill } from "@/utils/moneyRepeat";
+import { billsAhead, billsDue, billsSum, everAside, type Bill } from "@/utils/moneyRepeat";
 import { reportOf } from "@/utils/moneyReport";
 import { downloadText } from "@/utils/salaryPayout";
 import { pendingSales } from "@/utils/salePayments";
@@ -304,7 +304,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const categoryOf = useCallback((k: MoneyKind, party: string | null | undefined) => categoryOfParty(entries, k, party), [entries]);
   const balances = useMemo(() => new Map([...accountFigures(accounts, ledger)].map(([id, f]) => [id, f.balance])), [accounts, ledger]);
 
-  const exportCsv = () => downloadText(`dts-money-${(search.trim() ? `search ${search}` : periodLabel(period)).replace(/[^\w]+/g, "-").toLowerCase()}.csv`, ledgerCsv(shown, accountName));
+  const exportCsv = () => downloadText(`dts-money-${(only ? only.title : search.trim() ? `search ${search}` : periodLabel(period)).replace(/[^\w]+/g, "-").toLowerCase()}.csv`, ledgerCsv(shown, accountName));
 
   const add = (mode: SheetMode, start?: SheetStart) => setSheet({ id: ++openings.current, mode, start });
   const openTool = (name: NonNullable<typeof tool>["name"]) => setTool({ id: ++openings.current, name });
@@ -369,7 +369,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   // ── The tools ── what is coming, and the limits all four share
   const until = format(addDays(new Date(`${today}T00:00:00`), AHEAD_DAYS), "yyyy-MM-dd");
-  const comingBills = useMemo(() => billsAhead(entries, today, until, booksStart(accounts), billsHidden), [entries, today, until, accounts, billsHidden]);
+  const comingBills = useMemo(() => billsAhead(entries, today, until, booksStart(accounts), billsHidden, everAside(accounts)), [entries, today, until, accounts, billsHidden]);
   const comingReminders = useMemo(() => reminders.filter((r) => r.date <= until), [reminders, until]);
   const settings = useMoneySettings(isAdmin);
   /** A budget is for one pay month: the one that runs now, whatever the page shows. */
@@ -571,7 +571,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     lastPaid.current = Date.now();
     let known = entries, certain = true;
     try { known = (await bookSince(today, online)).records.entries; } catch { certain = false; }
-    const due = billsDue(known, today, booksStart(accounts)).filter((b) => keys.includes(b.key) && !billsHidden.includes(b.key));
+    const due = billsDue(known, today, booksStart(accounts), everAside(accounts)).filter((b) => keys.includes(b.key) && !billsHidden.includes(b.key));
     if (!due.length) return say("Nothing to add", keys.length > 1 ? "These bills are in the book already, or put aside for this month." : "This bill is in the book already, or put aside for this month.");
     const sureOnes: Draft[] = [], asks: Bill[] = [];
     for (const b of due) {

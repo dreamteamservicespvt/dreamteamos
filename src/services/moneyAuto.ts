@@ -1,4 +1,4 @@
-import { collection, getDocs, query, Timestamp, where, type Query, type QuerySnapshot } from "firebase/firestore";
+import { collection, getDocsFromServer, query, Timestamp, where, type Query, type QuerySnapshot } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { listenWithWord, type OnWord } from "@/services/moneyListen";
 import type { CommissionSettlement, Lead } from "@/types";
@@ -23,12 +23,13 @@ const paidSince = (name: "payroll_lines" | "commission_settlements", since: stri
 const soldSince = (since: string): Query => query(collection(db, "leads"), where("saleDone", "==", true), where("lastUpdated", ">=", startOf(since)));
 /** Until that index exists Firestore refuses the query above: then every lead with a sale. Dearer, never wrong. */
 const everySold = (): Query => query(collection(db, "leads"), where("saleDone", "==", true));
-/** Every lead with a sale, once, for what is still to be collected (an old balance is older than what the book listens to). Kept some minutes: the sheet is opened again and again. */
+/** Every lead with a sale, once, for what is still to be collected (an old balance is older than what the book listens to). Kept some minutes: the sheet is opened again and again.
+ *  From the server or not at all: without internet the phone's own copy is a part of them, and "Everybody has paid" would be wrong (2026-12-26). */
 let sold: { at: number; leads: Promise<Lead[]> } | null = null;
 const SOLD_STAYS_MS = 5 * 60_000;
 export function fetchSoldLeads(): Promise<Lead[]> {
   if (!sold || Date.now() - sold.at > SOLD_STAYS_MS) {
-    const now = { at: Date.now(), leads: getDocs(everySold()).then((snap) => rows<Lead>(snap)) };
+    const now = { at: Date.now(), leads: getDocsFromServer(everySold()).then((snap) => rows<Lead>(snap)) };
     sold = now;
     now.leads.catch(() => { if (sold === now) sold = null; });
   }
@@ -53,9 +54,9 @@ export function listenAutoRecords(since: string, onRecords: (part: Partial<AutoR
 /** The same, once: an account typed for an earlier day than the page listens from needs what moved since THAT day before it is saved. */
 export async function fetchAutoRecords(since: string): Promise<AutoRecords> {
   const [leads, payroll, settlements] = await Promise.all([
-    getDocs(soldSince(since)).catch((e) => { if (noIndex(e)) return getDocs(everySold()); throw e; }),
-    getDocs(paidSince("payroll_lines", since)),
-    getDocs(paidSince("commission_settlements", since)),
+    getDocsFromServer(soldSince(since)).catch((e) => { if (noIndex(e)) return getDocsFromServer(everySold()); throw e; }),
+    getDocsFromServer(paidSince("payroll_lines", since)),
+    getDocsFromServer(paidSince("commission_settlements", since)),
   ]);
   return { leads: rows<Lead>(leads), payroll: rows<PayrollLine>(payroll), settlements: rows<CommissionSettlement>(settlements) };
 }

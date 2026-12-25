@@ -237,7 +237,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 - 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,
   a calm Home (Today, one To do list, the tools), number pad with sums and earlier entries, Undo, calendar, an eye over the amounts, Budget, Coming up, Collect, Given and owed, one-page report,
   My details (sealed; a photo fills it in), a bank's message to an entry, notices that can be answered, "Hey Nidhi" (Android app 2.0). Nidhi answers with expressions, never a talking mouth (40 of 78 filmed).
-  Two read-throughs repaired 18 faults. Owner's rule: only features that are really used. **Not yet tried on a real phone:** passbook and card photos, a bank's own message, the notices' buttons.
+  Three read-throughs repaired 28 faults. Owner's rule: only features that are really used. **Not yet tried on a real phone:** passbook and card photos, a bank's own message, the notices' buttons.
 
 - 2026-12-24 (afternoon) — **Late Work** (`late-work.md` §9.27): every late day is one count, 3 warnings, then a Penalty Absent; "Waiting for client" stops the clock and gives the Team Lead
   the message; Team Lead / Tech Admin can forgive; websites and logos have a job card of their own. Trial to 31 Dec, real from 1 Jan. Owner to try: Orders → "Waiting for client" on one order
@@ -295,7 +295,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 384 files (2026-12-25 late night, in three shards beside a build: 6176 passed, 23 skipped; two AI-ads tests and one AI-ads file failed on the busy laptop and pass alone). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx vitest run` ✅ 392 files (2026-12-26, in three shards: 6,340 of 6,341 passed, the one timed out under load and passes alone). Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-24).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a

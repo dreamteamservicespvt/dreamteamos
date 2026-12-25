@@ -22,7 +22,7 @@ const engine = async () => {
   if (h.slow) await new Promise<void>((come) => { h.arrives = come; });
   const { nidhi } = h, note = (what: string) => { nidhi.did.push(what); };
   return { Room: () => null, remember: () => () => undefined, makeNidhi: () => ({
-    get: () => nidhi.state, watch: () => () => undefined, prepare: () => note("prepare"), stop: () => note("stop"),
+    get: () => nidhi.state, watch: () => () => undefined, prepare: () => note("prepare"), stop: () => note("stop"), end: () => note("end"),
     talk: () => { nidhi.state = { ...nidhi.state, mic: "on", line: "on" }; note("talk"); },
     mute: (on: boolean) => { nidhi.state = { ...nidhi.state, mic: on ? "muted" : "on" }; note(on ? "mute" : "unmute"); },
     here: () => undefined, // how long she waits for the camera: nidhiTalk
@@ -113,7 +113,7 @@ describe("Nidhi on the page", () => {
     look(true); act(() => { document.dispatchEvent(new Event("visibilitychange")); }); act(() => at.result.current.choose(false));
     expect(h.nidhi.did).toEqual(["talk", "mute", "unmute"]);
     look(false); act(() => { document.dispatchEvent(new Event("visibilitychange")); });
-    expect(h.nidhi.did.at(-1)).toBe("stop"); // without a photo it is over
+    expect(h.nidhi.did.at(-1)).toBe("end"); // without a photo it is over, and what was said goes to her
   });
   it("the lock closes: she stops at once", async () => {
     const at = page(); await start(at, "talk"); at.rerender(given({ locked: true })); expect(h.nidhi.did.at(-1)).toBe("stop");

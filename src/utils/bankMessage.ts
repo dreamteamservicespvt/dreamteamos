@@ -37,10 +37,17 @@ export const NOT_READ: Record<NotAMessage, string> = {
 const FIGURE = /(?:₹|\brs\b\.?|\brs(?=\d)|\binr\b)\s*[:.]?\s*(\d[\d,]*(?:\.\d{1,2})?)|\b(?:debited|credited)\s+(?:by|with|for)\s+(\d[\d,]*(?:\.\d{1,2})?)/gi;
 /** What stands just before a figure that is not the payment. */
 const NOT_THIS = /(bal(ance)?|avl|avbl|available|limit|lmt|due|charges?|fee|cashback|upto|up to)\b[^\d₹]{0,18}$/i;
+/** A bank's charge and a cash-back are the payment itself when no other figure is there. */
+const NEVER_THIS = /(bal(ance)?|avl|avbl|available|limit|lmt|due|upto|up to)\b[^\d₹]{0,18}$/i;
 const OUT = /\bdebited\b|\bsent\b|\bpaid\b|\bspent\b|\bwithdrawn\b|\bwithdrawal\b|\bwdl\b|\bdeducted\b|\bpurchase\b|\btransferred\b|\btransfer of\b|\bdr\b/i;
 const IN = /\bcredited\b|\breceived\b|\bdeposited\b|\brefund(ed)?\b|\breversed\b|\bpaid (to )?you\b|\bsent you\b|\bcr\b/i;
 /** From here on the bank only says what to do when it was somebody else. */
-const REST = /\b(?:if )?not (?:you|u|done|by you|initiated)\b|\bto (?:report|block|dispute)\b|\bcall\s+(?:us|\d)|\bsms\s+[a-z]|\b(?:never|do not|don'?t) share\b/i;
+const REST = /\b(?:if )?not (?:you|u|done|by you|initiated|requested)\b|\bto (?:report|block|dispute)\b|\bcall\s+(?:us|\d)|\bsms\s+[a-z]|\b(?:never|do not|don'?t) share\b/i;
+
+/** Not paid yet. */
+const AHEAD = /\bwill be\b|\brequest(?:ed|ing|s)?\b(?! id)|\b(?:is|amount|amt|total|min(?:imum)?) due\b|\bdue (?:on|date|by)\b|\boverdue\b|\bupcoming\b|\bscheduled\b|\bpre-?approved\b|\b(?:get|avail|apply)\b.{0,40}\bloan\b/i;
+/** "EMI of Rs 5,000 debited. Next EMI due on 05-01-27": the second sentence is about another month. */
+const NEXT_ONE = /(^|[.;,\n]\s*)(?:your |the )?next\b[^;\n]*/gi;
 
 /** Notes out of a machine or into it. "Spent using ATM/Debit Card" is a card in a shop, and money "withdrawn" from a wallet went to somebody. */
 const isCash = (s: string): boolean => /\bcash (?:withdraw|wdl|deposit)|\bcdm\b/i.test(s)
@@ -84,13 +91,18 @@ function dayIn(text: string, today: string): string {
 export function readBankMessage(raw: string, today: string): BankMessage | { not: NotAMessage } {
   const whole = raw.normalize("NFKC").replace(/\r/g, "").replace(/[ \t\u{A0}]+/gu, " ").trim().slice(0, 2_000);
   if (/\b(?:otp|one[- ]time (?:password|pin|code)|verification code|cvv)\b/i.test(whole.replace(/(?:never|do not|don'?t|not to) (?:share|disclose)[^.\n]*/gi, ""))) return { not: "otp" };
-  const text = whole.slice(0, Math.min(at(REST, whole), whole.length));
+  let text = whole.slice(0, Math.min(at(REST, whole), whole.length));
   const back = /\brefund(ed)?\b|\brevers(ed|al)\b/i.test(text);
   if (!back && /\bdeclined\b|\bfailed\b|\bunsuccessful\b|\bnot (?:been )?(?:processed|completed|successful)\b|\binsufficient\b/i.test(text)) return { not: "failed" };
-  if (/\bwill be\b|\brequest(?:ed|ing|s)?\b(?! id)|\b(?:is|amount|amt|total|min(?:imum)?) due\b|\bdue (?:on|date|by)\b|\boverdue\b|\bupcoming\b|\bscheduled\b|\bpre-?approved\b|\b(?:get|avail|apply)\b.{0,40}\bloan\b/i.test(text)) return { not: "ahead" };
+  if (AHEAD.test(text)) {
+    const now = text.replace(NEXT_ONE, "$1");
+    if (AHEAD.test(now) || !(OUT.test(now) || IN.test(now)) || now.search(FIGURE) < 0) return { not: "ahead" };
+    text = now;
+  }
   if (/\breceived\b.{0,60}\b(?:towards|for|on)\b.{0,20}\bcredit card\b/i.test(text)) return { not: "card" };
 
-  const figures = [...text.matchAll(FIGURE)].filter((m) => !NOT_THIS.test(text.slice(0, m.index))).map((m) => paise(m[1] ?? m[2])).filter((n) => n > 0);
+  const without = (words: RegExp) => [...text.matchAll(FIGURE)].filter((m) => !words.test(text.slice(0, m.index))).map((m) => paise(m[1] ?? m[2])).filter((n) => n > 0);
+  const plainly = without(NOT_THIS), figures = plainly.length > 0 ? plainly : without(NEVER_THIS);
   const o = at(OUT, text), i = at(IN, text);
   if (figures.length === 0 || (o === Infinity && i === Infinity)) return { not: "none" };
   // The bank names what happened to YOUR account first: "debited …; RAJU STORES credited". "Raju paid you" is the one place where the other comes first.

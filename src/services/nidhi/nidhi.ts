@@ -1191,9 +1191,10 @@ export class Nidhi {
   /** Somebody is at it without a word: they write, or choose a photo (`ms`: that takes a while). */
   here(ms = 0): void { this.heardAt = this.aliveAt = this.now() + ms; }
 
-  /** "End". What was said while the line was still being opened is not thrown away: it goes to her as a recording. */
+  /** "End", her room closed, another app opened. What was said into a note or while the line was still being opened is not thrown away: it goes to her as a recording. */
   end(): void {
-    if (this.s.line === "opening" && this.s.mic === "on" && this.rec.spoke) { this.asNote(); this.sendNote(); } else this.stop();
+    if (this.s.line === "opening" && this.s.mic === "on" && this.rec.spoke) this.asNote();
+    if (this.note && this.rec.spoke) this.sendNote(); else this.stop();
   }
   /** The microphone and the line go off; the conversation stays. */
   stop(): void {

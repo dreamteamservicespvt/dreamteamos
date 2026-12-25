@@ -38,6 +38,17 @@ describe("a bank's message", () => {
   it("two figures that both could be it: it says so", () => {
     expect(read("Rs 500 debited from A/c XX1234 on 24-12-26 towards bill of Rs 1500")).toMatchObject({ amount: 500, unsure: true });
   });
+  it("paid, and the next one is named as well: it is paid", () => {
+    expect(read("EMI of Rs 5,000 debited from A/c XX1234 on 24-12-26. Next EMI is due on 24-01-27.")).toMatchObject({ amount: 5000, out: true, date: "2026-12-24", unsure: false });
+    expect(read("Rs 199 debited from A/c XX1234 on 24-12-26 for NETFLIX. Next payment of Rs 249 will be debited on 24-01-27")).toMatchObject({ amount: 199, unsure: false });
+    expect(read("Rs 500 debited from A/c XX1234 on 24-12-26 to RAJU. If not requested, call 1800 111 109")).toMatchObject({ amount: 500, party: "Raju" });
+    expect(read("Your next EMI of Rs 5,000 will be debited from A/c XX1234 on 05-01-27")).toEqual({ not: "ahead" });
+  });
+  it("a bank's charge and a cash-back are payments of their own; beside a payment they are not", () => {
+    expect(read("Bank charges Rs 118 debited from A/c XX1234 on 24-12-26. Avl Bal Rs 12,000")).toMatchObject({ amount: 118, out: true, unsure: false });
+    expect(read("Cashback of Rs 50 credited to your A/c XX1234 on 24-12-26")).toMatchObject({ amount: 50, out: false });
+    expect(read("Rs 500 debited from A/c XX1234 on 24-12-26 to RAJU. Charges Rs 5")).toMatchObject({ amount: 500, unsure: false });
+  });
   it("a day to come, or from years ago, is not taken; then it is today", () => {
     expect(read("Rs 500 debited from A/c XX1234 on 24-12-27 to RAJU")).toMatchObject({ date: TODAY, dated: false });
   });

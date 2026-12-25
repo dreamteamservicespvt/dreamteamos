@@ -78,6 +78,20 @@ describe("never kept", () => {
     expect(left("123 CVV 4821 ATM PIN")).toEqual(["", "CVV"]);
     expect(left("Secret@12 is my password")).toEqual(["", "password"]);
     expect(left("CVV (3 digits)\n123\nRavi")).toEqual(["Ravi", "CVV"]);
+    // A lone number in front may be something else: then the next line is looked at, too.
+    expect(left("Card ending 1111 CVV\n123")).toEqual(["Card ending", "CVV"]);
+    expect(left("1) Password\nabc@123")).toEqual(["", "password"]);
+    expect(left("482113 is your OTP\n533003")).toEqual(["533003", "OTP"]);
+    // Nineteen digits that happen to add up are a card and its CVV; a card misread by one digit is one, too.
+    for (const n of [102, 110, 128, 136, 144, 151, 169, 177, 185, 193, 123]) expect(left(`4111 1111 1111 1111 ${n} CVV`)).toEqual(["4111 1111 1111 1111", "CVV"]);
+    expect(left("4111 1111 1111 1112 123 CVV")).toEqual(["4111 1111 1111 1112", "CVV"]);
+    expect(left("3782 822463 10005 1234 CVV")).toEqual(["3782 822463 10005", "CVV"]);
+    // A password before its word, whatever follows.
+    for (const s of ["abc@123 password for net banking", "abc@123 password", "abc@123 password: net banking"]) expect(left(s)).toEqual(["", "password"]);
+    expect(left("net banking abc@123 password")).toEqual(["net banking", "password"]);
+    expect(left("Password for net banking\nabc@123")).toEqual(["", "password"]);
+    expect(left("ravi@ybl password: abc@123")).toEqual(["ravi@ybl", "password"]);
+    expect(left("Password hello\nSBIN0001234")).toEqual(["SBIN0001234", "password"]);
     // What is no secret stays.
     expect(left("4111 1111 1111 1111 CVV\n123")).toEqual(["4111 1111 1111 1111", "CVV"]);
     expect(left("A/c 123456789012 ATM PIN 4821")).toEqual(["A/c 123456789012", "PIN"]);

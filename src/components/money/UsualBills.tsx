@@ -7,7 +7,7 @@ import { useCover } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import type { MoneyAccount } from "@/utils/moneyAccounts";
 import type { MoneyEntry } from "@/utils/moneyBook";
-import { asideKey, billsAside, billsDue, type Bill } from "@/utils/moneyRepeat";
+import { asideKey, billsAside, billsDue, everAside, type Bill } from "@/utils/moneyRepeat";
 
 /**
  * "Not this month" is said for the company, not for one phone (2026-12-24): it stands on an account (`MoneyAccount.billsAside`, which only the four admins
@@ -27,7 +27,7 @@ export function useUsualBills(entries: MoneyEntry[], accounts: MoneyAccount[], t
   const month = today.slice(0, 7);
   const [aside, setAside] = useState<Aside>(() => ({ month, keys: readAside(month) }));
   const hidden = useMemo(() => [...billsAside(accounts, month), ...(aside.month === month ? aside.keys : [])], [aside, accounts, month]);
-  const bills = useMemo(() => (on ? billsDue(entries, today, since).filter((b) => !hidden.includes(b.key)) : []), [entries, today, since, on, hidden]);
+  const bills = useMemo(() => (on ? billsDue(entries, today, since, everAside(accounts)).filter((b) => !hidden.includes(b.key)) : []), [entries, today, since, accounts, on, hidden]);
   const put = useCallback((bill: Bill, away: boolean) => {
     const keys = readAside(month).filter((k) => k !== bill.key).concat(away ? [bill.key] : []);
     try { localStorage.setItem(ASIDE_KEY, JSON.stringify({ month, keys })); } catch { /* private mode: until the page is opened again */ }

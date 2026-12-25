@@ -36,7 +36,7 @@ import {
   type KeptNews, type ListedPhone, type MoneyBell, type MoneyNews, type MoneyNotify,
 } from "../src/utils/moneyNews.js";
 import { remindersIn, toTell, type KeptReminder } from "../src/utils/moneyReminders.js";
-import { billsAside, billsDue, billsFrom, type Bill } from "../src/utils/moneyRepeat.js";
+import { billsAside, billsDue, billsFrom, everAside, type Bill } from "../src/utils/moneyRepeat.js";
 import { defaultPeriodFilter, periodBounds, periodLabel } from "../src/utils/periodFilter.js";
 import type { CommissionSettlement, Lead } from "../src/types/index.js";
 import type { PayrollLine } from "../src/types/payroll.js";
@@ -382,7 +382,7 @@ async function morning(db: admin.firestore.Firestore, people: Person[], today: s
   // The usual bills: on their day, once more three days later, and on the day after somebody tapped "Tomorrow". Up to three have a notice each, with its own buttons.
   const spent = await db.collection("expenses").where("date", ">=", billsFrom(today)).get();
   const aside = billsAside(all, today.slice(0, 7));
-  const bills = billsDue(spent.docs.map((d) => toMoneyEntry("expense", d.id, d.data())), today, booksStart(all)).filter((b) => !aside.includes(b.key));
+  const bills = billsDue(spent.docs.map((d) => toMoneyEntry("expense", d.id, d.data())), today, booksStart(all), everAside(all)).filter((b) => !aside.includes(b.key));
   const usual = bills.filter((b) => b.day === today || addDays(b.day, 3) === today), words = (list: Bill[]) => billNews(list.map((b) => ({ title: b.title, amount: b.last.amount })));
   const single = (who: Person[], b: Bill) => toAll(who, today, `bill_${billId(b.key)}`, words([b]), "do=bills", b.key);
   if (usual.length > 3) news.push(...toAll(people, today, "bills", words(usual), "do=bills"));

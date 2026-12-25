@@ -20,7 +20,7 @@ export const EMPTY_READING: ReceiptReading = { amount: null, date: null, directi
 
 const PROMPT = `This is a screenshot or photo of ONE payment (UPI app, bank message, cheque or a receipt). Read it and answer with JSON only:
 {"amount": number or null, "date": "yyyy-MM-dd" or null, "direction": "paid" or "received" or null, "party": string or null, "note": string or null}
-- amount: the rupees of this payment, digits only (no symbol, no commas).
+- amount: the rupees of this payment, digits only (no symbol, no commas); null when it failed, was cancelled or is still pending.
 - direction: "paid" when the person who took the screenshot sent the money, "received" when they got it.
 - party: the name of the other side (the shop, person or business), as printed; null if not shown.
 - note: what it was for, only if the screenshot says (a UPI remark or item), at most 8 words.

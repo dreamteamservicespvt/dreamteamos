@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 12) — DTS Money: what Nidhi, the bank messages and the bills got wrong
+
+A third helper read Nidhi, the bank messages and the tools; every finding was checked in the code before it was repaired. The security check of the last release named three more. Nothing new was added.
+- **Never kept, three gaps:** a CVV on the line under "Card ending 1111 CVV"; sixteen digits and a CVV that happen to add up to a card of nineteen; "abc@123 password for net banking". A card's number with one digit misread loses the CVV behind it, too. Where it is not clear which side holds a secret, both go.
+- **Read by the app without internet:** "got 5000 from Ramesh" and "Ramesh paid me 500" were put down as expenses; "Ramesh paid 500", "interest 300" and "sale 9000" may be either and are not guessed; "petrol 5l" was five lakhs; "day before yesterday" was yesterday; "last month's rent" was today's.
+- **Bills:** one put aside with "Not this month" was not asked for in the next month either (the notice, the page and Coming up).
+- **Bank messages:** a payment whose message also names the next one was "not paid yet"; a bank's charge and a cash-back alone were "no payment".
+- **Collect** without internet said "Everybody has paid": it is read from the server or not at all now. **Nidhi's comparison** counted some days twice at the end of a long pay month. **A voice note** half said was thrown away when her room was closed or another app opened: it goes to her now (nothing is saved without a yes). **Download** of one account has that account's name. A payment screenshot that failed or is pending gives no amount.
+- Tests: about 45 new cases in seven files. Not tried with real bank messages, real logins or a real phone.
+
 ## 2026-12-26 (night, 11) — DTS Money: a secret that stands before its word
 
 An automatic security check of the last release found it: `withoutSecrets` took away what stands behind "CVV", "PIN", "OTP" or "password", or on the next line, but not what stands before it. "482113 is your OTP" kept the 482113.

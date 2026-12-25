@@ -28,11 +28,22 @@ describe("a plain sentence, without her", () => {
     ["tea 20 srinu lo", { amount: 20, accountId: "mine" }],
     ["Ramesh nunchi 25,000 vachayi", { kind: "income", amount: 25_000, party: "Ramesh", category: "Service income", accountId: "bank" }],
     ["టీ కి 350 క్యాష్", { amount: 350, category: "Food & refreshments", accountId: "cash" }],
+    ["got 5000 from Ramesh", { kind: "income", amount: 5000, party: "Ramesh" }],
+    ["Ramesh paid me 500", { kind: "income", amount: 500, party: "Ramesh" }],
+    ["interest received 300", { kind: "income", amount: 300 }],
+    ["petrol 500 paid", { kind: "expense", amount: 500, category: "Travel" }],
+    ["petrol paid 500", { kind: "expense", amount: 500, category: "Travel" }],
+    ["office rent paid 25000", { kind: "expense", amount: 25_000, category: "Rent" }],
+    ["paid 500 for tea", { kind: "expense", amount: 500 }],
+    ["commission paid 700", { kind: "expense", amount: 700 }],
+    ["income tax 2000", { kind: "expense", amount: 2000 }],
+    ["day before yesterday tea 40", { kind: "expense", amount: 40, description: "Tea", date: "2026-12-21" }],
     ["Rs 99 jio recharge", { amount: 99, category: "Internet & phone" }],
   ])("%s", (words, what) => expect(read(words)).toMatchObject(what));
 
   it.each([
     "cash lo entha undi?", "petrol entha", "petrol", "500", "500 cash", "petrol 500 kaadu 400", "tea 20 coffee 30", "2 teas 40", "dts nunchi cash ki 5000", "atm 5000 theesanu", "salary 15000 ramesh",
+    "got tea 20", "Ramesh paid 500", "interest 300", "commission 700", "sale 9000", "petrol 5l", "milk 2 l", "poyina nela rent 12000", "last week tea 40",
     "repu rent 12000 gurthu cheyyi", "petrol 500 vaddu", "rent 12000 23 dec", "petrol 500 phonepe cash", "", "nenu monna oorellinappudu akkada hotel lo undi tarvatha bus stand daggara chala sepu wait chesi 900",
   ])("not sure, so not put down: %s", (words) => expect(read(words)).toBeNull());
 

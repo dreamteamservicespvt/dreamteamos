@@ -307,6 +307,11 @@ describe("a talk that does not go as it should", () => {
     w.answers.push(calls("save_drafts", {})); speak(w, 12); hush(w); await settle(); await settle(); expect(w.nidhi.get().mic).toBe("off"); expect(w.saved).toHaveLength(1);
     const wav = w.asked.at(-1)!.at(-1)!.parts.find((p: Part) => p.inlineData)!.inlineData!.data; expect(wav.length).toBeLessThan(40 * 1280 * 1.4);
   });
+  it("her room closed, or another app opened, in the middle of a note: it goes to her; without a word nothing goes", async () => {
+    const w = world(); w.keyFails = true; w.nidhi.talk(); await settle(); w.answers.push(calls("draft_entries", { ...tea, heard: "tea 350" }));
+    speak(w, 20); w.nidhi.end(); await settle(); expect(w.nidhi.get()).toMatchObject({ mic: "off" }); expect(w.asked).toHaveLength(1); expect(w.nidhi.get().drafts).toHaveLength(1);
+    const q = world(); q.keyFails = true; q.nidhi.talk(); await settle(); hush(q, 10); q.nidhi.end(); await settle(); expect(q.nidhi.get().mic).toBe("off"); expect(q.asked).toHaveLength(0);
+  });
   it("the line hangs: what was said goes as a recording after a while, and silence does not end it before", async () => {
     const w = world(); w.nidhi.talk(); await flush(); speak(w); await vi.advanceTimersByTimeAsync(6_000); expect(w.nidhi.get().line).toBe("opening");
     await vi.advanceTimersByTimeAsync(5_000); expect(w.nidhi.get()).toMatchObject({ line: "off", mic: "note" });
