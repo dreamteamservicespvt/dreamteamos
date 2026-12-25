@@ -1,12 +1,14 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { addDays, format } from "date-fns";
-import { CircleAlert, LoaderCircle, Plus, ScanLine, X } from "lucide-react";
+import { CircleAlert, LoaderCircle, MessageSquareText, Plus, ScanLine, X } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { AmountField, CategoryTile, DateField, Segmented, Waiting, type SegmentOption } from "@/components/money/parts";
 import { emsOf, fitVars, inWords, shortDay } from "@/components/money/screen";
 import { accountIcon, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
+import "@/components/money/message.css";
 import { attachReceipt } from "@/services/moneyReceipt";
+import { looksLikeBankMessage } from "@/utils/bankMessage";
 import { bankGuess } from "@/utils/bankStatement";
 import { formatMoney } from "@/utils/formatters";
 import { validateMoneyEntry, whyNotSaved, type MoneyEntry, type MoneyEntryInput, type MoneyKind, type PaymentMode } from "@/utils/moneyBook";
@@ -57,7 +59,7 @@ const MODES: readonly SegmentOption<SheetMode>[] = [
 /** Three lines of chips on a phone, with "More" and "+ Other"; the rest are one tap away. */
 const FIRST_CHIPS = 5;
 
-export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, categories, categoryOf, defaultAccountId, onManageAccounts, onClose, onSave }: {
+export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, categories, categoryOf, defaultAccountId, onManageAccounts, onMessage, onClose, onSave }: {
   mode: SheetMode;
   entry?: MoneyEntry;
   transfer?: Transfer;
@@ -77,6 +79,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   categoryOf: (kind: MoneyKind, party: string | null | undefined) => string | undefined;
   defaultAccountId: (mode: SheetMode) => string;
   onManageAccounts: () => void;
+  /** A bank's message instead (`MessageSheet`): what was pasted, or nothing, and then what was copied is looked at. Called in the tap itself. */
+  onMessage?: (text?: string) => void;
   onClose: () => void;
   onSave: (payload: SheetSave) => Promise<void>;
 }) {
@@ -176,6 +180,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
       setUploading(false);
     }
   };
+  /** Not where something is being put right, or was filled in already. */
+  const offersMessage = !!onMessage && !editing && !draft && !start?.amount;
   const pictureIn = (files: FileList) => [...files].find((f) => f.type.startsWith("image/"));
   const sent = useRef(start?.picture);
   useEffect(() => { const file = sent.current; sent.current = undefined; if (file) void attach(file); });
@@ -251,7 +257,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
 
   return (
     <MoneySheet title={title} onClose={onClose} locked={saving} onSubmit={submit} focusRef={amountRef}
-      onPaste={(e) => { const file = pictureIn(e.clipboardData.files); if (file) { e.preventDefault(); void attach(file); } }}
+      onPaste={(e) => { const file = pictureIn(e.clipboardData.files); if (file) { e.preventDefault(); void attach(file); return; } const words = e.clipboardData.getData("text"); if (offersMessage && looksLikeBankMessage(words)) { e.preventDefault(); onMessage!(words); } }}
       onDrop={(e) => { e.preventDefault(); void attach(pictureIn(e.dataTransfer.files) ?? e.dataTransfer.files[0]); }}
       footer={
         <>
@@ -279,11 +285,15 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
               <button type="button" className="mn-round is-small" onClick={() => { setReceiptUrl(""); setFilled(null); }} aria-label="Remove the screenshot"><X size={15} strokeWidth={2.6} /></button>
             </div>
           ) : (
-            <button type="button" className="mn-shot" onClick={() => fileRef.current?.click()} disabled={uploading} data-test="attach-screenshot">
+            <div className="mm-ways">
+            {offersMessage && !uploading && <span aria-hidden="true">Fill from</span>}
+            <button type="button" className="mn-shot" onClick={() => fileRef.current?.click()} disabled={uploading} aria-label={uploading ? undefined : "Fill from a payment screenshot"} data-test="attach-screenshot">
               {uploading
                 ? <><LoaderCircle size={17} className="animate-spin" aria-hidden="true" /><span className="mn-num" role="status">{progress < 100 ? `Uploading ${progress}%` : "Reading the screenshot…"}</span></>
-                : <><ScanLine size={17} strokeWidth={2.3} aria-hidden="true" /> Fill from a payment screenshot</>}
+                : <><ScanLine size={17} strokeWidth={2.3} aria-hidden="true" /> {offersMessage ? "Screenshot" : "Fill from a payment screenshot"}</>}
             </button>
+            {offersMessage && !uploading && <button type="button" className="mn-shot" onClick={() => onMessage()} aria-label="Fill from a bank message" data-test="from-message"><MessageSquareText size={17} strokeWidth={2.3} aria-hidden="true" /> Bank message</button>}
+            </div>
           )}
         </>
       )}

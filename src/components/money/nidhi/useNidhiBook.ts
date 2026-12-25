@@ -53,6 +53,8 @@ function useSteady(habits: Habit[], today: string): Habit[] {
 export interface BookParts {
   /** "My details", where the page has it. */
   openDetails?: () => void;
+  /** A bank's message was typed or pasted to her: the page reads it itself. */
+  openMessage?: (text: string) => void;
   uid: string;
   name: string;
   today: string;
@@ -137,7 +139,9 @@ export function useNidhiBook(p: BookParts): { book: NidhiBook; habits: Habit[] }
 
   const toDetails = useRef(p.openDetails), has = !!p.openDetails;
   toDetails.current = p.openDetails;
-  const book = useMemo<NidhiBook>(() => ({ ...(has ? { openDetails: () => toDetails.current?.() } : {}), today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind }),
-    [today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind, has]);
+  const toMessage = useRef(p.openMessage), reads = !!p.openMessage;
+  toMessage.current = p.openMessage;
+  const book = useMemo<NidhiBook>(() => ({ ...(reads ? { openMessage: (text: string) => toMessage.current?.(text) } : {}), ...(has ? { openDetails: () => toDetails.current?.() } : {}), today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind }),
+    [today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind, has, reads]);
   return { book, habits };
 }

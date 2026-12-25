@@ -7,6 +7,7 @@ import type { Spoken } from "@/services/nidhi/kept";
 import { Recorder, SPEECH, pictureOf, recordingOf, sourceOf, together, type Picture, type Source } from "@/services/nidhi/source";
 import type { NidhiBrief } from "@/utils/nidhi";
 import type { Part, Said, TalkKey, Turn } from "@/utils/nidhiBrain";
+import { looksLikeBankMessage } from "@/utils/bankMessage";
 import { asksDetails, draftOfWords, lookupOfWords } from "@/utils/nidhiAtHand";
 import { agrees, claimsSaved, draftProblem, keptDrafts, lookedUp, matchDrafts, missingIn, namesDropping, namesSaving, onlyEveryday, plainNo, readDrafts, sameDraft, saysSave, soundsSaved, yesOrNo, type Draft, type DraftBook } from "@/utils/nidhiDrafts";
 import { findEntries, lookUp, type AnswerCard, type LookBook } from "@/utils/nidhiLookup";
@@ -90,6 +91,8 @@ export interface NidhiBook extends LookBook, DraftBook {
   remind(what: string, date: string): Promise<void>;
   /** "My details" on the screen; absent where the page has none (inside DTS-OS). She is given nothing out of it. */
   openDetails?(): void;
+  /** A bank's message, with its account and its names: the page reads it, and Google never gets it. */
+  openMessage?(text: string): void;
 }
 
 interface MicLike { open(ctx: AudioContext): Promise<void>; close(): void }
@@ -379,6 +382,9 @@ export class Nidhi {
   ask(text: string, picture?: Picture): void {
     const said = text.trim().slice(0, 2000);
     if (!said && !picture) return;
+    // Before anything is written down: the talk is sent along with the next question.
+    const book = this.deps.book();
+    if (!picture && book.openMessage && looksLikeBankMessage(said)) { book.openMessage(said); return; }
     this.aliveAt = this.now();
     if (said) this.unheard = false;
     this.push({ who: "me", text: said, ...(picture ? { picture: picture.url } : {}) });

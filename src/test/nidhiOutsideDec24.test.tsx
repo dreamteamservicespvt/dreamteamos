@@ -46,7 +46,18 @@ describe("the app for Android", () => {
     // In the browser's own app on the same phone: the file to install stands there instead.
     const app = document.querySelector("[data-test=nidhi-hey-app]") as HTMLAnchorElement;
     expect(app.getAttribute("href")).toBe("/dts-money/app/DTS-Money.apk"); act(() => setTaught(""));
+    // Also for who never taught her name: it is the way to one tap on the home screen (2026-12-25).
+    expect(document.querySelector("[data-test=nidhi-hey-app]")).not.toBeNull(); expect(document.querySelector("[data-test=nidhi-home]")).toBeNull();
+  });
+  it("her place on the phone's home screen: offered in that app without teaching anything, and an old app is led to the new file", async () => {
+    vi.doMock("@/services/nidhi/sound", () => ({ canListen: () => true, wakeSound: () => null }));
+    agent(ANDROID); window.history.replaceState(null, "", "/money?in=android");
+    const { default: HeyRows } = await import("@/components/money/nidhi/HeyRows"); render(<HeyRows open onSilence={() => {}} />);
+    const link = document.querySelector("[data-test=nidhi-home]")!.getAttribute("href")!;
+    expect(link).toMatch(/^intent:\/\/home#Intent;scheme=dtsmoney;package=app\.vercel\.dtsmoney;S\.word=[0-9a-f]{32};S\.browser_fallback_url=[^;]+;end$/);
+    expect(decodeURIComponent(link.match(/fallback_url=([^;]+)/)![1])).toBe("https://dtsmoney.vercel.app/dts-money/app/DTS-Money.apk");
     expect(document.querySelector("[data-test=nidhi-hey-app]")).toBeNull();
+    expect(readFileSync("android-money/app/src/main/AndroidManifest.xml", "utf8")).toContain('android:scheme="dtsmoney" android:host="home"');
   });
   it("the file is offered to no iPhone, no computer and not inside another app", async () => {
     for (const [text, can] of [[ANDROID, true], ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)", false], ["Mozilla/5.0 (Windows NT 10.0)", false], [`${ANDROID} Instagram 300`, false]] as const) {

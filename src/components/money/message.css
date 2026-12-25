@@ -1,0 +1,26 @@
+/* A bank's message, read (`MessageSheet`): how much and who, then one tap on what it was for. Tokens: `money.css`. */
+
+.mm-top { padding: 4px 4px 2px; text-align: center; }
+.mm-top b { display: block; font-size: min(44px, calc((100cqi - 24px) / var(--ems))); font-weight: 700; line-height: 1.12; letter-spacing: -.035em; }
+.mm-top b[data-in] { color: var(--mn-up); }
+.mm-top p { margin-top: 5px; font-size: 17px; font-weight: 500; line-height: 1.3; letter-spacing: -.014em; overflow-wrap: anywhere; text-wrap: balance; }
+.mm-top small { display: block; margin-top: 3px; font-size: 14px; color: var(--mn-ink2); }
+
+.mm-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mm-tiles button { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 11px; border: 0; border-radius: 18px; background: var(--mn-group); text-align: left; transition: transform .16s ease-out, opacity .18s ease; }
+.mm-tiles button:active:not(:disabled) { transform: scale(.97); }
+.mm-tiles button:disabled:not([data-on]) { opacity: .45; }
+.mm-tiles button[data-on] { box-shadow: inset 0 0 0 2px var(--mn-ink); }
+.mm-tiles button > span:last-child { min-width: 0; font-size: 15px; font-weight: 500; line-height: 1.22; letter-spacing: -.012em; overflow-wrap: anywhere; }
+.mm-tiles small { display: block; font-size: 13px; font-weight: 400; color: var(--mn-tint); }
+.mm-more { display: block; min-height: 44px; margin: 4px auto 0; padding: 0 18px; border: 0; background: none; font-size: 15px; font-weight: 500; color: var(--mn-tint); }
+
+.mm-paste { display: block; width: 100%; min-height: 148px; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--mn-group); font: inherit; font-size: 16px; line-height: 1.4; color: var(--mn-ink); resize: none; }
+.mm-paste::placeholder { color: var(--mn-hold); }
+.mm-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mm-two .mn-btn.is-big { padding: 0 10px; font-size: 16px; }
+
+/* The two ways to fill the form without typing (`AddMoneySheet`). */
+.mm-ways { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--mn-ink2); }
+.mm-ways .mn-shot { margin: 0; }
+@media (max-width: 385px) { .mm-ways > span { display: none; } }

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence } from "framer-motion";
-import { Bell, BellOff, Check, ChevronRight, Download, ExternalLink, Fingerprint, Grip, KeyRound, LoaderCircle, LockKeyhole, LockOpen, RefreshCw, Smartphone, Sparkles, Timer } from "lucide-react";
+import { Bell, BellOff, Check, ChevronRight, Download, ExternalLink, Fingerprint, Grip, KeyRound, LoaderCircle, LockKeyhole, LockOpen, Mic, RefreshCw, Smartphone, Sparkles, Timer } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { GetAppSheet } from "@/components/money/GetApp";
+import { useHerName } from "@/components/money/nidhi/herName";
 import { Segmented } from "@/components/money/parts";
 import { useBackCloses } from "@/components/money/screen";
 import { useMoneyTheme, type MoneyLook } from "@/components/money/theme";
@@ -15,7 +16,7 @@ import { LOCK_AFTER, lockAfterWords, readLockAfter } from "@/utils/appLock";
 import { MONEY_APP_NAME, moneyRouteOf } from "@/utils/moneyApp";
 import { wantsNews, type MoneyNotify } from "@/utils/moneyNews";
 import type { AppUser } from "@/types";
-import { isInstalled, isPhone, ownCheck } from "@/money/device";
+import { ANDROID_APP, canHaveApp, homeScreen, HOW_TO_INSTALL, inAndroidApp, isInstalled, isPhone, ownCheck } from "@/money/device";
 import { forgetFace, hasCamera, knowsFace, learnFace, type FaceEnd } from "@/money/face";
 import FaceRun, { FACE_SAID } from "@/money/FaceRun";
 import { useInstall } from "@/money/Install";
@@ -54,6 +55,9 @@ const Face = ({ user }: { user: AppUser }) => (user.avatar ? <img src={user.avat
 function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onWelcome, onClose, onPhone }: Props & { onClose: () => void; onPhone: () => void }) {
   const { own, setTheme } = useMoneyTheme();
   const { canInstall, install } = useInstall();
+  const her = useHerName();
+  /** The Android app was asked for: what to do with the file. */
+  const [fetched, setFetched] = useState(false);
 
   return (
     <MoneySheet title="Settings" onClose={onClose}>
@@ -65,10 +69,12 @@ function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onWelco
       <LockBlock user={user} lock={lock} onLock={onLock} onAgain={onAgain} onShut={() => { onClose(); onShut(); }} />
       <NewsBlock user={user} />
 
-      <Block title="App">
+      <Block title="App" tip={fetched ? HOW_TO_INSTALL : undefined}>
         <div className="mn-group">
           {canInstall && !isInstalled() && <Row icon={<Download size={18} />} onClick={() => void install().catch(() => undefined)} test="settings-install">Install {MONEY_APP_NAME}</Row>}
           {!isPhone && <Row icon={<Smartphone size={18} />} onClick={onPhone} test="settings-phone">Get it on the phone</Row>}
+          {inAndroidApp() && <a className="mn-acct is-row" href={homeScreen()} data-test="settings-nidhi-home"><Mic size={18} aria-hidden="true" /><span>{her} on your home screen</span><ChevronRight size={17} strokeWidth={2.6} className="mn-go" aria-hidden="true" /></a>}
+          {canHaveApp() && <a className="mn-acct is-row" href={ANDROID_APP} download="DTS-Money.apk" onClick={() => setFetched(true)} data-test="settings-android"><Mic size={18} aria-hidden="true" /><span>{her} on your home screen</span><Download size={17} strokeWidth={2.4} className="mn-go" aria-hidden="true" /></a>}
           <Row icon={<Sparkles size={18} />} onClick={() => { onClose(); onWelcome(); }} test="settings-welcome">Nidhi's welcome, once more</Row>
           <a className="mn-acct is-row" href={`https://dreamteamos.vercel.app${moneyRouteOf(user.role)}`} target="_blank" rel="noopener"><ExternalLink size={18} aria-hidden="true" /><span>Open DTS Manager</span><ChevronRight size={17} strokeWidth={2.3} aria-hidden="true" /></a>
           <Version />

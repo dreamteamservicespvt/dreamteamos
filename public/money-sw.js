@@ -7,7 +7,7 @@
  * With internet the server's page always wins; a kept one only fills in when there is none, or when it is too slow.
  */
 const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts", NIDHI = "dts-money-nidhi", FACE = "dts-money-face", HEY = "dts-money-hey", TALK = "dts-money-talk";
-const PAGE = "/money", PICTURE = "/money/shared-picture";
+const PAGE = "/money", PICTURE = "/money/shared-picture", TEXT = "/money/shared-text";
 /** Longer than this for the page, and the kept one opens; the new one is ready for the next time. */
 const PATIENCE = 2500;
 /** Somebody (or the app itself) asked for the new version: the kept page would be the old one once more. */
@@ -74,7 +74,7 @@ async function openSet(request, name) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event, url = new URL(request.url), here = url.origin === self.location.origin;
-  if (here && request.method === "POST" && url.pathname === "/money/share") return event.respondWith(takePicture(request));
+  if (here && request.method === "POST" && url.pathname === "/money/share") return event.respondWith(takeShared(request));
   if (request.method !== "GET") return undefined;
   if (here && request.mode === "navigate" && url.pathname === PAGE) return event.respondWith(openPage(event));
   if (here && /^\/dts-money\/nidhi\//.test(url.pathname)) return event.respondWith(openSet(request, NIDHI));
@@ -88,13 +88,22 @@ self.addEventListener("fetch", (event) => {
   return undefined; // the version file, /api and Firebase: always the network itself
 });
 
-/** "Share" in another app → DTS Money: the picture waits here, and the page opens and shows it to Nidhi, or puts it into the form (`src/money/shared.ts`). */
-async function takePicture(request) {
+/**
+ * "Share" in another app → DTS Money: the picture waits here, and the page opens and shows it to Nidhi, or puts it into the form (`src/money/shared.ts`). Words
+ * alone are a bank's message (2026-12-25): they wait here too, and never stand in an address, which the server would write down.
+ */
+async function takeShared(request) {
   try {
-    const picture = (await request.formData()).get("picture");
+    const sent = await request.formData(), picture = sent.get("picture");
+    const cache = await caches.open(SHARED);
     if (picture && picture.size) {
-      const cache = await caches.open(SHARED);
       await cache.put(PICTURE, new Response(picture, { headers: { "content-type": picture.type || "image/jpeg" } }));
+    } else {
+      const words = ["title", "text", "url"].map((k) => sent.get(k)).filter((w) => typeof w === "string" && w.trim()).join("\n").slice(0, 4000);
+      if (words) {
+        await cache.put(TEXT, new Response(words, { headers: { "content-type": "text/plain; charset=utf-8" } }));
+        return Response.redirect("/money?add=message", 303);
+      }
     }
   } catch { /* the form opens empty */ }
   return Response.redirect("/money?add=expense&shared=1", 303);

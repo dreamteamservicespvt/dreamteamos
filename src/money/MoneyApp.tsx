@@ -31,7 +31,7 @@ import { isLooking } from "@/money/face";
 import { leave } from "@/money/leave";
 import { isAsking } from "@/money/lock";
 import { pushState, refreshPhone, startWorker, stopRinging, turnOnPush } from "@/money/push";
-import { takeSharedPicture } from "@/money/shared";
+import { takeSharedPicture, takeSharedText } from "@/money/shared";
 import { isSure, noteSure, notSure } from "@/money/sure";
 import { firstTime, useTour, useTourPart, type Tour, type TourPart, type TourStep } from "@/money/tour";
 import { useAppLock } from "@/money/useAppLock";
@@ -182,7 +182,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
       <div className="mn-app" data-behind={behind || undefined}>
         <main>
           <IncomeExpenses shell={{
-            title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture, busy: details > 0, onDetails: openDetails,
+            title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture, takeText: takeSharedText, busy: details > 0, onDetails: openDetails,
             shortcuts: <DetailsButton onClick={openDetails} busy={details > 0 && !Details} />,
             tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={goOut} onWelcome={tour.again} /></>,
           }} />

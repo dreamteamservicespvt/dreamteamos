@@ -14,3 +14,14 @@ export async function takeSharedPicture(): Promise<File | null> {
     return new File([picture], "shared-payment", { type: picture.type });
   } catch { return null; }
 }
+
+/** A bank's message, shared or marked in another app and sent here. "" = nothing, also when the phone's store does not answer: then it is pasted by hand. */
+export const takeSharedText = (): Promise<string> => Promise.race([keptText(), new Promise<string>((done) => setTimeout(() => done(""), 3000))]);
+async function keptText(): Promise<string> {
+  try {
+    const cache = await caches.open(SHARED), had = await cache.match("/money/shared-text");
+    if (!had) return "";
+    await cache.delete("/money/shared-text");
+    return (await had.text()).trim();
+  } catch { return ""; }
+}

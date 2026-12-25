@@ -1,6 +1,6 @@
 /* Nidhi's place on the page (`NidhiBar`): a glass pill above the phone's three buttons, or at the bottom of a wide page. Tokens: `money.css`. */
 
-.nb { display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 7px 0 8px; pointer-events: auto; transition: transform .42s var(--mn-ease), opacity .24s ease, visibility .24s; }
+.nb { display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 4px 0 8px; pointer-events: auto; transition: transform .42s var(--mn-ease), opacity .24s ease, visibility .24s; }
 /* The glass is a layer of its own: it goes, and the microphone stays. */
 .nb::before {
   content: ""; position: absolute; inset: 0; border-radius: 30px; background: var(--mn-glass-thick); box-shadow: var(--mn-glass-edge), var(--mn-lift);
@@ -35,6 +35,9 @@
 .nb :disabled { opacity: .5; }
 .nb[data-busy] .nb-face img { animation: nb-wait 1s ease-in-out infinite alternate; }
 @keyframes nb-wait { to { box-shadow: 0 0 0 1.5px var(--mn-card), 0 0 0 6px var(--mn-tint-wash); } }
+
+/* The one thing to find here without looking: larger than the camera beside it. */
+.nb-mic { width: 52px; height: 52px; }
 
 /* Somebody reads down the list: all of it goes into the microphone, which stays under the thumb. */
 .nb[data-folded] { pointer-events: none; }

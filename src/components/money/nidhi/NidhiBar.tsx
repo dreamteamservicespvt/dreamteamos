@@ -105,7 +105,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
             onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPhoto(file); }} />
         </label>
       )}
-      <button type="button" className="nb-mic" onClick={onTalk} disabled={disabled} data-nudge={(!!coach && !coach.go) || undefined} aria-label={`Talk to ${her}`} title={`Talk to ${her}`} data-test="nidhi-talk"><Mic size={22} strokeWidth={2.2} aria-hidden="true" /></button>
+      <button type="button" className="nb-mic" onClick={onTalk} disabled={disabled} data-nudge={(!!coach && !coach.go) || undefined} aria-label={`Talk to ${her}`} title={`Talk to ${her}`} data-test="nidhi-talk"><Mic size={25} strokeWidth={2.2} aria-hidden="true" /></button>
     </section>
   );
 }

@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (later) — A bank's message becomes an entry; Nidhi one tap from the home screen
+
+Parts 2 and 3 of the owner's round "Complete all". **Message:** shared, marked or pasted, read on the phone (`utils/bankMessage`: amount, name, day, account, in or out, cash machine, one-time codes refused), one tap on a category saves it. The first plan, reading the bank app's
+notifications, was dropped: in India Play Protect blocks the install of any browser-downloaded app that asks for that right. Two faults found before it went out: a ₹500 out of the cash box the day before was taken for the same payment (the cash box is left out now), and with an unknown "account
+ending 1234" the question stood under the tiles, where one tap had saved to the usual account already (it stands above them now). **Nidhi:** Android app 2.0 with a widget and a quick-settings tile; a larger mic on her bar; rows in Settings and in her menu.
+Files: `MessageSheet`, `message.css`, `tails`, `AddMoneySheet`, `IncomeExpenses`, `money-sw.js`, `money/shared`, `MoneyApp`, `device`, `Settings`, `HeyRows`, `NidhiBar`, `useNidhiBook`, `nidhi`, the APK. Tests: `bankMessageDec25`, `moneyMessageDec25`, `moneyWorkerDec23`, `nidhiOutsideDec24`, `nidhiDetailsDec25`;
+walked through with made-up data in Chromium and WebKit at 320, 390 and 1280, light and dark. Not tried: a real phone, a real bank's share.
+
 ## 2026-12-25 (evening) — My details: three weak places closed
 
 An automatic security review of the new vault found them, all three real. (1) The search looked at full account, card and PAN numbers: whoever held the open app could have found one out digit by digit

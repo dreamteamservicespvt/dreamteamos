@@ -36,6 +36,7 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
 | Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` + `talkingFace` (how she speaks), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
 | My details | rules `utils/moneyDetails`, `pictureDetails`, `pictureClean`, `moneySeal` · device `services/moneyDetails`, `readPicture` · screens `src/money/details/*` (`md-*`) · `src/money/sure` |
+| Bank message | rules `utils/bankMessage` · screens `components/money/MessageSheet` (`mm-*`), `tails` (which account ends in 1234, on this phone) |
 | Server | `api/money.ts` (who is told; two daily notices; the key of "My details") · `api/money-ai.ts` (Nidhi's keys and answers) |
 
 **The book.** An expense is an `expenses` doc, an income an `other_income` doc (the two P&L reads); optional `paymentMode`, `party`,
@@ -181,6 +182,17 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
   without internet, and goes at every way of being signed out, also from elsewhere (`MoneyApp.shutDetails`). A new phone: sign in. A lost one: change the DTS password. **Limit: somebody with the server's own access has key and data both.** Never delete or change a doc of `money_vault_keys`: everything sealed with it is lost.
 - Measured on 30 made-up photos: card numbers 12 of 12, IFSC 11 of 12, account numbers 11 of 12, PAN 5 of 6; no wrong value without "Check this"; about 2 to 3 s on a laptop. **Not tried:** real passbooks, cards with raised letters, a real phone.
 
+### The bank's message becomes an entry (2026-12-25, owner's plan part 3)
+
+"Rs.500 debited from A/c XX1234 to RAJU STORES" → the sheet `MessageSheet`: ₹500 to Raju Stores, today; **one tap on what it was for saves it** (what this name was last time stands first), with Undo.
+- **Ways in:** shared from the messages app (Android: `money-sw.js` keeps the words in the phone's cache, never in the address → `/money?add=message`); marked words → "Add to DTS Money" (Android app 2.0); the pill "Bank message" in the
+  form (reads the clipboard in that tap, and takes it only when it IS a bank's message); pasted into the form or to Nidhi. A plain "petrol 300 cash" sent the same way fills in the form.
+- **Read on the phone, sent to nobody**, also when typed to Nidhi (`nidhi.openMessage`). A message with a one-time code is refused and not shown again.
+- Which account ends in those digits is asked above the tiles until it was said once (`dts.money.tails`). Cash from a machine is a transfer to Cash. A balance typed that day or later: the form opens, which asks whether it held this.
+- **In the book already** (`alreadyIn`: same amount, about the same day): shown first, added only by "Add it anyway". A line of the cash box is never taken for a bank's payment.
+- **Never read by itself, on purpose:** in India Google's Play Protect blocks the install of an app from a browser that asks for SMS, notification-listener or accessibility rights. Never put `READ_SMS`, `RECEIVE_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE` or an
+  accessibility service into `android-money/`: the whole app could no longer be installed. An iPhone cannot share into a web app: paste.
+
 ### Nidhi, the AI of the book (2026-12-23, owner)
 
 "Give a picture and a few words, or say it with the mic on; keep the recording with it; I want to talk and discuss with her; a lovely girl, with
@@ -264,7 +276,9 @@ the page (`golden.bin`). After a change of `wakeWord` or `hey/1`: `MAKE_EAR=1 np
   artifact `shots`: LOOK at them, a crash was first seen there) → `gh run download <run> -n dts-money` → `python android-money/tools/sign.py <unsigned> <signed> D:/all/keys/dts-money` (own signer, v2 scheme; no Java here)
   → `public/dts-money/app/DTS-Money.apk` → push → `dts-money-android-file.yml` has Google's `apksigner` read that very file, compares its key with `assetlinks.json`, and tries it on a made phone.
   The key (`D:/all/keys/dts-money`) is in no git and on no server; lost = nobody can update the installed app. Pushing a workflow needs a GitHub login with the `workflow` permission (this computer's has it).
-- **Download:** in the browser on Android, once "Hey" was taught, the room's menu offers it ("App close lo unnappudu kuda", `device.canHaveApp`). The worker never keeps that file. The old browser-installed app may be removed: both share Chrome's storage.
+- **Nidhi in one tap (2.0, 2026-12-25):** a widget (mic, Expense, Bill photo) and a quick-settings tile; the row "Nidhi on your home screen" (Settings, her menu) opens the app's own screen that places it (`device.homeScreen`); an app older than 2.0, or none, gets the download. An iPhone has no such thing
+  for a web app: open the app, one tap on the mic.
+- **Download:** in the browser on Android, from Settings and the room's menu ("App close lo unnappudu kuda", `device.canHaveApp`). The worker never keeps that file. The old browser-installed app may be removed: both share Chrome's storage.
 - **The library** (`androidbrowserhelper` 2.8.0) falls over at every opening when `ManageDataLauncherActivity` is not in the manifest. `BootReceiver` says nothing when she listens already: Android may bring "started" minutes late.
 
 **Keys** (`api/money-ai`, `nidhiBrain.KeyRing`): the company's Gemini keys, on the server only. A key's free day holds about 20 spoken talks (per Google project), so
@@ -302,6 +316,7 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Transfers are neither income nor expense. A salary is never typed as an expense.
 - News of an entry goes to all four admins; it rings only phones with DTS Money. Its figures are never written where the rest of the staff can read.
 - A bank statement never leaves the device.
+- A bank's message is read on the phone and saved only by a tap; the same payment is shown, not added twice.
 - Bank details, cards and their photos are read on the phone, kept sealed, and never go to Google or Cloudinary. A CVV, PIN, OTP or password is never kept.
 - Nidhi saves nothing without a yes, and says no figure that is not the book's. What is said or shown to her goes to Google; names out of the book do not.
 - Paid before the balance was typed, added after it: "Leave the balance", or it is taken off twice.
@@ -325,6 +340,6 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
-  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
+  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `bankMessageDec25`, `moneyMessageDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.

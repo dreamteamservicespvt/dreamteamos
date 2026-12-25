@@ -44,11 +44,18 @@ export const inAndroidApp = (): boolean => {
 };
 /** That app's file, signed (`android-money/tools/sign.py`). It is in no store. */
 export const ANDROID_APP = "/dts-money/app/DTS-Money.apk";
+export const HOW_TO_INSTALL = "When it has downloaded, open the file and tap Install. If it asks about “Unknown apps”, tap Allow. Then come back to this place in the new DTS Money app.";
 /** A phone that can have that app and was not opened by it. */
 export const canHaveApp = (): boolean => isAndroid && !isInsideApp && !inAndroidApp();
 /** Its own screen for that switch, with her name and the numbers that were taught. Call it in a tap: a browser leads out of a page for a finger only. */
 export const heyScreen = (name: string, numbers: string): string =>
   `intent://hey#Intent;scheme=dtsmoney;package=app.vercel.dtsmoney;S.name=${encodeURIComponent(name)};S.numbers=${encodeURIComponent(numbers)};S.word=${secretWord()};end`;
+/**
+ * Its own screen that puts Nidhi on the phone's home screen and beside its quick switches (version 2 of that app, 2026-12-25). A phone that still has version 1
+ * knows no such screen: it is given the new file instead of nothing at all.
+ */
+export const homeScreen = (): string =>
+  `intent://home#Intent;scheme=dtsmoney;package=app.vercel.dtsmoney;S.word=${secretWord()};S.browser_fallback_url=${encodeURIComponent(`https://dtsmoney.vercel.app${ANDROID_APP}`)};end`;
 /**
  * A word only this page and that app know, given with the link above. The app says it when her name was called (`?ask=call&word=…`), and only then does the
  * microphone go on by itself: the address alone can be written by anybody.

@@ -13,6 +13,7 @@ import BalanceHero from "@/components/money/BalanceHero";
 import CheckSheet, { type CheckDraft } from "@/components/money/CheckSheet";
 import EntrySheet from "@/components/money/EntrySheet";
 import { GetAppButton, GetAppLink, GetAppSheet } from "@/components/money/GetApp";
+import MessageSheet from "@/components/money/MessageSheet";
 import MoneyAlert from "@/components/money/MoneyAlert";
 import MoneyInsights, { InsightsWait } from "@/components/money/MoneyInsights";
 import PeriodControl from "@/components/money/PeriodControl";
@@ -51,7 +52,9 @@ import { categoriesByUse, categoryOfParty, whyNotSaved, type MoneyEntry, type Mo
 import type { Habit } from "@/utils/moneyHabits";
 import type { MoneyEvent } from "@/utils/moneyNews";
 import { isDue, type KeptReminder } from "@/utils/moneyReminders";
-import { draftOfHabit } from "@/utils/nidhiAtHand";
+import { looksLikeBankMessage, readBankMessage } from "@/utils/bankMessage";
+import { draftOfHabit, draftOfWords } from "@/utils/nidhiAtHand";
+import { saveOf, type Draft } from "@/utils/nidhiDrafts";
 import type { LinesCard } from "@/utils/nidhiLookup";
 import type { SavedLine } from "@/utils/nidhiWords";
 import {
@@ -80,7 +83,7 @@ import { isAwaitingApproval } from "@/utils/salesRevenue";
  * the bell and the settings beside it.
  *
  * A notification, a shortcut of the phone or a shared screenshot leads here by a link: `?entry=<line>` opens that line, `?add=expense`
- * the form (with `&shared=1` the picture another app sent goes to Nidhi, or into the form when she is not there), `?ask=talk|picture` Nidhi's room,
+ * the form, `?add=message` a bank's message sent from another app (`MessageSheet`), (with `&shared=1` the picture another app sent goes to Nidhi, or into the form when she is not there), `?ask=talk|picture` Nidhi's room,
  * `?do=check` the monthly check, `?do=bills` the usual bills, `?do=details` "My details" (only in the app).
  */
 export interface MoneyShell {
@@ -90,6 +93,8 @@ export interface MoneyShell {
   locked?: boolean;
   /** The payment screenshot another app sent here. */
   takePicture?: () => Promise<File | null>;
+  /** The bank's message another app sent here. */
+  takeText?: () => Promise<string>;
   /** The first time on this phone (`src/money/tour.ts`): Nidhi says what comes next, the balances or the first entry, and shows where she waits. */
   coach?: { say: (line: "start" | "done") => void; end: () => void; /** Her own screen for the balances the count begins with. */ ask?: StartFrame };
   /** She had shown this person around before the app was opened today: only then is there room for something new. */
@@ -172,6 +177,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   /** What Nidhi found, on the list: exactly these, of whatever time, until any other filter is touched. */
   const [only, setOnly] = useState<{ title: string; keys: Set<string> } | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  /** A bank's message that is being read (`MessageSheet`); "" = it has to be pasted yet. */
+  const [message, setMessage] = useState<{ id: number; text: string } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [managing, setManaging] = useState<{ id: number; editId?: string } | null>(null);
   /** The sheet that takes every balance at once; 0 = shut. */
@@ -406,12 +413,13 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const { book, habits } = useNidhiBook({
     uid, name: myName, today, online, accounts: live, ledger, entries, categories, categoryOf, usualAccount: defaultAccountId, rememberAccount, nameOf: accountName, reminders, eventOf,
     onSaved: lightUp, onRefused, openDetails: shell?.onDetails && (() => { closeRoom.current(); shell.onDetails?.(); }),
+    openMessage: (text) => { closeRoom.current(); openMessage(text); },
   });
   /** Before the first account there is nothing she could write into. */
   const hers = canEdit && !noAccounts;
   const her = useHerName();
   const nidhi = useNidhi({
-    on: hers && !loading, uid, book, locked: !!shell?.locked, over: !!sheet || !!line || !!question, remember: !!shell,
+    on: hers && !loading, uid, book, locked: !!shell?.locked, over: !!sheet || !!message || !!line || !!question, remember: !!shell,
     onTrouble: () => say(`${her} could not come`, "Check the internet and tap again.", true),
   });
   covered.current = !!nidhi.room;
@@ -441,16 +449,33 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       if (left) say("Could not undo it", "Check the connection and try again.", true); else say("Taken back", words);
     });
   });
+  /** Saved with one tap, so it can be taken back with one. */
+  const saveNow = async (draft: Draft) => {
+    const { refs, kept } = await book.save([draft]), what = draft.description || draft.category, figure = formatMoney(draft.amount ?? 0);
+    const where = draft.kind === "transfer" ? `${accountName(draft.accountId)} → ${accountName(draft.toId)}` : draft.accountId && accountName(draft.accountId);
+    say(`${what} added`, `${figure}${where ? ` · ${where}` : ""}${kept ? `\n${KEPT}` : ""}`, false, () => {
+      book.undo(refs).then(() => say("Taken back", `${what}, ${figure}`), () => say("Could not undo it", "Check the connection and try again.", true));
+    });
+  };
   /** The usual thing, with one tap. */
   const addAgain = async (h: Habit): Promise<boolean> => {
-    const draft = draftOfHabit(h, today, defaultAccountId("expense"));
-    try {
-      const { refs, kept } = await book.save([draft]);
-      say(`${draft.description} added`, `${formatMoney(h.amount)}${draft.accountId ? ` · ${accountName(draft.accountId)}` : ""}${kept ? `\n${KEPT}` : ""}`, false, () => {
-        book.undo(refs).then(() => say("Taken back", `${draft.description}, ${formatMoney(h.amount)}`), () => say("Could not undo it", "Check the connection and try again.", true));
-      });
-      return true;
-    } catch (e) { say("It was not saved", whyNotSaved(e), true); return false; }
+    try { await saveNow(draftOfHabit(h, today, defaultAccountId("expense"))); return true; }
+    catch (e) { say("It was not saved", whyNotSaved(e), true); return false; }
+  };
+  const openMessage = (text: string) => { setSheet(null); setDetail(null); setMessage({ id: ++openings.current, text }); };
+  /** From the form: what was pasted there, else what was copied last. Only a bank's message is taken; whatever else was copied is nobody's business here. */
+  const fromMessage = (text?: string) => {
+    openMessage(text ?? "");
+    const id = openings.current;
+    if (text === undefined) navigator.clipboard?.readText?.().then((copied) => {
+      if (looksLikeBankMessage(copied)) setMessage((m) => (m?.id === id && !m.text ? { ...m, text: copied } : m));
+    }, () => undefined);
+  };
+  /** Another app sent words: a bank's message, or a plain "tea 40 cash", or nothing the app can use, and then it says so. */
+  const takeWords = (text: string) => {
+    const read = readBankMessage(text, today), d = "not" in read && read.not === "none" ? draftOfWords(text, book) : null;
+    if (d) add(d.kind, { amount: d.amount ?? undefined, date: d.date, accountId: d.accountId || undefined, category: d.guessed.category ? undefined : d.category, description: d.description, party: d.party });
+    else openMessage(text);
   };
 
   /** One of hers is not hers to offer any more from here on, also when the app is closed before the book has answered. */
@@ -556,7 +581,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const link = { entry: params.get("entry"), add: params.get("add"), run: params.get("do"), ask: params.get("ask") };
   const isHere = !!link.entry && ledger.some((l) => l.key === link.entry);
   /** A form that is open is never pushed aside: the link waits until it is closed. */
-  const free = !shell?.locked && !shell?.busy && !sheet && !managing && !typing;
+  const free = !shell?.locked && !shell?.busy && !sheet && !message && !managing && !typing;
   /** The one that was followed, for as long as it still stands in the address: what it opens may be here before the address has changed. */
   const taken = useRef("");
   /** Followed once: afterwards the address is the page's own again, and the same link can be used a second time. */
@@ -583,6 +608,14 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     if (!free || !here || taken.current === here) return;
     if (link.entry) {
       if (isHere) { followed(); setDetail(link.entry); }
+      return;
+    }
+    if (link.add === "message") {
+      if (loading && online) return;
+      const sent = shell?.takeText?.();
+      followed();
+      coach?.end();
+      if (canEdit) void Promise.resolve(sent).then((text) => takeWords(text ?? ""));
       return;
     }
     if (link.add) {
@@ -729,7 +762,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   /** Above the phone's three buttons; on a wider screen, where these are at the top, by itself. */
   const roomy = useMedia("(min-width: 640px)");
   /** "Hey Nidhi" is a tap on her microphone. Not while something is being written, asked or counted; what was only looked at is put away for her. */
-  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !question && !managing?.editId && !check && !typing && !asks && !shell?.busy, () => { coach?.end(); setDetail(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
+  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !message && !question && !managing?.editId && !check && !typing && !asks && !shell?.busy, () => { coach?.end(); setDetail(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
   // Once, when the book is in use: that she can be called at all is not found by looking.
   const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
   const nidhiBar = hers && !refused && (
@@ -811,9 +844,15 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         )}
         {canEdit && sheet && (
           <AddMoneySheet key={`add-${sheet.id}`} mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} start={sheet.start} draft={sheet.draft !== undefined} accounts={choices} skins={skins} balances={balances} loading={loading} today={today} categories={categories} categoryOf={categoryOf} defaultAccountId={defaultAccountId}
-            onManageAccounts={() => { setSheet(null); manage(); }} onClose={() => setSheet(null)} onSave={save} />
+            onManageAccounts={() => { setSheet(null); manage(); }} onMessage={sheet.note === undefined ? fromMessage : undefined} onClose={() => setSheet(null)} onSave={save} />
         )}
-        {canCheck && check && !sheet && !line && !managing && (
+        {canEdit && message && (
+          <MessageSheet key={`message-${message.id}`} text={message.text} today={today} loading={loading} accounts={live} skins={skins} ledger={ledger} categories={categories} categoryOf={categoryOf} usualAccount={defaultAccountId} nameOfAccount={accountName}
+            onText={(text) => setMessage((m) => m && { ...m, text })} onClose={() => setMessage(null)}
+            onForm={(mode, start) => { setMessage(null); add(mode, start); }} onOpen={(l) => { setMessage(null); open(l); }}
+            onSave={async (draft) => { await saveNow(draft); setMessage(null); seeIt(saveOf(draft)); }} />
+        )}
+        {canCheck && check && !sheet && !message && !line && !managing && (
           <CheckSheet key={`check-${check.id}`} draft={check} onChange={(part) => setCheck((c) => (c?.id === check.id ? { ...c, ...part } : c))} accounts={checkable} skins={skins} ledger={ledger} awaiting={awaiting} owed={owed} today={today} nameOfAccount={accountName}
             onSave={(a, c) => { compared.current = a.id; return saveCheck(a, { ...c, at: Date.now(), byUid: uid, ...(myName ? { byName: myName } : {}) }); }}
             onAdd={(mode, start) => { leaveCheck(); add(mode, start); }} onOpen={(l) => { leaveCheck(); open(l); }} onStartFrom={startFrom} onClose={closeCheck} />

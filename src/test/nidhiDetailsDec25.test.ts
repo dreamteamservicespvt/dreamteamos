@@ -34,3 +34,11 @@ it("where the page has no such screen she says so", async () => {
   line.get({ serverContent: { inputTranscription: { text: "naa bank details chupinchu" } } }); await flush();
   expect(await hand(line, "open_details")).toMatchObject({ opened: false });
 });
+/** A bank's message has an account and names in it: the page reads it, and nobody at Google does (2026-12-25). */
+it("a bank's message typed to her goes to the page, and to nobody else, also not with the next question", async () => {
+  const { w } = withDetails(), read = vi.fn(), deps = (w.nidhi as unknown as { deps: { book: () => object } }).deps, plain = deps.book;
+  deps.book = () => ({ ...plain(), openMessage: read });
+  const text = "Rs.500.00 debited from A/c XX1234 on 22-12-26 to RAJU STORES. UPI Ref 512345678901";
+  w.nidhi.ask(text); await settle();
+  expect(read).toHaveBeenCalledWith(text); expect(texts(w.nidhi).join()).not.toContain("RAJU"); expect(JSON.stringify(w.nidhi.get())).not.toContain("1234");
+});

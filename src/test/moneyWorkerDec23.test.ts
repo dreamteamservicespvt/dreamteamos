@@ -164,3 +164,17 @@ describe("news that is pushed", () => {
     expect(shown[0].options).toMatchObject({ tag: "mine", silent: true });
   });
 });
+
+describe("sent from another app", () => {
+  const share = (parts: Record<string, string | File>) => run("fetch", { request: { url: `${HOST}/money/share`, method: "POST", mode: "navigate", formData: async () => { const f = new Map(Object.entries(parts)); return { get: (k: string) => f.get(k) ?? null }; } } }) as Promise<Response>;
+  const waiting = async (what: string) => stores.get("dts-money-shared")?.get(`/money/shared-${what}`)?.clone().text();
+  beforeEach(() => { vi.spyOn(Response, "redirect").mockImplementation((to) => ({ to }) as unknown as Response); });
+  it("words wait on the phone and never stand in the address", async () => {
+    const text = "Rs.500.00 debited from A/c XX1234 to RAJU";
+    expect(await share({ title: "", text })).toEqual({ to: "/money?add=message" }); expect(await waiting("text")).toBe(text);
+  });
+  it("a picture goes the way it went before, also with words beside it; nothing at all opens the empty form", async () => {
+    expect(await share({ text: "see this", picture: new File(["x"], "a.png", { type: "image/png" }) })).toEqual({ to: "/money?add=expense&shared=1" }); expect(await waiting("text")).toBeUndefined();
+    expect(await share({})).toEqual({ to: "/money?add=expense&shared=1" });
+  });
+});

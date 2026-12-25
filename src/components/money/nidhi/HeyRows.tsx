@@ -3,7 +3,7 @@ import "@/components/money/nidhi/hey.css";
 import { heyOffered, letEar, quietEar, setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
 import { hush } from "@/components/money/nidhi/say";
 import { buzz } from "@/components/money/screen";
-import { ANDROID_APP, canHaveApp, heyScreen, inAndroidApp } from "@/money/device";
+import { ANDROID_APP, canHaveApp, heyScreen, homeScreen, HOW_TO_INSTALL, inAndroidApp } from "@/money/device";
 import { canListen, wakeSound } from "@/services/nidhi/sound";
 import { HER_NAME, cleanHerName } from "@/utils/nidhi";
 import type { Taught } from "@/utils/wakeWord";
@@ -108,10 +108,12 @@ export default function HeyRows({ open, show, onSilence }: { /** The menu was op
       {outside && on && !teaching && (
         <a className="nd-row" href={heyScreen(her, taught)} data-test="nidhi-hey-outside"><span>When the app is closed too<small>“Hey {her}” works anywhere on the phone. After changing the name or your voice, tap here again.</small></span><b>Open</b></a>
       )}
-      {offered && on && !teaching && (
-        <a className="nd-row" href={ANDROID_APP} download="DTS-Money.apk" data-test="nidhi-hey-app"
-          onClick={() => setNote("When it has downloaded, open the file and tap Install. If it asks about “Unknown apps”, tap Allow. Then come back to this place in the new DTS Money app.")}>
-          <span>When the app is closed too<small>This needs the DTS Money Android app. Install it once.</small></span><b>Download</b></a>
+      {outside && !teaching && (
+        <a className="nd-row" href={homeScreen()} data-test="nidhi-home"><span>{her} on your home screen<small>One tap on the phone’s home screen, and you talk to her.</small></span><b>Add</b></a>
+      )}
+      {offered && !teaching && (
+        <a className="nd-row" href={ANDROID_APP} download="DTS-Money.apk" data-test="nidhi-hey-app" onClick={() => setNote(HOW_TO_INSTALL)}>
+          <span>{her} on your home screen<small>One tap to talk to her, and “Hey {her}” when the app is closed. This needs the DTS Money Android app. Install it once.</small></span><b>Download</b></a>
       )}
       {note && <p className="nd-small nd-note" role="status" data-test="nidhi-hey-note">{note}</p>}
     </>
