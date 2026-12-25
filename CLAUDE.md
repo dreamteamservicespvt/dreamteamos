@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-25 (night, 6) — **DTS Money: eight faults repaired** (Telugu names, a card in a shop read as cash, loans of an archived account, the report's sums, offline entries) (`money.md` §9.26). Owner to try on the phone: + Expense → 120 → +; Activity → Report.
+
 - 2026-12-25 (night, 5) — **DTS Money: less to look at** (form, Settings, header, the "Hey" bubble once) and **Undo for a typed entry** (`money.md` §9.26). Owner to try on the phone: + Expense → Save → Undo.
 
 - 2026-12-25 (night, 4) — **DTS Money: a calmer Home** (Today, one "To do" list, the tools in one row), a **calendar** and an **eye** that covers the amounts (`money.md` §9.26). Owner's rule: only features that are really used. Owner to try on the phone: tap the eye; Today → the calendar → a day.

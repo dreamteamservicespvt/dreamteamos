@@ -1,4 +1,4 @@
-import type { MoneyEntry } from "./moneyBook.js";
+import { lastWritten, type MoneyEntry } from "./moneyBook.js";
 import { billWords } from "./moneyRepeat.js";
 
 /**
@@ -35,7 +35,7 @@ export function habitsOf(entries: MoneyEntry[], today: string, inUse: (accountId
   }
   const out: (Habit & { score: number })[] = [];
   for (const [key, all] of groups) {
-    const list = [...all].sort((a, b) => (a.date === b.date ? b.createdAtSec - a.createdAtSec : a.date < b.date ? 1 : -1));
+    const list = [...all].sort((a, b) => (a.date === b.date ? lastWritten(a, b) : a.date < b.date ? 1 : -1));
     const days = [...new Set(list.map((e) => e.date))];
     if (days.length < 3 && days.filter((d) => d > week).length < 2) continue;
     const recent = list.slice(0, 5), times = (n: number) => recent.filter((e) => e.amount === n).length;

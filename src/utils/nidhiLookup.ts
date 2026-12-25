@@ -134,7 +134,7 @@ function remindersOf(book: LookBook): Answer {
 /** Who has our money, and whom we owe. She gets the sums; a name only when the person said it to her. */
 function lentOf(book: LookBook, asked: unknown): Answer {
   const all = book.standings ?? [], open = all.filter((s) => s.net !== 0), { owed, owe } = lentTotals(all);
-  const said = typeof asked === "string" ? asked.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() : "";
+  const said = typeof asked === "string" ? asked.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim() : "";
   const card = (some: Standing[], title: string): PeopleCard => ({ type: "people", title, people: some.slice(0, 12).map(({ key, name, net, since }) => ({ key, name, net, since })), ...lentTotals(some) });
   if (said) {
     const words = (s: Standing) => ` ${s.name.toLowerCase()} `, fits = all.filter((s) => words(s).includes(` ${said} `));
@@ -281,7 +281,7 @@ export function findEntries(raw: unknown, book: LookBook): Answer {
   const kind = (["expense", "income", "transfer"] as const).find((k) => k === o.type);
   const span = o.period === undefined && !o.from && !o.to ? null : spanOf(o.period, book.today, o.from, o.to);
   const category = typeof o.category === "string" ? o.category.trim().toLowerCase() : "", amount = Number(o.amount);
-  const words = typeof o.words === "string" ? o.words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1) : [];
+  const words = typeof o.words === "string" ? o.words.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length > 1) : [];
   const hay = (l: LedgerLine) => `${l.description} ${l.category} ${l.party ?? ""} ${book.nameOf(l.accountId)} ${l.toAccountId ? book.nameOf(l.toAccountId) : ""}`.toLowerCase();
   const found = book.ledger.filter((l) => (!kind || l.kind === kind) && (!span || (l.date >= span.from && l.date <= span.to))
     && (!category || l.category.toLowerCase() === category) && (!(amount > 0) || Math.abs(l.amount - amount) < 1) && words.every((w) => hay(l).includes(w)));

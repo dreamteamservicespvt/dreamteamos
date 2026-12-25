@@ -37,7 +37,7 @@ export default function LentSheet({ start, standings, names, accounts, skins, ba
   standings: Standing[];
   /** Names the book knows already, the likeliest first. */
   names: string[];
-  /** Live accounts, and an archived one when an old entry of it is corrected. */
+  /** All of them: an entry of an archived one can still be corrected, but nothing new is put there. */
   accounts: MoneyAccount[];
   skins: Map<string, AccountSkin>;
   balances: Map<string, number>;
@@ -195,7 +195,7 @@ function Form({ start, standings, names, accounts, skins, balances, loading, tod
     return names.filter((n) => nameKey(n) !== key && (!typed || ` ${n.toLowerCase()}`.includes(` ${typed}`))).slice(0, 5);
   }, [names, name, key]);
 
-  const input: LoanInput = { way, name, amount: sum, date, accountId: account?.id ?? null, note };
+  const input: LoanInput = { way, name, amount: sum, date, accountId: at === OUTSIDE ? null : at, note };
   const next: Movement = { key: was ? transferLine(was).key : "new", kind: "transfer", date, amount: sum, accountId: loanTransfer(input).fromId, toAccountId: loanTransfer(input).toId };
   const now = account ? balances.get(account.id) ?? 0 : 0, then = account && sum > 0 ? balanceAfter(account, now, next, was && transferLine(was)) : now;
   const early = !!account && date < bookStart(account);
@@ -242,7 +242,7 @@ function Form({ start, standings, names, accounts, skins, balances, loading, tod
           )}
         </div>
 
-        <AccountPicks label={way === "gave" ? "Out of" : "Went into"} accounts={accounts} skins={skins} balances={balances} loading={loading} value={at} onChange={change(setChosen)} none={{ id: OUTSIDE, name: endName(OUTSIDE), note: "Just noted" }} />
+        <AccountPicks label={way === "gave" ? "Out of" : "Went into"} accounts={accounts.filter((a) => !a.archived || a.id === had?.accountId)} skins={skins} balances={balances} loading={loading} value={at} onChange={change(setChosen)} none={{ id: OUTSIDE, name: endName(OUTSIDE), note: "Just noted" }} />
         {(sum > 0 && key || early) && (
           <p className="mn-tip" role="status" data-test="lent-after">
             {sum > 0 && key && <>After this <b>{standingWords(called, after, formatMoney(Math.abs(after)))}</b>{then !== now && account ? <>, and {account.name} holds <b className="mn-num">{formatMoney(then)}</b></> : ""}. </>}

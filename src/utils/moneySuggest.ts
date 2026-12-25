@@ -19,7 +19,7 @@ export interface Suggestion {
   times: number;
 }
 
-const flat = (s: string | null | undefined): string => (s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const flat = (s: string | null | undefined): string => (s ?? "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 /** Begins a word of it: "fib" finds "Jio Fiber", "io" does not. */
 const begins = (words: string, typed: string): boolean => ` ${words}`.includes(` ${typed}`);
 
@@ -34,7 +34,7 @@ export function suggestionsFor(entries: MoneyEntry[], kind: MoneyKind, by: "desc
     const own = by === "party" ? who : what;
     if (!own || (want && (!begins(flat(own), want) || flat(own) === want))) continue;
     if (!want && e.date < old) continue;
-    const key = by === "party" ? flat(who) : `${flat(what)}|${flat(who)}`, at = Date.parse(e.date) / 1000 + e.createdAtSec / 1e6, had = found.get(key);
+    const key = by === "party" ? flat(who) : `${flat(what)}|${flat(who)}`, at = Date.parse(e.date) / 1000 + (e.pending ? 9e9 : e.createdAtSec) / 1e6, had = found.get(key);
     const times = (had?.times ?? 0) + 1, recent = (had?.recent ?? 0) + (e.date >= old ? 1 : 0);
     found.set(key, had && had.at >= at ? { ...had, times, recent }
       : { key, category: e.category, description: what, party: who, amount: e.amount, accountId: e.accountId, date: e.date, times, at, recent });

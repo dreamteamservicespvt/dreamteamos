@@ -23,16 +23,17 @@ export interface Pad {
   key: (k: PadKey) => void;
 }
 
+/** `redraw`: + changes no amount, so the page behind would not draw again, and the sign showed only with the next digit. */
 export function usePad(value: string, onChange: (amount: string) => void, startOpen: boolean): Pad {
   const has = useMedia("(max-width: 639px) and (pointer: coarse)");
   const [open, setOpen] = useState(startOpen);
-  const sum = useRef(value);
+  const sum = useRef(value), [, redraw] = useState(0);
   // Changed from outside (a screenshot, a suggestion, a real keyboard): the sum of before is over.
   if (totalOf(sum.current) !== value) sum.current = value;
   return {
     has, open: has && open, setOpen,
     words: isSum(sum.current) ? sumInWords(sum.current, groupDigits) : "",
-    key: (k) => { const next = press(sum.current, k); if (next === sum.current) return; sum.current = next; onChange(totalOf(next)); },
+    key: (k) => { const next = press(sum.current, k); if (next === sum.current) return; sum.current = next; redraw((n) => n + 1); onChange(totalOf(next)); },
   };
 }
 

@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night, 9) — DTS Money: eight faults found by reading it through
+
+A helper with fresh eyes read the evening's work and what it stands on; every finding was checked in the code before it was repaired. Nothing new was added.
+- **Sums that were wrong:** a loan of an archived account moved to "No account" when it was corrected; two Telugu names that differ only in vowel signs were one person in Given and owed and in the search; "spent using ATM/Debit Card" was offered as cash taken out; the one-page report did not say what was lent, so its accounts and its three boxes did not add up.
+- **What was seen wrong:** an entry typed without internet stood last in its day; + − × on the number pad showed only with the next digit; the eye did not cover the amount waiting on Nidhi's bar; a report with six accounts and many categories ran over the foot of its page (found while looking at the seventh).
+- **Shorter phones:** the amount is lower, so "Paid from" comes out from under the number pad; the last letter of a cut title is whole.
+- Tests: `moneyReadThroughDec25` (16), one more in `moneyLentPageDec26`; the pad and the report looked at in Chromium 412 dark and WebKit 430 light. Not tried on a real phone.
+
 ## 2026-12-25 (night, 8) — DTS Money: less to look at, and Undo for what was typed
 
 The night of improvements, second part; nothing new was added, what is there says less at once.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Mic, X } from "lucide-react";
 import "@/components/money/nidhi/bar.css";
+import { useCover } from "@/components/money/cover";
 import SmallFace from "@/components/money/nidhi/SmallFace";
 import { useHerName } from "@/components/money/nidhi/herName";
 import { holdUpdates } from "@/services/appUpdate";
@@ -73,7 +74,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   answers?: { id: number; feels: readonly Feeling[] } | null;
   onOpen: () => void; onTalk: () => void; onPhoto: (file: File) => void;
 }) {
-  const her = useHerName();
+  const her = useHerName(), cover = useCover();
   const [at, setAt] = useState(0);
   const bar = useRef<HTMLElement>(null);
   const waits = waiting.length > 0;
@@ -97,7 +98,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
       <button type="button" className="nb-main" onClick={onOpen} disabled={disabled} data-test="nidhi-open" tabIndex={reach}>
         <span className="nb-face"><SmallFace feels={away ? null : answers?.feels ?? null} turn={answers?.id} />{waits && <i className="mn-num" aria-hidden="true">{waiting.length}</i>}</span>
         <span className="nb-words">
-          <b>{words ? <><span>{words.what}</span>{words.sum && <span className="mn-num"> · {words.sum}</span>}</> : <span>Tell {her}</span>}</b>
+          <b>{words ? <><span>{words.what}</span>{words.sum && <span className="mn-num"> · {cover(words.sum)}</span>}</> : <span>Tell {her}</span>}</b>
           <small key={waits ? "waiting" : hears || at}>{waits ? "Not saved yet" : hears === "on" ? <><i aria-hidden="true" />{`Say \u201CHey ${her}\u201D`}</> : hears ? EAR[hears] : `\u201C${EXAMPLES[at]}\u201D`}</small>
         </span>
         {waits && <em className="mn-btn is-solid">View</em>}

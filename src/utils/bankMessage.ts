@@ -42,6 +42,10 @@ const IN = /\bcredited\b|\breceived\b|\bdeposited\b|\brefund(ed)?\b|\breversed\b
 /** From here on the bank only says what to do when it was somebody else. */
 const REST = /\b(?:if )?not (?:you|u|done|by you|initiated)\b|\bto (?:report|block|dispute)\b|\bcall\s+(?:us|\d)|\bsms\s+[a-z]|\b(?:never|do not|don'?t) share\b/i;
 
+/** Notes out of a machine or into it. "Spent using ATM/Debit Card" is a card in a shop, and money "withdrawn" from a wallet went to somebody. */
+const isCash = (s: string): boolean => /\bcash (?:withdraw|wdl|deposit)|\bcdm\b/i.test(s)
+  || (/\batm\b(?![\s/-]*(?:cum\b|debit\b|card\b))|\bwithdrawn\b/i.test(s) && !/\bspent\b|\bpurchase\b|\bpos\b|\bpaid to\b/i.test(s));
+
 const at = (re: RegExp, s: string): number => { const i = s.search(re); return i < 0 ? Infinity : i; };
 const paise = (figure: string): number => Math.round(Number(figure.replace(/,/g, "")) * 100);
 
@@ -95,7 +99,7 @@ export function readBankMessage(raw: string, today: string): BankMessage | { not
   const date = dayIn(text, today);
   return {
     amount: figures[0] / 100, out, party: who(text, out ? WHO_OUT : WHO_IN), date: date || today, dated: !!date, tail: tail.slice(-4),
-    cash: /\batm\b|\bcash (?:withdraw|wdl|deposit)|\bwithdrawn\b|\bcdm\b/i.test(text), unsure: figures.some((f) => f !== figures[0]),
+    cash: isCash(text), unsure: figures.some((f) => f !== figures[0]),
   };
 }
 /** Typed or pasted where one talks to Nidhi: then it is read here and does not go to Google. A plain "petrol 500 cash" is hers. */

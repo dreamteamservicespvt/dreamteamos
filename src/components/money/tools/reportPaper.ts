@@ -55,23 +55,28 @@ export function drawReport(canvas: HTMLCanvasElement, r: MoneyReport, company: s
       y += 12; rule(y);
     }
     if (r.moreAccounts > 0) { y += 22; text(`and ${r.moreAccounts} more ${r.moreAccounts === 1 ? "account" : "accounts"}`, SIDE, y, 13, { color: GREY }); }
+    // Without it the accounts and the three boxes do not add up, and whoever gets the page cannot know why.
+    if (r.lent !== 0) { y += 24; text(r.lent < 0 ? `${formatMoney(-r.lent)} of what left the accounts was lent or paid back. It is not in \u201CWent out\u201D.` : `${formatMoney(r.lent)} of what came into the accounts was borrowed or came back. It is not in \u201CCame in\u201D.`, SIDE, y, 13, { color: GREY }); }
     y += 46;
   }
 
+  /** Many accounts and many categories: the lines stand closer, and the page still ends above its foot. */
+  const rows = r.out.length + r.came.length, bare = 60 + [r.out, r.came].filter((s) => s.length === 0).length * 20;
+  const k = rows > 0 ? Math.min(1, (PAPER.height - 66 - y - bare) / (rows * 39)) : 1;
   const shares = (title: string, rows: ReportShare[], none: string) => {
     text(title, SIDE, y, 18, { bold: 650 });
     y += 10;
     if (rows.length === 0) { y += 20; text(none, SIDE, y, 14, { color: GREY }); y += 40; return; }
     const most = Math.max(...rows.map((s) => s.pct), 1);
     for (const s of rows) {
-      y += 24;
+      y += 24 * k;
       text(s.name, SIDE, y, 15, { most: full - 230 });
       text(formatMoney(s.total), right - 72, y, 15, { bold: 600, end: true, most: 150 });
       text(shareText(s.pct), right, y, 13.5, { color: GREY, end: true, most: 66 });
-      y += 8;
+      y += 8 * k;
       box(SIDE, y, full, 5, 2.5, SOFT);
       box(SIDE, y, Math.max(5, (full * s.pct) / most), 5, 2.5, categoryLook(s.name).hue);
-      y += 7;
+      y += 7 * k;
     }
     y += 40;
   };

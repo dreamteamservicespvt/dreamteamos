@@ -3,7 +3,7 @@ import { categoryLabel } from "./serviceCatalog.js";
 import { collectionKey, paymentEvents, saleItemsOf } from "./salePayments.js";
 import { saleIdOf } from "./saleIdentity.js";
 import { isApprovedSale, isAwaitingApproval } from "./salesRevenue.js";
-import { inCalendar, readVoice, type MoneyEntry, type VoiceNote } from "./moneyBook.js";
+import { inCalendar, lastWritten, readVoice, type MoneyEntry, type VoiceNote } from "./moneyBook.js";
 import { loanOf } from "./moneyLent.js";
 import type { CommissionSettlement, Lead, PaidBy, SaleDetail } from "../types/index.js";
 import type { PayrollLine } from "../types/payroll.js";
@@ -102,6 +102,7 @@ export interface Transfer {
   receiptUrl?: string;
   voice?: VoiceNote;
   createdAtSec: number;
+  pending?: true;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -213,6 +214,7 @@ export function toTransfer(id: string, raw: Record<string, unknown>): Transfer {
     receiptUrl: typeof raw.receiptUrl === "string" && raw.receiptUrl ? raw.receiptUrl : undefined,
     voice: readVoice(raw.voice),
     createdAtSec: typeof created?.seconds === "number" ? created.seconds : 0,
+    ...(raw.createdAt === null && { pending: true as const }),
   };
 }
 
@@ -281,6 +283,8 @@ export interface LedgerLine {
   entry?: MoneyEntry;
   transfer?: Transfer;
   createdAtSec: number;
+  /** Not answered by the server yet (`moneyBook.lastWritten`). */
+  pending?: true;
 }
 
 const dayOf = (ts: unknown): string | null => {
@@ -388,14 +392,14 @@ function placed(lines: LedgerLine[], accounts: MoneyAccount[]): LedgerLine[] {
 export function entryLine(e: MoneyEntry): LedgerLine {
   return {
     key: `${e.kind}#${e.id}`, source: "entry", kind: e.kind, date: e.date, amount: e.amount, accountId: e.accountId ?? null,
-    category: e.category, description: e.description, party: e.party, addedBy: e.addedBy, auto: false, entry: e, createdAtSec: e.createdAtSec,
+    category: e.category, description: e.description, party: e.party, addedBy: e.addedBy, auto: false, entry: e, createdAtSec: e.createdAtSec, pending: e.pending,
   };
 }
 
 export function transferLine(t: Transfer): LedgerLine {
   return {
     key: `transfer#${t.id}`, source: "transfer", kind: "transfer", date: t.date, amount: t.amount, accountId: t.fromId, toAccountId: t.toId,
-    category: "Transfer", description: t.note ?? "", addedBy: t.addedBy, auto: false, transfer: t, createdAtSec: t.createdAtSec,
+    category: "Transfer", description: t.note ?? "", addedBy: t.addedBy, auto: false, transfer: t, createdAtSec: t.createdAtSec, pending: t.pending,
   };
 }
 
@@ -420,7 +424,7 @@ const paidWaiting = (leads: Lead[], accounts: MoneyAccount[]): LedgerLine[] => s
 /** Every movement, newest day first; inside a day the one written last first. */
 export function buildLedger({ entries, transfers, accounts, ...auto }: LedgerInput): LedgerLine[] {
   const lines = [...entries.map(entryLine), ...transfers.map(transferLine), ...autoLines(auto, accounts)];
-  return lines.sort((a, b) => (a.date === b.date ? b.createdAtSec - a.createdAtSec || (a.key < b.key ? 1 : -1) : a.date < b.date ? 1 : -1));
+  return lines.sort((a, b) => (a.date === b.date ? lastWritten(a, b) || (a.key < b.key ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
 
 // ── Balances and statistics ────────────────────────────────────────────────────────────────────────────────────────

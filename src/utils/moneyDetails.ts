@@ -475,7 +475,7 @@ export function readUpiLink(raw: string): DetailDraft | null {
   return { kind: "upi", fields, extras: [], title: usualTitle({ kind: "upi", fields }) };
 }
 
-const plainOf = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}@]+/gu, " ").trim();
+const plainOf = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}@]+/gu, " ").trim();
 /** "State Bank of India" is asked for as "SBI". */
 const initials = (bank: string): string => (bank.split(/\s+/).length > 2 ? bank.split(/\s+/).filter((w) => !/^(of|and|the|ltd)$/i.test(w)).map((w) => w[0]).join("") : "");
 const FILLERS = new Set("a an the my mine our please show open give me find get tell copy need want what is whats number numbers no detail details account ac id naa na mana maa ma nadi kavali chupinchu chupinchandi ivvu cheppu open cheyyi enti yokka of for to and".split(" "));

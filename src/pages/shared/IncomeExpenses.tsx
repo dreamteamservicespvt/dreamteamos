@@ -869,7 +869,6 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     if (account || noAccounts) return 0;
     return scopedPeriod.reduce((sum, l) => (l.kind === "transfer" && loanOf(l) ? sum + live.reduce((n, a) => n + partOf(l, a), 0) : sum), 0) / 100;
   }, [account, noAccounts, scopedPeriod, live]);
-  const lentWas = tool?.lent?.at === "form" ? tool.lent.was : undefined;
   const lentNames = useMemo(() => (tool?.name !== "lent" ? [] : [...standings, ...namesOf(ledger, "expense")].filter((n, i, all) => all.findIndex((o) => o.key === n.key) === i).map((n) => n.name)), [tool?.name, standings, ledger]);
   const personBook = useMemo(() => (person ? nameBook(ledger, person.key) : null), [person, ledger]);
   const likely = useMemo(() => (only ? [] : namesLike(scopedAll, sought)), [only, scopedAll, sought]);
@@ -1045,12 +1044,12 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         </div>
       )}
 
+      {roomy && nidhiBar}
       </Cover.Provider>
 
-      {roomy && nidhiBar}
       {canEdit && (
         <div className="mn-dock" data-test="add-bar">
-          {!roomy && nidhiBar}
+          <Cover.Provider value={covered}>{!roomy && nidhiBar}</Cover.Provider>
           <div>
             <button type="button" className="mn-btn" onClick={() => add("income")} data-test="add-income-bar"><Plus size={18} strokeWidth={2.6} aria-hidden="true" /> Income</button>
             <button type="button" className="mn-btn is-solid" onClick={() => add("expense")} data-test="add-expense-bar"><Plus size={18} strokeWidth={2.6} aria-hidden="true" /> Expense</button>
@@ -1116,7 +1115,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         {tool?.name === "collect" && canEdit && <CollectSheet key={`tool-${tool.id}`} onClose={() => setTool(null)} />}
         {tool?.name === "lent" && !loading && (
           <LentSheet key={`tool-${tool.id}`} start={tool.lent ?? { at: "list" }} standings={standings} names={lentNames} skins={skins} balances={balances} loading={loading} today={today} canEdit={canEdit} nameOfAccount={accountName}
-            accounts={[...live, ...accounts.filter((a) => a.archived && [lentWas?.fromId, lentWas?.toId].includes(a.id))]} usualAccount={(way) => defaultAccountId(way === "gave" ? "expense" : "income")}
+            accounts={sortAccounts(accounts)} usualAccount={(way) => defaultAccountId(way === "gave" ? "expense" : "income")}
             onSave={saveLent} onDelete={(t) => remove(transferLine(t))} onClose={() => setTool(null)} />
         )}
         {tool?.name === "report" && !loading && (

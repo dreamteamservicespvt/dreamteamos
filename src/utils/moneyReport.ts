@@ -1,3 +1,4 @@
+import { loanOf } from "@/utils/moneyLent";
 import { balanceSeries, ledgerTotals, partOf, type LedgerLine, type MoneyAccount } from "@/utils/moneyAccounts";
 
 /**
@@ -14,6 +15,8 @@ export interface MoneyReport {
   period: string;
   income: number; expense: number; net: number; count: number;
   accounts: ReportAccount[];
+  /** What came from people into these accounts less what was given to them: in the accounts' columns, but neither income nor expense. */
+  lent: number;
   /** More accounts than fit are said in a line. */
   moreAccounts: number;
   out: ReportShare[]; came: ReportShare[];
@@ -47,8 +50,9 @@ export function reportOf({ of, period, accounts, lines, bounds, today, made }: {
     for (const l of inside) { const moved = partOf(l, a); if (moved > 0) inflow += moved; else outflow -= moved; }
     return [{ name: a.name, start: points[0].balance, inflow: inflow / 100, outflow: outflow / 100, end: points[points.length - 1].balance }];
   });
+  const lent = inside.reduce((n, l) => (l.kind === "transfer" && loanOf(l) ? n + accounts.reduce((m, a) => m + partOf(l, a), 0) : n), 0) / 100;
   return {
-    of, period, income, expense, net, count: incomeCount + expenseCount, accounts: held.slice(0, MOST_ACCOUNTS), moreAccounts: Math.max(0, held.length - MOST_ACCOUNTS),
+    of, period, lent, income, expense, net, count: incomeCount + expenseCount, accounts: held.slice(0, MOST_ACCOUNTS), moreAccounts: Math.max(0, held.length - MOST_ACCOUNTS),
     out: sharesOf(inside, "expense"), came: sharesOf(inside, "income", 5), made,
   };
 }

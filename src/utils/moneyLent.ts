@@ -1,4 +1,4 @@
-import { nameKey } from "./moneyBook.js";
+import { lastWritten, nameKey } from "./moneyBook.js";
 import type { Transfer, TransferInput } from "./moneyAccounts.js";
 
 /**
@@ -73,7 +73,7 @@ export interface Standing {
 }
 
 const paise = (n: number): number => Math.round(n * 100);
-const newer = (a: Transfer, b: Transfer): number => (a.date === b.date ? b.createdAtSec - a.createdAtSec : a.date < b.date ? 1 : -1);
+const newer = (a: Transfer, b: Transfer): number => (a.date === b.date ? lastWritten(a, b) : a.date < b.date ? 1 : -1);
 
 /** Everybody money was given to or got from: who has the most open first, those who are even at the end. */
 export function standingsOf(transfers: Transfer[]): Standing[] {

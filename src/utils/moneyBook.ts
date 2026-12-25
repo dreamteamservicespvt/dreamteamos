@@ -116,6 +116,8 @@ export interface MoneyEntry {
   voice?: VoiceNote;
   /** Seconds of `createdAt`, to order entries of one day; 0 when not yet written. */
   createdAtSec: number;
+  /** Written on this phone and not yet answered by the server (no internet, or a second ago): the newest there is. */
+  pending?: true;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -126,6 +128,10 @@ export const inCalendar = (v: unknown): v is string => {
   return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v);
 };
 const MODES = new Set<string>(PAYMENT_MODES.map((m) => m.key));
+
+/** Inside one day: what was written last first. The server gives the time of writing, so an entry it has not answered yet has none, and is the newest. */
+export const lastWritten = (a: { createdAtSec: number; pending?: true }, b: { createdAtSec: number; pending?: true }): number =>
+  Number(!!b.pending) - Number(!!a.pending) || b.createdAtSec - a.createdAtSec;
 
 /** Read a stored doc into a `MoneyEntry`, tolerating older and partial shapes. */
 export function toMoneyEntry(kind: MoneyKind, id: string, raw: Record<string, unknown>): MoneyEntry {
@@ -146,6 +152,7 @@ export function toMoneyEntry(kind: MoneyKind, id: string, raw: Record<string, un
     receiptUrl: typeof raw.receiptUrl === "string" && raw.receiptUrl ? raw.receiptUrl : undefined,
     voice: readVoice(raw.voice),
     createdAtSec: typeof created?.seconds === "number" ? created.seconds : 0,
+    ...(raw.createdAt === null && { pending: true as const }),
   };
 }
 
@@ -232,7 +239,7 @@ export interface MoneyFilter {
 
 /** Newest day first; inside a day, the one written last first. */
 export function sortEntries(entries: MoneyEntry[]): MoneyEntry[] {
-  return [...entries].sort((a, b) => (a.date === b.date ? b.createdAtSec - a.createdAtSec : a.date < b.date ? 1 : -1));
+  return [...entries].sort((a, b) => (a.date === b.date ? lastWritten(a, b) : a.date < b.date ? 1 : -1));
 }
 
 export function filterEntries(entries: MoneyEntry[], f: MoneyFilter): MoneyEntry[] {
@@ -338,8 +345,8 @@ export function categoriesByUse(entries: MoneyEntry[], kind: MoneyKind): string[
   return [...all].sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || all.indexOf(a) - all.indexOf(b));
 }
 
-/** "Jio Fiber", "JIO FIBER." and "jio-fiber" are one shop. */
-export const nameKey = (name: string | null | undefined) => (name ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/** "Jio Fiber", "JIO FIBER." and "jio-fiber" are one shop. A vowel sign (\p{M}) is part of a name: without it రవి and రావు were one person. */
+export const nameKey = (name: string | null | undefined) => (name ?? "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
 
 /**
  * What this shop or person was filed under the last time: a payment that fills the form in by itself (a screenshot, a line of the bank

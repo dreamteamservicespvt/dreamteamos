@@ -1,4 +1,4 @@
-import { nameKey } from "./moneyBook.js";
+import { lastWritten, nameKey } from "./moneyBook.js";
 import type { LedgerLine } from "./moneyAccounts.js";
 
 /**
@@ -22,7 +22,7 @@ export const whoKey = (l: LedgerLine): string => nameKey(whoOf(l));
 
 export interface NameShare { key: string; name: string; total: number; count: number }
 
-const later = (a: LedgerLine, b: LedgerLine): number => (a.date === b.date ? b.createdAtSec - a.createdAtSec : a.date < b.date ? 1 : -1);
+const later = (a: LedgerLine, b: LedgerLine): number => (a.date === b.date ? lastWritten(a, b) : a.date < b.date ? 1 : -1);
 
 /** The names money went to (or came from), the most first. Each as it was written the last time. */
 export function namesOf(lines: LedgerLine[], kind: "income" | "expense"): NameShare[] {
@@ -51,7 +51,7 @@ export function nameBook(lines: LedgerLine[], key: string): NameBook | null {
 
 /** The names a search means: a word of the name begins with what is typed. The one with the most entries first. */
 export function namesLike(lines: LedgerLine[], typed: string, most = 2): { key: string; name: string; count: number }[] {
-  const flat = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;
+  const flat = (s: string) => ` ${s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()}`;
   const want = flat(typed);
   if (want.length < 3) return [];
   const map = new Map<string, { last: LedgerLine; count: number }>();

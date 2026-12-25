@@ -131,6 +131,19 @@ describe("given and owed", () => {
     // Nobody is left: the sheet shows everybody again.
     await waitFor(() => expect(document.querySelector(".mn-sheet")?.textContent).toContain("Who has your money?"));
   });
+  it("an entry of an account that is archived since stays in it when it is corrected; nothing new is put there", async () => {
+    mem.__seed("money_accounts/old", { name: "Old bank", kind: "bank", openingBalance: 9000, openingDate: "2026-12-10", salesLand: false, archived: true, order: 3 });
+    loan("t1", { fromId: "old" });
+    await start();
+    tap("lent"); fireEvent.click(await come("lent-person"));
+    await come("lent-standing"); fireEvent.click(tid("lent-line").querySelector("button")!);
+    await come("lent-amount");
+    expect([...document.querySelectorAll(".mn-sheet .mn-pick")].some((b) => b.textContent!.includes("Old bank"))).toBe(true);
+    type("lent-amount", "1500"); tap("lent-save");
+    await waitFor(() => expect(mem.__read("money_transfers/t1")).toMatchObject({ amount: 1500, fromId: "old", toId: "with:Ravi" }));
+    await come("lent-standing"); fireEvent.click(await come("lent-settle")); await come("lent-amount");
+    expect([...document.querySelectorAll(".mn-sheet .mn-pick")].some((b) => b.textContent!.includes("Old bank"))).toBe(false);
+  });
   it("the form of a transfer leads there and takes the sum along", async () => {
     await start();
     tap("add-transfer-bar"); await come("save-money");
