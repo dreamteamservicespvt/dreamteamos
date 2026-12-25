@@ -17,12 +17,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="format-detection" content="telephone=no" />
     <script>
-      // Before anything is drawn: light or dark as this person chose it (`components/money/theme.ts`), else as the phone is. And Android's
+      // Before anything is drawn: light or dark as this person chose it (`components/money/theme.ts`), else light; as the phone is only for "auto". And Android's
       // offer to install the app, which can come before the app's own code does (`src/money/Install.tsx`).
       (function () {
         var look = null;
         try { look = localStorage.getItem("dts.money.theme"); } catch (e) { /* private mode */ }
-        if (look !== "light" && look !== "dark") look = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        if (look === "auto") look = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        if (look !== "dark") look = "light";
         document.documentElement.dataset.mn = look;
         document.querySelector('meta[name="theme-color"]').content = look === "dark" ? "#09090b" : "#f2f2f7";
         addEventListener("beforeinstallprompt", function (e) {

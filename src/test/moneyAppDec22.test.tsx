@@ -598,7 +598,7 @@ describe("the settings", () => {
     expect(document.documentElement.dataset.mn).toBe("dark");
     expect(localStorage.getItem("dts.money.theme")).toBe("dark");
     tap("look-auto");
-    expect(localStorage.getItem("dts.money.theme")).toBeNull();
+    expect(localStorage.getItem("dts.money.theme")).toBe("auto");
   });
   it("signing out asks first, stops the ringing and forgets the lock", async () => {
     settled({ way: "off" }); alerts.permission = "granted";

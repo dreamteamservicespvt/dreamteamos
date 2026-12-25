@@ -7,7 +7,7 @@ import MoneySheet from "@/components/money/MoneySheet";
 import { GetAppSheet } from "@/components/money/GetApp";
 import { Segmented } from "@/components/money/parts";
 import { useBackCloses } from "@/components/money/screen";
-import { useMoneyTheme, type MoneyTheme } from "@/components/money/theme";
+import { useMoneyTheme, type MoneyLook } from "@/components/money/theme";
 import { db } from "@/services/firebase";
 import { checkForUpdate, openNewVersion, pendingBuildId, RUNNING_BUILD_ID } from "@/services/appUpdate";
 import { testMoneyNews } from "@/services/moneyNews";
@@ -61,7 +61,7 @@ function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onWelco
         <div className="mn-acct"><span className="mn-face"><Face user={user} /></span><div><b><span className="mn-cut">{user.name}</span></b><small>{user.email}</small></div></div>
       </div>
 
-      <Block title="Look"><Segmented<MoneyTheme | "auto"> label="Look" value={own ?? "auto"} onChange={(v) => setTheme(v === "auto" ? null : v)} options={[{ key: "auto", label: "Automatic", test: "look-auto" }, { key: "light", label: "Light", test: "look-light" }, { key: "dark", label: "Dark", test: "look-dark" }]} /></Block>
+      <Block title="Look"><Segmented<MoneyLook> label="Look" value={own ?? "light"} onChange={setTheme} options={[{ key: "auto", label: "Automatic", test: "look-auto" }, { key: "light", label: "Light", test: "look-light" }, { key: "dark", label: "Dark", test: "look-dark" }]} /></Block>
       <LockBlock user={user} lock={lock} onLock={onLock} onAgain={onAgain} onShut={() => { onClose(); onShut(); }} />
       <NewsBlock user={user} />
 

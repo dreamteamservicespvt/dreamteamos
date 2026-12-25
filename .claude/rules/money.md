@@ -110,7 +110,7 @@ drawing) · `categoryStyle` / `accountStyle` (one colour each; white on it ≥ 3
 10. layers: head 30, dock 40, menu 45, sheets 50, alert 60, banner 90, messages 100, lock 200, alert over the lock 210.
 
 **Light / dark of its own (2026-12-22, owner).** `ThemeSwitch` at the top of both pages and in the app: `components/money/theme.ts` →
-`<html data-mn="light|dark">`, kept as `dts.money.theme` on the device; until somebody chooses, it follows DTS-OS (the app: the phone).
+`<html data-mn="light|dark">`, kept as `dts.money.theme` on the device; until somebody chooses, it follows DTS-OS; **the app is light, also on a dark phone** (owner, 2026-12-25), and goes with the phone only for `auto` (Settings → Look → Automatic). `money.html` decides the same before anything is drawn.
 It never changes DTS-OS's own theme. Styles for dark are `:root[data-mn="dark"] …`, not Tailwind's `dark:`.
 
 ### DTS Money, the phone app (2026-12-22, owner)

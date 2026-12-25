@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 — DTS Money opens in light
+
+Owner: "put the app in light mode by default". Until now it went with the phone, so a dark phone got a dark app.
+
+- Nobody has chosen → light, also on a dark phone (`theme.ts`, and the same rule in `money.html` before anything is drawn). "Automatic" in Settings is now a choice of its own, kept as `auto`; before, it was "nothing kept".
+- Who had tapped Dark keeps it; who had Automatic is light now and can choose it again. DTS-OS's own pages are as they were.
+- Files: `components/money/theme.ts`, `money/Settings.tsx`, `money.html`. Tests: `moneyThemeDec22`, `moneyAppDec22`.
+
 ## 2026-12-24 (evening) — Money: the accounts as tiles, each with a 3D object
 
 Owner: "home page cards ui/ux i dont like it change it". The third form refused in two days (cards pushed sideways, then a wallet of cards behind one another; a plain list was refused before it was built).
