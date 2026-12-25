@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { TakenPhoto } from "@/services/readPicture";
+import type { Detail } from "@/utils/moneyDetails";
 
 /**
  * "My details" (2026-12-25) from the tap to the database and back: a photo or a paste becomes a saved detail with its photo, everything lies sealed, a
@@ -249,5 +250,50 @@ describe("no key", () => {
     expect(tiles()).toHaveLength(0);
     fireEvent.click(tid("details-trouble").querySelector("button")!);
     await waitFor(() => expect(tiles()).toHaveLength(1));
+  });
+});
+
+describe("found by reading it through, the night of 25 December", () => {
+  const kept1 = async () => { await savedFromPhoto(); await waitFor(() => expect(tiles()).toHaveLength(1)); };
+  const photoIds = () => mem.__all("money_detail_photos").map((p) => p.id);
+  it("Undo of a detail that was only filled up, after it was moved to the other owner, leaves its old photo", async () => {
+    await kept1();
+    tap("detail-add"); await come("way-album"); pick(); await come("kept");
+    expect(tid("kept-saved").textContent).toMatch(/Filled up/);
+    await waitFor(() => expect(photoIds()).toHaveLength(2));
+    const names = photoIds(), to = (stored()[0] as unknown as { owner: string }).owner === "company" ? "kept-me" : "kept-company";
+    tap(to); await waitFor(() => { expect(photoIds()).toHaveLength(2); expect(photoIds().some((id) => names.includes(id))).toBe(false); });
+    await waitFor(() => { tap("kept-undo"); expect(photoIds()).toHaveLength(1); });
+    expect(mem.__all("money_details")).toHaveLength(1);
+    const p = mem.__all("money_detail_photos")[0] as unknown as { id: string; owner: string };
+    expect((await openPhoto(p.id, p.owner, "boss")).size).toBe(5);
+  });
+  it("more than four photos of one thing: four are kept, and it is said", async () => {
+    start(); await come("way-album"); pick(6); await come("kept");
+    await waitFor(() => expect(photoIds()).toHaveLength(4));
+    expect(tid("kept").textContent).toContain("keeps 4 photos");
+  });
+  it("deleted on another phone while its form was open: said, and the next Save keeps it as a new one", async () => {
+    await kept1(); openTile(/5277/); await come("detail-edit"); tap("detail-edit"); await come("field-name"); type("field-name", "ANIL KUMAR");
+    const id = mem.__all("money_details")[0].id;
+    await act(async () => { await mem.deleteDoc(mem.doc(null, "money_details", id)); });
+    tap("detail-save"); await waitFor(() => expect(document.body.textContent).toContain("deleted on another phone"));
+    expect(mem.__all("money_details")).toHaveLength(0); expect(value("field-name")).toBe("ANIL KUMAR");
+    tap("detail-save"); await waitFor(() => expect(mem.__all("money_details")).toHaveLength(1));
+    expect(mem.__all("money_details")[0].id).not.toBe(id);
+  });
+  it("changed on another phone while its form was open: said before anything is written over", async () => {
+    await kept1(); openTile(/5277/); await come("detail-edit"); tap("detail-edit"); await come("field-name"); type("field-name", "ANIL KUMAR");
+    const { listenDetails, saveDetail } = await import("@/services/moneyDetails");
+    await act(async () => {
+      const had = await new Promise<Detail>((found) => { const stop = listenDetails("boss", (s) => { if (s.ready) { found(s.all[0]); setTimeout(() => stop()); } }); });
+      const { kind, title, extras, fields } = had;
+      await saveDetail({ kind, title, extras, fields: { ...fields, branch: "Kakinada" } }, had.owner, "boss", { keep: had.photos, add: [] }, had, () => undefined);
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); }); // opened on this phone too
+    const then = JSON.stringify(mem.__all("money_details"));
+    tap("detail-save"); await waitFor(() => expect(document.body.textContent).toContain("changed on another phone"));
+    expect(JSON.stringify(mem.__all("money_details"))).toBe(then);
+    tap("detail-save"); await waitFor(() => expect(JSON.stringify(mem.__all("money_details"))).not.toBe(then));
   });
 });

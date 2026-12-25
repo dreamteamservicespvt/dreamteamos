@@ -132,6 +132,8 @@ the escalation timings and limits, clientChaseDays[], and since phase 1 weeklyLo
 `services/smmDeliverySettings` (main / tech admin only; own rule in `docs/firestore-rules.md`), read leniently by
 `utils/smmDeliverySettings.parseSmmDeliverySettings` — see `smm.md` §9.9).
 
+`money_settings/seen` (2026-12-26): `{day, marks: [{id, limit, mark}]}`, how the limits stood when the evening notice last looked; written by `api/money` only (the rules let a browser write `book` alone).
+
 `money_settings/book` (2026-12-25, `utils/moneyLimits`, `money.md` §9.26): `budgets` {category: rupees for one pay month}, `big` (from this amount an expense is a large one, null = never); the four money admins read and write it, nobody deletes it. `money_accounts.lowAt` (same day): be told when the account holds less; null = no limit.
 
 `money_details/{id}` and `money_detail_photos/{id}` (2026-12-25, "My details" of DTS Money, `money.md` §9.26): `{v: 1, iv, data, owner: "company" | uid, by, at}`, a photo also `of` (its detail's id). `data` is sealed on the device:

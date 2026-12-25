@@ -26,5 +26,8 @@ async function keptText(place = "/money/shared-text"): Promise<string> {
   } catch { return ""; }
 }
 
-/** The usual bill somebody answered with "Paid, add it" on its notice: its key. "" = nobody did, whatever the address says. */
-export const takePaidBill = (): Promise<string> => Promise.race([keptText("/money/paid-bill"), new Promise<string>((done) => setTimeout(() => done(""), 3000))]);
+/** The usual bills somebody answered with "Paid, add it" on their notices: their keys. None = nobody did, whatever the address says. */
+export const takePaidBills = async (): Promise<string[]> => {
+  const kept = await Promise.race([keptText("/money/paid-bill"), new Promise<string>((done) => setTimeout(() => done(""), 3000))]);
+  return [...new Set(kept.split("\n").filter(Boolean))];
+};

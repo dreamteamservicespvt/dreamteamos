@@ -18,7 +18,7 @@ import { useDetails } from "@/money/details/useDetails";
 import { NoKey, openPhoto, removeDetail, saveDetail } from "@/services/moneyDetails";
 import { takePhoto, warmReader, warmReaderQuietly, type TakenPhoto } from "@/services/readPicture";
 import { cvvMayShow, gathered, isSettled, type Found } from "@/utils/pictureDetails";
-import { byUse, checkDetail, COMPANY, DETAIL_FIELDS, DETAIL_KINDS, detailLine, detailRows, findDetails, hasSecret, isIdentity, kindLabel, MAIN_FIELD, masked, MAX_PHOTOS, neverKept, readDetails, spokenSearch, upiLink, wholeText, type Detail, type DetailDraft, type DetailKind, type DetailRow } from "@/utils/moneyDetails";
+import { byUse, checkDetail, COMPANY, DETAIL_FIELDS, DETAIL_KINDS, detailLine, detailRows, findDetails, hasSecret, isIdentity, kindLabel, MAIN_FIELD, masked, MAX_PHOTOS, readDetails, spokenSearch, upiLink, wholeText, withoutSecrets, type Detail, type DetailDraft, type DetailKind, type DetailRow } from "@/utils/moneyDetails";
 
 /**
  * "My details" (owner, 2026-12-25): bank accounts, UPI, cards, identity papers, GST and addresses in one place, got in by a photo (which fills and keeps
@@ -46,6 +46,7 @@ type Step = { at: "list" } | { at: "add" } | { at: "paste" } | { at: "reading"; 
 /** As many photos as are taken in one go. */
 const AT_ONCE = 10;
 const NOT_LOCKED = (e: unknown) => (e instanceof NoKey ? "It could not be locked away safely: that needs the internet once. Try again in a moment." : "Not saved. Look at the internet and try again.");
+const ONLY = `One detail keeps ${MAX_PHOTOS} photos: the others were left out.`;
 const LOOK = "Is a CVV to be seen in the photo? Rub it out, then save.";
 const emptyDraft = (kind: DetailKind): DetailDraft => ({ kind, title: "", fields: {}, extras: kind === "other" ? [{ label: "", value: "" }] : [] });
 const draftOf = ({ kind, title, fields, extras }: Detail): DetailDraft => ({ kind, title, fields, extras });
@@ -123,7 +124,8 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     if (!files.length) return;
     readyFeel("paid");
     const mine = ++turn.current, writing = form, over = () => mine !== turn.current || !alive.current;
-    const got: TakenPhoto[] = [], some = files.slice(0, writing ? MAX_PHOTOS : AT_ONCE);
+    const got: TakenPhoto[] = [], some = files.slice(0, writing ? Math.max(1, MAX_PHOTOS - writing.keep.length - writing.add.length) : AT_ONCE);
+    let cut = !!writing && some.length < files.length;
     for (const [i, file] of some.entries()) {
       setHow(NOTHING_YET); setStep({ at: "reading", blob: file, n: i + 1, of: some.length });
       try { got.push(await takePhoto(file, over, (h) => { if (!over()) setHow((p) => further(p, h)); })); } catch { /* said below */ }
@@ -131,11 +133,12 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     }
     if (got.length < some.length) say(got.length ? "One of them is not a picture that can be opened" : "This is not a picture that can be opened", "Try a photo or a screenshot.", true);
     if (!got.length) { setStep(writing ? { at: "form" } : { at: into ? "kept" : "add" }); return; }
-    const photos = got.map((g) => taken(g.photo)), note = [leftWords([...new Set(got.flatMap((g) => g.leftOut))]), got.some((g) => g.covered) ? "The CVV is covered in the photo." : ""].filter(Boolean).join(" ");
+    const photos = got.map((g) => taken(g.photo));
+    let note = [leftWords([...new Set(got.flatMap((g) => g.leftOut))]), got.some((g) => g.covered) ? "The CVV is covered in the photo." : ""].filter(Boolean).join(" ");
     if (writing) { // more photos for what is being typed: they fill only what is empty
       setTyped(true);
       const blank = !Object.values(writing.draft.fields).some(Boolean) && !writing.draft.extras.some((x) => x.value), all = gathered(got), found = all.find((f) => f.draft.kind === writing.draft.kind) ?? (blank ? all[0] : undefined), typedIn = writing.draft.fields;
-      setForm({ ...writing, owner: found ? ownerFor(writing, found.draft.kind) : writing.owner, add: [...writing.add, ...photos], note: [got.some((g) => g.failed || g.missed || (writing.draft.kind === "card" && !g.drafts.length && !g.covered)) ? LOOK : "", note].filter(Boolean).join(" ") || writing.note, unsure: [...writing.unsure, ...(found?.unsure ?? []).filter((u) => !typedIn[u.split(".")[1]])],
+      setForm({ ...writing, owner: found ? ownerFor(writing, found.draft.kind) : writing.owner, add: [...writing.add, ...photos], note: [cut ? ONLY : "", got.some((g) => g.failed || g.missed || (writing.draft.kind === "card" && !g.drafts.length && !g.covered)) ? LOOK : "", note].filter(Boolean).join(" ") || writing.note, unsure: [...writing.unsure, ...(found?.unsure ?? []).filter((u) => !typedIn[u.split(".")[1]])],
         draft: found ? { ...writing.draft, kind: found.draft.kind, extras: blank ? found.draft.extras : writing.draft.extras, fields: { ...found.draft.fields, ...Object.fromEntries(Object.entries(typedIn).filter(([, v]) => v)) } } : writing.draft });
       setStep({ at: "form" });
       return;
@@ -144,25 +147,28 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     const found: Found[] = gathered(shots, all).map((f) => (into && f.shots.includes(0) ? { ...f, had: into } : f));
     if (!found.length) {
       setTyped(true);
-      const rows = got.map((g) => g.rows).join("\n").split("\n").filter((r) => r && !neverKept(r)).join("\n");
+      const rows = withoutSecrets(got.map((g) => g.rows).join("\n")).lines.filter(Boolean).join("\n");
       open({ draft: rows ? { ...emptyDraft("other"), extras: [{ label: "Text", value: rows.slice(0, 400) }] } : emptyDraft("bank"), add: photos.slice(0, MAX_PHOTOS),
-        note: [got.every((g) => g.failed) ? "The photo could not be read on this phone. Type the details; the photo is kept with them." : "Nothing known was found in it. Take it from nearer, or give it a name: the photo is kept with it.", got.some((g) => g.failed || g.missed) ? LOOK : "", note].filter(Boolean).join(" ") });
+        note: [got.every((g) => g.failed) ? "The photo could not be read on this phone. Type the details; the photo is kept with them." : "Nothing known was found in it. Take it from nearer, or give it a name: the photo is kept with it.", photos.length > MAX_PHOTOS ? ONLY : "", got.some((g) => g.failed || g.missed) ? LOOK : "", note].filter(Boolean).join(" ") });
       return;
     }
     const keeps: Kept[] = [], asks: Waiting[] = [];
     setSaving(true);
     try {
       for (const f of found) {
-        const add = f.shots.filter((n) => n >= offset).map((n) => photos[n - offset]), checked = checkDetail(f.draft), look = cvvMayShow(f, shots), one: Waiting = { draft: f.draft, unsure: f.unsure, add, had: f.had, look };
+        const all4 = f.shots.filter((n) => n >= offset).map((n) => photos[n - offset]), add = all4.slice(0, Math.max(0, MAX_PHOTOS - (f.had?.photos.length ?? 0)));
+        cut ||= add.length < all4.length;
+        const checked = checkDetail(f.draft), look = cvvMayShow(f, shots), one: Waiting = { draft: f.draft, unsure: f.unsure, add, had: f.had, look };
         if (look || !isSettled(f) || !("ok" in checked)) { asks.push(one); continue; }
         const owner = f.had?.owner ?? (isIdentity(f.draft.kind) ? uid : lastOwner());
         try {
           const id = await saveDetail(checked.ok, owner, uid, { keep: f.had?.photos ?? [], add: add.map((p) => p.bytes) }, f.had, refused);
-          keeps.push({ until: Date.now() + SHOWS_MS, id, draft: checked.ok, owner, unsure: f.unsure, photo: add[0]?.blob, before: f.had });
+          keeps.push({ until: Date.now() + SHOWS_MS, id, draft: checked.ok, owner, unsure: f.unsure, photo: all4[0]?.blob, before: f.had, olds: f.had?.photos.length });
         } catch (e) { asks.push({ ...one, trouble: NOT_LOCKED(e) }); }
       }
     } finally { if (alive.current) setSaving(false); }
     if (!alive.current) return;
+    if (cut) note = [ONLY, note].filter(Boolean).join(" ");
     if (keeps.length) { feel("paid"); setFresh(keeps[0].id); }
     setDone((was) => [...keeps, ...(into ? was.filter((k) => !keeps.some((n) => n.id === k.id)) : [])]); setKeptNote(note);
     if (asks.length) { setTyped(true); open({ ...asks[0], owner: asks[0].had?.owner ?? (isIdentity(asks[0].draft.kind) ? uid : lastOwner()), keep: asks[0].had?.photos ?? [], rest: asks.slice(1), of: asks.length, note: [missing(asks[0].draft), asks[0].look ? LOOK : "", note].filter(Boolean).join(" ") }); guard(asks[0].had); if (asks[0].trouble) setError({ text: asks[0].trouble }); }
@@ -188,8 +194,9 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     if (!isIdentity(now.kind)) kept.set(OWNER, company ? COMPANY : "me");
     return { ...k, id, owner };
   });
+  /** Moved to another owner its photos have new names: the ones of before are the first ones, whatever they are called. */
   const undoKept = (k: Kept) => changeKept(k, async (now) => {
-    if (k.before) await saveDetail(draftOf(k.before), k.before.owner, uid, { keep: k.before.photos.filter((p) => now.photos.includes(p)), add: [] }, now, refused); else await removeDetail(now, refused);
+    if (k.before) await saveDetail(draftOf(k.before), k.before.owner, uid, { keep: now.photos.slice(0, k.olds), add: [] }, now, refused); else await removeDetail(now, refused);
     return null;
   });
   const editKept = (k: Kept, field?: string) => {
@@ -204,7 +211,7 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     const got = readDetails(text);
     setTyped(true); setPaste("");
     if (got.drafts.length) { open({ draft: got.drafts[0], rest: got.drafts.slice(1).map((draft) => ({ draft, unsure: [], add: [] })), of: got.drafts.length, note: leftWords(got.leftOut) }); return; }
-    const lines = text.split(/\r?\n/).filter((l) => l.trim() && !neverKept(l)).join("\n");
+    const lines = withoutSecrets(text).lines.filter((l) => l.trim()).join("\n");
     open({ draft: { ...emptyDraft("other"), extras: [{ label: "Text", value: lines.slice(0, 400) }] }, note: leftWords(got.leftOut) || "Nothing in it looks like a bank, a card or a PAN. Give it a name, and it is kept as it is." });
   };
 
@@ -212,6 +219,18 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     if (!form || saving) return;
     const checked = checkDetail(form.draft);
     if ("problem" in checked) { setError({ text: checked.problem, at: checked.at }); return; }
+    // Deleted or corrected on another phone since it was opened here: said once, and what is saved then is what somebody chose.
+    const was = form.had, now = was && all.find((d) => d.id === was.id);
+    if (was && !now && ready && !trouble) {
+      setForm({ ...form, had: undefined, keep: [] });
+      setError({ text: `It was deleted on another phone. Save keeps it as a new one${form.keep.length ? ", without its old photos" : ""}.` });
+      return;
+    }
+    if (was && now && JSON.stringify(now) !== JSON.stringify(was)) {
+      setForm({ ...form, had: now, keep: [...form.keep.filter((p) => now.photos.includes(p)), ...now.photos.filter((p) => !was.photos.includes(p))] });
+      setError({ text: "It was changed on another phone meanwhile. Save keeps what stands here; go back to see the change." });
+      return;
+    }
     readyFeel("paid");
     setSaving(true); setError(null);
     try {
@@ -219,7 +238,7 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
       if (!isIdentity(form.draft.kind)) kept.set(OWNER, form.owner === COMPANY ? COMPANY : "me");
       if (!alive.current) return;
       feel("paid"); setFresh(id);
-      setDone((all) => all.map((k) => (k.id === form.had?.id ? { ...k, until: Date.now() + SHOWS_MS, id, draft: checked.ok, owner: form.owner, unsure: [] } : k)));
+      setDone((all) => all.map((k) => (k.id === form.had?.id ? { ...k, until: Date.now() + SHOWS_MS, id, draft: checked.ok, owner: form.owner, unsure: [], olds: form.had!.photos.slice(0, k.olds ?? 0).filter((p) => form.keep.includes(p)).length } : k)));
       if (form.rest.length) next(form);
       else { setForm(null); setTyped(false); setStep({ at: done.length ? "kept" : "list" }); }
     } catch (e) {

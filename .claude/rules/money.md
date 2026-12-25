@@ -82,7 +82,7 @@ bank has and the app has not (tap to add, filled in) and the other way round. A 
 app, at, who); whether it agrees is worked out each time. **The statement is read on the device only: never uploaded, never given to Gemini, its
 password never kept.** The reader knows no bank by name; it trusts the running balance. A scanned PDF cannot be read and says so.
 
-**Usual bills (2026-12-22).** `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
+**Usual bills (2026-12-22).** A second payment within 5 days before the next month's usual day is the next month's (`monthsPaid`: rent of the 1st paid on the 30th). `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
 alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`billsAside` on an account, "2026-12|Rent|office rent": only the admins can read those; `api/money` reads it too).
 
 **Offline.** An entry saved without internet is on the phone at once and goes up later (`sendOrKeep`); the page says so. Its news is written into
@@ -176,7 +176,9 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **The reader is on the phone** (`services/pageReader`: PP-OCRv5 mobile, Apache-2.0, with `onnxruntime-web`, in a worker; `public/dts-money/read/2`, fetched at the first photo, worker cache `dts-money-read`). **Never sent to Google or Cloudinary**; the free Gemini keys let Google
   use what they get. A UPI QR in the photo is read as such (where the browser can). `/assets/ort-wasm*` (12 MB) is left to the browser's own store, so a new version of the app does not fetch it again.
 - **The photo is kept with it** (at most 4, made small), a CVV in it covered first; `RubOut`: anything can be rubbed out by finger, and that picture is the one kept. A card's back (or an American Express) on which nothing is surely the CVV (`secretsIn`), or a photo that could not be read, is **not saved by itself**: the form opens and asks to look (`cvvMayShow`). After a change here LOOK at a kept photo of a card held sideways: "The CVV is covered" was once said and not true.
-- **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out").
+- **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out"), also with the digits right behind the word ("cvv123") or alone on the next line (`withoutSecrets`: every raw text goes through it before it is shown or kept).
+- **One account, not two people's (2026-12-26):** without a number on both photos another name or another IFSC is another account (`sameThing`); a number and an IFSC that come from different photos without a name that agrees are asked about.
+- **Changed on another phone while its form was open:** Save says so first; the second Save is somebody's choice.
 - **Out:** a tap copies a line, "Copy all" and Share give a ready text (never a card's number), a UPI QR with an amount (`upi://pay`). The most used stand first. A secret leaves the clipboard after 60 s only while the app stayed in front: a page may
   not touch it from the back. It cannot fill in another app's form.
 - **A full number, its copy or its photo** needs a proof not older than a minute (`sure.ts`; `MoneyApp.sure` → `<Lock sure>`); a face must blink here, always (`checkLivingFace`).
@@ -234,7 +236,7 @@ Tiles under the accounts, in both apps (My details only in DTS Money); each open
   no client, person or salary by name. **Search** looks through the whole book, not only the period on the screen.
 - **Limits** stop nobody, they only tell: a budget at 80 % and at 100 %, an account below its `lowAt`, a large expense (`big`). The page that sees a limit crossed tells it (only between two states the server has confirmed: `useMoneyRecords.sure`); in the evening `api/money` tells what no open page
   saw. Same event id, so once.
-- **Notices:** Sunday evening the week in place of the day; up to three usual bills have a notice each with "Paid, add it" and "Tomorrow" (Android; an iPhone shows no buttons). Which bill was paid waits in the phone's cache, never in the address: any page can write an address, and this one saves an entry.
+- **Notices:** Sunday evening the week in place of the day; up to three usual bills have a notice each with "Paid, add it" and "Tomorrow" (Android; an iPhone shows no buttons). Which bill was paid waits in the phone's cache, never in the address: any page can write an address, and this one saves an entry. Several answered before the page asks: all wait there, all are added, with one Undo (`payBills`).
   Quiet hours: no sound; an iPhone is given no push then (it rings for every one), the news is in the bell. A web notice cannot have a sound of its own.
 
 ### Sounds, touch and small rewards (2026-12-25, owner: "sound effects and satisfying")

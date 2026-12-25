@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asPhone, bankOfIfsc, byUse, cardBrand, checkDetail, DETAIL_FIELDS, DETAIL_KINDS, detailLine, detailRows, findDetails, isCardNumber, isGstin, isIdentity, MAIN_FIELD, masked, neverKept, readDetails, readUpiLink, spokenSearch, toDetail, upiLink, usualTitle, wholeText,
+  asPhone, bankOfIfsc, byUse, cardBrand, checkDetail, DETAIL_FIELDS, DETAIL_KINDS, detailLine, detailRows, findDetails, isCardNumber, isGstin, isIdentity, MAIN_FIELD, masked, neverKept, readDetails, readUpiLink, spokenSearch, withoutSecrets, toDetail, upiLink, usualTitle, wholeText,
   type Detail, type DetailDraft,
 } from "@/utils/moneyDetails";
 import { seal, toKey, unseal } from "@/utils/moneySeal";
@@ -57,8 +57,20 @@ describe("a text becomes fields", () => {
 });
 
 describe("never kept", () => {
-  it.each(["CVV: 123", "cvc 999", "ATM PIN 4821", "UPI pin: 482113", "mpin 1234", "PIN: 4821", "pin number", "OTP is 448213", "Net banking password: abc", "one time password 1"])("%s", (s) => expect(neverKept(s)).toBeTruthy());
-  it.each(["Pin code 533003", "PIN: 533003", "Pincode - 533 003", "Pinnacle Towers", "Spinning mill", "Shopping 1234", "Optical house"])("%s is fine", (s) => expect(neverKept(s)).toBeNull());
+  it.each(["CVV: 123", "cvc 999", "ATM PIN 4821", "UPI pin: 482113", "mpin 1234", "PIN: 4821", "pin number", "OTP is 448213", "Net banking password: abc", "one time password 1", "cvv123", "CVV2:123", "OTP123456", "pin4821", "password123", "Passwords: abc"])("%s", (s) => expect(neverKept(s)).toBeTruthy());
+  it.each(["Pin code 533003", "PIN: 533003", "PIN533003", "Pincode - 533 003", "Pinnacle Towers", "Spinning mill", "Shopping 1234", "Optical house"])("%s is fine", (s) => expect(neverKept(s)).toBeNull());
+  it("goes with its value, also when that stands alone on the next line; the rest of the line stays", () => {
+    const left = (text: string) => { const r = withoutSecrets(text); return [r.lines.map((l) => l.trim()).filter(Boolean).join("|"), r.leftOut.join()]; };
+    expect(left("HDFC Bank\nCVV\n123\nRavi")).toEqual(["HDFC Bank|Ravi", "CVV"]);
+    expect(left("ATM PIN\n\n4821\nRavi")).toEqual(["Ravi", "PIN"]);
+    expect(left("Password\nabc@123\nRavi Kumar")).toEqual(["Ravi Kumar", "password"]);
+    expect(left("Kakinada\nPIN\n533003")[0]).toContain("533003"); // an address
+    expect(left("Exp 08/29 CVV 123")).toEqual(["Exp 08/29", "CVV"]);
+    const r = readDetails("4111 1111 1111 1111\nExp 08/29\nCVV\n123\nATM PIN\n4821");
+    expect(r.drafts[0]).toMatchObject({ kind: "card", fields: { number: "4111111111111111", expiry: "08/29" } });
+    expect(JSON.stringify(r.drafts)).not.toMatch(/\b123\b|4821/);
+    expect(r.leftOut).toEqual(["CVV", "PIN"]);
+  });
   it("is refused when typed by hand, under any row", () => {
     const base: DetailDraft = { kind: "other", title: "Locker", fields: {}, extras: [{ label: "ATM pin", value: "4821" }] };
     expect(checkDetail(base)).toMatchObject({ problem: expect.stringContaining("never kept") });
@@ -146,6 +158,15 @@ describe("read out of a photo", () => {
   it("two different accounts stay two", () => {
     const two = passbook(); two[4] = at("195145479999", 300, 120);
     expect(gathered([readPicture(passbook()), readPicture(two)])).toHaveLength(2);
+  });
+  it("the number of one person and the IFSC of another are never one account", () => {
+    const page = (...rows: [string, string][]) => readPicture([at("Union Bank of India", 0, 20), ...rows.flatMap(([l, v], i) => [at(l, 0, 80 + i * 40), at(v, 300, 80 + i * 40)])]);
+    const number: [string, string] = ["Account No", "195145475277"], code: [string, string] = ["IFSC", "UBIN0204056"];
+    expect(gathered([page(["Name", "RAVI KUMAR"], number), page(["Name", "ANIL VARMA"], code)])).toHaveLength(2);
+    const [same] = gathered([page(["Name", "RAVI KUMAR"], number), page(["Name", "RAVI KUMAR VARMA"], code)]);
+    expect(same.draft.fields).toMatchObject({ number: "195145475277", ifsc: "UBIN0204056" }); expect(same.unsure).toEqual([]);
+    const all = gathered([page(number), page(code)]);
+    expect(all).toHaveLength(1); expect(all[0].unsure).toContain("bank.ifsc"); expect(isSettled(all[0])).toBe(false);
   });
   it("the back of a card goes with its front, and its CVV is covered", () => {
     const front = [at("HDFC BANK", 0, 20), at("4111 1111 1111 1111", 0, 120, 0.98, 14), at("VALID THRU 08/29", 0, 160), at("RAVI KUMAR", 0, 200)], back = [at("AUTHORISED SIGNATURE", 0, 20), at("123", 500, 60)];

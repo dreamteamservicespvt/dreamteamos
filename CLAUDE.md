@@ -230,73 +230,21 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-24)
+## 32. CURRENT PROJECT STATE (as of 2026-12-26)
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
-- 2026-12-25 (night, 6) — **DTS Money: eight faults repaired** (Telugu names, a card in a shop read as cash, loans of an archived account, the report's sums, offline entries) (`money.md` §9.26). Owner to try on the phone: + Expense → 120 → +; Activity → Report.
-
-- 2026-12-25 (night, 5) — **DTS Money: less to look at** (form, Settings, header, the "Hey" bubble once) and **Undo for a typed entry** (`money.md` §9.26). Owner to try on the phone: + Expense → Save → Undo.
-
-- 2026-12-25 (night, 4) — **DTS Money: a calmer Home** (Today, one "To do" list, the tools in one row), a **calendar** and an **eye** that covers the amounts (`money.md` §9.26). Owner's rule: only features that are really used. Owner to try on the phone: tap the eye; Today → the calendar → a day.
-
-- 2026-12-25 (night, 3) — **DTS Money quicker with a full book**: a form opens and closes about twice as fast, the list grows by itself while scrolling (`money.md` §9.26). Owner to try on the phone: + Expense, close, scroll the list.
-
-- 2026-12-25 (night, 2) — **Given and owed** (money lent or borrowed, by person, outside income and expense; Nidhi knows it) and **"Nidhi noticed"** (`money.md` §9.26). Owner to try on the phone: Home → Given and owed → I gave money; to Nidhi: "Ravi ki 2000 appu ichanu".
-
-- 2026-12-25 (late night) — **DTS Money: adding in one look** (own number pad with sums, earlier entries offered) **and finding** (Money in / out open their list, search on top, a sheet for each name) (`money.md` §9.26). Owner to try on the phone: + Expense → 120+45; tap a name in an entry.
-
-- 2026-12-25 (night) — **Nidhi answers with her face** (no talking mouth; 40 of 78 expressions filmed), **a photo fills in My details by itself**, **new soft sounds and touch** (`money.md` §9.26, rule 15, My details, Sounds). Owner to try on the phone: Nidhi → "tea ki 20, auto ki 150";
-  Home → My details → Take a photo; add an expense with the sound on.
-
-- 2026-12-25 (evening) — **Budget, Coming up, Collect, a one-page report, whole-book search, and notices that can be answered** in the money pages (`money.md` §9.26, Tools and limits). Owner to try on the phone: Home → Budget → Add a budget; Collect → a client → Copy; Activity → the page icon → Save PDF.
-
-- 2026-12-25 — **Sounds, touch and small rewards in DTS Money** (`money.md` §9.26). Owner to try on the phone: add an expense with the sound on; Settings → Sounds and touch.
-
-- 2026-12-25 — **A bank's message becomes an entry with one tap, and Nidhi on the phone's home screen** (Android app 2.0) (`money.md` §9.26). Owner to try on the phone: a bank message → Share → DTS Money → tap what it was for;
-  Settings → Nidhi on your home screen.
-
-- 2026-12-25 (afternoon) — **My details in DTS Money**: a photo of a passbook, cheque, card or PAN is read on the phone, kept sealed with its photo, and given out with one tap (`money.md` §9.26). Owner to try on the phone: Home → My details → Take a photo → Save → tap a line.
-
-- 2026-12-25 — **DTS Money is light by default**, also on a dark phone; Settings → Look → Automatic goes with the phone (`money.md` §9.26).
-
-- 2026-12-24 (evening) — **The accounts as tiles with 3D objects**, in place of the wallet of cards the owner did not like (`money.md` §9.26). Owner to try on the phone: Home → tap Cash → Show all accounts.
-
-- 2026-12-24 (evening) — **DTS Money after the owner's try: the unlock and the cards** (`money.md` §9.26): thumb place under the numbers, the finger is asked for by itself, the face opens without a blink for a day after a
-  stronger way; the cards move like real ones. Owner to try on the phone: open with the thumb once, close, open with the face; tap the cards.
+- 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,
+  a calm Home (Today, one To do list, the tools), number pad with sums and earlier entries, Undo, calendar, an eye over the amounts, Budget, Coming up, Collect, Given and owed, one-page report,
+  My details (sealed; a photo fills it in), a bank's message to an entry, notices that can be answered, "Hey Nidhi" (Android app 2.0). Nidhi answers with expressions, never a talking mouth (40 of 78 filmed).
+  Two read-throughs repaired 18 faults. Owner's rule: only features that are really used. **Not yet tried on a real phone:** passbook and card photos, a bank's own message, the notices' buttons.
 
 - 2026-12-24 (afternoon) — **Late Work** (`late-work.md` §9.27): every late day is one count, 3 warnings, then a Penalty Absent; "Waiting for client" stops the clock and gives the Team Lead
   the message; Team Lead / Tech Admin can forgive; websites and logos have a job card of their own. Trial to 31 Dec, real from 1 Jan. Owner to try: Orders → "Waiting for client" on one order
   → copy the message → Client replied; then the Late Work page.
 
-- 2026-12-24 (midday) — **The wallet of accounts, smooth on the phone**: nothing follows the phone's movement, a tap moves the cards at once (`money.md` §9.26). Owner to try on the phone: tap the cards, scroll.
-
 - 2026-12-24 (midday) — **Blank pages with "App Update Available" that Reload never cured**: a missing part of the app was kept by the browser as a web page for a year; the server says 404 now and the app
   repairs itself (`architecture.md`, Self-updating PWA). Owner to try: open the linked Team Lead login again; every page should open.
-
-- 2026-12-24 (afternoon) — **"Hey Nidhi" outside the app**: an Android app of its own, built by GitHub, tried on a made phone, offered in Nidhi's menu (`money.md` §9.26). Owner to try on the phone:
-  Nidhi's room → ⋯ → "App close lo unnappudu kuda" → Download → install → the same row in the new app → On cheyyi; close it and say "Hey Nidhi".
-
-- 2026-12-24 (noon) — **Nidhi speaks with her whole face**: 423 real pictures of her speaking, chosen by her voice, in place of lips drawn on a still face; five holes in the lock closed (`money.md` rule 15, Lock).
-  Owner to try on the phone: open Nidhi, talk to her, watch her face (the first time it needs some seconds of internet: 12 MB).
-
-- 2026-12-24 (late morning) — **The app's lock made easy**: PIN, finger and face on one screen, whichever is first opens it; the face in about 2 s instead of 11–22 (`money.md` Lock).
-  Owner to try on the phone: open the app → "Set it up" → PIN, finger, face; a face learned before has to be learned once more.
-
-- 2026-12-24 (morning) — **Accounts on the phone as 3D cards**, "Hey" that starts again by itself, and fifteen faults of the money app repaired (`money.md` §9.26).
-  Still open from the owner's try: "Hey" outside the app.
-
-- 2026-12-24 — **"Hey <name>" rewritten** (measured with 36 real voices; words after the name are kept) and three holes in **face unlock** closed (`money.md` §9.26, rule 17 and Lock).
-  Owner to try on the phone: "Nerpinchu" on Nidhi's bar (teach it anew) → "Hey Nidhi, petrol ki 500 cash" in one breath; Settings → Lock → Face unlock.
-
-- 2026-12-23 (23:05) — **Nidhi after the owner's first try**: her lips follow her voice (talk, welcome, recorded lines), a used-up key no longer ends in a voice note, charts in her
-  answers, face unlock in DTS Money, a name of one's own and "Hey <name>", accounts on the phone as one panel (`money.md` §9.26). Owner to try on the phone: talk to her; Settings → Lock →
-  Face unlock; her room → ⋯ → "Hey"; "pie chart chupinchu".
-
-- 2026-12-23 (late night) — **Nidhi, the AI of the money book** (`money.md` §9.26): say it, show a bill or type it to her; she answers in Telugu, with feeling, and the
-  recording stays with the entry; she saves nothing without a yes. DTS Money's **first-time welcome**, led by her, up to the first balances. The form chooses no
-  category by itself any more. Owner to try on the phone: DTS Money → Start → … → type the balances → the mic: "petrol ki 500 cash" → "save chey" → open the entry and
-  play the recording.
 
 - 2026-12-23 (night) — **Check in or leave** in the morning popup, and a **Team Lead login linked to the personal account** (My Team → link icon): attendance, leave
   and the day's plan from either login, one tap between them (`people.md` §9.13). Rules published 2026-12-23. Owner to try: link one lead, open

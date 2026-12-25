@@ -195,21 +195,47 @@ export function cardBrand(number: string): string {
 
 // ── What is never kept ─────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Each with the word a person knows it by. "PIN code" of an address is no PIN: six digits, and the word "code" (or a place) beside it. */
+/** Each with the word a person knows it by, also with its digits right behind it ("cvv123"). "PIN code" of an address is no PIN: six digits, and the word "code" (or a place) beside it. */
 const NEVER: [RegExp, string][] = [
-  [/\b(?:cvv2?|cvc2?|cvn|csc|security\s*code|card\s*verification)\b/i, "CVV"],
-  [/\b(?:m-?\s?pin|t-?pin|upi\s*-?\s*pin|atm\s*-?\s*pin|card\s*-?\s*pin|debit\s*pin|secret\s*pin)\b/i, "PIN"],
-  [/\b(?:otp|one[\s-]*time[\s-]*(?:password|pass\s?code))\b/i, "OTP"],
-  [/\b(?:pass\s?word|passwd|pwd|pass\s?code|passphrase)\b/i, "password"],
+  [/\b(?:cvv2?|cvc2?|cvn|csc|security\s*code|card\s*verification)(?![A-Za-z])/i, "CVV"],
+  [/\b(?:m-?\s?pin|t-?pin|upi\s*-?\s*pin|atm\s*-?\s*pin|card\s*-?\s*pin|debit\s*pin|secret\s*pin)(?![A-Za-z])/i, "PIN"],
+  [/\b(?:otp|one[\s-]*time[\s-]*(?:password|pass\s?code))(?![A-Za-z])/i, "OTP"],
+  [/\b(?:pass\s?words?|passwd|pwd|pass\s?code|passphrase)(?![A-Za-z])/i, "password"],
 ];
 /** A bare "PIN 4821": four digits (or five), never a place's six. */
-const BARE_PIN = /\bpin\b(?!\s*code)\s*(?:no\.?|number)?\s*[:=-]?\s*(?:is\s*)?\d{4,5}\b(?!\d)/i;
+const BARE_PIN = /\bpin(?![A-Za-z])(?!\s*code)\s*(?:no\.?|number)?\s*[:=-]?\s*(?:is\s*)?\d{4,5}\b(?!\d)/i;
 
 /** The word for it, when a label or a line speaks of something that is never kept. */
 export function neverKept(text: string): string | null {
   for (const [re, word] of NEVER) if (re.test(text)) return word;
   if (BARE_PIN.test(text) || /^\s*pin\s*(?:no\.?|number)?\s*$/i.test(text)) return "PIN";
   return null;
+}
+
+const SECRET = /\b(?:cvv2?|cvc2?|cvn|csc|security\s*code|card\s*verification|(?:m|t|upi|atm|card|debit|secret)?\s*-?\s*pin|otp|one[\s-]*time[\s-]*\w+|pass\s?words?|passwd|pwd|pass\s?code|passphrase)(?![A-Za-z])/i;
+/** What its value looks like when it stands alone on the next line. A lone "PIN" may be an address's: six digits stay. */
+function valueBelow(word: string, line: string): (below: string) => boolean {
+  if (word === "password") return (s) => /^\S+$/.test(s) && !isLabel(s);
+  const most = word === "CVV" ? 4 : word === "OTP" ? 8 : NEVER[1][0].test(line) ? 6 : 5, least = word === "CVV" ? 3 : 4;
+  return (s) => { const d = s.replace(/\s/g, ""); return /^\d+$/.test(d) && d.length >= least && d.length <= most; };
+}
+/** The lines of a text without what is never kept, wherever its value stands: behind the word, or alone on the next line. Only the secret goes: "Exp 08/29 CVV 123" still says until when the card is good. */
+export function withoutSecrets(raw: string): { lines: string[]; leftOut: string[] } {
+  const lines: string[] = [], leftOut: string[] = [];
+  const gone = (word: string) => { if (!leftOut.includes(word)) leftOut.push(word); };
+  let below: { word: string; fits: (s: string) => boolean } | null = null;
+  for (const line of raw.split(/\r?\n|(?<=\d)\s*;\s*/)) {
+    if (below && tidy(line)) { const { word, fits } = below; below = null; if (fits(tidy(line))) { gone(word); continue; } }
+    const word = neverKept(line);
+    if (!word) { lines.push(line); continue; }
+    if (/\d/.test(line) || word === "password") gone(word);
+    const at = SECRET.exec(line);
+    if (!at) continue;
+    const value = line.slice(at.index + at[0].length).replace(/^\W*(?:is\b)?/i, "");
+    if (word === "password" ? !tidy(value) : !/\d/.test(value)) below = { word, fits: valueBelow(word, line) };
+    if (tidy(line.slice(0, at.index))) lines.push(line.slice(0, at.index));
+  }
+  return { lines, leftOut };
 }
 
 // ── From a text to fields ──────────────────────────────────────────────────────────────────────────────────────────
@@ -275,16 +301,7 @@ export interface ReadDetails {
  * places (`utils/papers`).
  */
 export function readDetails(raw: string, cells?: Cell[]): ReadDetails {
-  const leftOut: string[] = [];
-  const lines: string[] = [];
-  for (const line of raw.slice(0, 6000).split(/\r?\n|(?<=\d)\s*;\s*/)) {
-    const word = neverKept(line);
-    if (!word) { lines.push(line); continue; }
-    if ((/\d/.test(line) || word === "password") && !leftOut.includes(word)) leftOut.push(word);
-    // Only the secret goes: "Exp 08/29 CVV 123" still says until when the card is good.
-    const rest = line.replace(/\b(?:cvv2?|cvc2?|cvn|csc|security\s*code|card\s*verification|(?:m|t|upi|atm|card|debit|secret)?\s*-?\s*pin|otp|one[\s-]*time[\s-]*\w+|pass\s?word|passwd|pwd|pass\s?code|passphrase)\b.*$/i, "");
-    if (tidy(rest)) lines.push(rest);
-  }
+  const { lines, leftOut } = withoutSecrets(raw.slice(0, 6000));
 
   const said: Partial<Record<Label, string>> = {};
   const address: string[] = [];

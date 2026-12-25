@@ -183,6 +183,9 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
     }
   };
 
+  /** The form as it stands now: a picture takes seconds to read, and what is typed meanwhile stays. */
+  const stands = useRef({ mode, party, description, date });
+  stands.current = { mode, party, description, date };
   const attach = async (file: File | undefined | null) => {
     if (!file || uploading || mode === "transfer") return;
     if (!file.type.startsWith("image/")) { setError("Attach a picture (a screenshot or a photo)."); return; }
@@ -191,13 +194,15 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
     try {
       const { url, reading: r } = await attachReceipt(file, setProgress);
       setReceiptUrl(url);
+      const is = stands.current;
+      if (is.mode === "transfer") return;
       const did: string[] = [], typed = editing || typedAmount.current;
-      const to: MoneyKind = typed || !r.direction ? kind : r.direction === "received" ? "income" : "expense";
-      if (to !== mode) { switchMode(to); did.push("type"); }
+      const to: MoneyKind = typed || !r.direction ? is.mode : r.direction === "received" ? "income" : "expense";
+      if (to !== is.mode) { switchMode(to); did.push("type"); }
       if (r.amount && !typedAmount.current) { setAmount(String(r.amount)); did.push("amount"); }
-      if (r.date && r.date <= today && date === today) { setDate(r.date); did.push("day"); }
-      if (r.party && !party.trim()) { setParty(r.party); did.push("name"); }
-      if (r.note && !description.trim()) { setDescription(r.note); did.push("note"); }
+      if (r.date && r.date <= today && is.date === today) { setDate(r.date); did.push("day"); }
+      if (r.party && !is.party.trim()) { setParty(r.party); did.push("name"); }
+      if (r.note && !is.description.trim()) { setDescription(r.note); did.push("note"); }
       if (r.amount && !chose.current) {
         const known = suited(to, r.party, `${r.party ?? ""} ${r.note ?? ""}`);
         if (known) did.push("category");

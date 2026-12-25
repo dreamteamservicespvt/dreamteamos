@@ -432,14 +432,23 @@ async function evening(db: admin.firestore.Firestore, people: Person[], all4: Pe
     settlements: settlements.docs.map((d) => ({ id: d.id, ...d.data() }) as CommissionSettlement),
   }).filter((l) => isCounted(l, all));
   const news: Told[] = [];
+  let seen: { day: string; marks: { id: string; limit: number; mark: number }[] } | null = null;
+  /** Kept only when everybody was told: after a failure the next call compares with the same evening again. */
+  const out = async () => { const r = await tell(db, news); if (seen) await db.collection(SETTINGS.collection).doc("seen").set(seen); return r; };
 
-  // What got worse since last night. The page that saw it has said it already, under the same id; this is for a sale or a salary nobody was looking at.
+  // What got worse since the last evening looked: also what was added later that same night, or for an earlier day. The page that saw it has said it already, under
+  // the same id; this is for a sale or a salary nobody was looking at.
   if (limits) {
     const { budgets } = await settingsOf(db), cycle = defaultPeriodFilter("cycle"), { from: first } = periodBounds(cycle)!, yesterday = addDays(today, -1);
     const at = (day: string) => levelsOf(live, accountFigures(live, ledger, { upTo: day }), budgetRows(ledger, budgets, { from: first, to: day }), first);
-    for (const l of crossed(at(yesterday), at(today))) {
-      const event = { ...levelEvent(l, today, periodLabel(cycle)), at: Date.now() };
-      news.push(...all4.map((person): Told => ({
+    const marks = ((await db.collection(SETTINGS.collection).doc("seen").get()).data()?.marks ?? []) as NonNullable<typeof seen>["marks"], now = at(today);
+    const before = at(yesterday).map((l) => ({ ...l, mark: marks.find((m) => m.id === l.id && m.limit === l.limit)?.mark ?? l.mark }));
+    const worse = crossed(before, now), bells = worse.length === 0 ? [] : await Promise.all(all4.map(async (p) => (await bellOf(db, p.uid).get()).data() as MoneyBell | undefined));
+    seen = { day: today, marks: now.map(({ id, limit, mark }) => ({ id, limit, mark })) };
+    for (const l of worse) {
+      const event = { ...levelEvent(l, today, periodLabel(cycle)), at: Date.now() }, lastNight = newsId(levelEvent(l, yesterday, "").id);
+      // An open page told it last night, after this had looked.
+      news.push(...all4.filter((_, i) => !bells[i]?.moneyNews?.[lastNight]).map((person): Told => ({
         person, id: newsId(event.id), push: wantsNews(person.notify, "limits"), plain: plainNews(event, ""),
         news: { ...eventNews(event, ""), at: event.at, category: event.category, open: event.mark !== undefined ? "do=budget" : undefined },
       })));
@@ -460,15 +469,15 @@ async function evening(db: admin.firestore.Firestore, people: Person[], all4: Pe
       })));
     }
   }
-  if (forDay.length === 0) return tell(db, news);
+  if (forDay.length === 0) return out();
 
   const moved = ledger.filter((l) => l.date === today);
   // Typed today counts too, whatever day it is for: "nothing was added" would be wrong.
   const byHand = ledger.filter((l) => !l.auto && (l.date === today || (l.createdAtSec > 0 && istDay(l.createdAtSec * 1000) === today))).length;
   // A Sunday or a holiday with nothing on it is a day off.
-  if (moved.length === 0 && byHand === 0 && (sunday || (await db.collection("holidays").doc(today).get()).exists)) return tell(db, news);
+  if (moved.length === 0 && byHand === 0 && (sunday || (await db.collection("holidays").doc(today).get()).exists)) return out();
 
   const { income, expense } = ledgerTotals(moved);
   news.push(...toAll(forDay, today, "evening", eveningNews({ income, expense, byHand, total: totalBalance(live, accountFigures(live, ledger)) }), byHand === 0 ? "add=expense" : undefined));
-  return tell(db, news);
+  return out();
 }

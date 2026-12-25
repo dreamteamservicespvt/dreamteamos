@@ -87,11 +87,18 @@ function headline(cells: Cell[]): string {
 }
 
 const SAME: Partial<Record<string, string>> = { bank: "number", card: "number", upi: "upi", pan: "pan", gst: "gstin" };
-/** Do the two speak of the same thing? A number that differs says no; one side of a card may not carry it. */
+/** The names on the two agree: one word of three letters or more is in both (a camera may misread the other). Null: one of them has none. */
+function sameName(a: DetailDraft, b: DetailDraft): boolean | null {
+  const words = (d: DetailDraft) => (d.fields.name ?? "").toUpperCase().split(/[^\p{L}\p{M}]+/u).filter((w) => w.length > 2);
+  const x = words(a), y = words(b);
+  return x.length && y.length ? x.some((w) => y.includes(w)) : null;
+}
+/** Do the two speak of the same thing? A number that differs says no; one side of a card may not carry it. Without a number on both, a bank account of another name or another IFSC is another account. */
 export function sameThing(a: DetailDraft, b: DetailDraft): boolean {
   if (a.kind !== b.kind || a.kind === "other" || a.kind === "address") return false;
   const key = SAME[a.kind] ?? "number", x = a.fields[key], y = b.fields[key];
-  return !x || !y || x === y;
+  if (x && y) return x === y;
+  return a.kind !== "bank" || (sameName(a, b) !== false && (!a.fields.ifsc || !b.fields.ifsc || a.fields.ifsc === b.fields.ifsc));
 }
 /** Front and back, or two photos of one passbook: one detail. What was already there stays. */
 export function joined(a: DetailDraft, b: DetailDraft): DetailDraft {
@@ -171,6 +178,9 @@ export function gathered(shots: Pick<PictureRead, "drafts" | "unsure">[], all: D
       const better = Object.fromEntries(Object.entries(draft.fields).filter(([k, v]) => v && doubt(was.unsure, k) && !doubt(unsure, k)));
       const both = joined({ ...was.draft, fields: { ...was.draft.fields, ...better } }, draft);
       const open = Object.keys(both.fields).filter((k) => !same(was.draft.fields[k], draft.fields[k]) && (both.fields[k] === was.draft.fields[k] ? doubt(was.unsure, k) : doubt(unsure, k)));
+      // The number of one photo and the IFSC of another, with nothing that says they belong together: somebody looks before money is sent there.
+      const [number, code] = was.draft.fields.number ? [was.draft, draft] : [draft, was.draft];
+      if (draft.kind === "bank" && !code.fields.number && !number.fields.ifsc && both.fields.ifsc && !sameName(was.draft, draft) && !open.includes("ifsc")) open.push("ifsc");
       out[at] = { draft: both, unsure: open.map((k) => `${draft.kind}.${k}`), shots: [...was.shots, n] };
     }
     // The back of a card has nothing that can be read as a card: it goes with the front.

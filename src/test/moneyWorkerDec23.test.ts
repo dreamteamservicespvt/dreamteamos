@@ -209,6 +209,11 @@ describe("a usual bill answered on its notice (2026-12-25)", () => {
     expect(opened).toEqual(["/money?do=paid"]);
     expect(await stores.get("dts-money-shared")!.get("/money/paid-bill")!.text()).toBe("Rent|office rent");
   });
+  it("two bills answered one after the other: both wait, each once", async () => {
+    await push(bill); await tap("paid"); await tap("paid");
+    await push({ ...bill, id: "n2", bill: "Internet & phone|fibre" }); await run("notificationclick", { action: "paid", notification: { title: "x", close: () => undefined, data: shown.at(-1)!.options.data } });
+    expect((await stores.get("dts-money-shared")!.get("/money/paid-bill")!.text()).split("\n")).toEqual(["Rent|office rent", "Internet & phone|fibre"]);
+  });
   it("tapped beside the buttons, it leads to the bills as before", async () => { await push(bill); await tap(""); expect(opened).toEqual(["/money?do=bills"]); expect(stores.get("dts-money-shared")).toBeUndefined(); });
   it("Tomorrow: told to the server, nothing opens; without the internet it says so", async () => {
     server["/api/money"] = { body: "{}" };

@@ -137,7 +137,7 @@ describe("a limit that is crossed", () => {
 });
 
 describe("“Paid, add it” on a notice", () => {
-  const paid = (key: string): Shell => ({ title: "Money", tools: null, takeBill: async () => key });
+  const paid = (key: string): Shell => ({ title: "Money", tools: null, takeBills: async () => (key ? [key] : []) });
   const keyOfRent = async () => {
     const { billsDue } = await import("@/utils/moneyRepeat");
     return billsDue([{ id: "rent", kind: "expense", ...book("rent") } as never], "2026-12-22")[0].key;
@@ -150,6 +150,20 @@ describe("“Paid, add it” on a notice", () => {
     await waitFor(() => expect(titles()).toContain("Office rent Dec added"));
     expect(sheet()).toBeNull();
     act(() => { toast.mock.calls.find((c) => c[0].title === "Office rent Dec added")![0].action.props.onClick(); });
+    await waitFor(() => expect(added()).toHaveLength(0));
+  });
+  it("two answered at once are both added, with one Undo for both", async () => {
+    rent(); expense("net", { date: "2026-11-21", category: "Internet & phone", description: "Fibre", amount: 999, accountId: "cash" });
+    const { billsDue } = await import("@/utils/moneyRepeat");
+    const keys = billsDue(["rent", "net"].map((id) => ({ id, kind: "expense", ...book(id) }) as never), "2026-12-22").map((b) => b.key);
+    expect(keys).toHaveLength(2);
+    await start("/money?do=paid", { title: "Money", tools: null, takeBills: async () => keys });
+    await waitFor(() => expect(added()).toHaveLength(2));
+    await waitFor(() => expect(titles()).toContain("2 bills added"));
+    const said = toast.mock.calls.find((c) => c[0].title === "2 bills added")![0];
+    expect(said.description).toContain("₹25,999");
+    expect(sheet()).toBeNull();
+    act(() => { said.action.props.onClick(); });
     await waitFor(() => expect(added()).toHaveLength(0));
   });
   it("adds nothing when somebody was faster", async () => {

@@ -150,10 +150,12 @@ export async function addTransfer(input: TransferInput, uid: string, today: stri
   return id;
 }
 
+/** Only what this person changed is written, as with an entry (`moneyBook.updateMoneyEntry`): two who correct the same one both keep theirs. */
 export async function updateTransfer(existing: Transfer, input: TransferInput, uid: string, today: string): Promise<void> {
   const problem = validateTransfer(input, today);
   if (problem) throw new Error(problem);
-  await updateDoc(doc(db, "money_transfers", existing.id), { ...transferFields(input), updatedBy: uid, updatedAt: serverTimestamp() });
+  const was = transferFields(existing), changed = Object.fromEntries(Object.entries(transferFields(input)).filter(([k, v]) => v !== was[k]));
+  await updateDoc(doc(db, "money_transfers", existing.id), { ...changed, updatedBy: uid, updatedAt: serverTimestamp() });
 }
 
 export async function deleteTransfer(transfer: Transfer): Promise<void> {

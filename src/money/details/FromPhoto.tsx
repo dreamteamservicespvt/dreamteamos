@@ -42,7 +42,7 @@ export function Reading({ blob, n, of, how, saving }: { blob: Blob; n: number; o
 export const SHOWS_MS = 30_000;
 
 /** One that was kept by itself. `before`: it was there already and was only filled up. `until`: so long (ms) it stands open, then it is covered like any other. */
-export interface Kept { until: number; id: string; draft: DetailDraft; owner: string; unsure: string[]; photo?: Blob; before?: Detail }
+export interface Kept { until: number; id: string; draft: DetailDraft; owner: string; unsure: string[]; photo?: Blob; before?: Detail; /** How many of its photos, the first ones, were there before. */ olds?: number }
 
 export function KeptOne({ item, now, busy, note, sure, onOwner, onUndo, onEdit, onOther }: { item: Kept; now?: Detail; busy: boolean; note?: string; sure: (run: () => void) => void; onOwner: (company: boolean) => void; onUndo: () => void; onEdit: (field?: string) => void; onOther: () => void }) {
   const one = now ?? item.draft, owner = now?.owner ?? item.owner, url = usePicture(item.photo ?? null), rows = detailRows(one), Icon = KIND_LOOK[one.kind].icon;

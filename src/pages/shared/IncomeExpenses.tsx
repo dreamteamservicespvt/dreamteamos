@@ -122,7 +122,7 @@ export interface MoneyShell {
   /** She had shown this person around before the app was opened today: only then is there room for something new. */
   met?: boolean;
   /** The usual bill somebody has just said is paid, on the notice itself (`Bill.key`). */
-  takeBill?: () => Promise<string>;
+  takeBills?: () => Promise<string[]>;
   /** "My details" (`src/money/details`): opens it, whether it lies over the page now, and whether it is still being fetched. */
   onDetails?: () => void;
   busy?: boolean;
@@ -561,20 +561,34 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     say(`${what} added`, `${figure}${where ? ` · ${where}` : ""}${kept ? `\n${KEPT}` : ""}`, false, takeBack(refs, `${what}, ${figure}`));
   };
   /**
-   * "Paid, add it" was tapped on the notice: written down as last time, with the day of today and an Undo. The newest entries are looked at
-   * first, or two admins who tap at once pay it twice. When only a person can say what is right, the form opens, filled in.
+   * "Paid, add it" was tapped on the notice (or on several, one after the other): written down as last time, with the day of today and one Undo. The newest
+   * entries are looked at first, or two admins who tap at once pay it twice. When only a person can say what is right, the form opens, filled in.
    */
-  const payBill = async (key: string) => {
-    if (!key) return showBills();
+  const lastPaid = useRef(0);
+  const payBills = async (keys: string[]) => {
+    // The second tap comes when the first has taken both already.
+    if (!keys.length) { if (Date.now() - lastPaid.current > 15_000) showBills(); return; }
+    lastPaid.current = Date.now();
     let known = entries, certain = true;
     try { known = (await bookSince(today, online)).records.entries; } catch { certain = false; }
-    const b = billsDue(known, today, booksStart(accounts)).find((x) => x.key === key && !billsHidden.includes(x.key));
-    if (!b) return say("Nothing to add", "This bill is in the book already, or put aside for this month.");
-    const id = live.some((a) => a.id === b.last.accountId) ? b.last.accountId! : defaultAccountId("expense"), from = live.find((a) => a.id === id);
-    if (!certain || !from || from.openingDate >= today) return addBill(b);
+    const due = billsDue(known, today, booksStart(accounts)).filter((b) => keys.includes(b.key) && !billsHidden.includes(b.key));
+    if (!due.length) return say("Nothing to add", keys.length > 1 ? "These bills are in the book already, or put aside for this month." : "This bill is in the book already, or put aside for this month.");
+    const sureOnes: Draft[] = [], asks: Bill[] = [];
+    for (const b of due) {
+      const id = live.some((a) => a.id === b.last.accountId) ? b.last.accountId! : defaultAccountId("expense"), from = live.find((a) => a.id === id);
+      if (!certain || !from || from.openingDate >= today) asks.push(b);
+      else sureOnes.push({ kind: "expense", amount: b.last.amount, date: today, category: b.last.category, description: b.title, ...(b.last.party ? { party: b.last.party } : {}), accountId: id, guessed: {} });
+    }
     try {
-      await saveNow({ kind: "expense", amount: b.last.amount, date: today, category: b.last.category, description: b.title, ...(b.last.party ? { party: b.last.party } : {}), accountId: id, guessed: {} });
-    } catch (e) { feel("wrong"); say("It was not saved", whyNotSaved(e), true); }
+      if (sureOnes.length === 1) await saveNow(sureOnes[0]);
+      else if (sureOnes.length) {
+        readyFeel(feelOf("expense", today), "wrong");
+        const { refs, kept } = await book.save(sureOnes), what = sureOnes.map((d) => d.description).join(", "), sum = formatMoney(sureOnes.reduce((n, d) => n + Math.round((d.amount ?? 0) * 100), 0) / 100);
+        feel(feelOf("expense", today));
+        say(`${sureOnes.length} bills added`, `${sum} · ${what}${kept ? `\n${KEPT}` : ""}`, false, takeBack(refs, `${what}, ${sum}`));
+      }
+    } catch (e) { feel("wrong"); return say("It was not saved", whyNotSaved(e), true); }
+    if (asks.length === 1) addBill(asks[0]); else if (asks.length) showBills();
   };
   /** The usual thing, with one tap. */
   const addAgain = async (h: Habit): Promise<boolean> => {
@@ -780,7 +794,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     }
     if (link.run === "details") { followed(); coach?.end(); shell?.onDetails?.(); return; }
     if (loading) return;
-    const paid = link.run === "paid" ? shell?.takeBill?.() ?? Promise.resolve("") : null;
+    const paid = link.run === "paid" ? shell?.takeBills?.() ?? Promise.resolve([]) : null;
     const called = link.ask === "call" && isCall(params.get("word"));
     followed();
     if (link.ask) coach?.end();
@@ -790,7 +804,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     else if (link.ask && hers) void nidhi.start("look", { nudge: link.ask === "picture" ? "camera" : "mic" });
     if (link.run === "check" && canCheck) startCheck(due.accounts.length === 1 ? due.accounts[0].id : "");
     if (link.run === "bills" && canCheck) showBills();
-    if (paid && canCheck) void paid.then(payBill);
+    if (paid && canCheck) void paid.then(payBills);
     if (link.run === "budget") openTool("budget");
   });
 

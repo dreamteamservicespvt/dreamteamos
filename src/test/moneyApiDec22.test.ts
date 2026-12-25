@@ -453,6 +453,20 @@ describe("limits, the week, and a bill answered on its notice (2026-12-25)", () 
     await evening("2026-12-24");
     expect(bell("gov").filter((n) => n.type !== "money_evening")).toHaveLength(2);
   });
+  it("what is added after the evening has looked is told on the next one, once, and not when a page told it that night", async () => {
+    book({ lowAt: 1000 });
+    __seed("money_settings/book", { budgets: { Travel: 5000 } });
+    await evening("2026-12-23");
+    expect(bell("gov").filter((n) => n.type !== "money_evening")).toEqual([]);
+    spend("late", "2026-12-23", 4600); // at 23:00, with the day of that evening
+    await tell("t_srinu", { id: "low_cash_2026-12-23", act: "limit", what: undefined, amount: 400, before: 1000, account: "Cash" });
+    await evening("2026-12-24");
+    expect(bell("gov").map((n) => n.type).filter((t) => t !== "money_evening").sort()).toEqual(["money_budget", "money_low"]);
+    await evening("2026-12-25");
+    expect(bell("gov").filter((n) => n.type !== "money_evening")).toHaveLength(2);
+    expect(__read("money_settings/seen")).toMatchObject({ day: "2026-12-25" });
+    expect(__read("money_settings/book")).toEqual({ budgets: { Travel: 5000 } });
+  });
   it("Sunday: the week for whoever wants it, the day for the others", async () => {
     book(); spend("a", "2026-12-21", 600); spend("b", "2026-12-22", 100, "Food"); spend("c", "2026-12-16", 1000); spend("d", "2026-12-27", 50);
     wants("srinu", { week: false });

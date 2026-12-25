@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 10) — DTS Money: ten more faults found by reading it through
+
+A second helper read the lock, My details, saving and the notices; every finding was checked in the code before it was repaired. Nothing new was added.
+- **Could lose or mix something:** Undo of a detail that was only filled up, after it was moved to the other owner, threw its old photo away; one person's account number and another's IFSC could become one account; a CVV or PIN alone on the line under its word was shown and kept; a detail deleted or changed on another phone was written over without a word; two admins who corrected one transfer undid each other.
+- **Money booked or told wrongly:** December's rent paid on 30 November was asked for again on 1 December; of two bills answered on their notices only the last was added; what was added after the evening notice had looked was never told as a crossed limit (now the last look is kept in `money_settings/seen`).
+- **Quietly dropped:** what was typed while a payment screenshot was being read; the fifth photo of one detail.
+- Tests: 15 new ones beside the old in seven files. Not tried with real logins or a real phone.
+
 ## 2026-12-25 (night, 9) — DTS Money: eight faults found by reading it through
 
 A helper with fresh eyes read the evening's work and what it stands on; every finding was checked in the code before it was repaired. Nothing new was added.

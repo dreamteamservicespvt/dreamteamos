@@ -384,6 +384,20 @@ describe("adding", () => {
     expect(tid("mode-expense")).toHaveAttribute("aria-pressed", "true");
     expect(chips().querySelector("[aria-pressed=true]")).toBeNull(); // paid to a shop that only ever paid us: what for, nobody has said
   });
+  it("what is typed while the picture is being read stays", async () => {
+    let done!: (a: unknown) => void;
+    attach.mockReturnValue(new Promise((r) => { done = r; }));
+    await open();
+    await addExpense();
+    drop(shot());
+    await waitFor(() => expect(attach).toHaveBeenCalled());
+    fireEvent.click(tid("mode-income"));
+    fireEvent.change(screen.getByLabelText("Received from"), { target: { value: "Ravi" } });
+    await act(async () => { done({ url: "https://res.cloudinary.com/x/upi.png", reading: { amount: 2499, date: "2026-12-20", party: "Lakshmi Stores", note: "Logo" } }); });
+    await screen.findByText(/Filled in the amount, day and note/);
+    expect(tid("mode-income")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Received from")).toHaveValue("Ravi");
+  });
   it("a file that is not a picture is refused before anything is sent", async () => {
     await open();
     await addExpense();

@@ -153,6 +153,18 @@ describe("the usual bills", () => {
     const book = [paid("2026-11-08", { category: "Internet & phone", party: "Act Fibernet", description: "Net bill 11" }), paid("2026-12-09", { category: "Internet & phone", party: "ACT fibernet", description: "Office wifi" }), paid("2026-12-20", { category: "Internet & phone", party: "Airtel" })];
     expect(billsDue(book, "2027-01-25").map((b) => [b.last.party, b.day])).toEqual([["ACT fibernet", "2027-01-08"], ["Airtel", "2027-01-20"]]);
   });
+  it("next month's rent, paid some days early, is next month's: not asked for again on the 1st", () => {
+    const book = [rent("2026-10-01", { description: "Rent Oct" }), rent("2026-11-01", { description: "Rent Nov" }), rent("2026-11-30", { description: "Rent Dec" })];
+    expect(billsDue(book, "2026-12-01")).toEqual([]);
+    expect(billsDue(book, "2026-12-28")).toEqual([]);
+    expect(billsDue(book, "2027-01-01").map((b) => [b.title, b.day])).toEqual([["Rent Jan", "2027-01-01"]]);
+    // Paid once a month, and once late: that is still its own month's.
+    expect(billsDue([rent("2026-10-01"), rent("2026-11-30")], "2026-12-01")).toHaveLength(1);
+  });
+  it("a bill that comes on the 1st and the 28th of every month is still asked for", () => {
+    const book = ["2026-10-01", "2026-10-28", "2026-11-01", "2026-11-28"].map((d) => rent(d));
+    expect(billsDue(book, "2026-12-20")).toHaveLength(1);
+  });
   it("a bill of the 31st falls on the last day of a shorter month", () => {
     expect(billsDue([rent("2027-01-31")], "2027-02-26")).toMatchObject([{ day: "2027-02-28" }]);
   });

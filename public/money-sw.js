@@ -162,7 +162,11 @@ self.addEventListener("notificationclick", (event) => {
   const to = paid ? `${PAGE}?do=paid` : said.open || PAGE;
   event.waitUntil((async () => {
     // Which bill it was waits here and not in the address: any page of the internet can write an address, and this one saves an entry.
-    if (paid) await caches.open(SHARED).then((c) => c.put(PAID, new Response(said.bill))).catch(() => undefined);
+    // One a line: the second notice may be answered before the page has taken the first.
+    if (paid) await caches.open(SHARED).then(async (c) => {
+      const before = await c.match(PAID).then((r) => (r ? r.text() : ""));
+      await c.put(PAID, new Response([...new Set([...before.split("\n").filter(Boolean), said.bill])].join("\n")));
+    }).catch(() => undefined);
     // Not its install screen, left open in the browser (`src/money/MoneyApp.tsx`).
     const open = (await self.clients.matchAll({ type: "window" })).find((c) => new URL(c.url).pathname === PAGE);
     if (!open) return self.clients.openWindow(to);
