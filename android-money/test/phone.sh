@@ -41,6 +41,13 @@ tap "Turn off"; sleep 3; shot 5-off
 echo "news when she is off: $(news)"; [ "$(news)" = "" ]
 stands "Hey"
 if adb shell dumpsys activity services $APP | grep -q "isForeground=true"; then echo "still on"; exit 1; fi
+# "Tap to turn it on again": that one tap is enough. (Our own screen, closed to other apps: only root may open it from here.)
+[ "$(adb shell id -u | tr -d '\r')" = 0 ]
+adb shell am start -W -n $APP/.HeyAgain; sleep 6; shot 5b-again
+adb shell dumpsys activity services $APP | grep -q "isForeground=true"
+stands "again"
+tap "Turn off"; sleep 3
+if adb shell dumpsys activity services $APP | grep -q "isForeground=true"; then echo "still on"; exit 1; fi
 # The app itself, then what happens when her name is called. (Signed with a key of the moment, so Chrome shows its address bar here.)
 adb shell am start -W -n $APP/com.google.androidbrowserhelper.trusted.LauncherActivity || true; sleep 25; shot 6-app
 stands "the app"

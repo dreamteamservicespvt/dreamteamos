@@ -66,6 +66,8 @@
         <data android:scheme="dtsmoney" android:host="hey" />
       </intent-filter>
     </activity>
+    <!-- The same screen from our own notification: that tap switches her on. Never exported, and nothing for it on the one above. -->
+    <activity android:name=".HeyAgain" android:exported="false" android:launchMode="singleTask" android:taskAffinity="app.vercel.dtsmoney.hey" android:excludeFromRecents="true" android:label="Hey" />
     <activity android:name=".CalledActivity" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="app.vercel.dtsmoney.called" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@style/Open" />
     <service android:name=".EarService" android:exported="false" android:foregroundServiceType="microphone" />
     <!-- Nidhi in one tap: a widget for the phone's home screen, a tile for its quick settings, and the screen that puts them there. -->

@@ -189,10 +189,17 @@ public final class EarService extends Service {
     return b.build();
   }
 
+  /** Her own notifications go. The app's others (a bill to pay, the week) come through the same app and stay. */
+  static void quiet(Context c) {
+    NotificationManager m = c.getSystemService(NotificationManager.class);
+    for (int id : new int[] {ID, ID_CALLED, ID_AGAIN}) m.cancel(id);
+  }
+
   /** After a restart of the phone: one tap, and she listens again. */
   static void again(Context c) {
     channels(c);
     c.getSystemService(NotificationManager.class).notify(ID_AGAIN, new Notification.Builder(c, CALLED).setSmallIcon(R.drawable.badge).setContentTitle("“Hey " + Kept.name(c) + "” stopped")
-        .setContentText("Tap to turn it on again").setAutoCancel(true).setContentIntent(screen(c)).build());
+        .setContentText("Tap to turn it on again").setAutoCancel(true)
+        .setContentIntent(PendingIntent.getActivity(c, 4, new Intent(c, HeyAgain.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
   }
 }

@@ -1,7 +1,6 @@
 package app.vercel.dtsmoney;
 
 import android.Manifest;
-import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -16,7 +15,7 @@ import android.provider.Settings;
  * The switch of "Hey Nidhi" outside the app. The page opens it with her name and the numbers of it (`HeyRows`). A link can come from anybody, so what it brings is
  * looked at, and kept and used only when the person taps the button here.
  */
-public final class HeyActivity extends Screen {
+public class HeyActivity extends Screen {
   private static final int MIC = 1, NEWS = 2;
   private String name, numbers, word;
   private final Handler clock = new Handler(Looper.getMainLooper());
@@ -31,7 +30,7 @@ public final class HeyActivity extends Screen {
   @Override protected void onResume() { super.onResume(); clock.post(again); }
   @Override protected void onPause() { super.onPause(); clock.removeCallbacks(again); }
 
-  private void take(Intent intent) {
+  void take(Intent intent) {
     name = Kept.name(this);
     numbers = Kept.numbers(this);
     word = Kept.word(this);
@@ -47,7 +46,7 @@ public final class HeyActivity extends Screen {
   private boolean mayTell() { return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; }
   private boolean mayStay() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
 
-  private void turnOn() {
+  final void turnOn() {
     if (!EarService.mayListen(this)) { requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MIC); return; }
     if (!mayTell() && shouldAskNews) { shouldAskNews = false; requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NEWS); return; }
     Kept.teach(this, name, numbers, word);
@@ -65,7 +64,7 @@ public final class HeyActivity extends Screen {
     // Refused twice, and Android asks no more: only its settings can change it.
     if (given.length > 0 && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, mine()));
   }
-  private void turnOff() { Kept.on(this, false); EarService.stop(this); EarService.state = ""; getSystemService(NotificationManager.class).cancelAll(); drawn = ""; draw(); }
+  private void turnOff() { Kept.on(this, false); EarService.stop(this); EarService.state = ""; EarService.quiet(this); drawn = ""; draw(); }
 
   private Uri mine() { return Uri.parse("package:" + getPackageName()); }
 
