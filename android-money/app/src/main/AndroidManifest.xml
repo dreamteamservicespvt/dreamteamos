@@ -39,6 +39,7 @@
         <action android:name="android.intent.action.SEND" />
         <category android:name="android.intent.category.DEFAULT" />
         <data android:mimeType="image/*" />
+        <data android:mimeType="text/plain" />
       </intent-filter>
     </activity>
 
@@ -67,6 +68,30 @@
     </activity>
     <activity android:name=".CalledActivity" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="app.vercel.dtsmoney.called" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@style/Open" />
     <service android:name=".EarService" android:exported="false" android:foregroundServiceType="microphone" />
+    <!-- Nidhi in one tap: a widget for the phone's home screen, a tile for its quick settings, and the screen that puts them there. -->
+    <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity="app.vercel.dtsmoney.home" android:excludeFromRecents="true" android:label="@string/w_home">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="dtsmoney" android:host="home" />
+      </intent-filter>
+    </activity>
+    <receiver android:name=".NidhiWidget" android:exported="false" android:label="@string/s_talk">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+    </receiver>
+    <service android:name=".TalkTile" android:exported="true" android:icon="@drawable/mic" android:label="@string/s_talk" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    </service>
+    <!-- Words marked in another app (a bank's message): "Add to DTS Money" in the little menu over them. -->
+    <activity android:name=".TextActivity" android:exported="true" android:excludeFromRecents="true" android:label="@string/w_text" android:theme="@style/Open">
+      <intent-filter>
+        <action android:name="android.intent.action.PROCESS_TEXT" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
     <receiver android:name=".BootReceiver" android:exported="false">
       <intent-filter>
         <action android:name="android.intent.action.BOOT_COMPLETED" />

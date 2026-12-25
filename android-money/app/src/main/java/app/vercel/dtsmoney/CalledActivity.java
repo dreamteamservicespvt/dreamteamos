@@ -3,6 +3,7 @@ package app.vercel.dtsmoney;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -10,9 +11,20 @@ import android.os.Bundle;
 import android.view.WindowManager;
 import com.google.androidbrowserhelper.trusted.LauncherActivity;
 
-/** Her name was heard: the screen goes on, a locked phone asks its own question first, then the app opens and she talks. */
+/**
+ * Her name was heard, or the widget or the tile was tapped: the screen goes on, a locked phone asks its own question first, then the app opens, and she talks
+ * (or the form of an expense, or her camera: `WHAT`).
+ */
 public final class CalledActivity extends Activity {
+  static final String WHAT = "what", TALK = "talk", EXPENSE = "expense", BILL = "bill";
   private boolean gone;
+  static Intent to(Context c, String what) { return new Intent(c, CalledActivity.class).putExtra(WHAT, what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
+  private String asks(String what) {
+    if (EXPENSE.equals(what)) return "&add=expense";
+    if (BILL.equals(what)) return "&ask=picture";
+    // Without the page's word the microphone does not go on by itself: she points at it.
+    return Kept.word(this).isEmpty() ? "&ask=talk" : "&ask=call&word=" + Kept.word(this);
+  }
   @Override protected void onCreate(Bundle saved) {
     super.onCreate(saved);
     if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
@@ -30,7 +42,7 @@ public final class CalledActivity extends Activity {
     if (gone) return;
     gone = true;
     // The time makes each call an address of its own: the page follows a link once.
-    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android&ask=call&word=" + Kept.word(this) + "&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android" + asks(getIntent().getStringExtra(WHAT)) + "&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     finish();
   }
 }

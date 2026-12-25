@@ -6,4 +6,8 @@
   <string name="s_talk">Tell Nidhi</string>
   <string name="s_expense">Add an expense</string>
   <string name="s_bill">Show Nidhi a bill</string>
+  <string name="w_home">Nidhi on your home screen</string>
+  <string name="w_text">Add to DTS Money</string>
+  <string name="w_sub">Tap and speak</string>
+  <string name="w_about">Tell Nidhi, add an expense or show her a bill with one tap.</string>
 </resources>

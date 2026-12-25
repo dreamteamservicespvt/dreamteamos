@@ -28,7 +28,7 @@ adb shell am start -W -n $APP/.HeyActivity; sleep 3; shot 1-not-taught
 adb shell "am start -W -n $APP/.HeyActivity --es name Nidhi --es numbers '$(cat test/taught.json)' --es word 0123456789abcdef0123456789abcdef"; sleep 2; shot 2-ready
 adb shell pm grant $APP android.permission.RECORD_AUDIO
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS || true
-tap "On cheyyi"; sleep 6; shot 3-on
+tap "Turn on"; sleep 6; shot 3-on
 adb logcat -d -s DtsEar | tee "$OUT/ear.txt" | grep -q "listens"
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"
 adb shell input keyevent HOME; sleep 4
@@ -37,7 +37,7 @@ adb shell am start -W -n $APP/.HeyActivity; sleep 2; adb shell input swipe 500 1
 # The phone's "I have started" may come late: she listens already, and nobody is told that she stopped.
 adb shell am broadcast -a android.intent.action.BOOT_COMPLETED -p $APP >/dev/null; sleep 3
 echo "news while she listens: $(news)"; [ "$(news)" = "1 " ]
-tap "Off cheyyi"; sleep 3; shot 5-off
+tap "Turn off"; sleep 3; shot 5-off
 echo "news when she is off: $(news)"; [ "$(news)" = "" ]
 stands "Hey"
 if adb shell dumpsys activity services $APP | grep -q "isForeground=true"; then echo "still on"; exit 1; fi
@@ -48,4 +48,18 @@ adb shell am start -W -n $APP/.CalledActivity; sleep 12; shot 7-called
 stands "called"
 # The library writes down which address it opens.
 adb logcat -d -s TWALauncherActivity | grep -o "ask=call[^ ]*" | sed -E 's/word=[0-9a-f]+/word=…/' | head -1 | grep "ask=call"
+# One tap: the screen that puts the widget there, the tile, and the ways of the widget itself.
+adb logcat -c
+adb shell am start -W -n $APP/.HomeActivity --es word 0123456789abcdef0123456789abcdef; sleep 3; shot 8-home
+tap "Add to the home screen"; sleep 6; shot 9-pin
+(tap "Add to home screen") || true; sleep 4; adb shell input keyevent HOME; sleep 4; shot 10-widget
+stands "the widget"
+adb shell cmd statusbar add-tile $APP/.TalkTile; sleep 3
+adb shell cmd statusbar click-tile $APP/.TalkTile; sleep 12; shot 11-tile
+adb logcat -d -s TWALauncherActivity | grep -o "ask=call" | head -1 | grep "ask=call"
+stands "the tile"
+# A bank's message marked in another app.
+adb logcat -c
+adb shell "am start -W -a android.intent.action.PROCESS_TEXT -t text/plain -n $APP/.TextActivity --es android.intent.extra.PROCESS_TEXT 'Rs.500 debited from A/c XX1234 to RAJU STORES'"; sleep 12; shot 12-text
+stands "the marked words"
 echo "the app stands"

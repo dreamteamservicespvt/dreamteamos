@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <color name="back">#09090B</color><color name="card">#1C1C20</color><color name="ink">#F5F5F7</color><color name="soft">#A5A5AE</color><color name="go">#2F7FF0</color><color name="good">#4CC26F</color>
+  <color name="w_soft">#2C2C31</color><color name="w_edge">#22FFFFFF</color>
   <bool name="day">false</bool>
 </resources>

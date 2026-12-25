@@ -161,16 +161,16 @@ public final class EarService extends Service {
     // Without "display over other apps" only the notification may show itself.
     PendingIntent tap = PendingIntent.getActivity(this, 2, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     channels(this);
-    getSystemService(NotificationManager.class).notify(ID_CALLED, new Notification.Builder(this, CALLED).setSmallIcon(R.drawable.badge).setContentTitle(Kept.name(this) + " ikkada unna")
-        .setContentText("Matladadaniki ikkada nokkandi").setCategory(Notification.CATEGORY_CALL).setAutoCancel(true).setTimeoutAfter(30_000).setContentIntent(tap).setFullScreenIntent(tap, true).build());
+    getSystemService(NotificationManager.class).notify(ID_CALLED, new Notification.Builder(this, CALLED).setSmallIcon(R.drawable.badge).setContentTitle(Kept.name(this) + " is here")
+        .setContentText("Tap to talk").setCategory(Notification.CATEGORY_CALL).setAutoCancel(true).setTimeoutAfter(30_000).setContentIntent(tap).setFullScreenIntent(tap, true).build());
   }
 
   private static void channels(Context c) {
     NotificationManager m = c.getSystemService(NotificationManager.class);
-    NotificationChannel quiet = new NotificationChannel(LISTENS, "Hey: vintunna", NotificationManager.IMPORTANCE_LOW);
+    NotificationChannel quiet = new NotificationChannel(LISTENS, "Hey: listening", NotificationManager.IMPORTANCE_LOW);
     quiet.setShowBadge(false);
     m.createNotificationChannel(quiet);
-    NotificationChannel loud = new NotificationChannel(CALLED, "Hey: pilicharu", NotificationManager.IMPORTANCE_HIGH);
+    NotificationChannel loud = new NotificationChannel(CALLED, "Hey: you called", NotificationManager.IMPORTANCE_HIGH);
     loud.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
     m.createNotificationChannel(loud);
   }
@@ -183,8 +183,8 @@ public final class EarService extends Service {
     channels(this);
     PendingIntent off = PendingIntent.getService(this, 3, new Intent(this, EarService.class).setAction(OFF), PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b = new Notification.Builder(this, LISTENS).setSmallIcon(R.drawable.badge).setContentTitle("“Hey " + Kept.name(this) + "” ON")
-        .setContentText("Sound ekkadiki velladu, phone lone untundi.").setOngoing(true).setContentIntent(screen(this))
-        .addAction(new Notification.Action.Builder(null, "Off cheyyi", off).build());
+        .setContentText("The sound stays on this phone.").setOngoing(true).setContentIntent(screen(this))
+        .addAction(new Notification.Action.Builder(null, "Turn off", off).build());
     if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
     return b.build();
   }
@@ -192,7 +192,7 @@ public final class EarService extends Service {
   /** After a restart of the phone: one tap, and she listens again. */
   static void again(Context c) {
     channels(c);
-    c.getSystemService(NotificationManager.class).notify(ID_AGAIN, new Notification.Builder(c, CALLED).setSmallIcon(R.drawable.badge).setContentTitle("“Hey " + Kept.name(c) + "” aagipoyindi")
-        .setContentText("Malli on cheyyadaniki ikkada nokkandi").setAutoCancel(true).setContentIntent(screen(c)).build());
+    c.getSystemService(NotificationManager.class).notify(ID_AGAIN, new Notification.Builder(c, CALLED).setSmallIcon(R.drawable.badge).setContentTitle("“Hey " + Kept.name(c) + "” stopped")
+        .setContentText("Tap to turn it on again").setAutoCancel(true).setContentIntent(screen(c)).build());
   }
 }
