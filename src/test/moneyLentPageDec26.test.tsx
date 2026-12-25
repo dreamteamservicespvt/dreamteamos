@@ -55,7 +55,7 @@ describe("given and owed", () => {
     await start();
     const cash = tid("account-Cash").textContent!, out = tid("total-expense").textContent, inn = tid("total-income").textContent;
     expect(cash).toContain("3,850");
-    expect(tid("lent").textContent).toContain("Lent or borrowed");
+    expect(tid("lent").getAttribute("aria-label")).toContain("Lent or borrowed");
     await give("Suresh", "1000", "Cash");
     expect((await come("lent-standing")).textContent).toContain("Suresh owes you\u20B91,000");
     expect(saved()).toEqual([expect.objectContaining({ fromId: "cash", toId: "with:Suresh", amount: 1000, date: "2026-12-22" })]);
@@ -64,7 +64,7 @@ describe("given and owed", () => {
     expect(tid("total-income").textContent).toBe(inn);
     expect(tid("total-lent").textContent).toContain("1,000");
     expect(find("total-moved")).toBeNull();
-    expect(tid("lent").textContent).toContain("1,000 comes back");
+    expect(tid("lent").getAttribute("aria-label")).toContain("1,000 comes back");
     expect(row("Given to Suresh")).toBeTruthy();
   });
   it("not from an account: only the person's side changes", async () => {
@@ -89,7 +89,7 @@ describe("given and owed", () => {
     await waitFor(() => expect(tid("lent-standing").textContent).toContain("Nothing is open"));
     expect(all("lent-line")).toHaveLength(2);
     expect(saved().find((t) => t.id !== "t1")).toMatchObject({ toId: expect.stringMatching(/^(dts|cash)$/), fromId: "with:Ravi", amount: 2000 });
-    expect(tid("lent").textContent).toContain("All settled");
+    expect(tid("lent").getAttribute("aria-label")).toContain("All settled");
   });
   it("asks for the sum and the name before it saves", async () => {
     await start();

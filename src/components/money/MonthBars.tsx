@@ -2,6 +2,7 @@ import { useState } from "react";
 import { niceTop } from "@/components/money/chartMath";
 import { Rupees } from "@/components/money/parts";
 import { periodTitle } from "@/components/money/screen";
+import { useCover } from "@/components/money/cover";
 import { formatMoney, formatRupeeAxis } from "@/utils/formatters";
 import type { MonthPoint } from "@/utils/moneyBook";
 import { defaultPeriodFilter, type MonthBasis } from "@/utils/periodFilter";
@@ -19,6 +20,7 @@ export default function MonthBars({ title, series, words, basis, today, empty, o
   empty: string;
   only?: "income" | "expense";
 }) {
+  const cover = useCover();
   const [picked, setPicked] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const at = series.find((p) => p.month === (over ?? picked)) ?? series[series.length - 1];
@@ -37,9 +39,9 @@ export default function MonthBars({ title, series, words, basis, today, empty, o
             {!only && <div><dt>{words.net}</dt><dd><Rupees value={at.net} /></dd></div>}
           </dl>
           <div className="mn-bars" role="group" aria-label="Choose a month" onPointerLeave={() => setOver(null)}>
-            <div className="mn-bars-grid" aria-hidden="true"><span style={{ top: 0 }}><b>{formatRupeeAxis(top)}</b></span><span style={{ top: "50%" }}><b>{formatRupeeAxis(top / 2)}</b></span><span style={{ top: "100%" }} /></div>
+            <div className="mn-bars-grid" aria-hidden="true"><span style={{ top: 0 }}><b>{cover(formatRupeeAxis(top))}</b></span><span style={{ top: "50%" }}><b>{cover(formatRupeeAxis(top / 2))}</b></span><span style={{ top: "100%" }} /></div>
             {series.map((p) => (
-              <button type="button" key={p.month} aria-pressed={p === at} aria-label={only ? `${p.fullLabel}: ${words[only]} ${formatMoney(p[only])}` : `${p.fullLabel}: ${words.income} ${formatMoney(p.income)}, ${words.expense} ${formatMoney(p.expense)}, ${words.net} ${formatMoney(p.net)}`}
+              <button type="button" key={p.month} aria-pressed={p === at} aria-label={only ? `${p.fullLabel}: ${words[only]} ${cover(formatMoney(p[only]))}` : `${p.fullLabel}: ${words.income} ${cover(formatMoney(p.income))}, ${words.expense} ${cover(formatMoney(p.expense))}, ${words.net} ${cover(formatMoney(p.net))}`}
                 onClick={() => setPicked(p.month)} onPointerEnter={(e) => { if (e.pointerType === "mouse") setOver(p.month); }}>
                 <span>{only !== "expense" && <i style={{ ...mark("--mn-up-mark"), height: height(p.income) }} />}{only !== "income" && <i style={{ ...mark("--mn-out-mark"), height: height(p.expense) }} />}</span>
                 <em>{p.label}</em>

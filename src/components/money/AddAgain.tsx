@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Plus } from "lucide-react";
 import { CategoryTile } from "@/components/money/parts";
 import { shortCategory } from "@/components/money/categoryStyle";
+import { useCover } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import type { Habit } from "@/utils/moneyHabits";
 
@@ -31,20 +32,21 @@ export function useOneTap(add: (h: Habit) => Promise<boolean>): { stateOf: (key:
 
 /** Tea, petrol, water: what is paid every few days, like "order again" in a food app. One tap and it is in the book for today; Undo is in the message. */
 export default function AddAgain({ habits, onAdd }: { habits: Habit[]; onAdd: (h: Habit) => Promise<boolean> }) {
+  const cover = useCover();
   const { stateOf, tap } = useOneTap(onAdd);
   if (habits.length === 0) return null;
   return (
     <section className="mn-again" aria-label="Add again" data-test="add-again">
-      <div className="mn-bar-row"><h2 className="mn-h2">Add again<small>one tap, for today</small></h2></div>
+      <h3>Add again</h3>
       <ul>
         {habits.map((h) => {
           const name = h.description || shortCategory(h.category), state = stateOf(h.key), ready = state === "done";
           return (
             <li key={h.key}>
               <button type="button" onClick={() => tap(h)} aria-disabled={state === "busy" || undefined} data-done={ready || undefined} data-test="again"
-                aria-label={`Add ${name}, ${formatMoney(h.amount)}, for today${h.today ? ". It is in the book once today already." : ""}`}>
+                aria-label={`Add ${name}, ${cover(formatMoney(h.amount))}, for today${h.today ? ". It is in the book once today already." : ""}`}>
                 <CategoryTile category={h.category} size="small" />
-                <span><b>{name}</b><small className="mn-num">{formatMoney(h.amount)}{h.today && !ready ? " · added today" : ""}</small></span>
+                <span><b>{name}</b><small className="mn-num">{cover(formatMoney(h.amount))}{h.today && !ready ? " · added today" : ""}</small></span>
                 <i aria-hidden="true">{ready ? <Check size={15} strokeWidth={3} /> : <Plus size={15} strokeWidth={2.8} />}</i>
               </button>
             </li>

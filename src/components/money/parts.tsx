@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useContext } from "react";
 import { CloudOff } from "lucide-react";
+import { Cover, DOTS } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import { categoryLook } from "@/components/money/categoryStyle";
 import { accountIcon, skinVars, type AccountSkin } from "@/components/money/accountStyle";
@@ -10,7 +11,8 @@ import { cleanAmount, emsOf, fitVars, groupDigits, shortDay } from "@/components
 
 /** Rupees with the sign, the ₹ and the paise as their own pieces, so a big figure can set them quieter than the digits. */
 export function Rupees({ value, plus = false }: { value: number; plus?: boolean }) {
-  const text = formatMoney(value);
+  const text = formatMoney(value), covered = useContext(Cover);
+  if (covered) return <><span className="mn-cur">₹</span>{DOTS}</>;
   const parts = /^(\u2212?)₹\s?([\d,]+)(\.\d+)?$/.exec(text);
   if (!parts) return <>{text}</>;
   const [, minus, whole, paise] = parts;
@@ -25,11 +27,11 @@ export function RollingRupees({ value, still }: { value: number; still: boolean 
   // Kept until the next change: worked out again on every render, the digits would turn round halfway through their roll.
   const [last, setLast] = useState({ value, grew: true });
   if (last.value !== value) setLast({ value, grew: value > last.value });
-  const text = formatMoney(value);
+  const covered = useContext(Cover), text = covered ? `₹${DOTS}` : formatMoney(value);
   const point = text.indexOf(".");
   return (
     <>
-      <span className="mn-sr">{text}</span>
+      <span className="mn-sr">{covered ? "Covered" : text}</span>
       <span className="mn-roll" aria-hidden="true" data-still={still || undefined} style={{ "--from": last.grew ? ".42em" : "-.42em" } as React.CSSProperties}>
         {[...text].map((c, i) => (
           <i key={`${text.length - i}${c}`} className={c === "₹" ? "mn-cur" : point >= 0 && i >= point ? "mn-paise" : undefined} style={{ "--d": i } as React.CSSProperties}>{c}</i>

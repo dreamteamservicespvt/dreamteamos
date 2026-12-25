@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight, ChevronRight, Handshake } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight, ChevronRight, Eye, EyeOff, Handshake } from "lucide-react";
 import BalanceChart from "@/components/money/BalanceChart";
 import { RollingRupees, Rupees, Swatch, Waiting } from "@/components/money/parts";
 import { dayName } from "@/components/money/chartMath";
 import { emsOf, fitVars, shortDay } from "@/components/money/screen";
 import type { AccountSkin } from "@/components/money/accountStyle";
+import { setCovered, useCover, useCovered } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import type { BalancePoint, LedgerTotals } from "@/utils/moneyAccounts";
 
@@ -49,6 +50,7 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
   /** Show what the money in (or out) is made of. */
   onFlow: (kind: "income" | "expense") => void;
 }) {
+  const cover = useCover(), covered = useCovered();
   const [active, setActive] = useState<number | null>(null);
   useEffect(() => setActive(null), [points]);
 
@@ -69,6 +71,7 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
       <div className="mn-hero-label">
         {skin && <Swatch skin={skin} />}
         <span>{label}{spot !== null ? ` · ${dayName(points, spot, today)}` : now && " · now"}</span>
+        <button type="button" className="mn-eye" onClick={() => setCovered(!covered)} aria-pressed={covered} aria-label="Cover the amounts" title={covered ? "Show the amounts" : "Cover the amounts"} data-test="cover">{covered ? <EyeOff size={18} strokeWidth={2.1} aria-hidden="true" /> : <Eye size={18} strokeWidth={2.1} aria-hidden="true" />}</button>
         {viewOnly && <span className="mn-pill">View only</span>}
       </div>
       {period}
@@ -77,12 +80,12 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
         <div className="mn-box" style={fitVars(1)}><p className="mn-total"><Waiting /></p><p className="mn-change"><Waiting /></p></div>
       ) : (
         <div className="mn-box">
-          <p ref={totalRef} className={`mn-total${shown < 0 ? " mn-minus" : ""}`} style={fitVars(ems)} data-test="hero-total">
+          <p ref={totalRef} className={`mn-total${shown < 0 && !covered ? " mn-minus" : ""}`} style={fitVars(ems)} data-test="hero-total">
             <RollingRupees value={shown} still={spot !== null} />
           </p>
           <p className="mn-change" style={fitVars(changeEms)} data-tone={delta > 0 ? "up" : delta < 0 ? "down" : undefined}>
             {delta !== 0 && <Trend size={16} strokeWidth={2.6} aria-hidden="true" color={delta > 0 ? "var(--mn-up)" : "var(--mn-down)"} />}
-            {delta !== 0 && <b className="mn-num">{delta > 0 ? "+" : ""}{formatMoney(delta)}</b>}
+            {delta !== 0 && <b className="mn-num">{cover(`${delta > 0 ? "+" : ""}${formatMoney(delta)}`)}</b>}
             <span>{change === null ? "Money in less money out " : delta === 0 && "No change "}{spot === null ? span : since}</span>
           </p>
         </div>

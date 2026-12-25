@@ -1,6 +1,4 @@
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import WrittenDown from "@/components/money/WrittenDown";
 import type { LedgerLine } from "@/utils/moneyAccounts";
 import { keepsTheRow, writtenStreak } from "@/utils/moneyStreak";
 
@@ -35,15 +33,7 @@ describe("written down, days in a row (2026-12-25)", () => {
   it("goes over the end of a month", () => {
     expect(writtenStreak(hand("2026-11-30", "2026-12-01", "2026-12-02"), "2026-12-02").days).toBe(3);
   });
-  it("an empty book has no row, and one day is not shown as one", () => {
+  it("an empty book has no row", () => {
     expect(writtenStreak([], FRIDAY).days).toBe(0);
-    const { container } = render(<WrittenDown lines={hand(FRIDAY)} today={FRIDAY} />);
-    expect(container.innerHTML).toBe("");
-  });
-  it("says it in words, also to a screen reader", () => {
-    render(<WrittenDown lines={hand("2026-12-23", "2026-12-24")} today={FRIDAY} />);
-    expect(screen.getByTestId ? document.querySelector("[data-test='written-down']")!.textContent : "").toContain("2 days in a row");
-    expect(screen.getByLabelText("Friday: still open")).toBeTruthy();
-    expect(screen.getByLabelText("Sunday: a Sunday off")).toBeTruthy();
   });
 });

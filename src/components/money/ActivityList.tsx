@@ -3,6 +3,7 @@ import { ChevronRight, Download, FileText, Mic, Paperclip, Pencil, Search, Trash
 import { lineTile, lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
 import { CategoryTile, Rupees, Segmented, type SegmentOption } from "@/components/money/parts";
 import { liftSpeed, paneOf, useMedia, type Trail } from "@/components/money/screen";
+import { useCover } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import { dayHeading, ledgerTotals, signOf, type LedgerLine } from "@/utils/moneyAccounts";
 
@@ -78,6 +79,7 @@ export default function ActivityList({ lines, loading, today, accountId, freshKe
   onDelete: (line: LedgerLine) => void;
   empty: { title: string; text: string };
 }) {
+  const cover = useCover();
   const [limit, setLimit] = useState(PAGE);
   // Another account is another list: it begins with its own first screenfuls.
   const [of, setOf] = useState(accountId);
@@ -132,7 +134,7 @@ export default function ActivityList({ lines, loading, today, accountId, freshKe
           <div className="mn-day-head">
             <h3>{dayHeading(date, today)}</h3>
             {/* Only transfers that day: the company is neither up nor down, so there is no total to give. */}
-            {all.some((l) => l.kind !== "transfer") && <span className="mn-num">{net > 0 ? "+" : ""}{formatMoney(net)}</span>}
+            {all.some((l) => l.kind !== "transfer") && <span className="mn-num">{cover(`${net > 0 ? "+" : ""}${formatMoney(net)}`)}</span>}
           </div>
           <ul className="mn-list">
             {all.map((l) => (

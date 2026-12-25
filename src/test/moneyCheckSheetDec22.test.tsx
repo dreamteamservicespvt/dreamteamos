@@ -341,7 +341,7 @@ describe("once a month", () => {
   it("a panel asks for it when a month is over; not now is three days of quiet on this device", async () => {
     vi.setSystemTime(new Date("2027-01-02T06:00:00.000Z"));
     await open();
-    expect(says("check-due")).toContain("December is overOpen your bank app. Is the balance the same as here?");
+    expect(says("check-due")).toContain("December is overIs the bank balance the same?");
     await press("check-due-later");
     await waitFor(() => expect(find("check-due")).toBeNull());
     cleanup();
@@ -358,7 +358,7 @@ describe("once a month", () => {
     vi.setSystemTime(new Date("2027-01-02T06:00:00.000Z"));
     account("dts", { salesLand: true, checks: [{ date: "2027-01-01", balance: 40000, at: 1 }] });
     await open();
-    expect(says("check-due")).toContain("Count the cash. Is it the same as here?");
+    expect(says("check-due")).toContain("Count the cash: is it the same?");
     await press("check-due-start"); // one is left: straight to it
     await see("check-amount");
     fireEvent.click(screen.getByRole("button", { name: "31 Dec 2026" }));

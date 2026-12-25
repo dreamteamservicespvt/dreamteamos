@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef } from "react";
+import { useCover } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import { axisEnds, dayName, softLine } from "@/components/money/chartMath";
 import type { BalancePoint } from "@/utils/moneyAccounts";
@@ -15,6 +16,7 @@ import type { BalancePoint } from "@/utils/moneyAccounts";
 export default function BalanceChart({ points, active, onActive, today }: {
   points: BalancePoint[]; active: number | null; onActive: (index: number | null) => void; today: string;
 }) {
+  const cover = useCover();
   const fill = `mn-area-${useId().replace(/:/g, "")}`;
   const plot = useRef<HTMLDivElement>(null);
   const last = points.length - 1;
@@ -51,7 +53,7 @@ export default function BalanceChart({ points, active, onActive, today }: {
   return (
     <div data-test="balance-chart">
       <div className="mn-chart" data-tone={tone} tabIndex={0} role="slider" aria-label="Balance day by day" aria-valuemin={0} aria-valuemax={last} aria-valuenow={active ?? last}
-        aria-valuetext={`${dayName(points, active ?? last, today)}: ${formatMoney(points[active ?? last].balance)}`}
+        aria-valuetext={`${dayName(points, active ?? last, today)}: ${cover(formatMoney(points[active ?? last].balance))}`}
         onPointerDown={(e) => { if (e.pointerType !== "mouse") point(e); }} onPointerMove={point} onPointerLeave={leave} onPointerUp={(e) => { if (e.pointerType !== "mouse") leave(); }} onPointerCancel={leave}
         onKeyDown={onKey} onBlur={leave}>
         {/* A new line draws itself in; the key is what makes it new (another account, another period). */}

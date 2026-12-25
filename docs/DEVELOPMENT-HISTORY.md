@@ -4,6 +4,17 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night, 7) — DTS Money: a calmer Home, the calendar, the eye
+
+The owner, during the night of improvements: "do not add crazy features, only what is really used; many features confuse". Home had grown to eleven blocks before the entries.
+- **Joined, nothing removed:** the month's check, reminders and usual bills are one list "To do"; Add again is the last line of the new Today card; five tool tiles became one row of signs; one search button instead of two in the app.
+- **Today:** the day's sum, the last three entries, the row of days, and what another admin added since this phone last looked. It takes the place of the strip "Written down" (`WrittenDown` is gone).
+- **Calendar:** what went out on which day, and an entry for a day that was forgotten.
+- **The eye:** covers every amount of the page, for a shop or a bus.
+- **Not built on purpose:** a long-press menu on accounts, a month story, changing several entries at once.
+
+Files: `TodayCard`, `CalendarSheet`, `cover.ts`, `days.css`, `useNewFromOthers`, `utils/moneyDays` (new); `IncomeExpenses`, `MoneyTools`, `UsualBills`, `Reminders`, `AddAgain` and every part that writes an amount. Tests: `moneyDaysDec25`, `moneyCoverDec25`. Looked at in Chromium 390 / 412 / 1440 light and WebKit 360 dark. Never on a real phone.
+
 ## 2026-12-25 (night, 6) — DTS Money: quick also with a full book
 
 Third part of the owner's night. A made-up book of 2,500 entries, the bench built as the live app is, the processor slowed six times.

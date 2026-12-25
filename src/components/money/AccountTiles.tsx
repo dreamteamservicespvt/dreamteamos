@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, useContext } from "react";
 import { Check } from "lucide-react";
 import "@/components/money/accounts.css";
 import { accountObject } from "@/components/money/accountObject";
 import { accountIcon, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { Rupees, Waiting } from "@/components/money/parts";
 import { emsOf, fitVars, paneOf, shareText } from "@/components/money/screen";
+import { Cover } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import type { AccountFigures, AccountKind, MoneyAccount } from "@/utils/moneyAccounts";
 
@@ -27,14 +28,15 @@ function Thing({ kind, skin }: { kind: AccountKind; skin: AccountSkin | undefine
 
 /** What stands on a tile; the account form shows the same one while the account is typed. */
 function Words({ name, balance, note, loading = false }: { name: string; balance: number; note: string; loading?: boolean }) {
+  const covered = useContext(Cover);
   // The figure rolls to what an entry made of it, never when the page only opens.
   const [seen, setSeen] = useState({ balance, loading, moved: 0 });
   if (seen.balance !== balance || seen.loading !== loading) setSeen({ balance, loading, moved: seen.loading || loading || seen.balance === balance ? 0 : seen.moved + 1 });
   return (
     <span className="ma-words">
       <span className="ma-name">{name}</span>
-      <span key={seen.moved} className={`ma-sum mn-num${!loading && balance < 0 ? " is-minus" : ""}`} data-moved={seen.moved || undefined}>{loading ? <Waiting /> : <Rupees value={balance} />}</span>
-      <span className="ma-note">{loading ? <Waiting /> : note}</span>
+      <span key={seen.moved} className={`ma-sum mn-num${!loading && !covered && balance < 0 ? " is-minus" : ""}`} data-moved={seen.moved || undefined}>{loading ? <Waiting /> : <Rupees value={balance} />}</span>
+      <span className="ma-note">{loading ? <Waiting /> : covered ? "Covered" : note}</span>
     </span>
   );
 }

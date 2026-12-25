@@ -4,6 +4,7 @@ import type { AccountSkin } from "@/components/money/accountStyle";
 import Breakdown, { type BreakdownRow } from "@/components/money/Breakdown";
 import MonthBars from "@/components/money/MonthBars";
 import { Swatch } from "@/components/money/parts";
+import { useCover } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 import { categoryBreakdown, monthSeries, type MoneyKind } from "@/utils/moneyBook";
 import { asEntries, byPerson, ledgerTotals, type AccountFigures, type LedgerLine, type MoneyAccount } from "@/utils/moneyAccounts";
@@ -13,13 +14,16 @@ import type { MonthBasis } from "@/utils/periodFilter";
 const count = (n: number) => (n === 1 ? "1 entry" : `${n} entries`);
 
 /** What came in and what went out, of the two only what there is: "+₹0 −₹0" says nothing. */
-const InOut = ({ into, out }: { into: number; out: number }) => (
+const InOut = ({ into, out }: { into: number; out: number }) => {
+  const cover = useCover();
+  return (
   <span className="mn-line-val mn-num">
-    {into > 0 && <span className="mn-in">+{formatMoney(into)}</span>}
-    {out > 0 && (into > 0 ? <small>{"\u2212"}{formatMoney(out)}</small> : <>{"\u2212"}{formatMoney(out)}</>)}
+    {into > 0 && <span className="mn-in">+{cover(formatMoney(into))}</span>}
+    {out > 0 && (into > 0 ? <small>{"\u2212"}{cover(formatMoney(out))}</small> : <>{"\u2212"}{cover(formatMoney(out))}</>)}
     {!into && !out && <small>No change</small>}
   </span>
-);
+  );
+};
 
 /** Where the money went and came from, how this period compares, and who wrote it down. Beside the activity on a desktop, behind a tab on a phone. */
 export default function MoneyInsights({ accounts, skins, figures, periodLines, allLines, basis, chartEnd, today, nameOfUser, onPick, onName, showAccounts }: {
@@ -97,6 +101,7 @@ const FIRST = 5;
 
 /** Who the money went to, or came from. A tap shows everything with that name. */
 function Names({ title, rows, onName, test }: { title: string; rows: NameShare[]; onName: (key: string) => void; test: string }) {
+  const cover = useCover();
   const [all, setAll] = useState(false);
   if (rows.length === 0) return null;
   return (
@@ -105,10 +110,10 @@ function Names({ title, rows, onName, test }: { title: string; rows: NameShare[]
       <ul className="mn-lines" style={{ marginTop: 8 }}>
         {(all ? rows : rows.slice(0, FIRST)).map((r) => (
           <li key={r.key}>
-            <button type="button" className="mn-line" onClick={() => onName(r.key)} aria-label={`${r.name}, ${formatMoney(r.total)}. Show everything with this name.`}>
+            <button type="button" className="mn-line" onClick={() => onName(r.key)} aria-label={`${r.name}, ${cover(formatMoney(r.total))}. Show everything with this name.`}>
               <Initials name={r.name} />
               <span className="mn-line-name"><span>{r.name}</span><small>{count(r.count)}</small></span>
-              <span className="mn-line-val mn-num">{formatMoney(r.total)}</span>
+              <span className="mn-line-val mn-num">{cover(formatMoney(r.total))}</span>
               <ChevronRight size={15} strokeWidth={2.4} color="var(--mn-ink3)" aria-hidden="true" />
             </button>
           </li>

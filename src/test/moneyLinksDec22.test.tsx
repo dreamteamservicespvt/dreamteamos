@@ -200,12 +200,12 @@ describe("the usual bills", () => {
     start("/money?do=bills");
     await waitFor(() => expect(titles()).toContain("No usual bill is waiting"));
   });
-  it("many are three and a button for the rest", async () => {
+  it("many are two and a button for the rest", async () => {
     for (const [i, [category, description]] of [["Rent", "Office"], ["Internet & phone", "Fibre"], ["Electricity", "Current"], ["Software/Tools", "ChatGPT"], ["Software/Tools", "Flow"]].entries()) last(`b${i}`, { category, description, party: null, date: `2026-11-1${i + 1}`, amount: 100 * (i + 1) });
     start("/money");
     await come("usual-bills");
-    expect(all("bill-add")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+    expect(all("bill-add")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "3 more usual bills" }));
     expect(all("bill-add")).toHaveLength(5);
   });
   it("a reader is not asked to add bills", async () => {

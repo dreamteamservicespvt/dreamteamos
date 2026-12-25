@@ -115,7 +115,7 @@ describe("from her card into the book", () => {
   it("back on the page it says what was saved in her room, the line lights up, and Undo there takes all of it out again", async () => {
     await start(); await write("tea 40, petrol 500 cash", draft(entry("expense", 40, "Tea", { paid_by: "cash" }), entry("expense", 500, "Petrol", { paid_by: "cash" })));
     await come("nidhi-save"); tap("nidhi-save"); await come("nidhi-saved"); expect(h.toast).not.toHaveBeenCalled(); expect(document.querySelector("[data-fresh]")).toBeNull();
-    tap("nidhi-close"); await waitFor(() => expect(h.toast).toHaveBeenCalledTimes(1)); expect(document.querySelectorAll("[data-fresh]")).toHaveLength(1);
+    tap("nidhi-close"); await waitFor(() => expect(h.toast).toHaveBeenCalledTimes(1)); expect(document.querySelectorAll(".mn-days [data-fresh]")).toHaveLength(1);
     const { title, description, action } = h.toast.mock.calls[0][0]; expect([title, description]).toEqual(["2 entries added", "Out ₹540"]);
     act(() => { action.props.onClick(); }); await holds("Cash", "₹5,000"); expect(book()).toEqual([]);
     await waitFor(() => expect(h.toast.mock.calls.at(-1)![0]).toMatchObject({ title: "Taken back" }));

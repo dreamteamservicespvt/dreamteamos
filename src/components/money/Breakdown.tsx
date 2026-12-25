@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { categoryLook, shortCategory } from "@/components/money/categoryStyle";
 import { CategoryTile, Rupees } from "@/components/money/parts";
 import { shareText } from "@/components/money/screen";
+import { useCover } from "@/components/money/cover";
 import { formatMoney } from "@/utils/formatters";
 
 /** One line: its name is also what its sign and colour go by (`categoryLook`). */
@@ -21,6 +22,7 @@ export default function Breakdown({ title, rows, total, empty, onPick, foot }: {
   /** One more link under the lines. */
   foot?: React.ReactNode;
 }) {
+  const cover = useCover();
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, FIRST);
   const inside = (r: BreakdownRow) => (
@@ -40,7 +42,7 @@ export default function Breakdown({ title, rows, total, empty, onPick, foot }: {
             {shown.map((r) => (
               <li key={r.name}>
                 {onPick ? (
-                  <button type="button" className="mn-line" onClick={() => onPick(r.name)} aria-label={`${r.name}, ${formatMoney(r.total)}, ${shareText(r.pct)}. Show these entries.`}>
+                  <button type="button" className="mn-line" onClick={() => onPick(r.name)} aria-label={`${r.name}, ${cover(formatMoney(r.total))}, ${shareText(r.pct)}. Show these entries.`}>
                     {inside(r)}
                     <ChevronRight size={15} strokeWidth={2.4} color="var(--mn-ink3)" aria-hidden="true" />
                   </button>

@@ -28,15 +28,14 @@ export default function Reminders({ due, today, onDone, onTomorrow }: { due: Kep
   if (due.length === 0) return null;
   return (
     <section className="mn-bills" aria-label="Reminders" data-test="reminders">
-      <div className="mn-bar-row"><h2 className="mn-h2">Reminders</h2></div>
-      <ul className="mn-list">
+      <ul>
         {due.map((r) => (
           <li className="mn-row-wrap" key={r.id}>
             <div className="mn-bill is-asked">
               <span className="mn-tile is-bell" aria-hidden="true"><Bell size={19} strokeWidth={2.1} /></span>
               <div className="mn-row-text">
                 <p className="mn-row-title"><span>{r.what}</span></p>
-                <p className="mn-row-sub">{r.date === today ? "Today" : `Since ${shortDay(r.date)}`}</p>
+                <p className="mn-row-sub">{r.date === today ? "Reminder for today" : `Reminder since ${shortDay(r.date)}`}</p>
               </div>
               <div className="mn-asked-do">
                 <button type="button" className="mn-btn is-short is-word" onClick={() => onTomorrow(r)} aria-label={`${r.what}: remind me tomorrow`} data-test="reminder-tomorrow">Tomorrow</button>

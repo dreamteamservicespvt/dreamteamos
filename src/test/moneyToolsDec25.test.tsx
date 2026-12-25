@@ -63,8 +63,8 @@ describe("the tiles", () => {
     await start("/money", { title: "Money", tools: null, onDetails: vi.fn() });
     expect(tid("tools").querySelectorAll("button")).toHaveLength(5);
     expect(tid("tools").querySelector("button")).toBe(tid("my-details"));
-    await waitFor(() => expect(tid("coming").textContent).toContain("₹50,000 in 30 days"));
-    expect(tid("budget").textContent).toContain("Set a limit");
+    await waitFor(() => expect(tid("coming").getAttribute("aria-label")).toContain("₹50,000 in 30 days"));
+    expect(tid("budget").getAttribute("aria-label")).toContain("Set a limit");
     cleanup();
     await start();
     expect(find("my-details")).toBeNull();
@@ -80,7 +80,7 @@ describe("the tiles", () => {
 describe("budgets", () => {
   it("one is set, shown with what is gone, changed and removed", async () => {
     await start();
-    await waitFor(() => expect(tid("budget").textContent).toContain("Set a limit"));
+    await waitFor(() => expect(tid("budget").getAttribute("aria-label")).toContain("Set a limit"));
     tap("budget");
     fireEvent.click(await come("budget-add"));
     fireEvent.click(all("budget-category").find((b) => b.textContent === "Food")!);
@@ -93,7 +93,7 @@ describe("budgets", () => {
     await waitFor(() => expect(mem.__read("money_settings/book")).toMatchObject({ budgets: { Food: 2000 } }));
     const row = await come("budget-row");
     expect(row.textContent).toContain("₹500 of ₹2,000");
-    expect(tid("budget").textContent).toContain("25% used");
+    expect(tid("budget").getAttribute("aria-label")).toContain("25% used");
     fireEvent.click(row.querySelector("button")!);
     fireEvent.click(await come("budget-remove"));
     await waitFor(() => expect(mem.__read("money_settings/book")).toMatchObject({ budgets: {} }));
@@ -113,7 +113,7 @@ describe("a limit that is crossed", () => {
     mem.__seed("money_settings/book", { budgets: { Food: 1000 } });
     mem.__seed("money_accounts/cash", { name: "Cash", kind: "cash", openingBalance: 5000, openingDate: "2026-12-10", salesLand: false, archived: false, order: 2, lowAt: 4300 });
     await start();
-    await waitFor(() => expect(tid("budget").textContent).toContain("50% used"));
+    await waitFor(() => expect(tid("budget").getAttribute("aria-label")).toContain("50% used"));
     expect(limits()).toEqual([]);
     act(() => expense("e2", { amount: 350 }));
     await waitFor(() => expect(limits()).toHaveLength(2));
@@ -122,7 +122,7 @@ describe("a limit that is crossed", () => {
       expect.objectContaining({ category: "Food", amount: 850, before: 1000, mark: 80 }),
     ]));
     act(() => expense("e3", { amount: 10 }));
-    await waitFor(() => expect(tid("budget").textContent).toContain("86% used"));
+    await waitFor(() => expect(tid("budget").getAttribute("aria-label")).toContain("86% used"));
     expect(limits()).toHaveLength(2);
     act(() => expense("e4", { amount: 200 }));
     await waitFor(() => expect(limits()).toHaveLength(3));
@@ -131,7 +131,7 @@ describe("a limit that is crossed", () => {
   it("a budget set under what is spent already rings nobody", async () => {
     await start();
     act(() => mem.__seed("money_settings/book", { budgets: { Food: 100 } }));
-    await waitFor(() => expect(tid("budget").textContent).toContain("₹400 over"));
+    await waitFor(() => expect(tid("budget").getAttribute("aria-label")).toContain("₹400 over"));
     expect(limits()).toEqual([]);
   });
 });
@@ -180,7 +180,7 @@ describe("coming up", () => {
     rent();
     mem.__seed("notification_state/me", { moneyReminders: { r1: { what: "GST", date: "2027-01-05" }, r2: { what: "Later", date: "2027-03-05" } } });
     await start();
-    await waitFor(() => expect(tid("coming").textContent).toContain("₹50,000"));
+    await waitFor(() => expect(tid("coming").getAttribute("aria-label")).toContain("₹50,000"));
     tap("coming");
     expect((await come("coming-after")).textContent).toBe("₹54,500");
     // December's is late, January's falls inside the 30 days: only the first can be added now.

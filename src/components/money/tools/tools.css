@@ -1,15 +1,12 @@
 /* The tools under the accounts and their sheets (2026-12-25). Only `transform` / `opacity` move. */
-.mt { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-.mt-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 0; min-height: 116px; padding: 14px; border: 0; border-radius: 22px; text-align: left; color: var(--mn-ink); background: var(--mn-card); touch-action: manipulation; transition: transform .28s var(--mn-ease); }
-.mt-tile:active { transform: scale(.97); transition-duration: .12s; }
+.mt { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 14px 6px 10px; border-radius: 22px; background: var(--mn-card); }
+.mt-tile { display: grid; justify-items: center; align-content: start; gap: 7px; min-width: 0; min-height: 84px; padding: 0 1px; border: 0; border-radius: 16px; text-align: center; color: var(--mn-ink); background: none; touch-action: manipulation; transition: transform .28s var(--mn-ease); }
+.mt-tile:active { transform: scale(.93); transition-duration: .12s; }
 .mt-tile:focus-visible { outline: 3px solid var(--mn-tint-mark); outline-offset: 2px; }
-.mt-tile.is-wide { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; align-items: center; min-height: 76px; }
-.mt-sign { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; color: #fff; background: linear-gradient(160deg, var(--c1), var(--c2)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); }
+.mt-tile b { font-size: 12.5px; font-weight: 520; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.mt-sign { position: relative; flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; color: #fff; background: linear-gradient(160deg, var(--c1), var(--c2)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); }
 .mt-tile[aria-busy] .mt-sign { opacity: .5; }
-.mt-words { display: block; min-width: 0; }
-.mt-words b { display: block; font-size: 16px; font-weight: 620; letter-spacing: -.018em; }
-.mt-words small { display: block; margin-top: 1px; font-size: 13.5px; line-height: 1.3; color: var(--mn-ink2); overflow-wrap: anywhere; }
-.mt-words small[data-warn] { color: var(--mn-down); }
+.mt-sign i { position: absolute; top: -3px; right: -3px; width: 13px; height: 13px; border-radius: 50%; background: #e5342b; box-shadow: 0 0 0 2.5px var(--mn-card); }
 @media (hover: hover) and (pointer: fine) { .mt-tile:hover:not(:active) { transform: translateY(-2px); } }
 
 /* The month bars inside a sheet stand on its own grey, like the rest there. */
@@ -47,8 +44,6 @@ button.mt-row:active { background: var(--mn-wash); }
 .mt-none b { display: block; font-size: 17px; font-weight: 640; letter-spacing: -.02em; }
 .mt-none p { margin: 6px auto 0; max-width: 34ch; font-size: 14.5px; color: var(--mn-ink2); text-wrap: balance; }
 .mt-none .mn-btn { margin-top: 16px; }
-.mt-words-out { display: block; width: 100%; min-height: 270px; field-sizing: content; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--mn-group); color: var(--mn-ink); font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
-.mt-words-out:focus-visible { outline: 3px solid var(--mn-ring); outline-offset: 0; }
 .mt-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .mt-two > :only-child { grid-column: 1 / -1; }
 a.mn-btn { text-decoration: none; }

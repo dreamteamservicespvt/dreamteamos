@@ -67,10 +67,10 @@ describe("the accounts view", () => {
   });
   it("lists the sale as an Auto line and the entry with its account and author", async () => {
     open();
-    await waitFor(() => expect(screen.getByText(/by Srinu/)).toBeTruthy());
-    expect(screen.getByText("Office rent")).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText(/by Srinu/).length).toBeGreaterThan(0));
+    expect(screen.getAllByText("Office rent").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Auto").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Shree Stores/)).toBeTruthy();
+    expect(screen.getAllByText(/Shree Stores/).length).toBeGreaterThan(0);
   });
   it("the add sheet asks for an account and refuses an empty amount", async () => {
     open();
