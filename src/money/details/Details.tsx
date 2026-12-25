@@ -210,7 +210,7 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
   const onPaste = (text: string) => {
     const got = readDetails(text);
     setTyped(true); setPaste("");
-    if (got.drafts.length) { open({ draft: got.drafts[0], rest: got.drafts.slice(1).map((draft) => ({ draft, unsure: [], add: [] })), of: got.drafts.length, note: leftWords(got.leftOut) }); return; }
+    if (got.drafts.length) { open({ draft: got.drafts[0], unsure: got.unsure ?? [], rest: got.drafts.slice(1).map((draft) => ({ draft, unsure: got.unsure ?? [], add: [] })), of: got.drafts.length, note: leftWords(got.leftOut) }); return; }
     const lines = withoutSecrets(text).lines.filter((l) => l.trim()).join("\n");
     open({ draft: { ...emptyDraft("other"), extras: [{ label: "Text", value: lines.slice(0, 400) }] }, note: leftWords(got.leftOut) || "Nothing in it looks like a bank, a card or a PAN. Give it a name, and it is kept as it is." });
   };

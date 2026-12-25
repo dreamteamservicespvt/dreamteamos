@@ -336,7 +336,17 @@ export interface ReadDetails {
   drafts: DetailDraft[];
   /** What was in the text and is not kept: "CVV", "PIN" … */
   leftOut: string[];
+  /** Fields that were judged, not read ("bank.name"): shown with "Check this". Absent = none. */
+  unsure?: string[];
 }
+
+/** Words of a sentence, never of the name an account is in. */
+const SPEAKS = /\b(?:hi|hello|hey|dear|please|pls|plz|kindly|send|sent|pay|paid|payment|transfer|deposit|here|below|above|this|these|is|are|my|our|your|the|for|from|to|details?|amount|money|thanks|thank|you|ok|okay|sir|madam|anna|bro|garu|name|share|use|urgent|today|tomorrow)\b/i;
+/** People send "Dream Team Services / State Bank of India / A/c no …": the first line, with no word before it, is whose account it is. */
+const nameOnTop = (lines: string[], plain: string[]): string => {
+  const top = tidy(lines.find((l) => tidy(l)) ?? ""), words = top.split(" ").length;
+  return top === plain[0] && words >= 2 && words <= 6 && looksLikeName(top) && !SPEAKS.test(top) ? top : "";
+};
 
 /**
  * A message, a passbook page or a card as somebody pasted it or the camera read it → what can be kept of it. `cells`: the lines of a photo with their
@@ -390,6 +400,8 @@ export function readDetails(raw: string, cells?: Cell[]): ReadDetails {
   const onCard = card ? plain.filter((l) => looksLikeName(l) && l === l.toUpperCase() && l.includes(" ")).pop() ?? "" : "";
   const type = /current/i.test(said.type ?? "") ? "Current" : /saving/i.test(said.type ?? "") ? "Savings" : /\bcurrent\s*(?:a\/?c|acc)/i.test(text) ? "Current" : /\bsavings?\s*(?:a\/?c|acc|bank)/i.test(text) ? "Savings" : "";
 
+  // Only of a text: in a photo the top line is the bank's own, and a photo is kept without a look.
+  const top = !name && !cells && !papers.length && !card ? nameOnTop(lines, plain) : "";
   const drafts: DetailDraft[] = [];
   const add = (kind: DetailKind, fields: Record<string, string>) => {
     const kept = Object.fromEntries(Object.entries(fields).filter(([, v]) => v));
@@ -397,7 +409,7 @@ export function readDetails(raw: string, cells?: Cell[]): ReadDetails {
   };
   for (const p of papers) { add(p.kind, { ...p.fields, name: p.fields.name || name }); }
   const cif = onlyDigits(said.cif ?? ""), micr = onlyDigits(said.micr ?? "");
-  if ((number || ifsc) && !(whose && !ifsc)) add("bank", { name, number, ifsc, bank, branch: said.branch ?? "", type, upi: upis[0] ?? "", cif: cif.length > 4 && cif !== number ? cif : "", micr: micr.length === 9 ? micr : "" });
+  if ((number || ifsc) && !(whose && !ifsc)) add("bank", { name: name || top, number, ifsc, bank, branch: said.branch ?? "", type, upi: upis[0] ?? "", cif: cif.length > 4 && cif !== number ? cif : "", micr: micr.length === 9 ? micr : "" });
   for (const upi of upis.slice(number || ifsc ? 1 : 0)) add("upi", { name, upi, phone });
   const sort = /\bcredit\b/i.test(text) && !/\bdebit\b/i.test(text) ? "Credit" : /\bdebit\b|\batm\b/i.test(text) ? "Debit (ATM)" : /\b(?:prepaid|forex)\b/i.test(text) ? "Prepaid" : "";
   // The sixteen digits on an Aadhaar's edge are its virtual number.
@@ -409,7 +421,7 @@ export function readDetails(raw: string, cells?: Cell[]): ReadDetails {
     const pin = onlyDigits(said.pin ?? "") || (/\b([1-8]\d{2}\s?\d{3})\b(?!.*\b[1-8]\d{5}\b)/.exec(where)?.[1].replace(/\s/g, "") ?? "");
     add("address", { name: drafts.length ? "" : name, address: where, pin, phone: drafts.some((d) => d.fields.phone) ? "" : phone });
   }
-  return { drafts, leftOut };
+  return top && drafts.some((d) => d.kind === "bank") ? { drafts, leftOut, unsure: ["bank.name"] } : { drafts, leftOut };
 }
 
 /** An address nobody called one: lines that end in a PIN code. */

@@ -176,7 +176,7 @@ button.mn-look.is-again:active .mn-look-ring { transform: scale(.95); transition
 [aria-expanded="true"] > .mn-turns { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .mn-turns { transition: none; } }
 .mn .mn-choose { gap: 13px; }
-.mn .mn-choose:not(:last-child)::after { left: 47px; }
+.mn .mn-choose:has(> svg):not(:last-child)::after { left: 47px; }
 .mn-choose > svg { flex: none; color: var(--mn-ink2); }
 .mn-choose select { flex: 1; min-width: 0; height: 50px; border: 0; background: none; appearance: none; -webkit-appearance: none; text-align: right; text-align-last: right; font-size: 16px; font-weight: 500; color: var(--mn-tint); }
 .mn-choose select:focus-visible { outline: none; }

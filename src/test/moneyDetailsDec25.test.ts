@@ -29,6 +29,18 @@ describe("a text becomes fields", () => {
     const d = only("ravi kumar\n30991234567\nUBIN0812345\n9848012345");
     expect(d.fields).toMatchObject({ number: "30991234567", ifsc: "UBIN0812345" });
   });
+  it("the first line alone is whose account it is, to be checked; a greeting, a bank or a photo's top line is not", () => {
+    const rest = "\nState Bank of India\nA/c No 38123456789\nIFSC SBIN0001234";
+    const r = readDetails(`Dream Team Services${rest}`);
+    expect([r.drafts[0].fields.name, r.unsure]).toEqual(["Dream Team Services", ["bank.name"]]);
+    for (const first of ["Hi sir", "Please pay here", "HDFC Bank", "My account details", "Kakinada", "Company: Dream Works 2 Ltd"]) {
+      const no = readDetails(first + rest);
+      expect([first, no.drafts[0].fields.name, no.unsure]).toEqual([first, undefined, undefined]);
+    }
+    const said = readDetails(`Dream Team Services${rest}\nName: Ravi Kumar`);
+    expect([said.drafts[0].fields.name, said.unsure]).toEqual(["Ravi Kumar", undefined]);
+    expect(readDetails(`Dream Team Services${rest}`, []).drafts[0].fields.name).toBeUndefined();
+  });
   it("a camera's O in an IFSC is its zero", () => { expect(only("A/c No: 123456789012\nIFSC: SBINO001234").fields.ifsc).toBe("SBIN0001234"); });
   it("a card, with the later date and the name in capitals; its CVV is left out and said", () => {
     const r = readDetails("HDFC BANK\n4111 1111 1111 1111\nVALID FROM 08/24 VALID THRU 08/29\nRAVI KUMAR\nCVV 123");

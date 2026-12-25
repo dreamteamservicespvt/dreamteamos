@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 17) — DTS Money: a pasted bank text brings its holder's name
+
+- **My details, pasted text:** people send "Dream Team Services / State Bank of India / A/c no …" with no word before the name, and "Account holder" stayed empty. The first line is taken as the name now when it is two to six plain words and
+  no greeting, bank or sentence; it carries "Check this" (`ReadDetails.unsure`). Never of a photo, whose top line is the bank's own and which is kept without a look.
+- The line under "What is it" was shorter than the others: the inset of a row with an icon was given to one without.
+- Files: `utils/moneyDetails`, `money/details/Details`, `money/app.css`; a case in `moneyDetailsDec25`. Not tried with a real message.
+
 ## 2026-12-26 (night, 16) — DTS Money: every screen looked at again on small phones
 
 Every screen drawn at 320 / 360 (Android) and 390 dark (iPhone's engine) and looked at one by one.
