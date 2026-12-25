@@ -127,6 +127,12 @@ export function secretsIn(lines: ReadLine[]): { patches: Patch[]; sure: boolean;
   const signed = (l: ReadLine) => lines.some((o) => o !== l && side.test(o.text) && off(l, o).across < l.tall * 8);
   /** The first four of an American Express number whose other groups were read apart, behind it in the same row. */
   const first = (l: ReadLine) => lines.some((o) => { const d = off(l, o); return o !== l && /^\W*\d{6}(?!\d)/.test(o.text) && d.along > 0 && d.across < l.tall; });
+  /** An American Express's code: the only four digits alone, above its number and to the right; no year, no 1800 number, not the beginning of the card's own. */
+  const code = (l: ReadLine) => !/^\W*(?:19|20|3[47]|18[06]0)/.test(l.text) && lines.filter((o) => /^\W*\d{4}\W*$/.test(o.text)).length === 1 && lines.some((o) => {
+    if (o === l || !/(?<!\d)3[47]\d{2}[ -]?\d{6}[ -]?\d{5}(?!\d)/.test(o.text)) return false;
+    const dx = l.cx - o.cx, dy = l.cy - o.cy;
+    return dx * o.ux + dy * o.uy > 0 && dy * o.ux - dx * o.uy < -o.tall / 2;
+  });
   let sure = false;
   /** The letters from..to of a line, with some air. */
   const patch = (l: ReadLine, from: number, to: number) => {
@@ -140,8 +146,8 @@ export function secretsIn(lines: ReadLine[]): { patches: Patch[]; sure: boolean;
     const lone = /^\W*(\d{3})\W*$/.exec(l.text) ?? (amex && !first(l) ? /^\W*(\d{4})\W*$/.exec(l.text) : null) ?? (card ? /^\W*(?:\d{4}|[X*]{4})\s+(\d{3})\W*$/.exec(l.text) : null);
     if (!lone) continue;
     const strip = /(\d{4}|[X*]{4})\s+\d{3}\W*$/.exec(l.text)?.[1];
-    // Four alone may be "member since 2019"; four and three may be the bank's 1800 number.
-    const fits = near(l, word) || (lone[1].length === 4 ? !/^(?:19|20)/.test(lone[1]) : strip ? /\D/.test(strip) || ends.includes(strip) || (signed(l) && !/^18[06]0$/.test(strip)) : alone || signed(l));
+    // Four and three may be the bank's 1800 number.
+    const fits = near(l, word) || (lone[1].length === 4 ? code(l) : strip ? /\D/.test(strip) || ends.includes(strip) || (signed(l) && !/^18[06]0$/.test(strip)) : alone || signed(l));
     if (fits) sure = true;
     if (fits || card || amex) { const i = l.text.indexOf(lone[1], lone[0].length - lone[1].length - 2 < 0 ? 0 : lone[0].trimEnd().length - lone[1].length); patch(l, Math.max(0, i), Math.max(0, i) + lone[1].length - 1); }
   }

@@ -180,8 +180,12 @@ describe("read out of a photo", () => {
     expect(secretsIn(front).missed).toBe(true);
     expect(secretsIn([at("3782 822463 10006", 0, 120)]).missed).toBe(true); // one digit misread, no name on it
     expect(secretsIn([...front, at("2019", 300, 200)])).toMatchObject({ sure: false, missed: true }); // member since
-    expect(secretsIn([...front, at("3456", 500, 60)])).toMatchObject({ sure: true, missed: false }); // a code that begins like a card
-    expect(secretsIn([...front, at("3456", 500, 60)]).patches).toHaveLength(1);
+    expect(secretsIn([...front, at("1234", 500, 60)])).toMatchObject({ sure: true, missed: false }); // above the number, to the right
+    // Any other four are covered, and somebody looks: a code that begins like a card, a piece of a number, under it, left of it, two of them, no number read.
+    for (const more of [[at("3456", 500, 60)], [at("1800", 500, 60)], [at("1234", 500, 200)], [at("1234", -400, 60)], [at("1234", 500, 60), at("5678", 500, 200)]])
+      expect(secretsIn([...front, ...more])).toMatchObject({ sure: false, missed: true, patches: more.map(() => expect.anything()) });
+    expect(secretsIn([front[0], at("1234", 500, 60)])).toMatchObject({ sure: false, missed: true });
+    expect(secretsIn([...front, at("CID 3456", 500, 200)])).toMatchObject({ sure: true, missed: false }); // its word beside it
   });
   it("another lone number on a card's back is covered, but not taken for the CVV", () => {
     const back = [at("AUTHORISED SIGNATURE", 0, 20)];

@@ -8,7 +8,7 @@
 
 Two findings of the security review of `ec9e9a5`, both right. An American Express whose four-digit code was not read was kept without a question, and any lone three digits that were covered counted as "the CVV is covered". `secretsIn` (was
 `secretPatches` + `cvvMissed`) now says which patch is **sure** (the CVV's word or the signature beside it, behind the card's last four, the only lone three on a back that carries the number). Every lone group is still covered; without a sure one a card's
-back ("authorised signature", "if found", "not transferable") or an American Express opens the form and asks to look. A code that begins with 34 / 37 is covered too. An unknown photo added to a card being typed asks as well.
+back ("authorised signature", "if found", "not transferable") or an American Express opens the form and asks to look. A code that begins with 34 / 37 is covered too. After a third finding (of `d4ef627`): on an American Express only the one group of four above the number and to its right is sure; any other four are covered and somebody looks. An unknown photo added to a card being typed asks as well.
 
 Files: `pictureDetails.ts`, `readPicture.ts`, `Details.tsx`. Tests: `moneyDetailsDec25` (two new). The 40 made-up photos: four cards with a CVV, four sure; eight fronts, none asked about.
 
