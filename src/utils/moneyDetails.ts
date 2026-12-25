@@ -1,3 +1,5 @@
+import { cellsOfText, isAadhaar, papersIn, type Cell } from "@/utils/papers";
+
 /**
  * "My details" (owner, 2026-12-25: "take my bank details and cards out, store them, reuse them; whenever I must give or enter them somewhere, copy
  * and paste"): what is kept, how a messy text becomes fields, and how it is shown and copied. Pure; the sealing is in `utils/moneySeal`.
@@ -6,7 +8,7 @@
  * left out, and the person is told (`leftOut`). A field typed by hand under such a name is refused (`problemOf`).
  */
 
-export type DetailKind = "bank" | "upi" | "card" | "pan" | "gst" | "address" | "other";
+export type DetailKind = "bank" | "upi" | "card" | "pan" | "aadhaar" | "passport" | "licence" | "voter" | "vehicle" | "gst" | "address" | "other";
 export interface DetailField {
   key: string;
   label: string;
@@ -19,6 +21,8 @@ export interface DetailField {
   digits?: boolean;
   lines?: boolean;
   hint?: string;
+  /** For its owner only: never in "Copy all" (a customer ID is asked for by whoever pretends to be the bank). */
+  own?: boolean;
 }
 export interface Detail {
   id: string;
@@ -42,6 +46,11 @@ export const DETAIL_KINDS: { key: DetailKind; label: string; hint: string }[] = 
   { key: "upi", label: "UPI", hint: "UPI ID and its QR" },
   { key: "card", label: "Card", hint: "Number and valid till" },
   { key: "pan", label: "PAN", hint: "PAN number" },
+  { key: "aadhaar", label: "Aadhaar", hint: "Number, name, address" },
+  { key: "passport", label: "Passport", hint: "Number and valid till" },
+  { key: "licence", label: "Driving licence", hint: "Number and valid till" },
+  { key: "voter", label: "Voter ID", hint: "EPIC number" },
+  { key: "vehicle", label: "Vehicle RC", hint: "Number, chassis, engine" },
   { key: "gst", label: "GST", hint: "GSTIN, business name" },
   { key: "address", label: "Address", hint: "With PIN code and phone" },
   { key: "other", label: "Something else", hint: "Any name and value" },
@@ -57,6 +66,8 @@ export const DETAIL_FIELDS: Record<DetailKind, DetailField[]> = {
     { key: "branch", label: "Branch" },
     { key: "type", label: "Account type", hint: "Current or savings" },
     { key: "upi", label: "UPI ID", hint: "name@bank" },
+    { key: "cif", label: "Customer ID (CIF)", secret: true, digits: true, code: true, own: true },
+    { key: "micr", label: "MICR", digits: true, code: true, own: true },
   ],
   upi: [
     { key: "name", label: "Name" },
@@ -68,10 +79,53 @@ export const DETAIL_FIELDS: Record<DetailKind, DetailField[]> = {
     { key: "number", label: "Card number", secret: true, must: true, digits: true, code: true },
     { key: "expiry", label: "Valid till", hint: "MM/YY" },
     { key: "bank", label: "Bank" },
+    { key: "type", label: "Kind of card", hint: "Debit (ATM) or credit" },
   ],
   pan: [
     { key: "name", label: "Name" },
     { key: "pan", label: "PAN", secret: true, must: true, code: true, hint: "ABCDE1234F" },
+    { key: "father", label: "Father's name" },
+    { key: "dob", label: "Date of birth", hint: "DD/MM/YYYY" },
+  ],
+  aadhaar: [
+    { key: "name", label: "Name" },
+    { key: "number", label: "Aadhaar number", secret: true, must: true, digits: true, code: true },
+    { key: "dob", label: "Date of birth", hint: "DD/MM/YYYY" },
+    { key: "gender", label: "Gender" },
+    { key: "address", label: "Address", lines: true },
+  ],
+  passport: [
+    { key: "name", label: "Name" },
+    { key: "number", label: "Passport number", secret: true, must: true, code: true, hint: "A1234567" },
+    { key: "dob", label: "Date of birth", hint: "DD/MM/YYYY" },
+    { key: "issued", label: "Date of issue", hint: "DD/MM/YYYY" },
+    { key: "expiry", label: "Valid till", hint: "DD/MM/YYYY" },
+    { key: "place", label: "Place of issue" },
+    { key: "born", label: "Place of birth" },
+  ],
+  licence: [
+    { key: "name", label: "Name" },
+    { key: "number", label: "Licence number", secret: true, must: true, code: true },
+    { key: "dob", label: "Date of birth", hint: "DD/MM/YYYY" },
+    { key: "expiry", label: "Valid till", hint: "DD/MM/YYYY" },
+    { key: "father", label: "Father or husband" },
+    { key: "blood", label: "Blood group" },
+    { key: "address", label: "Address", lines: true },
+  ],
+  voter: [
+    { key: "name", label: "Name" },
+    { key: "number", label: "Voter ID number", secret: true, must: true, code: true, hint: "ABC1234567" },
+    { key: "father", label: "Father or husband" },
+    { key: "dob", label: "Date of birth", hint: "DD/MM/YYYY" },
+    { key: "gender", label: "Gender" },
+    { key: "address", label: "Address", lines: true },
+  ],
+  vehicle: [
+    { key: "number", label: "Vehicle number", must: true, code: true, hint: "AP05AB1234" },
+    { key: "name", label: "Owner" },
+    { key: "chassis", label: "Chassis number", code: true },
+    { key: "engine", label: "Engine number", code: true },
+    { key: "expiry", label: "Valid till", hint: "DD/MM/YYYY" },
   ],
   gst: [
     { key: "name", label: "Business name" },
@@ -86,6 +140,12 @@ export const DETAIL_FIELDS: Record<DetailKind, DetailField[]> = {
   ],
   other: [],
 };
+/** The one field everybody asks for; "" = all of it together. */
+export const MAIN_FIELD: Record<DetailKind, string> = { bank: "", upi: "upi", card: "number", pan: "pan", aadhaar: "number", passport: "number", licence: "number", voter: "number", vehicle: "number", gst: "gstin", address: "", other: "" };
+/** Papers that say who somebody is: "Only me" unless they choose otherwise. */
+export const isIdentity = (k: DetailKind): boolean => ["pan", "aadhaar", "passport", "licence", "voter"].includes(k);
+/** Its secret stands covered, and giving it out asks who is there. */
+export const hasSecret = (k: DetailKind): boolean => DETAIL_FIELDS[k].some((f) => f.secret && f.must);
 
 // ── The shapes ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -118,6 +178,13 @@ const BANKS: Record<string, string> = {
   AIRP: "Airtel Payments Bank", IPOS: "India Post Payments Bank", PYTM: "Paytm Payments Bank", APGV: "Andhra Pradesh Grameena Vikas Bank", HSBC: "HSBC", SCBL: "Standard Chartered Bank", DBSS: "DBS Bank",
 };
 export const bankOfIfsc = (ifsc: string): string => BANKS[ifsc.slice(0, 4).toUpperCase()] ?? "";
+/** As it stands on a card, where no IFSC says whose it is. */
+const BANK_WORDS: [RegExp, string][] = [
+  [/\bstate\s*bank\b|\bsbi\b/i, BANKS.SBIN], [/\bhdfc\b/i, BANKS.HDFC], [/\bicici\b/i, BANKS.ICIC], [/\baxis\b/i, BANKS.UTIB], [/\bkotak\b/i, BANKS.KKBK], [/\bunion\s*bank\b/i, BANKS.UBIN],
+  [/\bpunjab\s*national\b|\bpnb\b/i, BANKS.PUNB], [/\bbank\s*of\s*baroda\b/i, BANKS.BARB], [/\bcanara\b/i, BANKS.CNRB], [/\bindian\s*overseas\b/i, BANKS.IOBA], [/\bindian\s*bank\b/i, BANKS.IDIB], [/\bbank\s*of\s*india\b/i, BANKS.BKID],
+  [/\byes\s*bank\b/i, BANKS.YESB], [/\bidfc\b/i, BANKS.IDFB], [/\bfederal\s*bank\b/i, BANKS.FDRL], [/\bindusind\b/i, BANKS.INDB], [/\brbl\b/i, BANKS.RATN], [/\bau\s*small\b/i, BANKS.AUBL], [/\bamerican\s*express\b/i, "American Express"],
+];
+const bankInWords = (text: string): string => BANK_WORDS.find(([re]) => re.test(text))?.[1] ?? "";
 export function cardBrand(number: string): string {
   if (/^4/.test(number)) return "Visa";
   if (/^(5[1-5]|2[2-7])/.test(number)) return "Mastercard";
@@ -157,6 +224,8 @@ const LABEL = {
   address: /^(?:(?:billing|shipping|delivery|office|home|registered|business|full|postal)\s*)?address$|^addr\.?$/i,
   phone: /^(?:(?:mobile|phone|contact|cell|mob|ph|tel|whatsapp|gpay|phone\s?pe|google\s*pay|paytm)\s*(?:no|num|number)?\.?)$/i,
   pin: /^(?:pin|postal|zip)\s*-?\s*code$|^pincode$/i,
+  cif: /^(?:cif|cust(?:omer)?)\s*(?:no|id|number)?\.?$/i,
+  micr: /^micr(?:\s*(?:code|no))?\.?$/i,
 } as const;
 type Label = keyof typeof LABEL;
 /** Labels whose value is found by its shape; they only end an address or a name. */
@@ -183,6 +252,11 @@ function labelled(line: string): { label: Label | "other"; value: string } | nul
   return null;
 }
 
+/** A line that is a label and nothing else: what stands beside it, however far, is its value. */
+export const isLabel = (s: string): boolean => { const l = tidy(s); return Object.values(LABEL).some((re) => re.test(l)) || OTHER_LABEL.test(l); };
+/** "IFSC : SBIN…": it brings its own label. */
+export const bringsLabel = (s: string): boolean => { const h = labelled(s); return !!h && !!h.value; };
+
 const onlyDigits = (s: string): string => s.replace(/\D/g, "");
 /** Ten digits as India writes them, with or without +91. */
 export const asPhone = (s: string): string => { const d = onlyDigits(s).replace(/^(?:0091|91|0)(?=[6-9]\d{9}$)/, ""); return /^[6-9]\d{9}$/.test(d) ? d : ""; };
@@ -196,8 +270,11 @@ export interface ReadDetails {
   leftOut: string[];
 }
 
-/** A message, a passbook page or a card as somebody pasted it or the camera read it → what can be kept of it. */
-export function readDetails(raw: string): ReadDetails {
+/**
+ * A message, a passbook page or a card as somebody pasted it or the camera read it → what can be kept of it. `cells`: the lines of a photo with their
+ * places (`utils/papers`).
+ */
+export function readDetails(raw: string, cells?: Cell[]): ReadDetails {
   const leftOut: string[] = [];
   const lines: string[] = [];
   for (const line of raw.slice(0, 6000).split(/\r?\n|(?<=\d)\s*;\s*/)) {
@@ -231,6 +308,7 @@ export function readDetails(raw: string): ReadDetails {
   const text = lines.join("\n"), upper = text.toUpperCase();
   const gst = (upper.match(/\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/g) ?? []).find(isGstin) ?? "";
   const pan = (upper.match(/\b[A-Z]{5}\d{4}[A-Z]\b/g) ?? []).find((p) => !gst.includes(p)) ?? "";
+  const papers = papersIn(cells ? cells.filter((c) => !neverKept(c.text)) : cellsOfText(text)), whose = papers.some((p) => p.kind !== "pan");
   // The fifth letter of an IFSC is always a zero; a camera often reads an O.
   const ifscAt = /\b([A-Z]{4})[0O]([A-Z0-9]{6})\b/.exec(upper.split("\n").map((l) => l.replace(/(IFSC?\s*(?:CODE)?\s*[:.=-]?\s*[A-Z]{4})\s+([0O])/, "$1$2")).join("\n").replace(/\b(?:ACCOUNT|BUSINESS)\b/g, " "));
   const ifsc = ifscAt && /\d/.test(ifscAt[2]) ? `${ifscAt[1]}0${ifscAt[2]}` : "";
@@ -245,8 +323,9 @@ export function readDetails(raw: string): ReadDetails {
   const till = /(?:^|[^\d/])(0[1-9]|1[0-2])\s*[/-]\s*(?:20)?(\d{2})(?![\d/-])/g;
   const dates = card ? [...text.matchAll(till)].map((m) => `${m[1]}/${m[2]}`) : [];
   const expiry = dates.sort((a, b) => (a.slice(3) + a.slice(0, 2) < b.slice(3) + b.slice(0, 2) ? 1 : -1))[0] ?? "";
-  const bankSaid = said.bank || Object.values(BANKS).find((b) => upper.includes(b.toUpperCase())) || "";
+  const bankSaid = said.bank || bankInWords(text) || Object.values(BANKS).find((b) => upper.includes(b.toUpperCase())) || "";
   const bank = (ifsc && bankOfIfsc(ifsc)) || bankSaid;
+  if (said.name) said.name = said.name.replace(/^m\/?rs\b/i, "Mrs");
   const name = said.name && looksLikeName(said.name.replace(/^(?:mr|mrs|ms|m\/s)\.?\s+/i, "")) ? said.name : said.name && !/\d{5}/.test(said.name) ? said.name : "";
   // On a card the name stands without a label, in capitals, below the number.
   const onCard = card ? plain.filter((l) => looksLikeName(l) && l === l.toUpperCase() && l.includes(" ")).pop() ?? "" : "";
@@ -257,13 +336,17 @@ export function readDetails(raw: string): ReadDetails {
     const kept = Object.fromEntries(Object.entries(fields).filter(([, v]) => v));
     drafts.push({ kind, fields: kept, extras: [], title: usualTitle({ kind, fields: kept }) });
   };
-  if (number || ifsc) add("bank", { name, number, ifsc, bank, branch: said.branch ?? "", type, upi: upis[0] ?? "" });
+  for (const p of papers) { add(p.kind, { ...p.fields, name: p.fields.name || name }); }
+  const cif = onlyDigits(said.cif ?? ""), micr = onlyDigits(said.micr ?? "");
+  if ((number || ifsc) && !(whose && !ifsc)) add("bank", { name, number, ifsc, bank, branch: said.branch ?? "", type, upi: upis[0] ?? "", cif: cif.length > 4 && cif !== number ? cif : "", micr: micr.length === 9 ? micr : "" });
   for (const upi of upis.slice(number || ifsc ? 1 : 0)) add("upi", { name, upi, phone });
-  if (card) add("card", { name: onCard || name, number: card, expiry, bank: number || ifsc ? "" : bankSaid });
+  const sort = /\bcredit\b/i.test(text) && !/\bdebit\b/i.test(text) ? "Credit" : /\bdebit\b|\batm\b/i.test(text) ? "Debit (ATM)" : /\b(?:prepaid|forex)\b/i.test(text) ? "Prepaid" : "";
+  // The sixteen digits on an Aadhaar's edge are its virtual number.
+  if (card && !whose) add("card", { name: onCard || name, number: card, expiry, bank: number || ifsc ? "" : bankSaid, type: sort });
   if (gst) add("gst", { name, gstin: gst, address: address.join(", ") });
-  if (pan) add("pan", { name, pan });
+  if (pan && !papers.some((p) => p.kind === "pan")) add("pan", { name, pan });
   const where = address.join(", ") || (drafts.length === 0 ? addressIn(plain) : "");
-  if (where && !gst) {
+  if (where && !gst && !whose) {
     const pin = onlyDigits(said.pin ?? "") || (/\b([1-8]\d{2}\s?\d{3})\b(?!.*\b[1-8]\d{5}\b)/.exec(where)?.[1].replace(/\s/g, "") ?? "");
     add("address", { name: drafts.length ? "" : name, address: where, pin, phone: drafts.some((d) => d.fields.phone) ? "" : phone });
   }
@@ -285,8 +368,10 @@ export function usualTitle({ kind, fields: f }: Pick<Detail, "kind" | "fields">)
   const by: Record<DetailKind, string> = {
     bank: `${f.bank || (f.ifsc && bankOfIfsc(f.ifsc)) || "Bank account"}${f.number ? ` ${lastFour(f.number)}` : ""}`,
     upi: f.upi ? `UPI ${f.upi}` : "UPI",
-    card: `${f.bank || cardBrand(f.number ?? "") || "Card"}${f.bank ? " card" : ""}${f.number ? ` ${lastFour(f.number)}` : ""}`,
-    pan: f.name ? `PAN ${f.name}` : "PAN", gst: f.name ? `GST ${f.name}` : "GST", address: f.name || "Address", other: "",
+    card: `${f.bank || cardBrand(f.number ?? "") || "Card"}${/^credit/i.test(f.type ?? "") ? " credit card" : /^debit/i.test(f.type ?? "") ? " debit card" : f.bank ? " card" : ""}${f.number ? ` ${lastFour(f.number)}` : ""}`,
+    pan: f.name ? `PAN ${f.name}` : "PAN", gst: f.name ? `GST ${f.name}` : "GST",
+    aadhaar: f.name ? `Aadhaar ${f.name}` : "Aadhaar", passport: f.name ? `Passport ${f.name}` : "Passport", licence: f.name ? `Licence ${f.name}` : "Driving licence", voter: f.name ? `Voter ID ${f.name}` : "Voter ID",
+    vehicle: f.number ? `Vehicle ${f.number}` : "Vehicle RC", address: f.name || "Address", other: "",
   };
   return by[kind].slice(0, 60);
 }
@@ -294,6 +379,7 @@ export function usualTitle({ kind, fields: f }: Pick<Detail, "kind" | "fields">)
 /** A field as it is kept: codes without spaces and in capitals, the rest only trimmed. */
 export function cleanField(field: DetailField, value: string): string {
   if (field.key === "phone") return asPhone(value) || value.trim();
+  if (field.hint === "DD/MM/YYYY") { const m = /^\s*(\d{1,2})\s*[/\-. ]\s*(\d{1,2})\s*[/\-. ]\s*(\d{4})\s*$/.exec(value); return m ? `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[3]}` : value.trim(); }
   if (field.key === "expiry") { const m = /^\s*(\d{1,2})\s*[/\-. ]?\s*(?:20)?(\d{2})\s*$/.exec(value); return m ? `${m[1].padStart(2, "0")}/${m[2]}` : value.trim(); }
   if (field.key === "upi") return value.replace(/\s/g, "");
   if (field.code) return value.replace(/[\s-]/g, "").toUpperCase();
@@ -305,6 +391,11 @@ export function fieldProblem(kind: DetailKind, field: DetailField, raw: string):
   const v = cleanField(field, raw);
   if (!v) return field.must ? `Type the ${field.label === "IFSC" || field.label === "PAN" || field.label.startsWith("UPI") || field.label === "GSTIN" ? field.label : field.label.toLowerCase()}.` : null;
   if (field.key === "number" && kind === "card") return isCardNumber(v) ? null : "This card number has a wrong digit. Look at the card once more.";
+  if (field.key === "number" && kind === "aadhaar") return isAadhaar(v) ? null : "This Aadhaar number has a wrong digit. Look at the card once more.";
+  if (field.key === "number" && kind === "passport") return /^[A-Z]\d{7}$/.test(v) ? null : "A passport number is one letter and seven digits.";
+  if (field.key === "number" && kind !== "bank") return /^[A-Z0-9/]{5,20}$/.test(v) ? null : "This number does not look complete.";
+  if (field.key === "dob" && /^\d{4}$/.test(v)) return null; // some cards print only the year
+  if (field.hint === "DD/MM/YYYY") return /^(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])\/(19|20)\d{2}$/.test(v) ? null : "A date is written like 25/08/2031.";
   if (field.key === "number") return /^\d{6,18}$/.test(v) ? null : "An account number has 6 to 18 digits.";
   if (field.key === "ifsc") return isIfsc(v) ? null : "An IFSC has 11 letters and digits, and the fifth is a zero: SBIN0001234.";
   if (field.key === "upi") return isUpi(v) ? null : "A UPI ID looks like name@bank.";
@@ -347,7 +438,7 @@ const spaced = (v: string): string => v.replace(/(.{4})(?=.)/g, "$1 ");
 /** The rows of one, as they are shown and copied. What is copied is the bare value: a bank's form takes no spaces. */
 export function detailRows(d: DetailDraft): DetailRow[] {
   return [
-    ...DETAIL_FIELDS[d.kind].filter((f) => d.fields[f.key]).map((f) => ({ key: f.key, label: f.label, value: d.fields[f.key], shown: f.key === "number" ? spaced(d.fields[f.key]) : d.fields[f.key], secret: !!f.secret })),
+    ...DETAIL_FIELDS[d.kind].filter((f) => d.fields[f.key]).map((f) => ({ key: f.key, label: f.label, value: d.fields[f.key], shown: f.key === "number" && f.digits ? spaced(d.fields[f.key]) : d.fields[f.key], secret: !!f.secret })),
     ...d.extras.map((x, i) => ({ key: `x${i}`, label: x.label, value: x.value, shown: x.value, secret: false })),
   ];
 }
@@ -355,7 +446,7 @@ export const masked = (row: DetailRow): string => (row.secret ? `•••• ${
 
 /** Everything in one text, to be pasted into a message. A card's number is never in it: nobody is sent a card. */
 export function wholeText(d: DetailDraft): string {
-  return detailRows(d).filter((r) => !(d.kind === "card" && r.key === "number")).map((r) => `${r.label}: ${r.value}`).join("\n");
+  return detailRows(d).filter((r) => !(d.kind === "card" && r.key === "number") && !DETAIL_FIELDS[d.kind].find((f) => f.key === r.key)?.own).map((r) => `${r.label}: ${r.value}`).join("\n");
 }
 
 /** The line under its name in the list. */
@@ -363,6 +454,8 @@ export function detailLine(d: DetailDraft): string {
   const f = d.fields;
   if (d.kind === "bank") return [f.number && `•••• ${lastFour(f.number)}`, f.ifsc].filter(Boolean).join(" · ");
   if (d.kind === "card") return [f.number && `•••• ${lastFour(f.number)}`, f.expiry && `till ${f.expiry}`].filter(Boolean).join(" · ");
+  if (d.kind === "vehicle") return [f.number, f.expiry && `till ${f.expiry}`].filter(Boolean).join(" · ");
+  if (hasSecret(d.kind) && d.kind !== "pan") return [f.number && `•••• ${lastFour(f.number)}`, f.expiry && `till ${f.expiry}`].filter(Boolean).join(" · ");
   if (d.kind === "pan") return `•••• ${lastFour(f.pan ?? "")}`;
   return f.upi || f.gstin || f.address || d.extras.map((x) => x.label).join(", ") || kindLabel(d.kind);
 }
@@ -383,6 +476,14 @@ export function readUpiLink(raw: string): DetailDraft | null {
 }
 
 const plainOf = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}@]+/gu, " ").trim();
+/** "State Bank of India" is asked for as "SBI". */
+const initials = (bank: string): string => (bank.split(/\s+/).length > 2 ? bank.split(/\s+/).filter((w) => !/^(of|and|the|ltd)$/i.test(w)).map((w) => w[0]).join("") : "");
+const FILLERS = new Set("a an the my mine our please show open give me find get tell copy need want what is whats number numbers no detail details account ac id naa na mana maa ma nadi kavali chupinchu chupinchandi ivvu cheppu open cheyyi enti yokka of for to and".split(" "));
+/** What was said, as it is looked for: "my HDFC account number" → "hdfc". */
+export const spokenSearch = (said: string): string => {
+  const words = plainOf(said.replace(/\ba\.?\s?t\.?\s?m\b/gi, "atm").replace(/\ba[ad]+h?a+r\b/gi, "aadhaar").replace(/\bpass\s?book\b/gi, "bank")).split(" ").filter((w) => w && !FILLERS.has(w));
+  return words.join(" ") || (/\baccount\b/i.test(said) ? "bank" : "");
+};
 /**
  * By name, kind, bank or the last digits. Every word has to be somewhere. Of what is masked only the four digits everybody sees are looked at: else whoever
  * holds the open app could find out a full number digit by digit.
@@ -390,7 +491,7 @@ const plainOf = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}@]+/
 export function findDetails<T extends DetailDraft>(all: T[], words: string): T[] {
   const wanted = plainOf(words).split(" ").filter(Boolean);
   if (!wanted.length) return all;
-  return all.filter((d) => { const hay = plainOf([d.title, kindLabel(d.kind), ...DETAIL_FIELDS[d.kind].map((f) => (f.secret ? lastFour(d.fields[f.key] ?? "") : d.fields[f.key] ?? "")), ...d.extras.flatMap((x) => [x.label, x.value])].join(" ")); return wanted.every((w) => hay.includes(w)); });
+  return all.filter((d) => { const hay = plainOf([d.title, kindLabel(d.kind), ...DETAIL_FIELDS[d.kind].map((f) => (f.secret ? lastFour(d.fields[f.key] ?? "") : d.fields[f.key] ?? "")), initials(d.fields.bank ?? ""), ...d.extras.flatMap((x) => [x.label, x.value])].join(" ")); return wanted.every((w) => hay.includes(w)); });
 }
 /** The most used first; what was never used by name. */
 export const byUse = <T extends Detail>(all: T[], uses: Record<string, number>): T[] =>

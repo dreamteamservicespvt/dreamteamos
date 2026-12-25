@@ -6,8 +6,7 @@ import { lineNow, say, watchSay } from "@/components/money/nidhi/say";
 import { NIDHI_VOICES } from "@/utils/nidhi";
 
 /**
- * Her three voices side by side, chosen by listening: a tap says a few words in it, and whoever draws her lets her lips move with them (`lineNow`,
- * `sayLevels`). The welcome and the menu of her room share it.
+ * Her three voices side by side, chosen by listening: a tap says a few words in it, and her face goes with them (`lineNow`). The welcome and the menu of her room share it.
  */
 export default function Voices({ test, silent = false, onPick }: { test: string; /** She is talking herself: two voices at once would be nobody's. */ silent?: boolean; onPick?: () => void }) {
   const [voice, setVoice] = useState(voiceNow);

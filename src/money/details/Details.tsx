@@ -1,23 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Camera, Check, CircleAlert, ClipboardPaste, Copy, Eraser, Eye, EyeOff, Image as ImageIcon, Images, Keyboard, LoaderCircle, Lock as LockSign, Pencil, Plus, QrCode, Search, Share2, Trash2, Users, X } from "lucide-react";
+import { Camera, Check, CircleAlert, ClipboardPaste, Copy, Eraser, Eye, EyeOff, Image as ImageIcon, Images, Keyboard, LoaderCircle, Lock as LockSign, Mic, Pencil, Plus, QrCode, Search, Share2, Trash2, Users, X } from "lucide-react";
 import "@/money/details/details.css";
 import MoneyAlert from "@/components/money/MoneyAlert";
 import MoneySheet from "@/components/money/MoneySheet";
 import { AmountField, Segmented, Trouble } from "@/components/money/parts";
 import { buzz, useQuestion } from "@/components/money/screen";
+import { feel, readyFeel } from "@/components/money/feel";
 import { toast } from "@/hooks/use-toast";
 import { isPhone, kept } from "@/money/device";
+import { further, KeptOne, NOTHING_YET, Reading, usePicture, type Kept, type Progress } from "@/money/details/FromPhoto";
+import { canHear, hearWords } from "@/money/details/hear";
 import { canShare, copyText, share, sharePicture } from "@/money/details/copy";
 import { KIND_LOOK, lookOf } from "@/money/details/kinds";
 import RubOut from "@/money/details/RubOut";
 import { useDetails } from "@/money/details/useDetails";
 import { NoKey, openPhoto, removeDetail, saveDetail } from "@/services/moneyDetails";
-import { takePhoto, warmReader } from "@/services/readPicture";
-import { byUse, checkDetail, COMPANY, DETAIL_FIELDS, DETAIL_KINDS, detailLine, detailRows, findDetails, kindLabel, masked, MAX_PHOTOS, neverKept, readDetails, upiLink, wholeText, type Detail, type DetailDraft, type DetailKind, type DetailRow } from "@/utils/moneyDetails";
+import { takePhoto, warmReader, warmReaderQuietly, type TakenPhoto } from "@/services/readPicture";
+import { gathered, isSettled, type Found } from "@/utils/pictureDetails";
+import { byUse, checkDetail, COMPANY, DETAIL_FIELDS, DETAIL_KINDS, detailLine, detailRows, findDetails, hasSecret, isIdentity, kindLabel, MAIN_FIELD, masked, MAX_PHOTOS, neverKept, readDetails, spokenSearch, upiLink, wholeText, type Detail, type DetailDraft, type DetailKind, type DetailRow } from "@/utils/moneyDetails";
 
 /**
- * "My details" (owner, 2026-12-25): bank accounts, UPI, cards, PAN, GST and addresses in one place, got in by a photo, a paste or by hand, and given out
+ * "My details" (owner, 2026-12-25): bank accounts, UPI, cards, identity papers, GST and addresses in one place, got in by a photo (which fills and keeps
+ * everything by itself, `FromPhoto`), a paste or by hand, and given out
  * again with one tap. The rules are in `utils/moneyDetails`, how it is sealed in `utils/moneySeal`. `sure(run)`: runs at once when somebody has just
  * shown who they are, else asks first.
  */
@@ -27,16 +32,22 @@ const OWNER = "dts.money.detailOwner";
 const ownerName = (d: { owner: string }) => (d.owner === COMPANY ? "Company" : "Only me");
 
 interface Taken { bytes: Uint8Array; blob: Blob }
+/** Found in a photo or a text, waiting for its turn in the form. */
+interface Waiting { draft: DetailDraft; unsure: string[]; add: Taken[]; had?: Detail; trouble?: string }
 interface Form {
   had?: Detail; draft: DetailDraft; owner: string; keep: string[]; add: Taken[];
   /** "bank.number": the reader was not certain. */
   unsure: string[]; note?: string;
   /** More were found in the same photo or text. */
-  rest: DetailDraft[]; at: number; of: number;
+  rest: Waiting[]; at: number; of: number;
 }
-type Step = { at: "list" } | { at: "add" } | { at: "paste" } | { at: "reading"; blob: Blob } | { at: "form" } | { at: "rub"; n: number } | { at: "view"; id: string } | { at: "qr"; id: string } | { at: "photo"; id: string; photo: string };
+type Step = { at: "list" } | { at: "add" } | { at: "paste" } | { at: "reading"; blob: Blob; n: number; of: number } | { at: "kept" } | { at: "form" } | { at: "rub"; n: number } | { at: "view"; id: string } | { at: "qr"; id: string } | { at: "photo"; id: string; photo: string };
 
+/** As many photos as are taken in one go. */
+const AT_ONCE = 10;
+const NOT_LOCKED = (e: unknown) => (e instanceof NoKey ? "It could not be locked away safely: that needs the internet once. Try again in a moment." : "Not saved. Look at the internet and try again.");
 const emptyDraft = (kind: DetailKind): DetailDraft => ({ kind, title: "", fields: {}, extras: kind === "other" ? [{ label: "", value: "" }] : [] });
+const draftOf = ({ kind, title, fields, extras }: Detail): DetailDraft => ({ kind, title, fields, extras });
 const taken = (bytes: Uint8Array): Taken => ({ bytes, blob: new Blob([bytes as BlobPart], { type: "image/jpeg" }) });
 
 export default function Details({ uid, locked, shut, sure, onClose }: { uid: string; locked: boolean; /** The app itself is locked, not only a question about who is there. */ shut: boolean; sure: (run: () => void) => void; onClose: () => void }) {
@@ -49,6 +60,11 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
   const [saving, setSaving] = useState(false);
   const [paste, setPaste] = useState("");
   const [fresh, setFresh] = useState("");
+  const [how, setHow] = useState<Progress>(NOTHING_YET);
+  /** What the last photos brought and was kept by itself. */
+  const [done, setDone] = useState<Kept[]>([]);
+  const [keptNote, setKeptNote] = useState("");
+  const other = useRef<HTMLInputElement>(null), onto = useRef("");
   /** The app was locked over a photo or a form: whoever opens it now may have done so with a look alone, so what is open here is covered until they prove it. */
   const [covered, setCovered] = useState(false);
   useEffect(() => { if (shut) { setStep((s) => (s.at === "photo" ? { at: "view", id: s.id } : s)); setCovered(true); } }, [shut]);
@@ -67,46 +83,117 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
   };
   const close = () => { if (step.at === "form" || step.at === "rub") void leaveForm(onClose); else onClose(); };
   const back = {
-    list: undefined, add: () => setStep({ at: "list" }), paste: () => setStep({ at: "add" }), reading: () => { turn.current++; setStep(form ? { at: "form" } : { at: "add" }); },
+    list: undefined, add: () => setStep({ at: "list" }), paste: () => setStep({ at: "add" }), reading: () => { turn.current++; setStep(form ? { at: "form" } : { at: "add" }); }, kept: () => setStep({ at: "list" }),
     form: () => void leaveForm(() => setStep(form?.had ? { at: "view", id: form.had.id } : { at: "list" })), rub: () => setStep({ at: "form" }),
     view: () => setStep({ at: "list" }), qr: () => one && setStep({ at: "view", id: one.id }), photo: () => one && setStep({ at: "view", id: one.id }),
   }[step.at];
 
   const open = (f: Partial<Form> & { draft: DetailDraft }) => {
-    const last = kept.get(OWNER) === COMPANY ? COMPANY : uid;
-    setForm({ owner: last, keep: [], add: [], unsure: [], rest: [], at: 1, of: 1, ...f });
+    setForm({ owner: isIdentity(f.draft.kind) ? uid : lastOwner(), keep: [], add: [], unsure: [], rest: [], at: 1, of: 1, ...f });
     setError(null); setStep({ at: "form" });
   };
+  const refused = () => say("One of your details was not saved", "The server refused it. Open it and save it once more.", true);
+  const lastOwner = () => (kept.get(OWNER) === COMPANY ? COMPANY : uid);
   const leftWords = (words: string[]) => (words.length ? `${words.join(" and ")} left out: that is never kept here.` : "");
 
-  const onPhoto = async (file: File | undefined) => {
-    if (!file) return;
-    const mine = ++turn.current, into = form;
-    setStep({ at: "reading", blob: file });
-    let got: Awaited<ReturnType<typeof takePhoto>>;
-    try { got = await takePhoto(file, () => mine !== turn.current || !alive.current); } catch {
-      if (mine === turn.current && alive.current) { say("This is not a picture that can be opened", "Try a photo or a screenshot.", true); setStep(into ? { at: "form" } : { at: "add" }); }
-      return;
+  /** The next one of several that need a look. */
+  const next = (from: Form) => {
+    const [one, ...rest] = from.rest;
+    setError(one.trouble ? { text: one.trouble } : null);
+    setForm({ ...from, had: one.had, draft: one.draft, unsure: one.unsure, add: one.add, keep: one.had?.photos ?? [], owner: one.had?.owner ?? (isIdentity(one.draft.kind) ? uid : from.had || isIdentity(from.draft.kind) ? lastOwner() : from.owner), rest, at: from.at + 1, note: missing(one.draft) });
+  };
+  const missing = (draft: DetailDraft): string => {
+    const not = DETAIL_FIELDS[draft.kind].filter((f) => f.must && !draft.fields[f.key]).map((f) => f.label);
+    return not.length ? `Not seen in the photo: ${not.join(" and ")}. One more photo from near fills it in.` : "";
+  };
+
+  /**
+   * One photo or several. All they show is put together (front and back are one card), and what is certain is kept at once: nobody has to press Save. Only
+   * what has no certain number opens in the form. `into`: the other side of one that is kept already.
+   */
+  const onPhotos = async (files: File[], into?: Detail) => {
+    if (!files.length) return;
+    readyFeel("paid");
+    const mine = ++turn.current, writing = form, over = () => mine !== turn.current || !alive.current;
+    const got: TakenPhoto[] = [], some = files.slice(0, writing ? MAX_PHOTOS : AT_ONCE);
+    for (const [i, file] of some.entries()) {
+      setHow(NOTHING_YET); setStep({ at: "reading", blob: file, n: i + 1, of: some.length });
+      try { got.push(await takePhoto(file, over, (h) => { if (!over()) setHow((p) => further(p, h)); })); } catch { /* said below */ }
+      if (over()) return;
     }
-    if (mine !== turn.current || !alive.current) return;
-    const photo = taken(got.photo), notes = [leftWords(got.leftOut), got.covered ? "The CVV is covered in the photo." : ""];
-    setTyped(true);
-    if (into) { // one more photo for what is being typed: it fills only what is empty
-      const same = got.drafts.find((d) => d.kind === into.draft.kind);
-      setForm({ ...into, add: [...into.add, photo], draft: { ...into.draft, fields: { ...same?.fields, ...Object.fromEntries(Object.entries(into.draft.fields).filter(([, v]) => v)) } }, note: notes.filter(Boolean).join(" ") || into.note,
-        unsure: [...into.unsure, ...got.unsure.filter((u) => same && !into.draft.fields[u.split(".")[1]])] });
+    if (got.length < some.length) say(got.length ? "One of them is not a picture that can be opened" : "This is not a picture that can be opened", "Try a photo or a screenshot.", true);
+    if (!got.length) { setStep(writing ? { at: "form" } : { at: into ? "kept" : "add" }); return; }
+    const photos = got.map((g) => taken(g.photo)), note = [leftWords([...new Set(got.flatMap((g) => g.leftOut))]), got.some((g) => g.covered) ? "The CVV is covered in the photo." : ""].filter(Boolean).join(" ");
+    if (writing) { // more photos for what is being typed: they fill only what is empty
+      setTyped(true);
+      const blank = !Object.values(writing.draft.fields).some(Boolean) && !writing.draft.extras.some((x) => x.value), all = gathered(got), found = all.find((f) => f.draft.kind === writing.draft.kind) ?? (blank ? all[0] : undefined), typedIn = writing.draft.fields;
+      setForm({ ...writing, add: [...writing.add, ...photos], note: note || writing.note, unsure: [...writing.unsure, ...(found?.unsure ?? []).filter((u) => !typedIn[u.split(".")[1]])],
+        draft: found ? { ...writing.draft, kind: found.draft.kind, extras: blank ? found.draft.extras : writing.draft.extras, fields: { ...found.draft.fields, ...Object.fromEntries(Object.entries(typedIn).filter(([, v]) => v)) } } : writing.draft });
       setStep({ at: "form" });
       return;
     }
-    if (got.drafts.length) { open({ draft: got.drafts[0], rest: got.drafts.slice(1), of: got.drafts.length, add: [photo], unsure: got.unsure, note: notes.filter(Boolean).join(" ") }); buzz(); return; }
-    const rows = got.rows.split("\n").filter((r) => r && !neverKept(r)).join("\n");
-    open({ draft: rows ? { ...emptyDraft("other"), extras: [{ label: "Text", value: rows.slice(0, 400) }] } : emptyDraft("bank"), add: [photo],
-      note: [got.failed ? "The photo could not be read on this phone. Type the details; the photo is kept with them." : "No bank, card or PAN was found in it. Choose what it is; the photo is kept with it.", ...notes].filter(Boolean).join(" ") });
+    const shots = into ? [{ drafts: [draftOf(into)], unsure: [] }, ...got] : got, offset = into ? 1 : 0;
+    const found: Found[] = gathered(shots, all).map((f) => (into && f.shots.includes(0) ? { ...f, had: into } : f));
+    if (!found.length) {
+      setTyped(true);
+      const rows = got.map((g) => g.rows).join("\n").split("\n").filter((r) => r && !neverKept(r)).join("\n");
+      open({ draft: rows ? { ...emptyDraft("other"), extras: [{ label: "Text", value: rows.slice(0, 400) }] } : emptyDraft("bank"), add: photos.slice(0, MAX_PHOTOS),
+        note: [got.every((g) => g.failed) ? "The photo could not be read on this phone. Type the details; the photo is kept with them." : "Nothing known was found in it. Take it from nearer, or give it a name: the photo is kept with it.", note].filter(Boolean).join(" ") });
+      return;
+    }
+    const keeps: Kept[] = [], asks: Waiting[] = [];
+    setSaving(true);
+    try {
+      for (const f of found) {
+        const add = f.shots.filter((n) => n >= offset).map((n) => photos[n - offset]), checked = checkDetail(f.draft), one: Waiting = { draft: f.draft, unsure: f.unsure, add, had: f.had };
+        if (!isSettled(f) || !("ok" in checked)) { asks.push(one); continue; }
+        const owner = f.had?.owner ?? (isIdentity(f.draft.kind) ? uid : lastOwner());
+        try {
+          const id = await saveDetail(checked.ok, owner, uid, { keep: f.had?.photos ?? [], add: add.map((p) => p.bytes) }, f.had, refused);
+          keeps.push({ id, draft: checked.ok, owner, unsure: f.unsure, photo: add[0]?.blob, before: f.had });
+        } catch (e) { asks.push({ ...one, trouble: NOT_LOCKED(e) }); }
+      }
+    } finally { if (alive.current) setSaving(false); }
+    if (!alive.current) return;
+    if (keeps.length) { feel("paid"); setFresh(keeps[0].id); }
+    setDone((was) => [...keeps, ...(into ? was.filter((k) => !keeps.some((n) => n.id === k.id)) : [])]); setKeptNote(note);
+    if (asks.length) { setTyped(true); open({ ...asks[0], owner: asks[0].had?.owner ?? (isIdentity(asks[0].draft.kind) ? uid : lastOwner()), keep: asks[0].had?.photos ?? [], rest: asks.slice(1), of: asks.length, note: [missing(asks[0].draft), note].filter(Boolean).join(" ") }); if (asks[0].trouble) setError({ text: asks[0].trouble }); }
+    else setStep({ at: "kept" });
+  };
+
+  // ── What was kept by itself can be taken back, moved and mended ──
+  const changeKept = async (k: Kept, run: (now: Detail) => Promise<Kept | null>) => {
+    const now = all.find((d) => d.id === k.id);
+    if (!now || saving) return;
+    setSaving(true);
+    try {
+      const to = await run(now);
+      if (!alive.current) return;
+      buzz();
+      const left = done.flatMap((x) => (x.id !== k.id ? [x] : to ? [to] : []));
+      setDone(left);
+      if (!left.length) setStep({ at: "list" });
+    } catch (e) { if (alive.current) say(NOT_LOCKED(e), undefined, true); } finally { if (alive.current) setSaving(false); }
+  };
+  const moveKept = (k: Kept, company: boolean) => changeKept(k, async (now) => {
+    const owner = company ? COMPANY : uid, id = await saveDetail(draftOf(now), owner, uid, { keep: now.photos, add: [] }, now, refused);
+    if (!isIdentity(now.kind)) kept.set(OWNER, company ? COMPANY : "me");
+    return { ...k, id, owner };
+  });
+  const undoKept = (k: Kept) => changeKept(k, async (now) => {
+    if (k.before) await saveDetail(draftOf(k.before), k.before.owner, uid, { keep: k.before.photos.filter((p) => now.photos.includes(p)), add: [] }, now, refused); else await removeDetail(now, refused);
+    return null;
+  });
+  const editKept = (k: Kept, field?: string) => {
+    const now = all.find((d) => d.id === k.id);
+    if (!now) return;
+    setTyped(false); open({ had: now, draft: draftOf(now), owner: now.owner, keep: now.photos, unsure: k.unsure });
+    if (field && k.unsure.includes(`${now.kind}.${field}`)) setError({ text: "Compare it with the photo.", at: field });
   };
   const onPaste = (text: string) => {
     const got = readDetails(text);
     setTyped(true); setPaste("");
-    if (got.drafts.length) { open({ draft: got.drafts[0], rest: got.drafts.slice(1), of: got.drafts.length, note: leftWords(got.leftOut) }); return; }
+    if (got.drafts.length) { open({ draft: got.drafts[0], rest: got.drafts.slice(1).map((draft) => ({ draft, unsure: [], add: [] })), of: got.drafts.length, note: leftWords(got.leftOut) }); return; }
     const lines = text.split(/\r?\n/).filter((l) => l.trim() && !neverKept(l)).join("\n");
     open({ draft: { ...emptyDraft("other"), extras: [{ label: "Text", value: lines.slice(0, 400) }] }, note: leftWords(got.leftOut) || "Nothing in it looks like a bank, a card or a PAN. Give it a name, and it is kept as it is." });
   };
@@ -115,38 +202,41 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
     if (!form || saving) return;
     const checked = checkDetail(form.draft);
     if ("problem" in checked) { setError({ text: checked.problem, at: checked.at }); return; }
+    readyFeel("paid");
     setSaving(true); setError(null);
     try {
-      const id = await saveDetail(checked.ok, form.owner, uid, { keep: form.keep, add: form.add.map((p) => p.bytes) }, form.had, () => say("One of your details was not saved", "The server refused it. Open it and save it once more.", true));
+      const id = await saveDetail(checked.ok, form.owner, uid, { keep: form.keep, add: form.add.map((p) => p.bytes) }, form.had, refused);
       kept.set(OWNER, form.owner === COMPANY ? COMPANY : "me");
       if (!alive.current) return;
-      buzz(); setFresh(id);
-      if (form.rest.length) setForm({ ...form, draft: form.rest[0], rest: form.rest.slice(1), at: form.at + 1, note: undefined });
-      else { setForm(null); setTyped(false); setStep({ at: "list" }); }
+      feel("paid"); setFresh(id);
+      setDone((all) => all.map((k) => (k.id === form.had?.id ? { ...k, id, draft: checked.ok, owner: form.owner, unsure: [] } : k)));
+      if (form.rest.length) next(form);
+      else { setForm(null); setTyped(false); setStep({ at: done.length ? "kept" : "list" }); }
     } catch (e) {
-      if (alive.current) setError({ text: e instanceof NoKey ? "It could not be locked away safely: that needs the internet once. Try again in a moment." : "Not saved. Look at the internet and try again." });
+      if (alive.current) setError({ text: NOT_LOCKED(e) });
     } finally { if (alive.current) setSaving(false); }
   };
 
-  const hidden = covered && ["form", "rub", "reading", "paste"].includes(step.at);
+  const hidden = covered && ["form", "rub", "reading", "paste", "kept"].includes(step.at);
   // Nothing of it is open: there is nothing to cover.
   useEffect(() => { if (covered && !shut && !hidden) setCovered(false); }, [covered, shut, hidden]);
 
   const title = step.at === "form" ? form!.had ? "Edit" : form!.of > 1 ? `Check and save · ${form!.at} of ${form!.of}` : form!.add.length || form!.note ? "Check and save" : "New detail"
-    : { list: "My details", add: "Add a detail", paste: "Paste a text", reading: "Reading the photo", rub: "Rub out", qr: "Get paid by QR", photo: "Photo", view: one ? kindLabel(one.kind) : "" }[step.at];
+    : { list: "My details", add: "Add a detail", paste: "Paste a text", reading: "Reading the photo", kept: done.length > 1 ? `${done.length} details saved` : done[0]?.before ? "Filled up" : "Saved", rub: "Rub out", qr: "Get paid by QR", photo: "Photo", view: one ? kindLabel(one.kind) : "" }[step.at];
 
   return (
     <>
       <MoneySheet title={title} onClose={close} onBack={back} locked={saving} onSubmit={step.at === "form" && !hidden ? (e) => { e.preventDefault(); void save(); } : undefined}
         footer={step.at === "list" && all.length > 0 ? <button type="button" className="mn-btn is-solid is-big" onClick={() => setStep({ at: "add" })} data-test="detail-add"><Plus size={19} strokeWidth={2.6} aria-hidden="true" />Add a detail</button>
           : hidden ? <button type="button" className="mn-btn is-solid is-big" onClick={() => sure(() => setCovered(false))} data-test="detail-uncover">Show it again</button>
+          : step.at === "kept" ? <button type="button" className="mn-btn is-solid is-big" onClick={() => setStep({ at: "list" })} data-test="kept-done">Done</button>
           : step.at === "form" ? <>
             {error && <p className="mn-error" role="alert" data-test="detail-error"><CircleAlert size={17} strokeWidth={2.3} aria-hidden="true" /><span>{error.text}</span></p>}
             <button type="submit" className="mn-btn is-solid is-big" disabled={saving} data-test="detail-save">{saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}<span>{saving ? "Locking it away…" : form!.rest.length ? "Save and next" : "Save"}</span></button>
-            {form!.rest.length > 0 && <button type="button" className="mn-link md-skip" disabled={saving} onClick={() => { setError(null); setForm({ ...form!, draft: form!.rest[0], rest: form!.rest.slice(1), at: form!.at + 1 }); }} data-test="detail-skip">Leave this one out</button>}
+            {form!.rest.length > 0 && <button type="button" className="mn-link md-skip" disabled={saving} onClick={() => next(form!)} data-test="detail-skip">Leave this one out</button>}
           </> : undefined}>
-        {step.at === "list" && <List all={all} ready={ready} trouble={trouble} retry={retry} uses={uses} used={used} fresh={fresh} sure={sure} onOpen={(id) => setStep({ at: "view", id })} ways={<Ways onPhoto={onPhoto} onPaste={() => setStep({ at: "paste" })} onType={() => open({ draft: emptyDraft("bank") })} />} />}
-        {step.at === "add" && <Ways onPhoto={onPhoto} onPaste={() => setStep({ at: "paste" })} onType={() => open({ draft: emptyDraft("bank") })} />}
+        {step.at === "list" && <List all={all} ready={ready} trouble={trouble} retry={retry} uses={uses} used={used} fresh={fresh} sure={sure} onOpen={(id) => setStep({ at: "view", id })} ways={<Ways onPhotos={onPhotos} onPaste={() => setStep({ at: "paste" })} onType={() => open({ draft: emptyDraft("bank") })} />} />}
+        {step.at === "add" && <Ways onPhotos={onPhotos} onPaste={() => setStep({ at: "paste" })} onType={() => open({ draft: emptyDraft("bank") })} />}
         {hidden && <div className="md-none"><span className="md-sign" aria-hidden="true"><LockSign size={30} strokeWidth={1.9} /></span><h3>The app was locked</h3><p>What you were writing is still here.</p></div>}
         {step.at === "paste" && !hidden && (
           <form className="md-paste" onSubmit={(e) => { e.preventDefault(); if (paste.trim()) onPaste(paste); }}>
@@ -156,12 +246,17 @@ export default function Details({ uid, locked, shut, sure, onClose }: { uid: str
             {paste.trim() && <button type="submit" className="mn-btn is-solid is-big" data-test="paste-read">Read it</button>}
           </form>
         )}
-        {step.at === "reading" && !hidden && <Reading blob={step.blob} />}
-        {step.at === "form" && !hidden && form && <Fields key={form.at} form={form} uid={uid} error={error} onChange={(f) => { setForm(f); setTyped(true); setError(null); }} onRub={(n) => setStep({ at: "rub", n })} onPhoto={onPhoto} />}
+        {step.at === "reading" && !hidden && <Reading blob={step.blob} n={step.n} of={step.of} how={how} saving={saving} />}
+        {step.at === "kept" && !hidden && <>
+          {done.map((k, i) => <KeptOne key={i} item={k} now={all.find((d) => d.id === k.id)} busy={saving} note={i ? undefined : keptNote} onOwner={(company) => void moveKept(k, company)} onUndo={() => void undoKept(k)} onEdit={(field) => editKept(k, field)} onOther={() => { onto.current = k.id; warmReader(); other.current?.click(); }} />)}
+          <input ref={other} type="file" accept="image/*" hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; void onPhotos(files, all.find((d) => d.id === onto.current)); }} data-test="kept-photo" />
+          <button type="button" className="mn-btn is-big" onClick={() => setStep({ at: "add" })} data-test="kept-more"><Plus size={18} strokeWidth={2.4} aria-hidden="true" />Add another</button>
+        </>}
+        {step.at === "form" && !hidden && form && <Fields key={form.at} form={form} uid={uid} error={error} onChange={(f) => { setForm(f); setTyped(true); setError(null); }} onRub={(n) => setStep({ at: "rub", n })} onPhotos={onPhotos} />}
         {step.at === "rub" && !hidden && form?.add[step.n] && <RubOut photo={form.add[step.n].blob} onDone={(bytes) => { if (bytes) setForm({ ...form, add: form.add.map((p, i) => (i === step.n ? taken(bytes) : p)) }); setStep({ at: "form" }); }} />}
         {step.at === "view" && one && (
           <View key={one.id} one={one} locked={locked} sure={sure} onUsed={() => used(one.id)} onQr={() => setStep({ at: "qr", id: one.id })} onPhoto={(photo) => setStep({ at: "photo", id: one.id, photo })}
-            onEdit={() => sure(() => { setTyped(false); open({ had: one, draft: { kind: one.kind, title: one.title, fields: one.fields, extras: one.extras }, owner: one.owner, keep: one.photos }); })}
+            onEdit={() => sure(() => { setTyped(false); open({ had: one, draft: draftOf(one), owner: one.owner, keep: one.photos }); })}
             onDelete={async () => {
               if (!await ask({ title: `Delete ${one.title}?`, text: one.owner === COMPANY ? "It is gone for all four admins, with its photos." : "It is gone for good, with its photos.", action: "Delete" })) return;
               setStep({ at: "list" });
@@ -188,26 +283,38 @@ const TAP_AGAIN = () => say("Tap it once more", "The phone wants a fresh tap to 
 function List({ all, ready, trouble, retry, uses, used, fresh, sure, onOpen, ways }: { all: Detail[]; ready: boolean; trouble: "key" | "refused" | null; retry: () => void; uses: Record<string, number>; used: (id: string) => void; fresh: string; sure: (run: () => void) => void; onOpen: (id: string) => void; ways: React.ReactNode }) {
   const [search, setSearch] = useState(""), [whose, setWhose] = useState<"all" | "company" | "me">("all");
   const [copied, setCopied] = useCopied();
+  const [hearing, setHearing] = useState(false), stopHearing = useRef<() => void>(() => undefined);
+  useEffect(() => () => stopHearing.current(), []);
+  const listen = () => {
+    if (hearing) { stopHearing.current(); setHearing(false); return; }
+    buzz(); setSearch(""); setWhose("all"); setHearing(true);
+    stopHearing.current = hearWords((w) => setSearch(spokenSearch(w)), (w) => {
+      setHearing(false);
+      if (w === null) { say("This phone does not listen here", "The mic on the keyboard writes it as well."); return; }
+      const words = spokenSearch(w), hits = findDetails(all, words);
+      setSearch(words);
+      if (words && hits.length === 1) onOpen(hits[0].id); else if (words && !hits.length) { setSearch(""); say(`Nothing found for “${w}”`); }
+    });
+  };
   const both = all.some((d) => d.owner === COMPANY) && all.some((d) => d.owner !== COMPANY);
   const shown = useMemo(() => byUse(findDetails(all, search).filter((d) => !both || whose === "all" || (d.owner === COMPANY) === (whose === "company")), uses), [all, search, whose, both, uses]);
   const quick = (d: Detail) => {
     const run = async () => {
-      const text = d.kind === "card" ? d.fields.number : d.kind === "upi" ? d.fields.upi : d.kind === "pan" ? d.fields.pan : d.kind === "gst" ? d.fields.gstin : wholeText(d);
-      if (await copyText(text, ["card", "bank", "pan"].includes(d.kind))) { buzz(); setCopied(d.id); used(d.id); } else TAP_AGAIN();
+      if (await copyText(d.fields[MAIN_FIELD[d.kind]] || wholeText(d), hasSecret(d.kind))) { buzz(); setCopied(d.id); used(d.id); } else TAP_AGAIN();
     };
-    if (["card", "bank", "pan"].includes(d.kind)) sure(() => void run()); else void run();
+    if (hasSecret(d.kind)) sure(() => void run()); else void run();
   };
   if (trouble && !all.length) return trouble === "key"
     ? <Trouble title="Your details could not be opened" text="The first time on this phone it needs the internet. After that they open without it." onRetry={retry} test="details-trouble" />
     : <Trouble title="Your details did not come" text="Look at the internet and try again. Your sign-in may also be too old." onRetry={retry} test="details-trouble" />;
   if (!ready && !all.length) return <div className="md-grid" aria-label="Opening your details" role="status">{[0, 1, 2, 3].map((n) => <div key={n} className="md-tile is-ghost" />)}</div>;
   if (!all.length) return <>
-    <div className="md-none"><span className="md-sign" aria-hidden="true"><LockSign size={30} strokeWidth={1.9} /></span><h3>Give your details with one tap</h3><p>Bank accounts, UPI, cards, PAN, GST, addresses. Take a photo once; copy, share or show a QR whenever somebody asks.</p></div>
+    <div className="md-none"><span className="md-sign" aria-hidden="true"><LockSign size={30} strokeWidth={1.9} /></span><h3>Take a photo. It is filled in and kept.</h3><p>Passbook, cheque, card, PAN, Aadhaar, passport, licence, RC. Later one tap copies what somebody asks for.</p></div>
     {ways}
   </>;
   return (
     <>
-      {(all.length > 5 || search) && <div className="mn-search md-search"><Search size={17} strokeWidth={2.3} aria-hidden="true" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, bank or last digits" aria-label="Search your details" data-test="detail-search" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear"><X size={14} strokeWidth={3} /></button>}</div>}
+      {(all.length > 3 || search || hearing) && <div className="md-find"><div className="mn-search"><Search size={17} strokeWidth={2.3} aria-hidden="true" /><input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={hearing ? "Say it: my PAN, HDFC account…" : "Name, bank or last digits"} aria-label="Search your details" data-test="detail-search" />{search && <button type="button" onClick={() => setSearch("")} aria-label="Clear"><X size={14} strokeWidth={3} /></button>}</div>{canHear() && <button type="button" className="md-mic" data-on={hearing || undefined} onClick={listen} aria-label={hearing ? "Stop listening" : "Say what you look for"} data-test="detail-mic"><Mic size={19} strokeWidth={2.2} /></button>}</div>}
       {both && <Segmented label="Whose" value={whose} onChange={(k) => setWhose(k as typeof whose)} options={[{ key: "all", label: "All" }, { key: "company", label: "Company" }, { key: "me", label: "Only me" }]} />}
       <ul className="md-grid">
         {shown.map((d) => {
@@ -232,36 +339,19 @@ function List({ all, ready, trouble, retry, uses, used, fresh, sure, onOpen, way
 }
 
 /** The ways in, the photo first. */
-function Ways({ onPhoto, onPaste, onType }: { onPhoto: (f: File | undefined) => void; onPaste: () => void; onType: () => void }) {
+function Ways({ onPhotos, onPaste, onType }: { onPhotos: (f: File[]) => void; onPaste: () => void; onType: () => void }) {
   const camera = useRef<HTMLInputElement>(null), album = useRef<HTMLInputElement>(null);
+  useEffect(warmReaderQuietly, []);
   const pick = (ref: React.RefObject<HTMLInputElement>) => { warmReader(); ref.current?.click(); };
-  const input = { type: "file", accept: "image/*", hidden: true, onChange: (e: React.ChangeEvent<HTMLInputElement>) => { onPhoto(e.target.files?.[0]); e.target.value = ""; } } as const;
+  const input = { type: "file", accept: "image/*", hidden: true, onChange: (e: React.ChangeEvent<HTMLInputElement>) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; onPhotos(files); } } as const;
   return (
     <div className="md-ways">
-      <input ref={camera} {...input} capture="environment" data-test="photo-camera" /><input ref={album} {...input} data-test="photo-album" />
-      {isPhone && <button type="button" className="md-way is-first" onClick={() => pick(camera)} data-test="way-camera"><span aria-hidden="true"><Camera size={30} strokeWidth={1.8} /></span><b>Take a photo</b><small>Passbook, cheque, card or PAN. The details fill in by themselves.</small></button>}
-      <button type="button" className={`md-way${isPhone ? "" : " is-first"}`} onClick={() => pick(album)} data-test="way-album"><span aria-hidden="true"><Images size={24} strokeWidth={1.9} /></span><b>{isPhone ? "Gallery" : "Choose a photo"}</b>{!isPhone && <small>Passbook, cheque, card or PAN. The details fill in by themselves.</small>}</button>
+      <input ref={camera} {...input} capture="environment" data-test="photo-camera" /><input ref={album} {...input} multiple data-test="photo-album" />
+      {isPhone && <button type="button" className="md-way is-first" onClick={() => pick(camera)} data-test="way-camera"><span aria-hidden="true"><Camera size={30} strokeWidth={1.8} /></span><b>Take a photo</b><small>Bank, card, PAN, Aadhaar, passport and more. It fills in and keeps itself.</small></button>}
+      <button type="button" className={`md-way${isPhone ? "" : " is-first"}`} onClick={() => pick(album)} data-test="way-album"><span aria-hidden="true"><Images size={24} strokeWidth={1.9} /></span><b>{isPhone ? "Gallery" : "Choose a photo"}</b>{!isPhone && <small>Bank, card, PAN, Aadhaar, passport and more. It fills in and keeps itself.</small>}</button>
       <button type="button" className="md-way" onClick={onPaste} data-test="way-paste"><span aria-hidden="true"><ClipboardPaste size={24} strokeWidth={1.9} /></span><b>Paste</b></button>
       <button type="button" className="md-way" onClick={onType} data-test="way-type"><span aria-hidden="true"><Keyboard size={24} strokeWidth={1.9} /></span><b>Type</b></button>
       <p className="md-tip"><LockSign size={14} strokeWidth={2.4} aria-hidden="true" /> Photos are read on this {isPhone ? "phone" : "computer"} and kept locked. CVV, PIN, OTP and passwords are never kept.</p>
-    </div>
-  );
-}
-
-function usePicture(blob: Blob | null): string {
-  const [url, setUrl] = useState("");
-  useEffect(() => { if (!blob) { setUrl(""); return; } const u = URL.createObjectURL(blob); setUrl(u); return () => URL.revokeObjectURL(u); }, [blob]);
-  return url;
-}
-
-function Reading({ blob }: { blob: Blob }) {
-  const url = usePicture(blob), [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 7000); return () => clearTimeout(t); }, []);
-  return (
-    <div className="md-reading" role="status">
-      <div className="md-scan">{url && <img src={url} alt="" />}<i aria-hidden="true" /></div>
-      <b>Reading it on this {isPhone ? "phone" : "computer"}…</b>
-      <p>{slow ? "The first time takes longer: the reader itself is being fetched." : "The photo goes nowhere to be read."}</p>
     </div>
   );
 }
@@ -281,8 +371,8 @@ function View({ one, locked, sure, onUsed, onQr, onPhoto, onEdit, onDelete }: { 
   const copy = (r: DetailRow) => { if (r.secret) sure(() => void put(r.key, r.value, true)); else void put(r.key, r.value, false); };
   const text = wholeText(one), hides = !!secret && one.kind !== "card";
   const whole = (run: () => void) => (hides ? sure(run) : run());
-  const main = secret ?? rows.find((r) => ["upi", "gstin", "address"].includes(r.key)) ?? rows[0];
-  const foot = [one.fields.name, one.kind === "card" ? one.fields.expiry && `Valid till ${one.fields.expiry}` : one.kind === "bank" ? one.fields.ifsc : ""];
+  const main = secret ?? rows.find((r) => ["upi", "gstin", "address"].includes(r.key) || r.key === MAIN_FIELD[one.kind]) ?? rows[0];
+  const foot = [one.fields.name, one.kind === "bank" ? one.fields.ifsc : one.fields.expiry ? `Valid till ${one.fields.expiry}` : ""];
   return (
     <div className="md-view">
       <div className="md-face" style={lookOf(one.kind)}>
@@ -362,7 +452,7 @@ function Thumb({ blob, onRub, onDrop }: { blob: Blob; onRub: () => void; onDrop:
   return <div className="md-thumb">{url && <img src={url} alt="The photo that is kept" />}<div><button type="button" onClick={onRub} data-test="photo-rub"><Eraser size={16} aria-hidden="true" />Rub out</button><button type="button" onClick={onDrop} aria-label="Take the photo out" data-test="photo-drop"><X size={17} strokeWidth={2.6} /></button></div></div>;
 }
 
-function Fields({ form, uid, error, onChange, onRub, onPhoto }: { form: Form; uid: string; error: { text: string; at?: string } | null; onChange: (f: Form) => void; onRub: (n: number) => void; onPhoto: (f: File | undefined) => void }) {
+function Fields({ form, uid, error, onChange, onRub, onPhotos }: { form: Form; uid: string; error: { text: string; at?: string } | null; onChange: (f: Form) => void; onRub: (n: number) => void; onPhotos: (f: File[]) => void }) {
   const { draft } = form, box = useRef<HTMLDivElement>(null), album = useRef<HTMLInputElement>(null);
   useEffect(() => { if (error?.at) box.current?.querySelector<HTMLElement>(`[name="${error.at}"]`)?.focus(); }, [error]);
   const set = (part: Partial<DetailDraft>, sureNow?: string) => onChange({ ...form, draft: { ...draft, ...part }, unsure: sureNow ? form.unsure.filter((u) => u !== `${draft.kind}.${sureNow}`) : form.unsure });
@@ -397,7 +487,7 @@ function Fields({ form, uid, error, onChange, onRub, onPhoto }: { form: Form; ui
       })}</div>}
       <div className="md-more">
         {draft.extras.length < 12 && <button type="button" className="mn-link" onClick={() => set({ extras: [...draft.extras, { label: "", value: "" }] })} data-test="extra-add">Add a row</button>}
-        <input ref={album} type="file" accept="image/*" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = ""; }} data-test="form-photo" />
+        <input ref={album} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; onPhotos(files); }} data-test="form-photo" />
         {photos < MAX_PHOTOS && <button type="button" className="mn-link" onClick={() => { warmReader(); album.current?.click(); }} data-test="form-photo-add">{photos ? "One more photo" : "Add a photo"}</button>}
       </div>
       <Segmented label="Who sees it" value={form.owner === COMPANY ? "company" : "me"} onChange={(k) => { const to = k === "company" ? COMPANY : uid; if (to !== form.owner) onChange({ ...form, owner: to }); }} options={[{ key: "me", label: "Only me", test: "owner-me" }, { key: "company", label: "Company", test: "owner-company" }]} />

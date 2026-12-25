@@ -4,12 +4,13 @@ import "@/components/money/nidhi/nidhi.css";
 import "@/money/welcome.css";
 import Face, { useWallAbove } from "@/components/money/nidhi/Face";
 import Voices from "@/components/money/nidhi/Voices";
-import { MET, MIC_KNOWN, lineOf, voiceNow, type Clip } from "@/components/money/nidhi/clips";
+import { MET, MIC_KNOWN, lineOf, voiceNow } from "@/components/money/nidhi/clips";
 import { LINES, type Line } from "@/components/money/nidhi/lines";
-import { after, hush, isQuiet, lineNow, say, sayLevels, setQuiet, watchSay } from "@/components/money/nidhi/say";
+import { after, hush, isQuiet, lineNow, say, setQuiet, watchSay } from "@/components/money/nidhi/say";
 import { allowMic, canListen, wakeSound } from "@/services/nidhi/sound";
 import Gate, { BigButton, Problem, Words } from "@/money/Gate";
 import { kept } from "@/money/device";
+import type { Feeling } from "@/utils/nidhiFeelings";
 import { TOUR_STEPS, stepNow, watchStep, type TourStep } from "@/money/tour";
 
 /** What is seen and heard of the welcome (`tour.ts`): Nidhi herself, her greeting, and the choice of her voice. */
@@ -18,7 +19,7 @@ export { hush, say };
 
 /** What she says when a screen comes. While somebody signs in she says nothing new: a password wants quiet. */
 const SAYS: Partial<Record<TourStep, Line>> = { hi: "first", lock: "lock", news: "news", voice: "talk" };
-const SOON: Clip[] = ["hello", "calm", "listen"];
+const SOON: Feeling[] = ["hello", "tell-soft", "welcome", "tell-bright", "idle"];
 
 /** She herself, behind every guided screen: one picture that stays, so that from one question to the next only the words change. */
 export function Host() {
@@ -47,7 +48,7 @@ export function Host() {
     <>
       <div className="mn nd-wall" aria-hidden="true" />
       <div className="mn nd-host" ref={setBox} data-step={step} data-test="tour-host">
-        <div className="nd-stage"><Face mood={step === "hi" ? "hello" : line ? "talk" : "idle"} levels={sayLevels} soon={SOON} /></div>
+        <div className="nd-stage"><Face mood={step === "hi" ? "hello" : line ? "talk" : "idle"} soon={SOON} /></div>
       </div>
       <div className="mn mn-tour">
         {at >= 0 && (

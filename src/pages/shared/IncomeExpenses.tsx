@@ -40,6 +40,7 @@ import CollectSheet from "@/components/money/tools/CollectSheet";
 import ComingSheet from "@/components/money/tools/ComingSheet";
 import MoneyTools, { type MoneyTool } from "@/components/money/tools/MoneyTools";
 import ReportSheet from "@/components/money/tools/ReportSheet";
+import { keepsTheRow } from "@/utils/moneyStreak";
 import { feel, readyFeel, type Feel } from "@/components/money/feel";
 import { periodTitle, shortDay, TWO_COLUMNS, useBackCloses, useMedia, useOnline, useQuestion, useScrolled, useStayInView, useWide } from "@/components/money/screen";
 import { useAuthStore } from "@/store/authStore";
@@ -507,12 +508,15 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       if (left) say("Could not undo it", "Check the connection and try again.", true); else say("Taken back", words);
     });
   });
+  /** Money that came has its own joy; else the first entry of a day that keeps the row going sounds like it. */
+  const feelOf = (kind: SheetMode, date: string): Feel => (kind !== "income" && shell && keepsTheRow(ledger, date, today) ? "streak" : FEELS[kind]);
   /** Saved with one tap, so it can be taken back with one. */
   const saveNow = async (draft: Draft) => {
-    readyFeel(FEELS[draft.kind], "wrong");
+    const feels = feelOf(draft.kind, draft.date);
+    readyFeel(feels, "wrong");
     const { refs, kept } = await book.save([draft]), what = draft.description || draft.category, figure = formatMoney(draft.amount ?? 0);
     const where = draft.kind === "transfer" ? `${accountName(draft.accountId)} → ${accountName(draft.toId)}` : draft.accountId && accountName(draft.accountId);
-    feel(FEELS[draft.kind]);
+    feel(feels);
     say(`${what} added`, `${figure}${where ? ` · ${where}` : ""}${kept ? `\n${KEPT}` : ""}`, false, () => {
       readyFeel("undone", "wrong");
       book.undo(refs).then(() => { feel("undone"); say("Taken back", `${what}, ${figure}`); }, () => { feel("wrong"); say("Could not undo it", "Check the connection and try again.", true); });
@@ -557,7 +561,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   /** One of hers is not hers to offer any more from here on, also when the app is closed before the book has answered. */
   const save = async (payload: SheetSave) => {
-    readyFeel(FEELS[payload.type === "transfer" ? "transfer" : payload.input.kind], "wrong"); // in the tap itself, before anything is waited for
+    readyFeel(feelOf(payload.type === "transfer" ? "transfer" : payload.input.kind, payload.input.date), "wrong"); // in the tap itself, before anything is waited for
     if (sheet?.draft !== undefined) herself?.sendingOnForm(sheet.draft);
     try { await put(payload); } catch (e) { if (sheet?.draft !== undefined) herself?.sendingOnForm(null); feel("wrong"); throw e; }
   };
@@ -602,7 +606,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       herself?.savedOnForm(sheet.draft, line, { kind, id }, kept, payload.type === "entry" && !!payload.input.receiptUrl);
     }
     if (sheet?.note !== undefined) herself?.settled(sheet.note);
-    feel(FEELS[payload.type === "transfer" ? "transfer" : payload.input.kind]);
+    feel(feelOf(payload.type === "transfer" ? "transfer" : payload.input.kind, payload.input.date));
     setSheet(null);
     if (!(sheet?.entry || sheet?.transfer)) seeIt(payload);
     lightUp(key);

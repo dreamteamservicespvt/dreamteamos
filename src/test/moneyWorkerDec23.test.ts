@@ -48,7 +48,7 @@ function start(agent = "Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile Safari
     const file = server[new URL(keyOf(r), HOST).pathname] ?? server["/money"];
     return new Response(file.body, { status: 200, headers: file.headers ?? JS });
   };
-  compileFunction(source, ["self", "caches", "fetch"])(self, { open: async (name: string) => cacheOf(name) }, fetched);
+  compileFunction(source, ["self", "caches", "fetch"])(self, { open: async (name: string) => cacheOf(name), delete: async (name: string) => stores.delete(name) }, fetched);
 }
 /** Runs one event to its end, also what it keeps doing after its answer. */
 async function run(type: string, event: Record<string, unknown> = {}): Promise<unknown> {
@@ -115,6 +115,21 @@ describe("without internet", () => {
     await visit("/dts-money/hey/1/ear.bin", "cors");
     expect(kept("dts-money-hey")).toEqual(["/dts-money/hey/1/ear.bin"]);
     expect(kept("dts-money-nidhi")).toEqual(["/dts-money/nidhi/1/still.webp"]);
+  });
+  it("her expressions and what reads a photo have a place each; a film asked for in pieces is left to the browser (2026-12-25)", async () => {
+    const kept = (name: string) => [...(stores.get(name)?.keys() ?? [])];
+    for (const file of ["/dts-money/feel/1/idle.mp4", "/dts-money/read/2/read.onnx"]) { server[file] = { body: file }; await visit(file, "cors"); }
+    expect(kept("dts-money-feel")).toEqual(["/dts-money/feel/1/idle.mp4"]);
+    expect(kept("dts-money-read")).toEqual(["/dts-money/read/2/read.onnx"]);
+    const pieces = { url: HOST + "/dts-money/feel/1/idle.mp4", method: "GET", mode: "no-cors", headers: new Map([["range", "bytes=0-1"]]) /* jsdom throws the real one away */ };
+    expect(await run("fetch", { request: pieces })).toBeUndefined();
+  });
+  it("what made her mouth move goes from a phone that has it; her photo stays (2026-12-25)", async () => {
+    stores.set("dts-money-talk", new Map([["/dts-money/talk/1/talk.bin", new Response("x")]]));
+    stores.set("dts-money-nidhi", new Map(["idle.mp4", "lips.json", "still.webp"].map((f) => ["/dts-money/nidhi/1/" + f, new Response("x")])));
+    await run("activate");
+    expect(stores.has("dts-money-talk")).toBe(false);
+    expect([...stores.get("dts-money-nidhi")!.keys()]).toEqual(["/dts-money/nidhi/1/still.webp"]);
   });
   it("the version file, the server and the install screen always come from the internet", async () => {
     for (const to of ["/version.json?t=1", "/api/money"]) expect(await visit(to, "cors")).toBeUndefined();

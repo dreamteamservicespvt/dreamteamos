@@ -1,24 +1,47 @@
-import { isCardNumber, isGstin, readDetails, usualTitle, type DetailDraft, type DetailKind, type ReadDetails } from "@/utils/moneyDetails";
+import { bringsLabel, checkDetail, DETAIL_FIELDS, fieldProblem, isCardNumber, isGstin, isLabel, readDetails, usualTitle, type Detail, type DetailDraft, type ReadDetails } from "@/utils/moneyDetails";
+import { cellsOfText, certain, papersIn, rowsWithNames, type Cell } from "@/utils/papers";
+import type { ReadLine } from "@/utils/textInPicture";
 
 /**
- * What the reader on the phone saw in a photo (words, each with its place) → the fields of "My details". The photo is read two or three times, each
- * time cleaned another way (`pictureClean`); where the readings do not agree, or nothing confirms a number, the field is marked: "look at this one".
+ * What the reader on the phone saw in a photo (lines, each with its place; `utils/textInPicture`) → the fields of "My details". Whatever has no check
+ * digit and was not read well, twice the same, is named in `unsure`: only that is ever asked of the person.
  */
 
-export interface SeenWord { text: string; x0: number; y0: number; x1: number; y1: number }
-
-/** The words as rows, the way a person reads a passbook: "A/c No" and the number far to the right of it are one row. `slope`: how the photo leans. */
-export function rowsOf(words: SeenWord[], slope = 0): string[] {
-  const at = words.filter((w) => w.text.trim()).map((w) => ({ w, tall: w.y1 - w.y0, mid: (w.y0 + w.y1) / 2 - slope * ((w.x0 + w.x1) / 2) })).sort((a, b) => a.mid - b.mid);
-  const rows: (typeof at)[] = [];
-  for (const one of at) {
-    const row = rows[rows.length - 1], mid = row && row.reduce((s, x) => s + x.mid, 0) / row.length;
-    if (row && Math.abs(one.mid - mid) < Math.max(one.tall, row[0].tall) * 0.5) row.push(one); else rows.push([one]);
-  }
-  return rows.map((row) => row.sort((a, b) => a.w.x0 - b.w.x0).map((x) => x.w.text.trim()).join(" "));
+/** Set straight, as if the photo had been taken exactly upright: what stands on one line has one height. */
+export function cellsOf(lines: ReadLine[]): Cell[] {
+  const long = lines.filter((l) => l.half > l.tall * 1.5), lean = long.map((l) => Math.atan2(l.uy, l.ux)).sort((a, b) => a - b)[long.length >> 1] ?? 0;
+  const c = Math.cos(lean), s = Math.sin(lean);
+  return lines.filter((l) => l.text.trim() && l.sure > 0.55).flatMap((l): Cell[] => {
+    const x = l.cx * c + l.cy * s, y = l.cy * c - l.cx * s, one = { x0: x - l.half, x1: x + l.half, y, tall: l.tall * 2, least: l.least, sure: l.sure, each: l.each }, from = l.text.length - l.text.trimStart().length;
+    // Two columns that ran into each other: "PADMA PRIYA KOTHAPALLESC : CNRB0523105". The name lost its end there.
+    const m = /^(.*?\S)\s*(IFS[CG]|.?FSC|ESC|SC)\s*(?:Code)?\s*:\s*([A-Z]{4}[0O][A-Z0-9]{6})$/i.exec(l.text.trim());
+    if (m && !/^\W*(?:rtgs|neft|bank)?\W*(?:if?s?)?$/i.test(m[1])) { const cut = one.x0 + (one.x1 - one.x0) * (m[1].length / l.text.length); return [{ ...one, text: m[1], x1: cut, each: l.each.slice(from, from + m[1].length).map((e, i) => (/^IFSC$/.test(m[2]) || i < m[1].length - 2 ? e : 0)) }, { ...one, text: `IFSC : ${m[3]}`, each: [1, 1, 1, 1, 1, 1, 1, ...l.each.slice(from + l.text.trim().length - m[3].length)], x0: cut + one.tall }]; }
+    return [{ ...one, text: l.text.trim(), each: l.each.slice(from) }];
+  });
 }
 
-/** What a camera makes of printed words: "Alc No", "[A/e No.", "IFSC Gode". Only labels are put right; a number is never changed here. */
+/** The cells as rows, the way a person reads a passbook: "A/c No" and the number far to the right of it are one row, two columns side by side are two. */
+export function rowsOf(cells: Cell[]): string[] {
+  const rows: Cell[][] = [];
+  for (const one of [...cells].sort((a, b) => a.y - b.y)) {
+    const row = rows[rows.length - 1], mid = row && row.reduce((n, x) => n + x.y, 0) / row.length;
+    if (row && Math.abs(one.y - mid) < Math.max(one.tall, row[0].tall) * 0.5) row.push(one); else rows.push([one]);
+  }
+  return rows.flatMap((row) => {
+    const out: string[] = [];
+    let before: Cell | null = null;
+    for (const c of row.sort((a, b) => a.x0 - b.x0)) {
+      const last = out[out.length - 1];
+      const joins = before && (/^\s*:/.test(c.text) || /:\s*$/.test(last) || isLabel(last) || (!bringsLabel(c.text) && (c.x0 - before.x1 < Math.max(c.tall, before.tall) * 1.2 || (/^[\d ]+$/.test(c.text) && /\d$/.test(last)))));
+      // A label in a column of its own: said with a colon, or "Name" beside "RAVI KUMAR" would only be three words.
+      if (joins) out[out.length - 1] = isLabel(last) && !/:\s*$/.test(last) && !/^\s*:/.test(c.text) && !isLabel(c.text) ? `${last} : ${c.text}` : `${last} ${c.text}`; else out.push(c.text);
+      before = c;
+    }
+    return out;
+  });
+}
+
+/** What a camera makes of printed words: "Alc No", "IFSC Gode". Only labels are put right; a number is never changed here. */
 export function mendRow(row: string): string {
   return row
     .replace(/^[\s[\]{}|_\\«»“”"'`~=—–-]+/, "").replace(/[\s[\]{}|_\\«»=—–]+$/, "")
@@ -32,43 +55,113 @@ export interface PictureRead extends ReadDetails {
   unsure: string[];
 }
 
-/** Fields that prove themselves, by a check digit. */
-const proves = (kind: DetailKind, key: string, v: string): boolean => (kind === "card" && key === "number" && isCardNumber(v)) || (key === "gstin" && isGstin(v));
-
-export function readPicture(readings: string[][]): PictureRead {
-  const reads = readings.map((rows) => readDetails(rows.map(mendRow).join("\n")));
-  const leftOut = [...new Set(reads.flatMap((r) => r.leftOut))], unsure: string[] = [];
-  const kinds = [...new Set(reads.flatMap((r) => r.drafts.map((d) => d.kind)))];
-  const drafts: DetailDraft[] = [];
-  for (const kind of kinds) {
-    const seen = reads.map((r) => r.drafts.find((d) => d.kind === kind)).filter((d): d is DetailDraft => !!d);
-    const fields: Record<string, string> = {};
-    for (const key of [...new Set(seen.flatMap((d) => Object.keys(d.fields)))]) {
-      const votes = new Map<string, number>();
-      for (const d of seen) if (d.fields[key]) votes.set(d.fields[key], (votes.get(d.fields[key]) ?? 0) + 1);
-      const [best, n] = [...votes].sort((a, b) => Number(proves(kind, key, b[0])) - Number(proves(kind, key, a[0])) || b[1] - a[1] || b[0].length - a[0].length)[0];
-      fields[key] = best;
-      if (!proves(kind, key, best) && (n < 2 || votes.size > 1)) unsure.push(`${kind}.${key}`);
+const bare = (s: string): string => s.replace(/[\s.:,/-]/g, "").toUpperCase().replace(/O/g, "0");
+export function readPicture(lines: ReadLine[]): PictureRead {
+  const cells = cellsOf(lines), rows = rowsOf(cells).map(mendRow), { drafts: found, leftOut } = readDetails(rows.join("\n"), cells), unsure: string[] = [];
+  const papers = papersIn(cells);
+  const drafts = found.map((d) => {
+    const own = papers.find((p) => p.kind === d.kind);
+    for (const [key, v] of Object.entries(d.fields)) {
+      // "Savings", "Debit", "Male": only a known word becomes one of these, so being found is being certain.
+      if (key === "type" || key === "gender") continue;
+      if (own?.fields[key] ? own.proven.includes(key) : (d.kind === "card" && key === "number" && isCardNumber(v)) || (key === "gstin" && isGstin(v))) continue;
+      const at = cells.filter((c) => bare(c.text).includes(bare(v)));
+      // Worked out from something else (the bank out of the IFSC, "Savings"): not in the photo as it stands, and as right as that is.
+      if (own?.fields[key] || (at.length ? !at.some((c) => certain(c, v)) : key !== "bank")) unsure.push(`${d.kind}.${key}`);
     }
-    drafts.push({ kind, fields, extras: [], title: usualTitle({ kind, fields }) });
+    return d;
+  });
+  if (!drafts.length) {
+    const extras = rowsWithNames(cellsOfText(rows.join("\n")));
+    if (extras.length > 1) drafts.push({ kind: "other", fields: {}, extras, title: headline(cells) });
   }
   // A lone address or phone beside a bank's page is the bank's, not something to keep.
   const real = drafts.filter((d) => !["address", "upi"].includes(d.kind));
-  return { drafts: real.length && drafts.some((d) => d.kind === "address") ? drafts.filter((d) => d.kind !== "address") : drafts, leftOut, unsure };
+  return { drafts: real.length ? drafts.filter((d) => d.kind !== "address") : drafts, leftOut, unsure };
 }
 
-/** The card is wanted as text on its own? Then every row, for a detail with rows of its own. */
-export const plainRows = (readings: string[][]): string => (readings[0] ?? []).map((r) => r.trim()).filter((r) => /[A-Za-z0-9]{3}/.test(r)).slice(0, 12).join("\n");
+/** The biggest line near the top names a paper nobody here knows. */
+function headline(cells: Cell[]): string {
+  const from = Math.min(...cells.map((c) => c.y)), to = Math.max(...cells.map((c) => c.y));
+  return (cells.filter((c) => c.y < from + (to - from) * 0.4 && /[A-Za-z]{4}/.test(c.text) && !c.text.includes(":") && c.sure > 0.9).sort((a, b) => b.tall - a.tall)[0]?.text ?? "").slice(0, 60);
+}
 
-/** Where a CVV stands in the photo: the box over it, to be covered before the photo is kept. */
-export function secretBoxes(words: SeenWord[]): SeenWord[] {
-  const out: SeenWord[] = [];
-  words.forEach((w) => {
-    if (!/^\W*(?:cvv2?|cvc2?|cvn|csc)\W*\d{0,4}\W*$/i.test(w.text)) return;
-    const tall = w.y1 - w.y0;
-    if (/\d{3}/.test(w.text)) out.push(w);
-    // The number beside it or under it.
-    for (const n of words) if (/^\W*\d{3,4}\W*$/.test(n.text) && Math.abs((n.y0 + n.y1) / 2 - (w.y0 + w.y1) / 2) < tall * 3 && n.x0 > w.x0 - tall * 4 && n.x0 < w.x1 + tall * 9) out.push(n);
-  });
+const SAME: Partial<Record<string, string>> = { bank: "number", card: "number", upi: "upi", pan: "pan", gst: "gstin" };
+/** Do the two speak of the same thing? A number that differs says no; one side of a card may not carry it. */
+export function sameThing(a: DetailDraft, b: DetailDraft): boolean {
+  if (a.kind !== b.kind || a.kind === "other" || a.kind === "address") return false;
+  const key = SAME[a.kind] ?? "number", x = a.fields[key], y = b.fields[key];
+  return !x || !y || x === y;
+}
+/** Front and back, or two photos of one passbook: one detail. What was already there stays. */
+export function joined(a: DetailDraft, b: DetailDraft): DetailDraft {
+  const fields = { ...b.fields, ...Object.fromEntries(Object.entries(a.fields).filter(([, v]) => v)) }, named = a.title && a.title !== usualTitle(a);
+  return { ...a, fields, title: named ? a.title : usualTitle({ kind: a.kind, fields }) };
+}
+
+/** The photo's text as it stands, for a paper with nothing recognisable in it. */
+export const plainRows = (lines: ReadLine[]): string => rowsOf(cellsOf(lines)).map((r) => r.trim()).filter((r) => /[A-Za-z0-9]{3}/.test(r)).slice(0, 12).join("\n");
+
+/** A place in the photo, as its four corners. */
+export type Patch = [number, number][];
+/**
+ * Where a CVV stands: to be covered before the photo is kept. With its word beside it, or (on the back of a card, where it mostly has none) as a lone group of
+ * three digits, or as the last three behind the card's four in the signature strip.
+ */
+export function secretPatches(lines: ReadLine[]): Patch[] {
+  const out: Patch[] = [], all = lines.map((l) => l.text).join(" ");
+  const card = (all.match(/(?:\d[ -]?){12,18}\d/g) ?? []).some((n) => isCardNumber(n.replace(/\D/g, ""))) || /valid\s*thru|\bcvv|authori[sz]ed\s*signature|\bvisa\b|mastercard|\brupay\b/i.test(all);
+  const word = /\b(?:cvv2?|cvc2?|cvn|csc|cid)\b/i;
+  /** The letters from..to of a line, with some air. */
+  const patch = (l: ReadLine, from: number, to: number) => {
+    const span = l.half * 2, per = span / Math.max(1, l.text.length), at = (i: number) => (l.at?.[i] ?? (i + 0.5) / l.text.length) * span - l.half;
+    const a = at(from) - per * 0.9, b = at(to) + per * 0.9, t = l.tall * 1.25;
+    out.push(([[a, -t], [b, -t], [b, t], [a, t]] as const).map(([u, v]) => [l.cx + l.ux * u - l.uy * v, l.cy + l.uy * u + l.ux * v]));
+  };
+  for (const l of lines) {
+    const said = /\b(?:cvv2?|cvc2?|cvn|csc|cid)\b\W*(?:no\.?\W*)?(\d{3,4})(?!\d)/i.exec(l.text);
+    if (said) { const i = said.index + said[0].length - said[1].length; patch(l, i, i + said[1].length - 1); continue; }
+    const lone = /^\W*(\d{3})\W*$/.exec(l.text) ?? (card ? /^\W*(?:\d{4}|[X*]{4})\s+(\d{3})\W*$/.exec(l.text) : null);
+    if (!lone) continue;
+    const beside = lines.some((o) => o !== l && word.test(o.text) && Math.abs(o.cy - l.cy) < l.tall * 8 && Math.abs(o.cx - l.cx) < o.half + l.half + l.tall * 14);
+    if (beside || card) { const i = l.text.indexOf(lone[1], lone[0].length - lone[1].length - 2 < 0 ? 0 : lone[0].trimEnd().length - lone[1].length); patch(l, Math.max(0, i), Math.max(0, i) + 2); }
+  }
   return out;
+}
+
+// ── Several photos, and what is there already ───────────────────────────────────────
+
+export interface Found { draft: DetailDraft; /** "bank.number": nobody could confirm it. */ unsure: string[]; /** Which of the photos show it. */ shots: number[]; had?: Detail }
+const same = (a: string | undefined, b: string | undefined): boolean => !!a && !!b && bare(a) === bare(b);
+/** What the photos show, each thing once: front and back are one card, and what was kept before is filled up, not kept twice. */
+export function gathered(shots: Pick<PictureRead, "drafts" | "unsure">[], all: Detail[] = []): Found[] {
+  const out: Found[] = [];
+  shots.forEach((shot, n) => {
+    for (const draft of shot.drafts) {
+      const at = out.findIndex((f) => sameThing(f.draft, draft)), was = out[at], unsure = shot.unsure.filter((u) => u.startsWith(`${draft.kind}.`));
+      if (!was) { out.push({ draft, unsure, shots: [n] }); continue; }
+      const doubt = (list: string[], key: string) => list.includes(`${draft.kind}.${key}`);
+      // The certain one of two wins; the same in both photos is certain.
+      const better = Object.fromEntries(Object.entries(draft.fields).filter(([k, v]) => v && doubt(was.unsure, k) && !doubt(unsure, k)));
+      const both = joined({ ...was.draft, fields: { ...was.draft.fields, ...better } }, draft);
+      const open = Object.keys(both.fields).filter((k) => !same(was.draft.fields[k], draft.fields[k]) && (both.fields[k] === was.draft.fields[k] ? doubt(was.unsure, k) : doubt(unsure, k)));
+      out[at] = { draft: both, unsure: open.map((k) => `${draft.kind}.${k}`), shots: [...was.shots, n] };
+    }
+    // The back of a card has nothing that can be read as a card: it goes with the front.
+    if (!shot.drafts.length && shots.length > 1 && out.length) out[out.length - 1].shots.push(n);
+  });
+  return out.map((f) => {
+    // A date or a name half read is worth nothing: left empty, it does not stand in the way of the rest.
+    const fields = Object.fromEntries(Object.entries(f.draft.fields).filter(([k, v]) => { const at = DETAIL_FIELDS[f.draft.kind].find((x) => x.key === k); return !at || at.must || !fieldProblem(f.draft.kind, at, v); }));
+    return { ...f, draft: { ...f.draft, fields } };
+  }).map((f) => {
+    const key = SAME[f.draft.kind] ?? "number", had = all.find((d) => d.kind === f.draft.kind && same(d.fields[key], f.draft.fields[key]));
+    if (!had) return f;
+    const { id: _id, owner: _owner, photos: _photos, ...kept } = had;
+    return { ...f, had, draft: joined(kept, f.draft), unsure: f.unsure.filter((u) => !had.fields[u.split(".")[1]]) };
+  });
+}
+/** Everything it must have is there and certain: it can be kept without a question. */
+export function isSettled({ draft, unsure }: Pick<Found, "draft" | "unsure">): boolean {
+  return draft.kind !== "other" && "ok" in checkDetail(draft) && !DETAIL_FIELDS[draft.kind].some((f) => f.must && unsure.includes(`${draft.kind}.${f.key}`));
 }

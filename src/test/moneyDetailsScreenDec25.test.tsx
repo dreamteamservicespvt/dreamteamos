@@ -7,10 +7,10 @@ import type { TakenPhoto } from "@/services/readPicture";
  * full number needs somebody who has just shown who they are. The rules alone are in `moneyDetailsDec25`; the reader itself was measured with pictures.
  */
 const who = vi.hoisted(() => ({ uid: "boss" }));
-const taken = vi.hoisted(() => ({ next: null as unknown }));
+const taken = vi.hoisted(() => ({ next: null as unknown, queue: [] as unknown[] }));
 vi.mock("firebase/firestore", () => import("./memoryFirestore"));
 vi.mock("@/services/firebase", () => ({ default: {}, db: {}, auth: { get currentUser() { return { uid: who.uid, getIdToken: async () => "t" }; } } }));
-vi.mock("@/services/readPicture", () => ({ takePhoto: async () => taken.next, warmReader: () => undefined }));
+vi.mock("@/services/readPicture", () => ({ takePhoto: async () => (taken.queue.length ? taken.queue.shift() : taken.next), warmReader: () => undefined, warmReaderQuietly: () => undefined }));
 
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 URL.createObjectURL = () => "blob:x"; URL.revokeObjectURL = () => undefined;
@@ -36,11 +36,12 @@ const sure = (run: () => void) => { if (isSure) run(); else held = run; };
 const screen = (shut = false) => <Details uid={who.uid} locked={shut} shut={shut} sure={sure} onClose={() => undefined} />;
 const start = () => render(screen());
 const photo = (over: Partial<TakenPhoto> = {}): TakenPhoto => ({ drafts: [{ kind: "bank", title: "Union Bank 5277", extras: [], fields: { name: "RAVI KUMAR", number: "195145475277", ifsc: "UBIN0204056" } }], leftOut: [], unsure: [], photo: new Uint8Array([255, 216, 5, 6, 7]), covered: false, rows: "", failed: false, ...over });
-const pick = () => fireEvent.change(tid("photo-album"), { target: { files: [new File([new Uint8Array(4)], "p.jpg", { type: "image/jpeg" })] } });
+const aFile = () => new File([new Uint8Array(4)], "p.jpg", { type: "image/jpeg" });
+const pick = (n = 1) => fireEvent.change(tid("photo-album"), { target: { files: Array.from({ length: n }, aFile) } });
 const stored = () => [...mem.__all("money_details"), ...mem.__all("money_detail_photos")];
 
 beforeEach(async () => {
-  localStorage.clear(); mem.__reset(); held = null; isSure = true; who.uid = "boss"; taken.next = photo();
+  localStorage.clear(); mem.__reset(); held = null; isSure = true; who.uid = "boss"; taken.next = photo(); taken.queue = [];
   closePhotos(); await forgetDetailKeys();
   server.mockReset().mockImplementation(async (_: string, init: RequestInit) => new Response(JSON.stringify({ ok: true, key: KEYS[(JSON.parse(String(init.body)) as { of: string }).of] }), { status: 200 }));
   vi.stubGlobal("fetch", server);
@@ -50,16 +51,18 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 async function savedFromPhoto() {
-  start(); await come("way-album"); pick(); await come("detail-save");
-  tap("detail-save"); await come("detail-add");
+  const page = start(); await come("way-album"); pick(); await come("kept");
+  await waitFor(() => expect(mem.__all("money_details")).toHaveLength(1));
+  tap("kept-done"); await come("detail-add");
+  return page;
 }
 
 describe("a photo is kept with what stands in it", () => {
-  it("fills the form, saves both, and nothing readable reaches the database", async () => {
-    start(); await come("way-album"); pick(); await come("detail-save");
-    expect(value("field-number").replace(/\s/g, "")).toBe("195145475277");
-    expect(value("field-ifsc")).toBe("UBIN0204056");
-    tap("detail-save"); await come("detail-add");
+  it("fills everything in and keeps it by itself; nothing readable reaches the database", async () => {
+    start(); await come("way-album"); pick(); await come("kept");
+    expect(find("detail-save")).toBeNull();
+    expect(tid("kept-number").textContent?.replace(/\s/g, "")).toContain("195145475277"); expect(tid("kept-ifsc").textContent).toContain("UBIN0204056");
+    tap("kept-done"); await come("detail-add");
     await waitFor(() => expect(tiles()).toHaveLength(1));
     expect(mem.__all("money_details")).toHaveLength(1); expect(mem.__all("money_detail_photos")).toHaveLength(1);
     expect(JSON.stringify(stored())).not.toMatch(/195145475277|UBIN0204056|RAVI/);
@@ -78,10 +81,43 @@ describe("a photo is kept with what stands in it", () => {
     expect(find("form-photo") ?? find("photo-rub")).toBeTruthy();
   });
 
-  it("what could not be confirmed is pointed at", async () => {
+  it("a number that could not be confirmed is asked for and not kept until somebody looked", async () => {
     taken.next = photo({ unsure: ["bank.number"] });
     start(); await come("way-album"); pick(); await come("detail-save");
-    expect(document.body.textContent).toMatch(/check this/i);
+    expect(value("field-number").replace(/\s/g, "")).toBe("195145475277");
+    expect(document.body.textContent).toMatch(/check this/i); expect(stored()).toHaveLength(0);
+    tap("detail-save"); await waitFor(() => expect(stored()).toHaveLength(2));
+  });
+  it("a name that could not be confirmed is kept and marked; a tap on it goes there", async () => {
+    taken.next = photo({ unsure: ["bank.name"] });
+    start(); await come("way-album"); pick(); await come("kept");
+    expect(tid("kept-name").textContent).toMatch(/Check/); expect(tid("kept-number").textContent).not.toMatch(/Check/);
+    await waitFor(() => { tap("kept-name"); tid("field-name"); });
+    type("field-name", "RAVI KUMAR V"); tap("detail-save"); await come("kept");
+    await waitFor(() => expect(tid("kept-name").textContent).toMatch(/RAVI KUMAR V/)); expect(tid("kept-name").textContent).not.toMatch(/Check/);
+  });
+  it("Undo takes it away again, with its photo", async () => {
+    start(); await come("way-album"); pick(); await come("kept"); await waitFor(() => expect(stored()).toHaveLength(2));
+    await waitFor(() => { tap("kept-undo"); expect(stored()).toHaveLength(0); });
+    await come("way-album"); expect(find("kept")).toBeNull();
+  });
+  it("front and back in one go are one card with two photos", async () => {
+    const card = (fields: Record<string, string>) => photo({ drafts: [{ kind: "card", title: "HDFC Bank 1111", extras: [], fields }] });
+    taken.queue = [card({ number: "4111111111111111", bank: "HDFC Bank" }), card({ number: "4111111111111111", expiry: "08/29" })];
+    start(); await come("way-album"); pick(2); await come("kept");
+    await waitFor(() => expect(mem.__all("money_detail_photos")).toHaveLength(2)); expect(mem.__all("money_details")).toHaveLength(1);
+    expect(tid("kept-expiry").textContent).toContain("08/29");
+  });
+  it("the same passbook a second time is not kept twice", async () => {
+    await savedFromPhoto(); await waitFor(() => expect(tiles()).toHaveLength(1));
+    tap("detail-add"); await come("way-album"); pick(); await come("kept");
+    expect(tid("kept-saved").textContent).toMatch(/Filled up/); expect(mem.__all("money_details")).toHaveLength(1);
+  });
+  it("an identity paper is only one's own", async () => {
+    localStorage.setItem("dts.money.detailOwner", "company");
+    taken.next = photo({ drafts: [{ kind: "aadhaar", title: "Aadhaar Ravi", extras: [], fields: { number: "234567890124", name: "RAVI KUMAR" } }] });
+    start(); await come("way-album"); pick(); await come("kept");
+    await waitFor(() => expect(stored().map((d) => (d as unknown as { owner: string }).owner)).toEqual(["boss", "boss"]));
   });
 
   it("a detail deleted takes its photo along", async () => {
@@ -122,7 +158,7 @@ describe("a full number", () => {
 
 describe("the app is locked while something is open", () => {
   const lockAndOpen = (page: ReturnType<typeof start>) => { page.rerender(screen(true)); page.rerender(screen()); };
-  const one = async () => { const page = start(); await come("way-album"); pick(); await come("detail-save"); tap("detail-save"); await come("detail-add"); await waitFor(() => expect(tiles()).toHaveLength(1)); return page; };
+  const one = async () => { const page = await savedFromPhoto(); await waitFor(() => expect(tiles()).toHaveLength(1)); return page; };
   it("a photo is not there any more after the unlock", async () => {
     const page = await one(); openTile(/5277/); await come("photo-0"); tap("photo-0"); await come("photo-big");
     lockAndOpen(page);

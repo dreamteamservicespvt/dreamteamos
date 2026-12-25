@@ -3,8 +3,8 @@ paths:
   - "src/components/{money,profit}/**"
   - "src/money/**"
   - "src/pages/shared/{IncomeExpenses,Profit}.tsx"
-  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,moneyDetails,moneySeal,pictureDetails,pictureClean,bankStatement,sheetFile,appLock,faceLock,profitView,profitAnalytics}.ts"
-  - "src/utils/{nidhi*,tenglish,pcm,mouthShape,wakeWord}.ts"
+  - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,moneyDetails,moneySeal,textInPicture,pictureDetails,papers,bankStatement,sheetFile,appLock,faceLock,profitView,profitAnalytics}.ts"
+  - "src/utils/{nidhi*,tenglish,pcm,wakeWord}.ts"
   - "src/services/nidhi/**"
   - "src/services/{moneyBook,moneyAccounts,moneyAuto,moneyNews,moneyReceipt,moneyDetails,readPicture,statementFile,deploymentReload}.ts"
   - "src/hooks/{useMoneyRecords,useProfitRecords}.ts"
@@ -34,9 +34,9 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 | Rules (pure, tested) | `utils/moneyBook` (entries, categories, CSV) · `moneyAccounts` (accounts, the ONE ledger, balances) · `moneyCheck` (bank against app) · `bankStatement` + `sheetFile` (reading a statement) · `moneyRepeat` (usual bills) · `moneyHabits` (Add again) · `moneyReminders` · `moneyNews` (every notice's words) · `appLock`, `appPin`, `faceLock` · `moneyApp` (name, address, roles) · `profitAnalytics.computeProfit` + `profitView` |
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
-| Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` + `talkingFace` (how she speaks), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
+| Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `nidhiFeelings` (what her face shows), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
 | Tools and limits | rules `utils/moneyLimits`, `moneyCollect`, `moneyReport`, `moneyRepeat.billsAhead` · `services/moneySettings`, `hooks/useMoneySettings` · screens `components/money/tools/*` (`mt-*`) |
-| My details | rules `utils/moneyDetails`, `pictureDetails`, `pictureClean`, `moneySeal` · device `services/moneyDetails`, `readPicture` · screens `src/money/details/*` (`md-*`) · `src/money/sure` |
+| My details | rules `utils/moneyDetails`, `textInPicture` (from the reader's numbers to rows), `pictureDetails`, `papers` (which paper it is), `moneySeal` · device `services/moneyDetails`, `readPicture`, `pageReader` · screens `src/money/details/*` (`md-*`) · `src/money/sure` |
 | Bank message | rules `utils/bankMessage` · screens `components/money/MessageSheet` (`mm-*`), `tails` (which account ends in 1234, on this phone) |
 | Server | `api/money.ts` (who is told; two daily notices; the key of "My details") · `api/money-ai.ts` (Nidhi's keys and answers) |
 
@@ -170,8 +170,11 @@ finger / PIN, news on top of the phone like Instagram's.
 ### My details (2026-12-25, owner: "take a photo, take my bank details and cards out of it, keep them, copy them whenever I must give them")
 
 Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in DTS Money** (home page → My details, `?do=details`, or "bank details" said to Nidhi, who opens the screen and is told nothing of it).
-- **In:** a photo (camera or gallery), a paste, or typed. **A photo is read on the phone** (`readPicture`: Tesseract, `public/dts-money/read/1`, 2 MB, fetched at the first photo; the photo is read raw, then cleaned one or two ways; where the
-  readings differ, or nothing confirms a number, the field says "Check this"). **Never sent to Google or Cloudinary**; the free Gemini keys let Google use what they get. A UPI QR in the photo is read as such (where the browser can). The person looks at every field before Save.
+- **In: a photo, and nothing else to do** (2026-12-25, owner: "no manual work for me after I gave the photo"). One or several (front and back are put together); the kind is found by itself: bank account (passbook, cheque), ATM / credit card, UPI, PAN, Aadhaar,
+  passport, driving licence, voter card, GST, address. What is **certain** (`isSettled`: its number passes its own check, or two places agree) is **saved at once** and shown as "Saved", with Undo, Only me / Company, "Add the other side", and "Check" beside a line that was
+  hard to read. Only what has no certain number opens the form ("Check and save"). Also a paste, typing, and the **mic** beside the search ("give me the HDFC account number"): it finds, and what is said there goes to the phone's own speech typing, never to Nidhi.
+- **The reader is on the phone** (`services/pageReader`: PP-OCRv5 mobile, Apache-2.0, with `onnxruntime-web`, in a worker; `public/dts-money/read/2`, fetched at the first photo, worker cache `dts-money-read`). **Never sent to Google or Cloudinary**; the free Gemini keys let Google
+  use what they get. A UPI QR in the photo is read as such (where the browser can). `/assets/ort-wasm*` (12 MB) is left to the browser's own store, so a new version of the app does not fetch it again.
 - **The photo is kept with it** (at most 4, made small), a CVV in it covered first; `RubOut`: anything can be rubbed out by finger, and that picture is the one kept.
 - **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out").
 - **Out:** a tap copies a line, "Copy all" and Share give a ready text (never a card's number), a UPI QR with an amount (`upi://pay`). The most used stand first. A secret leaves the clipboard after 60 s only while the app stayed in front: a page may
@@ -181,7 +184,7 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **Company or Only me** (`owner` = `company` or the uid). Moved from one to the other it is written anew under the other key: an owner never changes (rules).
 - **Sealed on the device** (`moneySeal`, AES-GCM 256) before Firestore. The keys are the server's (`money_vault_keys`, no rule lets a browser in), handed out by `api/money` `{action:"key"}`; on the phone the key cannot be taken out again, works
   without internet, and goes at every way of being signed out, also from elsewhere (`MoneyApp.shutDetails`). A new phone: sign in. A lost one: change the DTS password. **Limit: somebody with the server's own access has key and data both.** Never delete or change a doc of `money_vault_keys`: everything sealed with it is lost.
-- Measured on 30 made-up photos: card numbers 12 of 12, IFSC 11 of 12, account numbers 11 of 12, PAN 5 of 6; no wrong value without "Check this"; about 2 to 3 s on a laptop. **Not tried:** real passbooks, cards with raised letters, a real phone.
+- Measured on 40 hard made-up photos (shadow, tilt, blur): 120 lines, 117 right, 2 of them asked about all the same, none wrong without a word. 6 to 15 s in Chromium and 20 to 30 s in WebKit on a laptop that was busy. **Not tried:** real passbooks, cards with raised letters, a real phone.
 
 ### The bank's message becomes an entry (2026-12-25, owner's plan part 3)
 
@@ -207,7 +210,9 @@ Tiles under the accounts, in both apps (My details only in DTS Money); each open
 
 ### Sounds, touch and small rewards (2026-12-25, owner: "sound effects and satisfying")
 
-- **Sounds and trembles** (`components/money/feel.ts`, `sounds/*.mp3`, 3 to 17 KB each): spent, came in, moved, undone, went wrong, unlocked, and a bell when the bank and the app agree. **Only in DTS Money** (`soundsHere`, called by `MoneyApp`), started by a tap,
+- **Sounds and trembles** (`components/money/feel.ts`, `sounds/*.mp3`, 2 to 14 KB each): spent, came in, moved, undone, went wrong, unlocked, the first entry that goes on with a row of days, and the big one when the bank and the app agree. Made anew on 2026-12-25 in the spirit of
+  Duolingo (owner; the stamp, coins and bell before were not liked): soft notes of a real marimba and glockenspiel (VSCO 2 CE, CC0) with a drop of water, all in C major, none above about 4 kHz. Entries one after another climb a note each (`stepOf`, within 45 s). The hand feels the
+  same notes ("du-dum"): `TREMBLE` follows them in time, so a new sound needs its new tremble. Never copy an app's own sounds. The recipe is outside the repo: `D:/all/nidhi-assets/sounds/make.py`. **Only in DTS Money** (`soundsHere`, called by `MoneyApp`), started by a tap,
   never over Nidhi's voice or an open microphone; Settings → "Sounds and touch" has a switch for each (kept on the phone). `screen.buzz` obeys the second one. An iPhone gives a web page no trembling: that switch is not shown there.
 - **Written down, N days in a row** (`utils/moneyStreak`, `WrittenDown`): from two days on, with the last seven days as dots; entries typed by hand only; a Sunday without one neither breaks nor counts. It never scolds.
 - A tile's figure rolls when an entry changed it (`AccountTiles`, `data-moved`); a check that agrees to the paisa throws a little paper (`CheckSheet.Tick`). All of it `transform` / `opacity`, none with reduced motion.
@@ -250,8 +255,8 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
    sets `<html data-talk>`, `useAppLock` reads it).
 8. The talk of today and entries not saved yet are kept on this phone, per person, and are there again after the app was closed; signing out forgets them
    (`forgetNidhi`), after asking when a recording has not gone up yet.
-9. Her films, hellos and recorded lines are `public/dts-money/nidhi/1/…`; phones keep them for ever (worker cache `dts-money-nidhi`), so changed ones get folder
-   `2`. The words in `lines.ts` are the words of the recordings. With data saving or reduced motion she is a photo.
+9. Her photo, hellos and recorded lines are `public/dts-money/nidhi/1/…`, her expressions `public/dts-money/feel/1/<id>.mp4`; phones keep them for ever (worker caches `dts-money-nidhi`, `dts-money-feel`), so changed ones get a new
+   folder number. The words in `lines.ts` are the words of the recordings. With data saving or reduced motion she is a photo.
 10. Her room, her talk and her films are parts of their own, fetched after the page is drawn (`useNidhi` → `engine`). What understands a plain line without internet
    (`nidhiDrafts`, `nidhiLookup`, `tenglish`) is in the page's own file, about 30 KB zipped; `nidhiAtHand` brings it in. Nothing more of hers may join it.
 11. Everything saved and nothing more asked, her room closes by itself (`allDone` → `onOver`); the page then says what was saved there, with its Undo
@@ -264,15 +269,11 @@ apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic
 14. What a picture says is not what the person says: told of it aloud, she takes nothing back, drops nothing, notes no reminder and saves nothing until they speak
    (`Nidhi.unheard`). An entry made with one tap goes out by its category when its words may be a name (`SavedLine.heard`).
 
-15. **While her voice is heard her whole face speaks (2026-12-24, owner: "the lip-sync is not natural").** Lips drawn on a face that stands still never look alive. `Face.Talk` + `talk.ts` cover the films
-   with 423 real pictures of her speaking: `mouthShape` reads out of the sound how far open and how wide the mouth is, `talkingFace.way` finds the stretches of pictures whose mouth does that while head, eyes and
-   lids go on from where they were, the mesh of her face bends one stretch into the next and makes up what is missing. Every voice goes this way (talk, welcome, recorded lines: `Levels.voice` says the
-   second that is heard and the shapes still to come). It is chosen by the measured mouth, **never by the films' own sound: that is not in time with their lips** (r = 0.4). No blink within 66 pictures of the last.
-   Pack `public/dts-money/talk/1` (11.7 MB; worker cache `dts-money-talk`; a changed one gets folder `2`; not within `nidhi/`, where a new folder number throws the films away). Not fetched with data
-   saving or reduced motion. A change of it is judged in MOTION, with sound, before it goes out.
-   **Until the pack is there** (2026-12-23) `lips.ts` draws her mouth and chin over the film (WebGL): 21 pictures of her own
-   mouth cut out of those films (`lips.webp`; `lips.json`: the points of each and where her face is in every frame of every film). A new film needs its frames in
-   `lips.json` too, and both files a new folder. Without WebGL she is seen as before. No looping "talking" film may stand for speech again.
+15. **Her face answers, her mouth does not go with her voice (2026-12-25, owner: "a mouth that just moves is not good to look at").** Two tries at lip-sync (23 and 24 December) were not natural enough; all of that code and its 17 MB are gone (the worker takes them off the phones too).
+   **Do not bring a talking mouth back.** She shows one of `FEELINGS` (78 in ten families, `utils/nidhiFeelings`): the `Director` chooses by what was said ("petrol 500" → nods, "tea 20, auto 150" → counts on her fingers, "poyindi" → ayyo, "client nunchi vachindi" → glad), by what happened
+   (saved, a question, a mistake) and by what she does now (listens, thinks, tells), never the same one twice in a row. Each is a short silent film that begins and ends in the same rest pose, so any can follow any; two `<video>` melt into each other (`Face.tsx`).
+   `films.ts` `FILMED` is the list of those that exist: a new film = its file + its id there (a test compares the two); one that is not filmed yet is simply not chosen. A browser that plays no film out of its memory gets them by address (`filmRefused`; seen in Playwright's WebKit).
+   How they are made and cut to the rest pose: `D:/all/nidhi-assets/expressions` (`look.py`, `cut.py`). Every new one is looked at enlarged, eyes, mouth and hands, before it goes in. With data saving or reduced motion she is the photo.
 16. **Charts** (`charts.tsx`, in the answer's card): pie, bars, days or months, an account's balance as a line; what suits stands first, a tap shows another way, a slice or a day says its own
    figure. `look_up` has `chart` for "show me a pie"; Google gets no more figures for it than before. "Pie chart chupinchu" is understood without her too.
 17. **Her name and "Hey <name>"** (`herName`, `HeyRows` in the room's menu, `services/nidhi/wake`, `utils/wakeWord`; the hearing rewritten 2026-12-24): any name of 2 to 14 letters (cleaned again on
@@ -364,4 +365,4 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyLimitsDec25`, `moneyToolsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
-  and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.
+  and line they share; `nidhiFeelingsDec25`, `nidhiChartsDec23`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.

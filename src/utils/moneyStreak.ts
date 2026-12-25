@@ -15,6 +15,13 @@ const isSunday = (date: string): boolean => new Date(`${date}T12:00:00`).getDay(
 /** Nobody reads further back than this. */
 const MOST = 400;
 
+/** This entry is the first one of today, and the days before it make a row with it: the moment to be glad about. */
+export const keepsTheRow = (lines: Pick<LedgerLine, "date" | "entry" | "transfer">[], date: string, today: string): boolean => {
+  if (date !== today) return false;
+  const { days, week } = writtenStreak(lines, today);
+  return days > 0 && week[6].state === "open";
+};
+
 export function writtenStreak(lines: Pick<LedgerLine, "date" | "entry" | "transfer">[], today: string): Streak {
   const written = new Set(lines.filter((l) => l.entry || l.transfer).map((l) => l.date));
   const stateOf = (date: string): WrittenDay["state"] => (written.has(date) ? "written" : date === today ? "open" : isSunday(date) ? "rest" : "none");

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  asPhone, bankOfIfsc, byUse, cardBrand, checkDetail, detailLine, detailRows, findDetails, isCardNumber, isGstin, masked, neverKept, readDetails, readUpiLink, toDetail, upiLink, usualTitle, wholeText,
+  asPhone, bankOfIfsc, byUse, cardBrand, checkDetail, DETAIL_FIELDS, DETAIL_KINDS, detailLine, detailRows, findDetails, isCardNumber, isGstin, isIdentity, MAIN_FIELD, masked, neverKept, readDetails, readUpiLink, spokenSearch, toDetail, upiLink, usualTitle, wholeText,
   type Detail, type DetailDraft,
 } from "@/utils/moneyDetails";
 import { seal, toKey, unseal } from "@/utils/moneySeal";
-import { mendRow, readPicture, rowsOf, secretBoxes } from "@/utils/pictureDetails";
-import { cleanGray } from "@/utils/pictureClean";
+import { isAadhaar, passportCheck } from "@/utils/papers";
+import { gathered, isSettled, mendRow, readPicture, secretPatches } from "@/utils/pictureDetails";
+import type { ReadLine } from "@/utils/textInPicture";
 import { asksDetails } from "@/utils/nidhiAtHand";
 
 // Made-up numbers: 4111… and 5555… are the card companies' own test numbers.
@@ -121,28 +122,72 @@ describe("the seal", () => {
 });
 
 describe("read out of a photo", () => {
-  const w = (text: string, x0: number, y0: number, wide = 60, tall = 20) => ({ text, x0, y0, x1: x0 + wide, y1: y0 + tall });
-  it("words far apart on one line are one row, also in a photo that leans", () => {
-    expect(rowsOf([w("5277", 500, 3), w("A/c", 0, 0), w("No", 70, 1), w("IFSC", 0, 40)])).toEqual(["A/c No 5277", "IFSC"]);
-    expect(rowsOf([w("A/c", 0, 0), w("5277", 500, 50), w("IFSC", 0, 40), w("UBIN", 500, 90)], 0.1)).toEqual(["A/c 5277", "IFSC UBIN"]);
+  // A line as the reader gives it: where it stands, and how sure it was of each letter.
+  const at = (text: string, x: number, y: number, sure = 0.98, tall = 10): ReadLine => ({ text, cx: x + text.length * tall / 2, cy: y, ux: 1, uy: 0, half: text.length * tall / 2, tall, sure, least: sure, at: [...text].map((_, i) => (i + 0.5) / text.length), each: [...text].map(() => sure) });
+  const passbook = (number = 0.98) => [at("Union Bank of India", 0, 20), at("Name", 0, 80), at("RAVI KUMAR VARMA", 300, 80), at("Account No", 0, 120), at("195145475277", 300, 120, number), at("IFSC", 0, 160), at("UBIN0204056", 300, 160)];
+  it("a passbook: label and value far apart, all of it certain, so it is kept without a question", () => {
+    const r = readPicture(passbook()), [f] = gathered([r]);
+    expect(f.draft).toMatchObject({ kind: "bank", fields: { number: "195145475277", ifsc: "UBIN0204056", name: "RAVI KUMAR VARMA" } });
+    expect(f.unsure).toEqual([]); expect(isSettled(f)).toBe(true);
   });
-  it("puts labels right and never a number", () => { expect(mendRow("[Alc No. 1951O5")).toBe("A/c No. 1951O5"); expect(mendRow("IFSC Gode SBIN O 001234")).toBe("IFSC Code SBIN0001234"); });
-  it("readings that differ are marked, a card's check digit needs no second one", () => {
-    const bank = (n: string) => [`A/c No: ${n}`, "IFSC: UBIN0204056"];
-    const r = readPicture([bank("195145475277"), bank("195145475277"), bank("195145475217")]);
-    expect(r.drafts[0].fields.number).toBe("195145475277"); expect(r.unsure).toEqual(["bank.number"]);
-    const c = readPicture([["4111 1111 1111 1111", "VALID THRU 08/29"], ["4111 1111 1111 1711", "VALID THRU 08/29"]]);
-    expect(c.drafts.find((d) => d.kind === "card")!.fields.number.replace(/\s/g, "")).toBe("4111111111111111"); expect(c.unsure).not.toContain("card.number");
+  it("a number that was not read well is pointed at, and never kept by itself", () => {
+    const [f] = gathered([readPicture(passbook(0.62))]);
+    expect(f.unsure).toContain("bank.number"); expect(isSettled(f)).toBe(false);
   });
-  it("finds where a CVV stands, and covers no other number", () => {
-    expect(secretBoxes([w("CVV", 0, 0, 40), w("123", 60, 0, 40), w("4111", 0, 200), w("08/29", 300, 0)]).map((b) => b.text)).toEqual(["123"]);
-    expect(secretBoxes([w("Branch", 0, 0), w("533", 70, 0)])).toEqual([]);
+  it("a number too blurred to read is left empty: better nothing than a guess", () => {
+    const [f] = gathered([readPicture(passbook(0.4))]);
+    expect(f.draft.fields.number).toBeUndefined(); expect(isSettled(f)).toBe(false);
   });
-  it("cleaning turns light letters on a dark card into dark on white", () => {
-    const g = new Uint8Array(40 * 40).fill(40); for (let y = 18; y < 22; y++) for (let x = 5; x < 35; x++) g[y * 40 + x] = 230;
-    const out = cleanGray(g, 40, 40, true);
-    expect(out[20 * 40 + 20]).toBeLessThan(60); expect(out[2 * 40 + 2]).toBeGreaterThan(200);
+  it("a second photo makes certain what the first left open, and nothing is there twice", () => {
+    const all = gathered([readPicture(passbook(0.62)), readPicture(passbook(0.62))]);
+    expect(all).toHaveLength(1); expect(all[0].shots).toEqual([0, 1]); expect(all[0].unsure).toEqual([]); expect(isSettled(all[0])).toBe(true);
   });
+  it("two different accounts stay two", () => {
+    const two = passbook(); two[4] = at("195145479999", 300, 120);
+    expect(gathered([readPicture(passbook()), readPicture(two)])).toHaveLength(2);
+  });
+  it("the back of a card goes with its front, and its CVV is covered", () => {
+    const front = [at("HDFC BANK", 0, 20), at("4111 1111 1111 1111", 0, 120, 0.98, 14), at("VALID THRU 08/29", 0, 160), at("RAVI KUMAR", 0, 200)], back = [at("AUTHORISED SIGNATURE", 0, 20), at("123", 500, 60)];
+    const all = gathered([readPicture(front), readPicture(back)]);
+    expect(all).toHaveLength(1); expect(all[0].draft.fields.number).toBe("4111111111111111"); expect(all[0].shots).toEqual([0, 1]);
+    expect(secretPatches(back)).toHaveLength(1); expect(secretPatches(front)).toHaveLength(0);
+    expect(JSON.stringify(all)).not.toMatch(/\b123\b/);
+  });
+  it("what is kept already is filled up and not kept twice; what a person wrote stays", () => {
+    const had = { id: "a", owner: "company", photos: ["p"], kind: "bank" as const, title: "Shop account", extras: [], fields: { number: "195145475277", ifsc: "UBIN0204056", name: "Ravi" } };
+    const [f] = gathered([readPicture(passbook())], [had]);
+    expect(f.had?.id).toBe("a"); expect(f.draft.title).toBe("Shop account"); expect(f.draft.fields.name).toBe("Ravi"); expect(f.draft.fields.bank).toMatch(/Union Bank/);
+  });
+  it("puts labels right and never a number", () => { expect(mendRow("IFSC Gode SBIN O 001234")).toBe("IFSC Code SBIN0001234"); });
+  it("a branch code or a lone year is not taken for a CVV", () => { expect(secretPatches([at("Branch 533", 0, 0), at("533", 400, 0)])).toEqual([]); });
+});
+
+describe("the papers", () => {
+  const aadhaar = (d: string) => ["Government of India", "Ravi Kumar Varma", "DOB: 25/08/1990", "MALE", d];
+  it("Aadhaar: only a number whose check digit is right", () => {
+    expect(isAadhaar("234567890124")).toBe(true); expect(isAadhaar("234567890123")).toBe(false); expect(isAadhaar("123456789012")).toBe(false);
+    expect(readDetails(aadhaar("2345 6789 0124").join("\n")).drafts[0]).toMatchObject({ kind: "aadhaar", fields: { number: "234567890124", dob: "25/08/1990", gender: "Male" } });
+  });
+  it("passport: the check digits of its two coded lines", () => { expect(passportCheck("L898902C3")).toBe("6"); expect(passportCheck("L898902C<")).toBe("3"); expect(passportCheck("690806")).toBe("1"); });
+  it("identity papers are only one's own unless they say otherwise", () => { for (const k of ["pan", "aadhaar", "passport", "licence", "voter"] as const) expect(isIdentity(k), k).toBe(true); expect(isIdentity("bank")).toBe(false); });
+  it("the customer ID never goes out with the rest", () => {
+    const text = wholeText({ kind: "bank", title: "x", extras: [], fields: { number: "195145475277", ifsc: "UBIN0204056", cif: "84039097252" } });
+    expect(text).toContain("195145475277"); expect(text).not.toContain("84039097252");
+  });
+  it("every kind has its look and its fields", () => { for (const k of DETAIL_KINDS) { expect(DETAIL_FIELDS[k.key], k.key).toBeDefined(); expect(MAIN_FIELD[k.key], k.key).toBeDefined(); } });
+});
+
+describe("asked for by voice", () => {
+  const all = [
+    { kind: "bank" as const, title: "State Bank of India 5277", extras: [], fields: { bank: "State Bank of India", number: "195145475277", ifsc: "SBIN0001234" } },
+    { kind: "card" as const, title: "HDFC Bank debit card 1111", extras: [], fields: { bank: "HDFC Bank", number: "4111111111111111", type: "Debit (ATM)" } },
+    { kind: "pan" as const, title: "PAN Ravi", extras: [], fields: { pan: "ABCPV1234F", name: "Ravi" } },
+  ];
+  it("the words around it fall away, and one is left", () => {
+    for (const [said, want] of [["my SBI account number", 0], ["show my ATM card", 1], ["naa PAN number kavali", 2], ["HDFC debit card", 1]] as const)
+      expect(findDetails(all, spokenSearch(said)).map((d) => all.indexOf(d)), said).toEqual([want]);
+  });
+  it("only filler words look for nothing", () => { expect(spokenSearch("show my details")).toBe(""); });
 });
 
 describe("asked of Nidhi", () => {

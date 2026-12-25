@@ -39,7 +39,6 @@ describe("her recorded lines", () => {
     await lets("lock"); await a;
     expect(heard()).toEqual(["news"]);
     expect(mod.lineNow()).toBe("news");
-    expect(mod.sayLevels()).toEqual({ me: 0, her: 0.4 });
   });
   it("stay unsaid where the phone gives no sound yet, and nobody waits for them", async () => {
     phone.state = "suspended";

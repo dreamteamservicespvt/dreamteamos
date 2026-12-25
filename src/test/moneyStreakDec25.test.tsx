@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import WrittenDown from "@/components/money/WrittenDown";
 import type { LedgerLine } from "@/utils/moneyAccounts";
-import { writtenStreak } from "@/utils/moneyStreak";
+import { keepsTheRow, writtenStreak } from "@/utils/moneyStreak";
 
 /** 2026-12-25 is a Friday, the 20th a Sunday. */
 const FRIDAY = "2026-12-25";
@@ -17,6 +17,13 @@ describe("written down, days in a row (2026-12-25)", () => {
     const { days, week } = writtenStreak(hand("2026-12-23", "2026-12-24"), FRIDAY);
     expect(days).toBe(2);
     expect(week.map((d) => d.state)).toEqual(["none", "rest", "none", "none", "written", "written", "open"]);
+  });
+  it("the first entry of today that goes on with the row is a moment of its own; a second one, or one for another day, is not", () => {
+    const before = hand("2026-12-23", "2026-12-24");
+    expect(keepsTheRow(before, FRIDAY, FRIDAY)).toBe(true);
+    expect(keepsTheRow([...before, ...hand(FRIDAY)], FRIDAY, FRIDAY)).toBe(false);
+    expect(keepsTheRow(before, "2026-12-24", FRIDAY)).toBe(false);
+    expect(keepsTheRow([], FRIDAY, FRIDAY)).toBe(false);
   });
   it("a Sunday without an entry neither breaks nor counts; one with an entry counts", () => {
     expect(writtenStreak(hand("2026-12-19", "2026-12-21"), "2026-12-21").days).toBe(2);

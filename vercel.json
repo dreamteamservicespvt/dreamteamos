@@ -27,7 +27,7 @@
       ]
     },
     {
-      "source": "/dts-money/talk/(.*)",
+      "source": "/dts-money/feel/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]

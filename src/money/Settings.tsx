@@ -101,11 +101,11 @@ const Block = ({ title, tip, children }: { title: string; tip?: React.ReactNode;
 function SenseBlock() {
   const [sounds, setSounds] = useState(() => hasSense("sounds")), [trembles, setTrembles] = useState(() => hasSense("trembles"));
   const sound = (on: boolean) => { setSense("sounds", on); setSounds(on); if (on) { readyFeel("came"); feel("came"); } };
-  const tremble = (on: boolean) => { setSense("trembles", on); setTrembles(on); if (on) try { navigator.vibrate([14, 45, 20]); } catch { /* not allowed here */ } };
+  const tremble = (on: boolean) => { setSense("trembles", on); setTrembles(on); if (on) try { navigator.vibrate([16, 94, 20, 90, 44]); } catch { /* not allowed here */ } };
   return (
     <Block title="Sounds and touch">
       <div className="mn-group">
-        <label className="mn-field is-tall"><span>Sounds<small>When an entry is saved, or the bank agrees</small></span>
+        <label className="mn-field is-tall"><span>Sounds<small>Soft notes when something is done</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={sounds} onChange={(e) => sound(e.target.checked)} data-test="sense-sounds" /></label>
         {canTremble() && <label className="mn-field is-tall"><span>Vibration<small>A short tap of the phone when it is done</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={trembles} onChange={(e) => tremble(e.target.checked)} data-test="sense-trembles" /></label>}

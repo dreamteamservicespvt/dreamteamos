@@ -9,7 +9,7 @@ import { useHerName } from "@/components/money/nidhi/herName";
 import RoomMenu from "@/components/money/nidhi/RoomMenu";
 import Wave from "@/components/money/nidhi/Wave";
 import { AnswerCard, DraftCard, DroppedCard, SavedCard, type CardBook } from "@/components/money/nidhi/cards";
-import { isQuiet, lineNow, sayLevels, setQuiet, watchSay } from "@/components/money/nidhi/say";
+import { isQuiet, lineNow, setQuiet, watchSay } from "@/components/money/nidhi/say";
 import type { NidhiRoomState } from "@/components/money/nidhi/useNidhi";
 import { CategoryTile } from "@/components/money/parts";
 import { usePull } from "@/components/money/pull";
@@ -179,7 +179,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                 transition={{ type: "spring", bounce: 0, duration: desktop ? 0.34 : 0.44 }} {...pull.sheet}>
                 <Dialog.Title className="mn-sr">{her}</Dialog.Title>
                 {/* Her hello is made with both hands: it needs her whole picture. */}
-                <div className="nd-stage"><Face mood={trying ? "talk" : s.mood === "hello" && !empty ? "lively" : s.mood} levels={trying ? sayLevels : levels} /></div>
+                <div className="nd-stage"><Face mood={trying ? "talk" : s.mood === "hello" && !empty ? "lively" : s.mood} seen={s} /></div>
                 <div className="nd-in">
                   <div className="nd-gap" {...pull.hold} />
 

@@ -3,19 +3,35 @@ import came from "./sounds/came.mp3?url";
 import moved from "./sounds/moved.mp3?url";
 import open from "./sounds/open.mp3?url";
 import paid from "./sounds/paid.mp3?url";
+import streak from "./sounds/streak.mp3?url";
 import undone from "./sounds/undone.mp3?url";
 import wrong from "./sounds/wrong.mp3?url";
 
 /**
- * ── What a thing done sounds and feels like (2026-12-25, owner: "sound effects, satisfying") ──
+ * ── What a thing done sounds and feels like (2026-12-25, owner: "like Duolingo: smooth, satisfying, bubbles, a du-dum in the hand, never disturbing") ──
  *
- * Short, quiet takes of real recordings (public domain, made with earshot; free for any use, no credit): a rubber stamp for an expense, coins for an income, paper sliding
- * over a desk for a transfer, a desk bell when the bank agrees. Each comes with a tremble of its own (Android; an iPhone has none for web apps).
+ * A stamp, coins and a desk bell came first and were not liked: noises, each from another room. Now it is one small instrument: real marimba notes (VSCO 2 CE, public
+ * domain) with a real drop of water on them, everything in C major, soft at the top. Up is good, down is not. A thing done is two bubbles going up, money that came is
+ * four, a bank that agrees is a little tune; a mistake sinks and never scolds. The hand feels the same notes at the same moments (Android; an iPhone has no
+ * tremble for web apps).
  * Only the DTS Money app sounds (`soundsHere`); the page inside DTS-OS, open in an office, stays silent. Never over Nidhi's talk or an open microphone.
  */
-export type Feel = "paid" | "came" | "moved" | "undone" | "agrees" | "wrong" | "open";
-const FILES: Record<Feel, string> = { agrees, came, moved, open, paid, undone, wrong };
-const TREMBLE: Record<Feel, number[]> = { paid: [14], came: [10, 45, 18], moved: [10, 35, 10], undone: [8], agrees: [12, 60, 12, 60, 36], wrong: [28, 60, 28], open: [12] };
+export type Feel = "paid" | "came" | "moved" | "undone" | "agrees" | "wrong" | "open" | "streak";
+const FILES: Record<Feel, string> = { agrees, came, moved, open, paid, streak, undone, wrong };
+/** On, off, on …, in ms: each "on" begins with its note (the notes of `paid` are at 0 and 95 ms, those of `came` at 0, 80, 160 and 255). The last is the longest: du-dum. */
+const TREMBLE: Record<Feel, number[]> = {
+  open: [16], paid: [16, 79, 28], came: [12, 68, 14, 66, 16, 79, 36], moved: [16, 104, 20], undone: [18, 82, 12], wrong: [26, 114, 42],
+  streak: [16, 94, 20, 90, 44], agrees: [12, 63, 12, 63, 14, 61, 20, 215, 60, 140, 22, 70, 48],
+};
+/** Several things done one after another climb, a step each, as when somebody is getting on well. After a pause it begins low again. */
+const STEPS = [0, 2, 4, 5, 7], CLIMBS: ReadonlySet<Feel> = new Set<Feel>(["paid", "came", "moved"]), ON_MS = 45_000;
+let climbed = 0, last = -Infinity;
+const stepOf = (f: Feel, at: number): number => {
+  if (!CLIMBS.has(f)) { if (f === "wrong" || f === "undone") climbed = 0; return 0; }
+  climbed = at - last < ON_MS ? Math.min(climbed + 1, STEPS.length - 1) : 0;
+  last = at;
+  return STEPS[climbed];
+};
 /** Quiet: it lies under a voice in the room, not over it. */
 const LOUD = 0.5;
 /** The loudspeaker is let go so long after the last one. */
@@ -58,15 +74,16 @@ export function readyFeel(...soon: Feel[]): void {
 
 /** Something was done. A sound that would come late does not come at all. */
 export function feel(f: Feel): void {
-  if (hasSense("trembles")) try { navigator.vibrate?.(TREMBLE[f]); } catch { /* not allowed here */ }
+  const at = performance.now(), rate = 2 ** (stepOf(f, at) / 12);
+  if (hasSense("trembles")) try { navigator.vibrate?.(TREMBLE[f].map((ms) => Math.round(ms / rate))); } catch { /* not allowed here */ }
   if (!here || !hasSense("sounds") || document.documentElement.dataset.talk !== undefined || document.hidden) return;
   readyFeel(f);
-  const made = context, at = performance.now();
+  const made = context;
   if (!made) return;
   void Promise.all([load(made, f), made.state === "running" ? undefined : made.resume()]).then(([sound]) => {
     if (!sound || made.state !== "running" || performance.now() - at > 700) return;
     const source = made.createBufferSource(), level = made.createGain();
-    source.buffer = sound; level.gain.value = LOUD;
+    source.buffer = sound; level.gain.value = LOUD; source.playbackRate.value = rate;
     source.connect(level).connect(made.destination);
     source.start();
     rest();

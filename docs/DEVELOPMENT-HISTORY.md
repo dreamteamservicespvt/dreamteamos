@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night) — DTS Money: Nidhi answers with her face, a photo fills in everything, new sounds
+
+Three wishes after the owner's try. **Her face:** the moving mouth went (23 and 24 December both tried lip-sync; the owner: not good to look at). In its place short silent films, one expression each, chosen by what was said, what happened and what she does; 78 are described, 32 are filmed and live, the other 46 wait
+for video credits (29 December) and need only their file and their id in `FILMED`. Made in Google Vids from her one photo, cut from rest pose to rest pose, scale, place and light matched to it (up to 41 away before, 4 to 12 after), each looked at enlarged. Found in the iPhone engine: it plays no film out of a `blob:`
+address, so she stood still; such a browser gets them by their address now. **My details:** the old reader (Tesseract) missed too much; PP-OCRv5 on the phone took its place, the paper's kind is found by itself (Aadhaar, passport, licence, voter card, RC are new), and what is certain is saved without a tap, with Undo; a mic finds a detail.
+**Sounds:** the stamp, coins and bell were not satisfying; soft marimba notes with a drop of water, climbing when entries follow each other, and a tremble that follows the notes. Duolingo's own engineers have written nothing usable about their sounds; what was found is second-hand, so the spirit is taken and no sound.
+Files: `nidhiFeelings`, `films`, `Face`, `NidhiRoom`, `Welcome`, `textInPicture`, `papers`, `pictureDetails`, `moneyDetails`, `pageReader`, `readPicture`, `details/*`, `feel`, `sounds/`, `moneyStreak`, `money-sw.js`, `vercel.json`; gone: `lips`, `talk`, `mouthShape`, `talkingFace`, `pictureClean`, 17 MB of pictures; `onnxruntime-web` for `tesseract.js`.
+Tests: `nidhiFeelingsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyWorkerDec23`; 40 made-up photos (117 of 120 lines right, none wrong without a word); the built app in Chromium (360, 390, 412) and WebKit (390, 430), light and dark.
+Not tried: a real phone, real papers, real logins; the sounds were measured, not heard.
+
 ## 2026-12-25 (evening, 2) — DTS Money: tools, limits, notices with buttons
 
 Parts 6 and 7, the last of the round "Complete all". Four tiles under the accounts (My details, Coming up, Budget, Collect), the period as a one-page PDF, search through the whole book; limits that tell (budget 80 / 100 %, an account that runs low, a large expense); Sunday's week in one notice, "Paid, add it" and

@@ -6,7 +6,7 @@
  * It keeps the page together with the exact files that page asks for, read from the page itself, so nothing here changes with a deployment.
  * With internet the server's page always wins; a kept one only fills in when there is none, or when it is too slow.
  */
-const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts", NIDHI = "dts-money-nidhi", FACE = "dts-money-face", HEY = "dts-money-hey", TALK = "dts-money-talk";
+const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts", NIDHI = "dts-money-nidhi", FACE = "dts-money-face", HEY = "dts-money-hey", FEEL = "dts-money-feel", READ = "dts-money-read";
 const PAGE = "/money", PICTURE = "/money/shared-picture", TEXT = "/money/shared-text", PAID = "/money/paid-bill";
 /** Longer than this for the page, and the kept one opens; the new one is ready for the next time. */
 const PATIENCE = 2500;
@@ -20,7 +20,13 @@ self.addEventListener("install", (event) => {
   // Never a reason not to install: without it the app still works, only not offline yet.
   event.waitUntil(fetch(PAGE, { cache: "no-store" }).then(keepPage).catch(() => undefined));
 });
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (event) => event.waitUntil(Promise.all([self.clients.claim(), withoutMouth().catch(() => undefined)])));
+/** Until 2026-12-25 her mouth went with her voice: the pictures and films of that (17 MB) are not needed on any phone any more. */
+async function withoutMouth() {
+  await caches.delete("dts-money-talk");
+  const cache = await caches.open(NIDHI);
+  await Promise.all((await cache.keys()).map((r) => (/\/nidhi\/1\/(\w+\.mp4|lips\.\w+)$/.test(new URL(r.url).pathname) ? cache.delete(r) : undefined)));
+}
 
 // ── Opening without internet ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -80,7 +86,12 @@ self.addEventListener("fetch", (event) => {
   if (here && /^\/dts-money\/nidhi\//.test(url.pathname)) return event.respondWith(openSet(request, NIDHI));
   if (here && /^\/dts-money\/face\//.test(url.pathname)) return event.respondWith(openSet(request, FACE));
   if (here && /^\/dts-money\/hey\//.test(url.pathname)) return event.respondWith(openSet(request, HEY));
-  if (here && /^\/dts-money\/talk\//.test(url.pathname)) return event.respondWith(openSet(request, TALK));
+  // A browser that plays her films by their address asks for them in pieces, and the store has only whole ones: the network and the browser's own store answer.
+  if (here && /^\/dts-money\/feel\//.test(url.pathname) && request.headers?.has?.("range")) return undefined;
+  if (here && /^\/dts-money\/feel\//.test(url.pathname)) return event.respondWith(openSet(request, FEEL));
+  if (here && /^\/dts-money\/read\//.test(url.pathname)) return event.respondWith(openSet(request, READ));
+  // 12 MB that every version of the app shares: the browser's own store keeps it, and it does not go when the page's files change.
+  if (here && /^\/assets\/ort-wasm/.test(url.pathname)) return undefined;
   // The app for Android is a file to install, always the newest: never kept.
   if (here && url.pathname.startsWith("/dts-money/app/")) return undefined;
   if (here && /^\/(assets|dts-money)\//.test(url.pathname)) return event.respondWith(openFile(request, KEPT));

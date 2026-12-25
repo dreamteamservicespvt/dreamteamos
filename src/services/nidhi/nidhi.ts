@@ -13,8 +13,7 @@ import { agrees, claimsSaved, draftProblem, keptDrafts, lookedUp, matchDrafts, m
 import { findEntries, lookUp, type AnswerCard, type LookBook } from "@/utils/nidhiLookup";
 import { askedToSave, numbersOf, saidAlone, saidDeaf, saidDrafts, saidDropped, saidReminder, saidSaved, saidTrouble, saidUndone, saidUnheard, saysNew, strangeFigures, type SavedLine } from "@/utils/nidhiWords";
 import { EchoGate, MIC_RATE, PIECE, loudness, toBase64 } from "@/utils/pcm";
-import type { Heard, Levels } from "@/services/nidhi/sound";
-import type { MouthShape } from "@/utils/mouthShape";
+import type { Levels } from "@/services/nidhi/sound";
 import { hasTelugu, tenglish } from "@/utils/tenglish";
 
 /**
@@ -96,7 +95,7 @@ export interface NidhiBook extends LookBook, DraftBook {
 }
 
 interface MicLike { open(ctx: AudioContext): Promise<void>; close(): void }
-interface VoiceLike extends Partial<Heard> { sounding(after?: number): boolean; push(pcm: Int16Array): void; file(data: ArrayBuffer): Promise<void>; stop(): void; duck(on: boolean): void; level(): number; mouth?(): MouthShape; close(): void }
+interface VoiceLike { sounding(after?: number): boolean; push(pcm: Int16Array): void; file(data: ArrayBuffer): Promise<void>; stop(): void; duck(on: boolean): void; level(): number; close(): void }
 export interface NidhiDeps {
   book: () => NidhiBook;
   answer: (brief: NidhiBrief, turns: Turn[], from?: string) => Promise<Said>;
@@ -280,7 +279,7 @@ export class Nidhi {
   get = (): NidhiState => this.s;
   watch = (fn: () => void): (() => void) => { this.watchers.add(fn); return () => { this.watchers.delete(fn); }; };
   /** For what moves with the voices, many times a second; not part of the state. */
-  levels(): Levels { return { me: this.s.mic === "on" || this.s.mic === "note" ? this.meLevel : 0, her: this.voice?.level() ?? 0, mouth: this.voice?.mouth?.(), voice: this.voice?.at ? (this.voice as VoiceLike & Heard) : undefined }; }
+  levels(): Levels { return { me: this.s.mic === "on" || this.s.mic === "note" ? this.meLevel : 0, her: this.voice?.level() ?? 0 }; }
 
   /** What will be kept with the entries that wait: the recording of them, the photo of them. */
   keeps(): { voice: boolean; picture: boolean } {
