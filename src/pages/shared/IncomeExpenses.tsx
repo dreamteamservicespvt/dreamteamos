@@ -152,6 +152,9 @@ const SHOWN = "When you spend something, just tap this mic and say it.";
 /** How far "Coming up" looks. */
 const AHEAD_DAYS = 30;
 
+/** How long ago a cash sale may have been entered and still wait for its approval when a balance is typed. */
+const WAITS_DAYS = 60;
+
 /** "Not now" on the monthly check is this many days of quiet. */
 const LATER_DAYS = 3;
 
@@ -240,7 +243,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const accountName = useCallback((id: string | null | undefined) => (id ? accounts.find((a) => a.id === id)?.name ?? (endName(id) || "Old account") : "No account"), [accounts]);
 
   // Only what each account's book holds: the owner starts the books from the balance he types first (isCounted).
-  const ledger = useMemo(() => buildLedger({ ...records, accounts }).filter((l) => isCounted(l, accounts)), [records, accounts]);
+  const everyLine = useMemo(() => buildLedger({ ...records, accounts }), [records, accounts]);
+  const ledger = useMemo(() => everyLine.filter((l) => isCounted(l, accounts)), [everyLine, accounts]);
   const line = detail ? ledger.find((l) => l.key === detail) : undefined;
   const authors = useMemo(() => [...new Set(ledger.map((l) => l.addedBy))], [ledger]);
   const userName = usePeopleNames([...authors, line?.byUid]);
@@ -302,7 +306,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   }, [live, sales, account]);
   const categories = useCallback((k: MoneyKind) => categoriesByUse(entries, k), [entries]);
   const categoryOf = useCallback((k: MoneyKind, party: string | null | undefined) => categoryOfParty(entries, k, party), [entries]);
-  const balances = useMemo(() => new Map([...accountFigures(accounts, ledger)].map(([id, f]) => [id, f.balance])), [accounts, ledger]);
+  // An archived account may be older than the books in use, which the list is cut to: what it holds is counted from all of its lines.
+  const balances = useMemo(() => new Map([...accountFigures(accounts, everyLine)].map(([id, f]) => [id, f.balance])), [accounts, everyLine]);
 
   const exportCsv = () => downloadText(`dts-money-${(only ? only.title : search.trim() ? `search ${search}` : periodLabel(period)).replace(/[^\w]+/g, "-").toLowerCase()}.csv`, ledgerCsv(shown, accountName));
 
@@ -424,13 +429,15 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     // change its place with the accounts.
     const typed = edits.filter((e) => e.input.asOfNow).map((e) => ({ name: e.input.name.trim(), amount: e.input.openingBalance }));
     const days = edits.flatMap((e) => [e.input.openingDate, e.existing && bookStart(e.existing)]).filter((d): d is string => !!d).sort();
-    const book = await bookSince(days[0] ?? today, typed.length > 0);
+    // Cash that waits for approval is not in the box that was counted, however long ago it was entered: it has to be known, or it is lost.
+    if (typed.length > 0) days.unshift(format(addDays(new Date(`${today}T00:00:00`), -WAITS_DAYS), "yyyy-MM-dd"));
+    const book = await bookSince(days.sort()[0] ?? today, typed.length > 0);
     if (accounts.length === 0 && book.accounts.length > 0) throw new Error("Somebody else has added the accounts just now. Look at what they hold first.");
     return write(saveAccounts(edits, uid, today, book.accounts, book.records),
       typed.length > 0 ? { act: "balance", amount: Math.round(typed.reduce((sum, a) => sum + a.amount, 0) * 100) / 100, accounts: typed } : null);
   };
   const startFrom = async (a: MoneyAccount, opening: number) => {
-    try { await saveAll([{ id: a.id, existing: a, input: { name: a.name, kind: a.kind, openingBalance: opening, openingDate: a.openingDate, salesLand: a.salesLand, inside: [] } }]); }
+    try { await saveAll([{ id: a.id, existing: a, input: { name: a.name, kind: a.kind, openingBalance: opening, openingDate: a.openingDate, salesLand: a.salesLand, inside: a.inside?.filter((k) => a.outside?.includes(k)) ?? [] } }]); }
     catch { say("Could not change the starting balance", "Check the connection and try again.", true); }
   };
 
@@ -1134,7 +1141,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         )}
         {tool?.name === "report" && !loading && (
           <ReportSheet key={`tool-${tool.id}`} onClose={() => setTool(null)}
-            report={reportOf({ of: account?.name ?? "All accounts", period: periodLabel(period), accounts: scope, lines: scopedAll, bounds, today, made: `Made on ${format(new Date(`${today}T00:00:00`), "d MMM yyyy")}` })} />
+            report={reportOf({ of: account?.name ?? "All accounts", period: periodLabel(period), accounts: scope, gone: account ? [] : accounts.filter((a) => a.archived), lines: scopedAll, bounds, today, made: `Made on ${format(new Date(`${today}T00:00:00`), "d MMM yyyy")}` })} />
         )}
         {getApp > 0 && <GetAppSheet key={`app-${getApp}`} onClose={() => setGetApp(0)} />}
       </AnimatePresence>

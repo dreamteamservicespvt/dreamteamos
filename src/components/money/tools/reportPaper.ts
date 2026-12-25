@@ -57,6 +57,9 @@ export function drawReport(canvas: HTMLCanvasElement, r: MoneyReport, company: s
     if (r.moreAccounts > 0) { y += 22; text(`and ${r.moreAccounts} more ${r.moreAccounts === 1 ? "account" : "accounts"}`, SIDE, y, 13, { color: GREY }); }
     // Without it the accounts and the three boxes do not add up, and whoever gets the page cannot know why.
     if (r.lent !== 0) { y += 24; text(r.lent < 0 ? `${formatMoney(-r.lent)} of what left the accounts was lent or paid back. It is not in \u201CWent out\u201D.` : `${formatMoney(r.lent)} of what came into the accounts was borrowed or came back. It is not in \u201CCame in\u201D.`, SIDE, y, 13, { color: GREY }); }
+    const { came, went, moved } = r.archived;
+    const past = [came !== 0 && `${formatMoney(came)} came in`, went !== 0 && `${formatMoney(went)} went out`, moved !== 0 && `${formatMoney(Math.abs(moved))} was moved ${moved > 0 ? "to" : "from"} them`].filter(Boolean);
+    if (past.length > 0) { y += r.lent !== 0 ? 19 : 24; text(`Archived accounts, not in this list: ${past.join(", ")}.`, SIDE, y, 13, { color: GREY }); }
     y += 46;
   }
 

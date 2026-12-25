@@ -265,6 +265,44 @@ describe("an account that is archived", () => {
   });
 });
 
+describe("the edit form of an account (2026-12-26)", () => {
+  beforeEach(() => { account("dts", { salesLand: true, openingDate: "2026-12-12", since: "2026-12-12" }); expense("e1", { date: "2026-12-16", amount: 200, description: "Tea" }); });
+
+  it("the one the sales come into is not archived while another could take them, and the form says what to do", async () => {
+    account("cash", { kind: "cash", openingBalance: 500, order: 2 });
+    await open(); await editAccount("DTS");
+    fireEvent.click(button("Archive this account"));
+    expect((await waitFor(() => tid("account-error"))).textContent).toContain("Sales come into this account. Open the account they should go to");
+    expect(mem.__read("money_accounts/dts")).toMatchObject({ archived: false, salesLand: true });
+  });
+
+  it("the day alone moved to today: the amount is what it holds now, not the one of that older day", async () => {
+    await open(); await editAccount("DTS");
+    expect(tid("opening-balance")).toHaveValue("50,000");
+    const day = (value: string) => fireEvent.change(document.querySelector('input[type="date"][aria-label="Balance date"]')!, { target: { value } });
+    day(TODAY);
+    expect(tid("opening-balance")).toHaveValue("49,800");
+    day("2026-12-10");
+    expect(tid("opening-balance")).toHaveValue("50,000");
+    day(TODAY);
+    fireEvent.click(tid("save-account"));
+    await gone("save-account");
+    expect(mem.__read("money_accounts/dts")).toMatchObject({ openingBalance: 49800, openingDate: TODAY, since: "2026-12-12" });
+  });
+
+  it("a cash sale of last month that still waits is known when the box is counted for the first time", async () => {
+    sale("w1", "2026-11-28");
+    const lead = mem.__read("leads/w1")! as { saleItems: object[] };
+    mem.__seed("leads/w1", { ...lead, saleItems: [{ ...lead.saleItems[0], verificationStatus: "pending", paidBy: "cash" }] });
+    account("cash", { kind: "cash", openingBalance: 0, order: 2 });
+    await open(); await editAccount("CASH");
+    fireEvent.change(tid("opening-balance"), { target: { value: "700" } });
+    fireEvent.click(tid("save-account"));
+    await gone("save-account");
+    expect(mem.__read("money_accounts/cash")).toMatchObject({ openingBalance: 700, outside: ["w1_1#opening"] });
+  });
+});
+
 describe("without internet", () => {
   beforeEach(() => { account("dts", { salesLand: true, openingDate: "2026-12-12", since: "2026-12-12" }); account("cash", { kind: "cash", openingBalance: 500, openingDate: "2026-12-12", since: "2026-12-12", order: 2 }); sale("l1", "2026-12-20"); });
 

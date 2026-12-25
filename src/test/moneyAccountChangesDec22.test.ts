@@ -227,6 +227,19 @@ describe("a change of the accounts moves no old money", () => {
     expect(held(after)).toEqual({ DTS: 48490, Cash: 1200, Nova: 100 });
   });
 
+  it("the account the sales come into is archived and restored: it takes them again, unless another one has them now (2026-12-26)", async () => {
+    await open();
+    await setAccountArchived(the("DTS"), true, all(), records);
+    expect(held(after)).toEqual({ DTS: 48000, Cash: 1200, Nova: 100 });
+    await setAccountArchived(the("DTS"), false, all(), records);
+    expect(held(after)).toEqual({ DTS: 48400, Cash: 1290, Nova: 100 });
+    await setAccountArchived(the("DTS"), true, all(), records);
+    await change("Nova", { salesLand: true }, records, NOW);
+    await setAccountArchived(the("DTS"), false, all(), records);
+    expect(all().filter((a) => a.salesLand).map((a) => a.name)).toEqual(["Nova"]);
+    expect(held(after)).toEqual({ DTS: 48000, Cash: 1290, Nova: 500 });
+  });
+
   it("a type corrected from Bank to Cash takes no cash that was counted elsewhere", async () => {
     await add({}, book());
     await add({ name: "Box", openingBalance: 500, salesLand: false }, book());

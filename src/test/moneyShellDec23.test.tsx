@@ -72,6 +72,13 @@ describe("taking a new version", () => {
     expect(to.searchParams.get("entry")).toBe("expense#e1");
     expect(to.searchParams.getAll("v")).toEqual([expect.stringMatching(/^\d{13}$/)]);
   });
+  it("once it is here the mark leaves the address, and only the mark", async () => {
+    const { forgetUpdateMark } = await import("@/services/appUpdate");
+    const kept = vi.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    for (const search of ["?entry=expense%23e1&v=5", "?v=5", "?entry=x"]) { vi.stubGlobal("location", { ...place, search, hash: "" }); forgetUpdateMark(); }
+    expect(kept.mock.calls.map((c) => c[2])).toEqual(["/money?entry=expense%23e1", "/money"]);
+    kept.mockRestore();
+  });
   it("DTS-OS starts at the page's own address, as before", async () => {
     vi.stubGlobal("location", { ...place, pathname: "/main-admin/money", search: "?entry=x" });
     const { applyUpdate } = await import("@/services/appUpdate");

@@ -180,6 +180,18 @@ export function openNewVersion(): void {
 }
 
 /**
+ * The mark of `openNewVersion` has done its work once the page is here. Left in the address, every later start on a slow line would wait fifteen
+ * seconds for the server, as if it were an update too (`public/money-sw.js`), before the kept page is shown (2026-12-26).
+ */
+export function forgetUpdateMark(): void {
+  const { pathname, search, hash } = window.location, query = new URLSearchParams(search);
+  if (!query.has("v")) return;
+  query.delete("v");
+  const rest = query.toString();
+  window.history.replaceState(window.history.state, "", `${pathname}${rest && `?${rest}`}${hash}`);
+}
+
+/**
  * Begins watching: on an interval, and whenever the app comes back to the foreground.
  *
  * The visibility check is the one that matters on a phone, where the interval is throttled or

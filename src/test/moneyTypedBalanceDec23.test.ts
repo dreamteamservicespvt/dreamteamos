@@ -148,6 +148,26 @@ describe("what waits for approval", () => {
     expect(accountFigures(all(), lines(approved(records))).get("cash")).toMatchObject({ balance: 1300, inflow: 800 });
   });
 
+  it("once it is approved, the box counted again holds it: the sale stays in the list and the new number is the balance (2026-12-26)", async () => {
+    const records = book({ leads: [lead("old", D22, 800, inCash), lead("older", "2026-12-01", 70, inCash)] });
+    await add({ name: "Cash", kind: "cash", openingBalance: 500 }, records);
+    const one = book({ leads: [approved(records).leads[0], records.leads[1]] });
+    expect(held(one)).toEqual({ Cash: 1300 });
+    await retype("Cash", 1250, D24, one);
+    expect(the("Cash")).toMatchObject({ inside: ["old_1#opening"] });
+    expect(held(one)).toEqual({ Cash: 1250 });
+    expect(shown(one)).toEqual(["old_1#opening"]);
+    // The other one still waited, and its cash comes in after both of the balances.
+    expect(held(approved(records))).toEqual({ Cash: 1320 });
+    await retype("Cash", 1300, D26, approved(records));
+    expect(held(approved(records))).toEqual({ Cash: 1300 });
+    expect(shown(approved(records))).toEqual(["old_1#opening", "older_1#opening"]);
+    // A new name, or the balance put right for the same day, takes neither of them out.
+    const cash = the("Cash");
+    await updateAccount(cash, { name: "Box", kind: "cash", openingBalance: 1300, openingDate: D26, salesLand: true }, "u1", D26, all(), approved(records));
+    expect(held(approved(records))).toEqual({ Box: 1300 });
+  });
+
   it("the same when the box is counted for the start of a day by hand", async () => {
     const records = book({ leads: [lead("old", "2026-12-20", 800, inCash)] });
     await add({ name: "Cash", kind: "cash", openingBalance: 500, openingDate: D22, asOfNow: false }, records);

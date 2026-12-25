@@ -104,6 +104,13 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
     finally { busy.current = false; setSaving(false); }
   };
 
+  const archive = async (a: MoneyAccount) => {
+    // Without an account for them, no sale and no salary would be in the books any more, and nothing would say so.
+    if (a.salesLand && live.some((x) => x.id !== a.id)) { setError("Sales come into this account. Open the account they should go to, switch on “Sales come here”, then archive this one."); return; }
+    await onArchive(a, true);
+    open(null);
+  };
+
   return (
     <MoneySheet title={!draft ? "Accounts" : draft.existing ? "Edit account" : "New account"} onClose={onClose} onBack={draft ? () => open(null) : undefined} locked={saving} onSubmit={submit}
       focusRef={draft?.name ? balanceRef : nameRef}
@@ -117,7 +124,7 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
       )}>
       {draft ? (
         <AccountForm key={draft.existing?.id ?? NEW} slide={stepped.current} draft={draft} change={change} today={today} cash={cashAccountOf(accounts.filter((a) => a.id !== draft.existing?.id))} skin={skinFor(draft, accounts, today)} now={draft.existing && balances.get(draft.existing.id)} nameRef={nameRef} balanceRef={balanceRef}
-          onArchive={draft.existing && (async () => { await onArchive(draft.existing!, true); open(null); })} />
+          onArchive={draft.existing && (() => archive(accounts.find((a) => a.id === draft.existing!.id) ?? draft.existing!))} />
       ) : (
         <div className="mn-step" data-from={stepped.current ? "left" : undefined}>
           <p className="mn-tip is-lead">Type what each account holds today. From then on every sale, salary and entry moves it.</p>
@@ -170,6 +177,11 @@ function AccountForm({ slide, draft, change, today, cash, skin, now, nameRef, ba
   const untouched = sameBalance(draft);
   const balance = untouched ? now ?? typed : typed;
   const from = countsFrom(draft, today);
+  /** The day alone was changed: “It holds now” stands beside the amount then, and the number of an older day would be saved as today's. */
+  const dated = (openingDate: string) => {
+    const kept = openingDate === today && now !== undefined ? now : draft.initial.openingBalance;
+    change({ openingDate, ...(draft.existing && !draft.touched ? { opening: kept ? String(kept) : "" } : {}) });
+  };
   // On a computer only, like the sheet itself: a phone's keyboard would cover the form before it is read.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (window.matchMedia?.("(min-width: 640px)").matches) (draft.name ? balanceRef : nameRef).current?.focus(); }, []);
@@ -183,7 +195,7 @@ function AccountForm({ slide, draft, change, today, cash, skin, now, nameRef, ba
         <label className="mn-field"><span>Name</span><input ref={nameRef} value={draft.name} onChange={(e) => change({ name: e.target.value })} maxLength={40} placeholder="DTS, Cash, Srinu …" aria-label="Account name" autoComplete="off" /></label>
         <div className="mn-field"><span>{from === today ? "It holds now" : `${untouched ? "Held on" : "Start of"} ${shortDay(from)}`}</span><AmountField row value={draft.opening} onChange={(opening) => change({ opening, touched: true })} label="Balance in rupees" inputRef={balanceRef} test="opening-balance" allowMinus /></div>
         <div className="mn-field"><span>Counted from</span>
-          <DateField value={from} max={today} label="Balance date" onChange={(openingDate) => change({ openingDate })}>{from === today ? "Today" : shortDay(from)}</DateField>
+          <DateField value={from} max={today} label="Balance date" onChange={dated}>{from === today ? "Today" : shortDay(from)}</DateField>
         </div>
       </div>
       <p className="mn-tip">{untouched ? "Not what the account really holds? Type what it holds now. The count goes on from that number, and the entries stay in the list."

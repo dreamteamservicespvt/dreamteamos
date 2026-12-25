@@ -110,9 +110,18 @@ describe("the report with a loan in it", () => {
   it("a full page still ends above its foot", () => {
     const low: number[] = [], share = (i: number) => ({ name: `C${i}`, total: 5, pct: 5 });
     const c = new Proxy({}, { get: (_t, k) => (k === "fillText" ? (_s: string, _x: number, y: number) => low.push(y) : k === "rect" ? (_x: number, y: number, _w: number, h: number) => low.push(y + h) : k === "measureText" ? () => ({ width: 1 }) : k === "roundRect" ? undefined : () => {}), set: () => true });
-    const r = { ...report([]), lent: -5, moreAccounts: 3, accounts: Array.from({ length: 6 }, (_, i) => ({ name: `A${i}`, start: 1, inflow: 1, outflow: 1, end: 1 })), out: Array.from({ length: 8 }, (_, i) => share(i)), came: Array.from({ length: 5 }, (_, i) => share(i)) };
+    const r = { ...report([]), lent: -5, archived: { came: 1, went: 1, moved: 1 }, moreAccounts: 3, accounts: Array.from({ length: 6 }, (_, i) => ({ name: `A${i}`, start: 1, inflow: 1, outflow: 1, end: 1 })), out: Array.from({ length: 8 }, (_, i) => share(i)), came: Array.from({ length: 5 }, (_, i) => share(i)) };
     drawReport({ getContext: () => c } as unknown as HTMLCanvasElement, r, "DTS");
     expect(Math.max(...low.filter((y) => y !== 1083))).toBeLessThan(1064);
+  });
+  it("an account archived since is not in the list, and the page says what went through it (2026-12-26)", () => {
+    const lines = [L({}), L({ accountId: "old", amount: 900 }), L({ accountId: "old", kind: "income", amount: 40.5 }), L({ kind: "transfer", amount: 300, accountId: "a", toAccountId: "old" })];
+    const r = reportOf({ of: "All accounts", period: "December", today: "2026-12-22", made: "", bounds: null, accounts: [A("a"), A("b")], gone: [A("old")], lines });
+    expect(r.archived).toEqual({ came: 40.5, went: 900, moved: 300 });
+    const moved = r.accounts.reduce((n, a) => n + a.end - a.start, 0);
+    expect(Math.round((r.net - r.archived.came + r.archived.went - r.archived.moved - moved) * 100)).toBe(0);
+    expect(words(r)).toMatch(/Archived accounts, not in this list: ₹40\.50? came in, ₹900 went out, ₹300 was moved to them\./);
+    expect(words(report([L({})]))).not.toMatch(/archived/);
   });
   it("says nothing of loans when there are none, or none through these accounts", () => {
     const r = report([L({}), L({ kind: "transfer", amount: 10, accountId: "a", toAccountId: "b" }), L({ kind: "transfer", amount: 10, accountId: "outside", toAccountId: "with:Ravi" })]);

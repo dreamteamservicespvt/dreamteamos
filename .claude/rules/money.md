@@ -59,7 +59,10 @@ after it moves it, and typing it again hides nothing:
 - `inside[]` = lines of `openingDate` the balance held already: every one the app knew, of whatever account, and what a client had paid and nobody
   had approved. They never move it, also not when corrected or deleted later. For one entry a person can say it: "Leave the balance" / "Count it"
   while adding, the switch "In the typed balance" in its details (`setInside`).
-- `outside[]` = older cash sales that waited for approval when the box was counted: they move it once approved.
+- `outside[]` = older cash sales that waited for approval when the box was counted: they move it once approved. A key stays there for good; approved before the balance is typed again, it goes into
+  `inside` as well (that number held its cash). To know them the page reads the records 60 days back when a balance is typed (`WAITS_DAYS`, 2026-12-26).
+- **What an account holds is counted from all its lines** (`everyLine`), never from the list on the page, which begins with the books in use: an archived account may be older. The account the sales come
+  into is archived only after another has got them; the mark stays on an archived one (it takes nothing there) and is good again when it is restored.
 - `holds[]` = automatic lines kept in this account by hand, or by a change of the accounts (`linesToKeep`: another sales account, an account
   archived; the old money stays where it was). One account at most holds a key.
 - `accountsChange` writes all four, never do it by hand; and only on the server's own word (`useMoneyRecords.bookSince`), since a line this phone had
@@ -129,7 +132,7 @@ finger / PIN, news on top of the phone like Instagram's.
   app by its address and must not find this page left open in the browser.
 - **A new version** (`MoneyApp.useUpdates` → `appUpdate.openNewVersion`, which empties nothing and keeps `?entry=…`) is taken in the background or
   behind the lock; never over a form, a half-typed password or the phone's own question; each version once. A part of the app that does not load
-  never reloads the page over a form or without internet (`deploymentReload`): whoever asked for it says so.
+  never reloads the page over a form or without internet (`deploymentReload`): whoever asked for it says so. Its mark `?v=` leaves the address at once (`forgetUpdateMark`): with it each later start waited up to 15 s for the server.
 - **Worker** `public/money-sw.js`, registered ONLY on the app's own address (never on DTS-OS's, where another worker lives): keeps the last
   page with its files, all of a version or nothing (Vercel answers a missing file with the page: never kept under the file's name), waits 2.5 s for a
   slow line and then opens what it has, draws the notifications, takes a shared picture (`/money/shared-picture`: share a payment screenshot to
@@ -249,7 +252,7 @@ Tiles under the accounts, in both apps (My details only in DTS Money); each open
 - **Home, from above (2026-12-25, night; owner: "add only what is really used, many features confuse"):** the total → **Today** (`TodayCard`: today's sum, "N days in a row" from `utils/moneyStreak`, the last seven days, what another admin added since this phone last looked (`utils/moneyDays.newFromOthers`, `useNewFromOthers`; put away with "Seen"), the last three entries, and Add again as its last line) → **To do** (one list: the month's check, reminders whose day has come, usual bills; gone when there is nothing) → Nidhi noticed → accounts → the tools as ONE row of signs (`MoneyTools`; how each stands is in its label, a red dot = over) → Activity. **A new thing gets no block of its own here:** it goes into one of these, or it is not built.
 - **Read through with fresh eyes (2026-12-25, late night; test `moneyReadThroughDec25`):** a name's key keeps its **vowel signs** (`\p{M}`, in every `nameKey` / `flat`: without it two Telugu names were one person). An entry the
   server has not answered yet is `pending` and stands first in its day (`moneyBook.lastWritten`, the one order inside a day; `createdAtSec` stays 0, the "seen" clock counts with it). "Spent using ATM/Debit card" is an expense, not cash taken out
-  (`bankMessage.isCash`). A loan of an **archived account** stays in it when it is corrected. The report says what was **lent or came back** (`MoneyReport.lent`), or its accounts and boxes do not add up; a full page draws its lines closer. The eye covers Nidhi's bar too. The pad shows + − × at once.
+  (`bankMessage.isCash`). A loan of an **archived account** stays in it when it is corrected. The report says what was **lent or came back** (`MoneyReport.lent`) and what went through accounts archived now (`.archived`), or its accounts and boxes do not add up; a full page draws its lines closer. The eye covers Nidhi's bar too. The pad shows + − × at once.
 - **The third reading (2026-12-26):** what is read once for a list or a balance (`moneyAuto.fetchSoldLeads`, `fetchAutoRecords`) comes from the server or not at all (`getDocsFromServer`): the phone's own copy is a part, and "Everybody has paid" was wrong.
   A bank message that is paid and names the next date too is paid (`bankMessage.NEXT_ONE`); a charge or a cash-back counts when it is the only figure (`NEVER_THIS`).
 - **Less to look at (2026-12-25, night):** the form shows "+ Other" only behind "More", so "Paid from" stays in sight above the number pad; what is added in the form has **Undo** in its message (`takeBack`; a correction has none); Settings → Notifications is one row
@@ -404,7 +407,7 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
   of 36 people saying other short phrases (2026-12-24): heard 98 of 100 times in quiet or beside a fan, 94 beside a loud one, the weakest voices about 7 of 10; about one false wake in three hours of others
   talking without a pause (English; Telugu not measured). A phrase that sounds much like the name, in the same voice, often wakes her.
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
-- Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
+- Tests: `moneyRandomBooksDec26` (200 made-up books, each entry and balance typed at random, late approvals too: every way of counting must agree; run it after any change of `moneyAccounts`), `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
   `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyAddDec25`, `moneyFindDec25`, `moneyNoticedDec25`, `moneyLentDec26`, `moneyLentPageDec26`, `nidhiLentDec26`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyLimitsDec25`, `moneyToolsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `coverCvvDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book

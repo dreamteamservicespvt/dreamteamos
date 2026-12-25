@@ -4,6 +4,15 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 14) — DTS Money: nine faults in the balances, the archive, the report and the start after an update
+
+A fifth helper read the accounts, the report and the app's start; a new test makes 200 books at random (entries, transfers, bills, balances typed on any day, sales approved late) and compares every way of counting. Every finding was checked in the code first. Nothing new on any screen.
+- **Balances:** a cash sale from before the counted day, approved later, could be counted twice when the balance was typed again, or left the list; one entered up to 60 days before was not known at all when the accounts were typed for the first time. An archived account older than the books in use showed a wrong amount. The monthly check named such an old sale as a reason that it was not.
+- **Accounts screen:** archiving the account the sales come into left the books without any sale or salary, and nothing said so: it asks for another account first now, and a restored one is what it was. Changing only the day of a balance to today saved the older day's amount as today's.
+- **Report:** what went through accounts that are archived now was in the boxes and in no line; it is said under the table.
+- **After an update** every later start on a slow line waited up to 15 seconds: the mark of the update stayed in the address.
+- Files: `utils/moneyAccounts`, `moneyCheck`, `moneyReport`, `services/moneyAccounts`, `appUpdate`, `AccountsSheet`, `tools/reportPaper`, `IncomeExpenses`, `money/main`. Tests: `moneyRandomBooksDec26` and cases in five files. Not tried with real logins or a real phone.
+
 ## 2026-12-26 (night, 13) — DTS Money and Profit & Loss: twelve faults in the bank statement, the profit and spoken amounts
 
 A fourth helper read what the first three had not: the check against the bank's statement, Profit & Loss, amounts in words, the waiting uploads. Every finding was checked in the code before it was repaired. Nothing new was added.

@@ -76,8 +76,8 @@ const effectIfHere = (l: LedgerLine, account: MoneyAccount): number[] => {
   return l.kind === "transfer" ? [here({ accountId: account.id, toAccountId: undefined }), here({ accountId: null, toAccountId: account.id })] : [here({ accountId: account.id })];
 };
 const touches = (l: LedgerLine, account: MoneyAccount) => l.accountId === account.id || l.toAccountId === account.id;
-/** What the typed balance held already (`MoneyAccount.inside`), with what each line did to the bank that day. */
-const insideOf = (account: MoneyAccount, lines: LedgerLine[]) => lines.filter((l) => isInside(l, account)).map((line) => ({ line, fx: partOf(line, account) })).filter((l) => l.fx !== 0);
+/** What the typed balance held already of its own day (`MoneyAccount.inside`), with what each line did to the bank that day. */
+const insideOf = (account: MoneyAccount, lines: LedgerLine[]) => lines.filter((l) => l.date === account.openingDate && isInside(l, account)).map((line) => ({ line, fx: partOf(line, account) })).filter((l) => l.fx !== 0);
 
 /**
  * The most likely reasons for a difference, the surest first, at most three. Each one, put right, makes the two agree to the

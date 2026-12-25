@@ -81,8 +81,12 @@ export async function addAccount(input: AccountInput, uid: string, today: string
 export const updateAccount = (account: MoneyAccount, input: AccountInput, uid: string, today: string, existing: MoneyAccount[], records: MoneyRecords): Promise<void> =>
   saveAccounts([{ id: account.id, existing: account, input }], uid, today, existing, records);
 
+/**
+ * The mark for the sales stays on an archived account: it takes none (`salesAccountOf`), and restored it is what it was. Before, archiving and
+ * restoring it left the books without any sale or salary, and nothing said so (2026-12-26). Another account that gets the mark takes it off.
+ */
 export async function setAccountArchived(account: MoneyAccount, archived: boolean, existing: MoneyAccount[], records: MoneyRecords): Promise<void> {
-  const change = { archived, ...(archived ? { salesLand: false } : {}) };
+  const change = { archived };
   const batch = writeBatch(db);
   batch.update(doc(db, "money_accounts", account.id), change);
   settleOthers(batch, existing, linesToKeep(records, existing, existing.map((a) => (a.id === account.id ? { ...a, ...change } : a))));

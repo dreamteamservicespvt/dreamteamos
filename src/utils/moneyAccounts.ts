@@ -61,10 +61,14 @@ export interface MoneyAccount {
    * Lines of `openingDate` whose money the typed balance held already, by line key; `accountsChange` writes them. Everything the app knew of
    * that day when somebody read the balance off the bank, and what waited for approval: a client pays at nine, the balance is typed at ten,
    * the sale is approved at eleven. They are shown and summed like any other line, but they never move the balance that was typed, also not
-   * when one of them is corrected or deleted later (2026-12-23).
+   * when one of them is corrected or deleted later (2026-12-23). An `outside` one approved before the balance was typed AGAIN is in both: the new
+   * number held its cash already (2026-12-26).
    */
   inside?: string[];
-  /** The other way round: older cash sales that waited for approval when the box was counted. Cash is approved when it is handed over, so they count then. */
+  /**
+   * The other way round: older cash sales that waited for approval when the box was counted. Cash is approved when it is handed over, so they count then.
+   * A key once written stays: without it a sale from before the book would leave the list at the next typed balance.
+   */
   outside?: string[];
   /** The balances somebody read off the bank (or counted in the cash box) and typed in, newest first (2026-12-22, `utils/moneyCheck`). */
   checks?: BalanceCheck[];
@@ -470,7 +474,7 @@ export const partOf = (line: Movement, account: MoneyAccount): number => (isInBo
 /** How a line moves the balance that was typed, in paise: 0 when it does not touch the account, is older than that balance, or was in it already. */
 export function effectOn(line: Movement, account: MoneyAccount): number {
   const fx = account.openingDate ? movedBy(line, account) : 0;
-  return fx && (line.date < account.openingDate ? !isOneOf(account.outside, line) : isInside(line, account)) ? 0 : fx;
+  return fx && ((line.date < account.openingDate && !isOneOf(account.outside, line)) || isInside(line, account)) ? 0 : fx;
 }
 
 // ── Changing the accounts must not change the past (2026-12-22) ─────────────────────────────────────────────────────
@@ -522,22 +526,23 @@ export function linesToKeep(records: MoneyRecords, before: MoneyAccount[], after
  * With another day than today it is what the account held as THAT day began: every line of the day counts.
  *
  * Cash is another matter: it is approved when it is handed over, so until then it is not in the box, whichever day that is counted for.
- * A cash sale from before the day is written down as `outside`.
+ * A cash sale from before the day is written down as `outside`, and once it is approved a balance typed after that holds it (`inside` as well).
  */
 export function accountsChange(records: MoneyRecords, accounts: MoneyAccount[], edits: AccountEdit[]): { inputs: AccountInput[]; keep: Map<string, string[]> } {
   const keep = linesToKeep(records, accounts, accountsWith(edits, accounts), new Set(edits.filter((e) => e.input.asOfNow).map((e) => e.id)));
   const waiting = saleMoney(records.leads, accounts, isAwaitingApproval);
   const known = [...records.entries.map(entryLine), ...records.transfers.map(transferLine), ...autoMoney(records, accounts), ...waiting.filter((l) => l.paidBy !== "cash")];
-  const cash = waiting.filter((l) => l.paidBy === "cash");
+  const cash = waiting.filter((l) => l.paidBy === "cash"), stillWaits = new Set(cash.map((l) => l.key));
   const inputs = edits.map((e): AccountInput => {
     const { openingDate: day, asOfNow } = e.input;
     if (!asOfNow && e.existing?.openingDate === day) return e.input;
-    const had = e.existing?.since;
+    const had = e.existing?.since, late = e.existing?.outside ?? [];
+    const cameLate = known.filter((l) => l.date < day && late.includes(l.key) && !stillWaits.has(l.key));
     return {
       ...e.input,
       since: had && had < day ? had : day,
-      inside: asOfNow ? known.filter((l) => l.date >= day).map((l) => l.key) : [],
-      outside: cash.filter((l) => l.date < day).map((l) => l.key),
+      inside: [...(asOfNow ? known.filter((l) => l.date >= day) : []), ...cameLate].map((l) => l.key),
+      outside: [...new Set([...late, ...cash.filter((l) => l.date < day).map((l) => l.key)])],
     };
   });
   return { inputs, keep };

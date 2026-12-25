@@ -17,6 +17,8 @@ export interface MoneyReport {
   accounts: ReportAccount[];
   /** What came from people into these accounts less what was given to them: in the accounts' columns, but neither income nor expense. */
   lent: number;
+  /** What went through accounts that are archived now: in the three boxes, and in no line of the table (2026-12-26). `moved`: from the accounts in it to those. */
+  archived: { came: number; went: number; moved: number };
   /** More accounts than fit are said in a line. */
   moreAccounts: number;
   out: ReportShare[]; came: ReportShare[];
@@ -38,8 +40,11 @@ export function sharesOf(lines: LedgerLine[], kind: "income" | "expense", most =
 }
 
 /** `lines` = the ledger of these accounts; days are inclusive, null = since the books opened. */
-export function reportOf({ of, period, accounts, lines, bounds, today, made }: {
-  of: string; period: string; accounts: MoneyAccount[]; lines: LedgerLine[]; bounds: { from: string; to: string } | null; today: string; made: string;
+export function reportOf({ of, period, accounts, gone = [], lines, bounds, today, made }: {
+  of: string; period: string; accounts: MoneyAccount[];
+  /** The archived accounts, for a report of all the money: they have no line in the table. */
+  gone?: MoneyAccount[];
+  lines: LedgerLine[]; bounds: { from: string; to: string } | null; today: string; made: string;
 }): MoneyReport {
   const inside = lines.filter((l) => !bounds || (l.date >= bounds.from && l.date <= bounds.to));
   const { income, expense, net, incomeCount, expenseCount } = ledgerTotals(inside);
@@ -51,8 +56,15 @@ export function reportOf({ of, period, accounts, lines, bounds, today, made }: {
     return [{ name: a.name, start: points[0].balance, inflow: inflow / 100, outflow: outflow / 100, end: points[points.length - 1].balance }];
   });
   const lent = inside.reduce((n, l) => (l.kind === "transfer" && loanOf(l) ? n + accounts.reduce((m, a) => m + partOf(l, a), 0) : n), 0) / 100;
+  const archived = { came: 0, went: 0, moved: 0 };
+  for (const l of inside) {
+    if (!gone.some((a) => a.id === l.accountId || a.id === l.toAccountId)) continue;
+    if (l.kind === "transfer") { if (!loanOf(l)) archived.moved -= accounts.reduce((m, a) => m + partOf(l, a), 0) / 100; }
+    else archived[l.kind === "income" ? "came" : "went"] += l.amount;
+  }
+  for (const k of ["came", "went", "moved"] as const) archived[k] = paise(archived[k]) / 100 || 0;
   return {
-    of, period, lent, income, expense, net, count: incomeCount + expenseCount, accounts: held.slice(0, MOST_ACCOUNTS), moreAccounts: Math.max(0, held.length - MOST_ACCOUNTS),
+    of, period, lent, archived, income, expense, net, count: incomeCount + expenseCount, accounts: held.slice(0, MOST_ACCOUNTS), moreAccounts: Math.max(0, held.length - MOST_ACCOUNTS),
     out: sharesOf(inside, "expense"), came: sharesOf(inside, "income", 5), made,
   };
 }
