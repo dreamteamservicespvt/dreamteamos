@@ -9,7 +9,8 @@ import type { NidhiBrief } from "@/utils/nidhi";
 import type { Part, Said, TalkKey, Turn } from "@/utils/nidhiBrain";
 import { looksLikeBankMessage } from "@/utils/bankMessage";
 import { asksDetails, draftOfWords, lookupOfWords } from "@/utils/nidhiAtHand";
-import { agrees, claimsSaved, draftProblem, keptDrafts, lookedUp, matchDrafts, missingIn, namesDropping, namesSaving, onlyEveryday, plainNo, readDrafts, sameDraft, saysSave, soundsSaved, yesOrNo, type Draft, type DraftBook } from "@/utils/nidhiDrafts";
+import { LOAN_NAME } from "@/utils/moneyLent";
+import { agrees, claimsSaved, draftProblem, keptDrafts, loanOfDraft, lookedUp, matchDrafts, missingIn, namesDropping, namesSaving, onlyEveryday, plainNo, readDrafts, sameDraft, saysSave, soundsSaved, yesOrNo, type Draft, type DraftBook } from "@/utils/nidhiDrafts";
 import { findEntries, lookUp, type AnswerCard, type LookBook } from "@/utils/nidhiLookup";
 import { askedToSave, numbersOf, saidAlone, saidDeaf, saidDrafts, saidDropped, saidReminder, saidSaved, saidTrouble, saidUndone, saidUnheard, saysNew, strangeFigures, type SavedLine } from "@/utils/nidhiWords";
 import { EchoGate, MIC_RATE, PIECE, loudness, toBase64 } from "@/utils/pcm";
@@ -443,7 +444,7 @@ export class Nidhi {
   private onScreen(): string {
     const d = this.s.drafts, name = this.deps.book().nameOf;
     return d.length === 0 ? "Nothing is waiting on the screen."
-      : `On the screen, not saved yet: ${d.map((x, i) => `${i + 1}) ${x.kind} ${rs(x.amount)}, ${x.description || x.category}${x.kind === "transfer" ? `, ${name(x.accountId)} to ${x.toId ? name(x.toId) : "?"}` : `, ${x.category}, ${x.accountId ? name(x.accountId) : "account not known"}`}${x.party ? `, ${x.party}` : ""}, ${x.date}${x.held ? ", the typed balance held it already" : ""}`).join("; ")}.`;
+      : `On the screen, not saved yet: ${d.map((x, i) => `${i + 1}) ${loanOfDraft(x)?.way ?? x.kind} ${rs(x.amount)}, ${x.description || x.category}${x.kind === "transfer" ? `, ${name(x.accountId)} to ${x.toId ? name(x.toId) : "?"}` : `, ${x.category}, ${x.accountId ? name(x.accountId) : "account not known"}`}${x.party ? `, ${x.party}` : ""}, ${x.date}${x.held ? ", the typed balance held it already" : ""}`).join("; ")}.`;
   }
 
   private async answerTo(m: Sent): Promise<void> {
@@ -663,7 +664,7 @@ export class Nidhi {
   }
   private listed(): object[] {
     const book = this.deps.book();
-    return this.s.drafts.map((d) => ({ type: d.kind, amount: d.amount ?? "not said", what_for: d.description, ...(d.kind === "transfer" ? { from: book.nameOf(d.accountId), to: d.toId ? book.nameOf(d.toId) : "not known" } : { category: d.category, account: d.accountId ? book.nameOf(d.accountId) : "not known" }), date: d.date }));
+    return this.s.drafts.map((d) => ({ d, loan: loanOfDraft(d) })).map(({ d, loan }) => ({ type: loan?.way ?? d.kind, amount: d.amount ?? "not said", what_for: d.description, ...(loan ? { person: loan.name, account: loan.accountId ? book.nameOf(loan.accountId) : "none" } : d.kind === "transfer" ? { from: book.nameOf(d.accountId), to: d.toId ? book.nameOf(d.toId) : "not known" } : { category: d.category, account: d.accountId ? book.nameOf(d.accountId) : "not known" }), date: d.date }));
   }
 
   /** Her list takes the place of the one she knew. What says the same keeps what it was made from; what is new or put right gets this exchange, too. */
@@ -879,7 +880,8 @@ export class Nidhi {
     if (line.what !== this.s.drafts.find((d) => d.id === id)?.description) line = byHandOnly(line);
     this.setDrafts(this.s.drafts.filter((d) => d.id !== id));
     this.isSaved([ref], [line], kept, []);
-    const what = `${line.heard ?? line.what}, ${rs(line.amount)}, ${line.account}`;
+    // Money that came from a person: that end is a name, and it may have been typed on the form.
+    const what = `${line.heard ?? line.what}, ${rs(line.amount)}, ${line.category === LOAN_NAME.got && line.to ? line.to : line.account}`;
     this.remember("[They put it right on the form and saved it there.]", `${what}: save ayyindi.`);
     this.tellHer(`They changed it on the form and saved it there: ${what}. It is in the book. ${this.onScreen()}`);
   }

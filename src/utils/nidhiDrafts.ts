@@ -1,5 +1,6 @@
 import { hasTelugu, tenglish } from "./tenglish";
 import { inCalendar, MAX_AMOUNT, PAYMENT_MODES, validateMoneyEntry, type MoneyEntryInput, type MoneyKind, type PaymentMode } from "./moneyBook";
+import { loanOf, LOAN_NAME, LONGEST_NAME, OUTSIDE, personOf, withPerson, type LoanWay } from "./moneyLent";
 import { bookStart, isCounted, validateTransfer, type LedgerLine, type MoneyAccount, type TransferInput } from "./moneyAccounts";
 
 /**
@@ -27,7 +28,7 @@ export interface Draft {
   description: string;
   party?: string;
   paymentMode?: PaymentMode;
-  /** "" = not known. For a transfer, where the money comes from. */
+  /** "" = not known. For a transfer, where the money comes from. Money lent or borrowed is a transfer too: one of its ends is a person (`utils/moneyLent`). */
   accountId: string;
   toId?: string;
   guessed: { category?: boolean; account?: boolean };
@@ -130,10 +131,16 @@ const NO_NAME = /^(cash|upi|cards?|credit card|debit card|bank|bank account|acco
 
 const dayName = (day: string): string => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long" });
 
+/** What a draft is between us and a person; null when it is none. */
+export const loanOfDraft = (d: Pick<Draft, "kind" | "accountId" | "toId">) => (d.kind === "transfer" ? loanOf({ accountId: d.accountId, toAccountId: d.toId }) : null);
+/** "Appu", "loan", "tirigi ichadu": the tile and the title say that already. */
+const ONLY_LOAN = /^((money|cash|amount|dabbulu|appu|appuga|loan|lent|lend|borrowed|given|gave|got|back|returned?|repaid|tirigi|cheyi|badulu|badulga|hand|ga|to|from|ki|nunchi|ichanu|ichadu|ichindi|icharu|teesukunna|teesukunnanu)( |$))+$/;
+
 /** A line like it that is in the book already, on the same day. */
 function twinOf(d: Draft, ledger: LedgerLine[]): { twin?: Draft["twin"] } {
+  const loan = loanOfDraft(d), sameWay = (l: LedgerLine) => { const x = loanOf(l); return loan ? x?.key === loan.key && x.way === loan.way : !x && l.accountId === d.accountId; };
   const twin = d.amount === null ? undefined : ledger.find((l) => l.kind === d.kind && l.date === d.date && Math.abs(l.amount - d.amount!) < 0.005
-    && (l.auto ? d.kind === "income" : d.kind === "transfer" ? l.accountId === d.accountId : l.category === d.category || plain(l.description) === plain(d.description)));
+    && (l.auto ? d.kind === "income" : d.kind === "transfer" ? sameWay(l) : l.category === d.category || plain(l.description) === plain(d.description)));
   return twin ? { twin: { key: twin.key, auto: twin.auto } } : {};
 }
 
@@ -156,7 +163,8 @@ export function readDrafts(raw: unknown, book: DraftBook): { drafts: Draft[]; re
   const refuse = (why: string) => { if (!refused.includes(why)) refused.push(why); };
   for (const item of items.slice(0, MOST_DRAFTS)) {
     const o = (item ?? {}) as Record<string, unknown>;
-    const kind: DraftKind = o.type === "income" || o.type === "transfer" ? o.type : "expense";
+    const way: LoanWay | null = o.type === "gave" || o.type === "got" ? o.type : null;
+    const kind: DraftKind = way ? "transfer" : o.type === "income" || o.type === "transfer" ? o.type : "expense";
     const party = sentence(clean(o.person, 100)), words = sentence(clean(o.what_for, 120));
     const given = clean(o.category, 60);
     if (kind === "expense" && (/^salar(y|ies)$/i.test(given) || /\b(salary|salaries|jeetham|jeetalu)\b/i.test(words))) {
@@ -168,9 +176,11 @@ export function readDrafts(raw: unknown, book: DraftBook): { drafts: Draft[]; re
     if (!inCalendar(date)) { refuse(`There is no such day as ${day}. Nothing was drafted for it. Ask which day it was.`); continue; }
     if (date > book.today) { refuse("A payment in the future is not in the book until it is made. Offer to remind them on that day instead (remind_me)."); continue; }
 
+    if (way && !plain(party)) { refuse("Money lent or borrowed needs the person's name. Ask only for that, then draft it again."); continue; }
+
     const mode = PAYMENT_MODES.find((m) => m.key === o.paid_by)?.key;
     const cash = book.accounts.find((a) => a.kind === "cash");
-    const usual = book.accounts.find((a) => a.id === book.usualAccount(kind));
+    const usual = book.accounts.find((a) => a.id === book.usualAccount(way === "gave" ? "expense" : way ? "income" : kind));
     /** "By UPI" is not out of the cash box, whatever the usual account is. */
     const notCash = usual && usual.kind !== "cash" ? usual : book.accounts.find((a) => a.salesLand) ?? book.accounts.find((a) => a.kind !== "cash") ?? usual;
     const called = clean(o.account, 40), named = accountNamed(called, book.accounts);
@@ -179,7 +189,14 @@ export function readDrafts(raw: unknown, book: DraftBook): { drafts: Draft[]; re
     const saidAccount = !!named || (mode === "cash" && !!cash);
 
     const draft: Draft = { kind, amount: amountOf(o.amount), date, category: "", description: words, accountId: account?.id ?? "", guessed: { account: !saidAccount } };
-    if (kind === "transfer") {
+    if (way) {
+      // Before the first day of that account the typed balance has it already: then it counts for the person alone.
+      const person = withPerson(party.slice(0, LONGEST_NAME)), through = account && date < bookStart(account) ? OUTSIDE : account?.id ?? "";
+      draft.accountId = way === "gave" ? through : person;
+      draft.toId = way === "gave" ? person : through;
+      draft.category = LOAN_NAME[way];
+      if (ONLY_LOAN.test(plain(draft.description)) || plain(draft.description) === plain(party)) draft.description = "";
+    } else if (kind === "transfer") {
       const to = accountNamed(clean(o.to_account, 40), book.accounts);
       // "Took cash out of the bank" names one end; the other is plain.
       if (!named && to) { const from = to.kind === "cash" ? notCash : cash ?? notCash; draft.accountId = from && from.id !== to.id ? from.id : ""; draft.guessed.account = true; }
@@ -197,6 +214,7 @@ export function readDrafts(raw: unknown, book: DraftBook): { drafts: Draft[]; re
       draft.description = words || party || c.category;
     }
 
+    if (way) { drafts.push({ ...draft, ...twinOf(draft, book.ledger) }); continue; }
     const line = { kind, date, amount: draft.amount ?? 1, accountId: draft.accountId || null, toAccountId: draft.toId || undefined };
     if (book.accounts.length > 0 && draft.accountId && !isCounted(line, book.accounts)) {
       const from = book.accounts.find((a) => a.id === draft.accountId)!;
@@ -216,7 +234,7 @@ export function readDrafts(raw: unknown, book: DraftBook): { drafts: Draft[]; re
 export function keptDrafts(raw: unknown, book: DraftBook): Draft[] {
   if (!Array.isArray(raw)) return [];
   const text = (v: unknown): string => (typeof v === "string" ? v : "");
-  const inUse = (v: unknown): string => (book.accounts.length === 0 || book.accounts.some((a) => a.id === v) ? text(v) : "");
+  const inUse = (v: unknown): string => (personOf(text(v)) || v === OUTSIDE || book.accounts.length === 0 || book.accounts.some((a) => a.id === v) ? text(v) : "");
   // More than she takes in one breath may wait here, told one after the other: none of them is lost.
   return raw.slice(0, 100).flatMap((v): Draft[] => {
     const o = (v ?? {}) as Partial<Draft>, date = text(o.date), kind = (["expense", "income", "transfer"] as const).find((k) => k === o.kind);
@@ -248,7 +266,7 @@ export function matchDrafts(was: Draft[], now: Draft[]): { at: number; sure: boo
     const i = [...free].find((k) => fits(was[k], b, k, j));
     if (i !== undefined) { out[j] = { at: i, sure }; free.delete(i); }
   });
-  const words = (d: Draft) => plain(d.description || d.category);
+  const words = (d: Draft) => plain(`${loanOfDraft(d)?.name ?? ""} ${d.description || d.category}`);
   pass(true, sameDraft);
   pass(true, (a, b) => a.kind === b.kind && words(a) === words(b));
   pass(true, (a, b) => a.kind === b.kind && a.amount !== null && a.amount === b.amount && a.date === b.date);

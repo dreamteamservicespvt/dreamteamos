@@ -15,7 +15,8 @@ import { habitsOf, type Habit } from "@/utils/moneyHabits";
 import { BELL, type MoneyEvent } from "@/utils/moneyNews";
 import { HER_NAME } from "@/utils/nidhi";
 import { briefOf, newsOfDrafts } from "@/utils/nidhiAtHand";
-import { saveOf, type Draft, type DraftKind } from "@/utils/nidhiDrafts";
+import { endName, type Standing } from "@/utils/moneyLent";
+import { loanOfDraft, saveOf, type Draft, type DraftKind } from "@/utils/nidhiDrafts";
 
 /**
  * The money book in Nidhi's hands: what she may read and the one way she writes (`services/nidhi/nidhi.NidhiBook`). She writes exactly as the form
@@ -69,6 +70,7 @@ export interface BookParts {
   rememberAccount: (mode: DraftKind, id: string) => void;
   nameOf: (id: string | null | undefined) => string;
   reminders: KeptReminder[];
+  standings: Standing[];
   /** What the news of a line says. */
   eventOf: (l: LedgerLine) => Omit<MoneyEvent, "id" | "at" | "act">;
   /** Saved: this line lights up in the list. */
@@ -78,7 +80,7 @@ export interface BookParts {
 }
 
 export function useNidhiBook(p: BookParts): { book: NidhiBook; habits: Habit[] } {
-  const { uid, name, today, online, accounts, ledger, entries, categories, categoryOf, usualAccount, rememberAccount, nameOf, reminders, eventOf, onSaved, onRefused } = p;
+  const { uid, name, today, online, accounts, ledger, entries, categories, categoryOf, usualAccount, rememberAccount, nameOf, reminders, standings, eventOf, onSaved, onRefused } = p;
   const steady = useSteady(useMemo(() => habitsOf(entries, today, (id) => accounts.some((a) => a.id === id)), [entries, today, accounts]), today);
   const habits = useMemo(() => steady.slice(0, 8), [steady]);
   const her = useHerName();
@@ -93,7 +95,7 @@ export function useNidhiBook(p: BookParts): { book: NidhiBook; habits: Habit[] }
 
   const save = useCallback(async (drafts: Draft[]) => {
     // Put away while the draft was waiting: what goes into it would be in no total any more.
-    if (drafts.some((d) => [d.accountId, d.toId].some((id) => id && !accounts.some((a) => a.id === id)))) throw new Error("That account is not in use any more. Choose another one.");
+    if (drafts.some((d) => [d.accountId, d.toId].some((id) => id && !endName(id) && !accounts.some((a) => a.id === id)))) throw new Error("That account is not in use any more. Choose another one.");
     const lines = drafts.map((d): NewLine => { const s = saveOf(d); return s.type === "transfer" ? { ...s, id: newTransferId() } : { ...s, id: newMoneyId(s.input.kind) }; });
     const refs = lines.map(refOf), keys = refs.map(keyOf);
     // First, so that no balance jumps there and back.
@@ -106,7 +108,7 @@ export function useNidhiBook(p: BookParts): { book: NidhiBook; habits: Habit[] }
     try { how = await sendOrKeep(addTogether(lines, uid, today), () => { forget(); onRefused(); }); } catch (e) { forget(); throw e; }
     const id = idOf(refs);
     untold.set(id, { news, timer: setTimeout(() => tellThem(id), SILENT_MS) });
-    for (const d of drafts) rememberAccount(d.kind, d.accountId);
+    for (const d of drafts) if (!loanOfDraft(d)) rememberAccount(d.kind, d.accountId);
     buzz();
     onSaved(keys[0]);
     return { refs, kept: how === "kept" };
@@ -141,7 +143,7 @@ export function useNidhiBook(p: BookParts): { book: NidhiBook; habits: Habit[] }
   toDetails.current = p.openDetails;
   const toMessage = useRef(p.openMessage), reads = !!p.openMessage;
   toMessage.current = p.openMessage;
-  const book = useMemo<NidhiBook>(() => ({ ...(reads ? { openMessage: (text: string) => toMessage.current?.(text) } : {}), ...(has ? { openDetails: () => toDetails.current?.() } : {}), today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind }),
-    [today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, brief, save, undo, attach, remind, has, reads]);
+  const book = useMemo<NidhiBook>(() => ({ ...(reads ? { openMessage: (text: string) => toMessage.current?.(text) } : {}), ...(has ? { openDetails: () => toDetails.current?.() } : {}), today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, standings, brief, save, undo, attach, remind }),
+    [today, online, accounts, ledger, categories, categoryOf, usualAccount, nameOf, reminders, standings, brief, save, undo, attach, remind, has, reads]);
   return { book, habits };
 }

@@ -35,7 +35,7 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
 | Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `nidhiFeelings` (what her face shows), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
-| Tools and limits | rules `utils/moneyLimits`, `moneyCollect`, `moneyReport`, `moneyRepeat.billsAhead` · `services/moneySettings`, `hooks/useMoneySettings` · screens `components/money/tools/*` (`mt-*`) |
+| Tools and limits | rules `utils/moneyLimits`, `moneyCollect`, `moneyReport`, `moneyRepeat.billsAhead`, `moneyLent` (given and owed) · `services/moneySettings`, `hooks/useMoneySettings` · screens `components/money/tools/*` (`mt-*`) |
 | My details | rules `utils/moneyDetails`, `textInPicture` (from the reader's numbers to rows), `pictureDetails`, `papers` (which paper it is), `moneySeal` · device `services/moneyDetails`, `readPicture`, `pageReader` · screens `src/money/details/*` (`md-*`) · `src/money/sure` |
 | Bank message | rules `utils/bankMessage` · screens `components/money/MessageSheet` (`mm-*`), `tails` (which account ends in 1234, on this phone) |
 | Server | `api/money.ts` (who is told; two daily notices; the key of "My details") · `api/money-ai.ts` (Nidhi's keys and answers) |
@@ -207,6 +207,16 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
   An automatic line's name is the part before its last " · "; the placeholder "Client" is nobody.
 - **The app has a head on a phone, the web page has none:** what is scrolled to needs `scroll-margin-top` in `app.css` (it lay half behind the head until this night).
 
+### Given and owed, and what Nidhi noticed (2026-12-25 night)
+
+- **Money lent or borrowed is no expense and no income.** It is a `money_transfers` doc whose other end is a person: `"with:<Name>"` (`utils/moneyLent`, name ≤ 35 letters), so accounts move and Profit & Loss does not. The account end may be `"outside"` ("No account": lent
+  before the book began, or from nobody's account): it stays out of the ledger and every sum and counts only in the person's standing. **Standings come from the raw transfers** (`standingsOf`), never from the ledger; one person = `nameKey`.
+  Tile "Given and owed" → `LentSheet`: who owes, a person's own sheet, "All of it came back", a friendly reminder to copy or open in WhatsApp (the app sends nothing itself). A person's end is never shown as an account.
+- **Told to Nidhi** ("Ravi ki 2000 appu ichanu"): draft types `gave` / `got` with a person, never an expense; without a name she asks for it. Her card opens the loan's own form. "Evaru naaku ivvali" = `look_up about: "lent"`: the names are on the card only, Google gets the sums.
+- **"Nidhi noticed"** (`utils/moneyNotice`, `nidhi/Noticed`): one card, worked out on the phone (the same payment twice, an account below zero, cash that will not last, a bill that grew, a category that runs away or was held in), with the face that suits (`SmallFace`). Nothing goes to Google.
+  Put away = gone for good on this phone, and nothing more that day. Every rule needs enough behind it: a card that cries wolf is not read. Her small face in the bar answers a saving.
+- **"Done" on the phone's keyboard only closes the keyboard** (`MoneySheet`, touch only): it used to save half a form.
+
 ### Tools and limits (2026-12-25, owner's plan parts 6 and 7)
 
 Tiles under the accounts, in both apps (My details only in DTS Money); each opens a sheet (`MoneyTools`).
@@ -373,6 +383,6 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
-  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyAddDec25`, `moneyFindDec25`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyLimitsDec25`, `moneyToolsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `coverCvvDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
+  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `moneyAddDec25`, `moneyFindDec25`, `moneyNoticedDec25`, `moneyLentDec26`, `moneyLentPageDec26`, `nidhiLentDec26`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyLimitsDec25`, `moneyToolsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `coverCvvDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiFeelingsDec25`, `nidhiChartsDec23`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.

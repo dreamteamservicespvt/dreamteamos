@@ -50,7 +50,7 @@ const statusOf = (s: NidhiState): string =>
 const FIXED = "dts.money.nidhi.fixed";
 const hasFixed = (): boolean => { try { return localStorage.getItem(FIXED) === "1"; } catch { return false; } };
 
-export default function NidhiRoom({ nidhi, start, book, name, habits, reminders, onHabit, onForgetReminder, onEdit, onForm, onOpen, onOpenSaved, onAll, choose, onClose }: {
+export default function NidhiRoom({ nidhi, start, book, name, habits, reminders, onHabit, onForgetReminder, onEdit, onForm, onOpen, onPerson, onOpenSaved, onAll, choose, onClose }: {
   nidhi: Nidhi;
   start: NidhiRoomState;
   book: CardBook;
@@ -66,6 +66,8 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
   /** An empty form: it works without her. `note`: the trouble it stands under, which is over once something was saved there. */
   onForm: (note: number) => void;
   onOpen: (l: LedgerLine) => void;
+  /** What stands open with somebody (`Standing.key`). */
+  onPerson: (key: string) => void;
   onOpenSaved: (ref: EntryRef) => void;
   /** Everything she found, in the list on the page. */
   onAll: (card: LinesCard) => void;
@@ -191,7 +193,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
                       </div>
                     )}
                     {items.map((i) => <Said key={i.id} item={i} book={book} latest={i.id === saved} onAgain={() => nidhi.again(i.id)} onUndo={() => void nidhi.undoNow(i.id)} onBack={() => nidhi.bringBack(i.id)} onForm={() => onForm(i.id)}
-                      onTalk={talk} onType={() => field.current?.focus()} onOpen={onOpen} onOpenSaved={onOpenSaved} onAll={onAll} />)}
+                      onTalk={talk} onType={() => field.current?.focus()} onOpen={onOpen} onPerson={onPerson} onOpenSaved={onOpenSaved} onAll={onAll} />)}
                     {waiting && !s.busy && <div className="nd-try" data-test="nidhi-try"><small>Try saying</small>{TO_SAY.map((t) => <p key={t}>“{t}”</p>)}</div>}
                     {s.busy && !receipt && <div className="nd-her nd-dots" role="status" aria-label={`${her} is thinking`}><i /><i /><i /></div>}
                     {unread && <div className="nd-her" role="alert"><p>{unread}</p></div>}
@@ -362,15 +364,15 @@ function useReading(news: unknown[], items: Item[]) {
 }
 
 /** One thing in the conversation. */
-function Said({ item: i, book, latest, onAgain, onUndo, onBack, onForm, onTalk, onType, onOpen, onOpenSaved, onAll }: {
+function Said({ item: i, book, latest, onAgain, onUndo, onBack, onForm, onTalk, onType, onOpen, onPerson, onOpenSaved, onAll }: {
   item: Item; book: CardBook; /** The last saving. */ latest: boolean;
   onAgain: () => void; onUndo: () => void; onBack: () => void; onForm: () => void; onTalk: () => void; onType: () => void;
-  onOpen: (l: LedgerLine) => void; onOpenSaved: (ref: EntryRef) => void; onAll: (card: LinesCard) => void;
+  onOpen: (l: LedgerLine) => void; onPerson: (key: string) => void; onOpenSaved: (ref: EntryRef) => void; onAll: (card: LinesCard) => void;
 }) {
   switch (i.who) {
     case "me": return <div className="nd-me">{i.picture && <img src={i.picture} alt="The photo you showed" />}{i.text && <p>{i.text}</p>}</div>;
     case "her": return <div className="nd-her"><p>{i.text}</p>{i.guess && <small>This is an estimate, not a figure from the book.</small>}</div>;
-    case "card": return <AnswerCard card={i.card} book={book} onOpen={onOpen} onAll={onAll} />;
+    case "card": return <AnswerCard card={i.card} book={book} onOpen={onOpen} onPerson={onPerson} onAll={onAll} />;
     case "saved": return <SavedCard item={i} latest={latest} onUndo={onUndo} onOpen={() => onOpenSaved(i.refs[0])} />;
     case "dropped": return <DroppedCard item={i} onUndo={onBack} />;
     case "note": return i.mic ? <MicHelp onAgain={onTalk} onType={onType} /> : (

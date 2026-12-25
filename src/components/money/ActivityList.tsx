@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, FileText, Mic, Paperclip, Pencil, Search, Trash2, WalletMinimal, X } from "lucide-react";
-import { lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
+import { lineTile, lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
 import { CategoryTile, Rupees, Segmented, type SegmentOption } from "@/components/money/parts";
 import { liftSpeed, useMedia, type Trail } from "@/components/money/screen";
 import { formatMoney } from "@/utils/formatters";
@@ -147,7 +147,7 @@ const Row = memo(function Row({ line: l, accountId, fresh, nameOfAccount, nameOf
       )}
       <div className="mn-row" data-swipe={canAct || undefined}>
         <button type="button" className="mn-row-main" onClick={() => onOpen(l)}>
-          <CategoryTile category={transfer ? "Transfer" : l.category} />
+          <CategoryTile category={lineTile(l)} />
           <span className="mn-row-text">
             <span className="mn-row-title"><span>{lineTitle(l, nameOfAccount)}</span>{(l.entry ?? l.transfer)?.receiptUrl && <Paperclip size={14} strokeWidth={2.2} aria-label="Has a picture" />}{(l.entry ?? l.transfer)?.voice && <Mic size={14} strokeWidth={2.2} aria-label="Has a recording" />}</span>
             {/* One line on a phone: the name of who added it is in the details, and "Auto" is never cut. */}

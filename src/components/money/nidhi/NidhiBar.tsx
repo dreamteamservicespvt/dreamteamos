@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Mic, X } from "lucide-react";
 import "@/components/money/nidhi/bar.css";
-import { FACE } from "@/components/money/nidhi/clips";
+import SmallFace from "@/components/money/nidhi/SmallFace";
 import { useHerName } from "@/components/money/nidhi/herName";
 import { holdUpdates } from "@/services/appUpdate";
 import { formatMoney } from "@/utils/formatters";
 import type { EarState } from "@/services/nidhi/wake";
 import type { Draft } from "@/utils/nidhiDrafts";
+import type { Feeling } from "@/utils/nidhiFeelings";
 
 /** What people say to her, one after the other: that is all the manual there is. */
 const EXAMPLES = ["500 cash for petrol", "What is the cash balance?", "Show a photo of a bill", "Got 25,000 from a client", "How much was spent this month?"];
@@ -55,7 +56,7 @@ function waitingWords(drafts: Draft[]): { what: string; sum: string } {
 }
 
 /** She waits at the bottom of the page: say it, show it, or tap her to look and type. */
-export default function NidhiBar({ docked, waiting, away, opening, disabled, hears, coach, onOpen, onTalk, onPhoto }: {
+export default function NidhiBar({ docked, waiting, away, opening, disabled, hears, coach, answers, onOpen, onTalk, onPhoto }: {
   /** Above the phone's three buttons; else a pill of its own at the bottom of the page. */
   docked: boolean;
   /** Entries on her screen that nobody has saved yet. */
@@ -68,6 +69,8 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   hears?: EarState | "";
   /** The first time (`src/money/tour.ts`): what she says from here, until she is asked for something or it is put away. */
   coach?: { words: string; onClose: () => void; /** One thing to do about it. */ go?: { label: string; onGo: () => void } };
+  /** What was just saved without her: her small face answers it, once for each `id`. */
+  answers?: { id: number; feels: readonly Feeling[] } | null;
   onOpen: () => void; onTalk: () => void; onPhoto: (file: File) => void;
 }) {
   const her = useHerName();
@@ -92,7 +95,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
         </div>
       )}
       <button type="button" className="nb-main" onClick={onOpen} disabled={disabled} data-test="nidhi-open" tabIndex={reach}>
-        <span className="nb-face"><img src={FACE} alt="" width={44} height={44} decoding="async" />{waits && <i className="mn-num" aria-hidden="true">{waiting.length}</i>}</span>
+        <span className="nb-face"><SmallFace feels={away ? null : answers?.feels ?? null} turn={answers?.id} />{waits && <i className="mn-num" aria-hidden="true">{waiting.length}</i>}</span>
         <span className="nb-words">
           <b>{words ? <><span>{words.what}</span>{words.sum && <span className="mn-num"> · {words.sum}</span>}</> : <span>Tell {her}</span>}</b>
           <small key={waits ? "waiting" : hears || at}>{waits ? "Not saved yet" : hears === "on" ? <><i aria-hidden="true" />{`Say \u201CHey ${her}\u201D`}</> : hears ? EAR[hears] : `\u201C${EXAMPLES[at]}\u201D`}</small>

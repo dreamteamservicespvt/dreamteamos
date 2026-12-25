@@ -2,6 +2,7 @@ import { addDays, format, startOfISOWeek } from "date-fns";
 import { categoryBreakdown, inCalendar } from "./moneyBook";
 import { accountFigures, asEntries, balanceSeries, booksStart, ledgerTotals, totalBalance, touchesAccount, type BalancePoint, type LedgerLine, type MoneyAccount } from "./moneyAccounts";
 import { accountNamed } from "./nidhiDrafts";
+import { lentTotals, type Standing } from "./moneyLent";
 import { NIDHI_CHARTS, NIDHI_PERIODS, type NidhiChart, type NidhiPeriod } from "./nidhi";
 import { defaultPeriodFilter, periodBounds, shiftMonth } from "./periodFilter";
 import { teluguNumberWords } from "./spokenNumbers";
@@ -27,6 +28,8 @@ export interface LookBook {
   nameOf: (accountId: string | null | undefined) => string;
   /** What they asked to be reminded of, the nearest first. */
   reminders?: Note[];
+  /** How it stands with everybody money was lent to or borrowed from (`moneyLent.standingsOf`). */
+  standings?: Standing[];
 }
 export interface Note { what: string; date: string }
 
@@ -63,7 +66,8 @@ export interface Step { from: string; to: string; spent: number; received: numbe
 /** `lines`: the newest few; `keys`: all of them, for the list on the page. */
 export interface LinesCard { type: "lines"; title: string; lines: LedgerLine[]; keys: string[]; spent: number; received: number }
 export interface NotesCard { type: "notes"; title: string; notes: Note[] }
-export type AnswerCard = FiguresCard | LinesCard | NotesCard;
+export interface PeopleCard { type: "people"; title: string; people: { key: string; name: string; net: number; since: string }[]; owed: number; owe: number }
+export type AnswerCard = FiguresCard | LinesCard | NotesCard | PeopleCard;
 export interface Answer { card: AnswerCard | null; tell: Record<string, unknown> }
 
 // ── Periods ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -127,6 +131,28 @@ function remindersOf(book: LookBook): Answer {
   };
 }
 
+/** Who has our money, and whom we owe. She gets the sums; a name only when the person said it to her. */
+function lentOf(book: LookBook, asked: unknown): Answer {
+  const all = book.standings ?? [], open = all.filter((s) => s.net !== 0), { owed, owe } = lentTotals(all);
+  const said = typeof asked === "string" ? asked.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() : "";
+  const card = (some: Standing[], title: string): PeopleCard => ({ type: "people", title, people: some.slice(0, 12).map(({ key, name, net, since }) => ({ key, name, net, since })), ...lentTotals(some) });
+  if (said) {
+    const words = (s: Standing) => ` ${s.name.toLowerCase()} `, fits = all.filter((s) => words(s).includes(` ${said} `));
+    if (fits.length === 0) return { card: null, tell: { error: "Nothing was lent to or borrowed from that person. Say so, and offer to write it down." } };
+    if (fits.length > 1) return { card: card(fits, "Given and owed"), tell: { note: "Several people have that name. They see the list: ask which one they mean." } };
+    const [s] = fits;
+    return {
+      card: card([s], "Given and owed"),
+      tell: { person: "the one they named", ...(s.net === 0 ? { standing: "nothing is open, all of it came back" } : { [s.net > 0 ? "owes_us" : "we_owe"]: sayMoney(Math.abs(s.net)), since: format(at(s.since), "d MMMM") }) },
+    };
+  }
+  if (open.length === 0) return { card: null, tell: { lent: "nothing is open", note: "Nobody owes them anything and they owe nobody, as far as the book knows." } };
+  return {
+    card: card(open, "Given and owed"),
+    tell: { ...(owed > 0 ? { comes_back: sayMoney(owed), from_people: open.filter((s) => s.net > 0).length } : {}), ...(owe > 0 ? { to_give_back: sayMoney(owe), to_people: open.filter((s) => s.net < 0).length } : {}), note: "The names are on the screen, you do not have them." },
+  };
+}
+
 // ── Charts ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const inPaise = (n: number): number => Math.round(n * 100);
@@ -175,6 +201,7 @@ const EVERY = /^\s*(all|any|every|each|total|overall|everything|anni|motham|none
 export function lookUp(raw: unknown, book: LookBook): Answer {
   const o = (raw ?? {}) as Record<string, unknown>;
   if (o.about === "reminders") return remindersOf(book);
+  if (o.about === "lent") return lentOf(book, o.person);
   const asked = (["balance", "spent", "received", "overview"] as const).find((a) => a === o.about) ?? "overview";
   if (book.accounts.length === 0) return { card: null, tell: { error: "There are no accounts yet. Ask them to type the balances first, on the page." } };
   const called = typeof o.account === "string" && !EVERY.test(o.account) ? o.account.trim() : "", account = accountNamed(called, book.accounts);

@@ -61,14 +61,14 @@ describe("the tiles", () => {
   it("say how things stand; My details stands first in the app only", async () => {
     rent();
     await start("/money", { title: "Money", tools: null, onDetails: vi.fn() });
-    expect(tid("tools").querySelectorAll("button")).toHaveLength(4);
+    expect(tid("tools").querySelectorAll("button")).toHaveLength(5);
     expect(tid("tools").querySelector("button")).toBe(tid("my-details"));
     await waitFor(() => expect(tid("coming").textContent).toContain("₹50,000 in 30 days"));
     expect(tid("budget").textContent).toContain("Set a limit");
     cleanup();
     await start();
     expect(find("my-details")).toBeNull();
-    expect(tid("tools").querySelectorAll("button")).toHaveLength(3);
+    expect(tid("tools").querySelectorAll("button")).toHaveLength(4);
   });
   it("a reader sees no client's debts", async () => {
     useAuthStore.setState({ user: { uid: "x", name: "Lead", role: "tech_team_leader", isActive: true } as unknown as AppUser });

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { addDays, format } from "date-fns";
-import { CircleAlert, LoaderCircle, MessageSquareText, Plus, ScanLine, X } from "lucide-react";
+import { CircleAlert, LoaderCircle, MessageSquareText, Minus, Plus, ScanLine, X } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import NumberPad, { usePad } from "@/components/money/NumberPad";
 import { AmountField, CategoryTile, DateField, Segmented, Waiting, type SegmentOption } from "@/components/money/parts";
@@ -62,7 +62,7 @@ const MODES: readonly SegmentOption<SheetMode>[] = [
 /** Three lines of chips on a phone, with "More" and "+ Other"; the rest are one tap away. */
 const FIRST_CHIPS = 5;
 
-export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, entries = NONE, categories, categoryOf, defaultAccountId, onManageAccounts, onMessage, onClose, onSave }: {
+export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, entries = NONE, categories, categoryOf, defaultAccountId, onManageAccounts, onMessage, onLent, onClose, onSave }: {
   mode: SheetMode;
   entry?: MoneyEntry;
   transfer?: Transfer;
@@ -86,6 +86,8 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
   onManageAccounts: () => void;
   /** A bank's message instead (`MessageSheet`): what was pasted, or nothing, and then what was copied is looked at. Called in the tap itself. */
   onMessage?: (text?: string) => void;
+  /** It is no account's: money lent to a person or borrowed, with what was typed so far. */
+  onLent?: (amount: number | undefined, accountId: string) => void;
   onClose: () => void;
   onSave: (payload: SheetSave) => Promise<void>;
 }) {
@@ -373,6 +375,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
           {accounts.length > 1
             ? <AccountPicks label="To" accounts={accounts.filter((a) => a.id !== fromId)} skins={skins} balances={balances} loading={loading} value={toId} onChange={setToId} />
             : <p className="mn-tip">A transfer needs a second account. <button type="button" className="mn-link" onClick={onManageAccounts}>Add one</button></p>}
+          {onLent && !editing && !draft && <p className="mn-tip">Lent to somebody, or got it back? <button type="button" className="mn-link" onClick={() => onLent(Number(amount) || undefined, fromId)} data-test="to-lent">Use Given and owed</button></p>}
         </>
       ) : (
         <AccountPicks label={mode === "income" ? "Received in" : "Paid from"} accounts={accounts} skins={skins} balances={balances} loading={loading} value={accountId} onChange={setChosenId} />
@@ -441,8 +444,10 @@ function Earlier({ list, by, onPick }: { list: Suggestion[]; by: "description" |
   );
 }
 
-function AccountPicks({ label, accounts, skins, balances, loading, value, onChange }: {
+export function AccountPicks({ label, accounts, skins, balances, loading, value, onChange, none }: {
   label: string; accounts: MoneyAccount[]; skins: Map<string, AccountSkin>; balances: Map<string, number>; loading: boolean; value: string; onChange: (id: string) => void;
+  /** One more to choose, last: none of them. */
+  none?: { id: string; name: string; note: string };
 }) {
   const id = useId();
   return (
@@ -458,6 +463,11 @@ function AccountPicks({ label, accounts, skins, balances, loading, value, onChan
             </button>
           );
         })}
+        {none && (
+          <button type="button" className="mn-pick" onClick={() => onChange(none.id)} aria-pressed={value === none.id} data-test="pick-none">
+            <span className="mn-swatch is-big is-none" aria-hidden="true"><Minus size={17} /></span><span><b>{none.name}</b><small style={fitVars(emsOf(none.note))}>{none.note}</small></span>
+          </button>
+        )}
       </div>
     </div>
   );

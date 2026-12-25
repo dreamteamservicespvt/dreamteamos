@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight, ChevronRight } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownRight, ArrowLeftRight, ArrowUp, ArrowUpRight, ChevronRight, Handshake } from "lucide-react";
 import BalanceChart from "@/components/money/BalanceChart";
 import { RollingRupees, Rupees, Swatch, Waiting } from "@/components/money/parts";
 import { dayName } from "@/components/money/chartMath";
@@ -17,7 +17,7 @@ const entries = (n: number) => (n === 1 ? "1 entry" : `${n} entries`);
 /** Room for the widest of these figures, in ems. */
 const widest = (figures: number[], paise?: number) => Math.max(...figures.map((n) => emsOf(formatMoney(n), paise)));
 
-export default function BalanceHero({ label, skin, value, now, points, change, totals, moved, span, today, loading, chartNote, viewOnly, period, foot, totalRef, onFlow }: {
+export default function BalanceHero({ label, skin, value, now, points, change, totals, moved, lent, span, today, loading, chartNote, viewOnly, period, foot, totalRef, onFlow }: {
   label: string;
   /** The chosen account's card; none for all accounts together. */
   skin?: AccountSkin;
@@ -33,6 +33,8 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
    * through accounts that are archived by now, so it is in the list and not in the total.
    */
   moved: number;
+  /** All accounts together: what was given to people (below zero) or came back from them in the period. In `change`, not in `moved`. */
+  lent: number;
   /** "in this period", "today" … said after the change. */
   span: string;
   today: string;
@@ -57,7 +59,7 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
   const ems = useMemo(() => widest([value, ...points.map((p) => p.balance)], 0.6), [value, points]);
   const since = points.length ? `since ${shortDay(points[0].date)}` : "";
   const changeEms = useMemo(() => widest([change ?? 0, ...points.map((p) => p.balance - points[0].balance)]) + Math.max(span.length, since.length) * 0.5, [change, points, span, since]);
-  const flowEms = widest([totals.income, totals.expense, moved], 0.6);
+  const flowEms = widest([totals.income, totals.expense, moved, lent], 0.6);
   const words = (kind: "income" | "expense", name: string) => (loading ? name
     : <button type="button" onClick={() => onFlow(kind)} aria-label={`${name}: show these entries`} data-test={`flow-${kind}`}>{name}<ChevronRight size={14} strokeWidth={2.6} aria-hidden="true" /></button>);
   const Trend = delta < 0 ? ArrowDownRight : ArrowUpRight;
@@ -101,6 +103,13 @@ export default function BalanceHero({ label, skin, value, now, points, change, t
           <dd data-test="total-expense">{loading ? <Waiting /> : <Rupees value={totals.expense} />}</dd>
           <dd>{loading ? <Waiting /> : entries(totals.expenseCount)}</dd>
         </div>
+        {!loading && lent !== 0 && (
+          <div className="mn-flow">
+            <dt><i><Handshake size={13} strokeWidth={2.4} aria-hidden="true" /></i>Given and owed</dt>
+            <dd data-test="total-lent"><Rupees value={lent} plus /></dd>
+            <dd>{lent > 0 ? "came from people" : "went to people"}</dd>
+          </div>
+        )}
         {!loading && moved !== 0 && (
           <div className="mn-flow">
             <dt><i>{skin ? <ArrowLeftRight size={12} strokeWidth={2.8} aria-hidden="true" /> : <Archive size={12} strokeWidth={2.6} aria-hidden="true" />}</i>{skin ? "Transfers" : "Archived"}</dt>

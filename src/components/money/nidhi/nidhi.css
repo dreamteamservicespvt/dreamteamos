@@ -193,6 +193,7 @@ p + .nd-do { margin: 10px 0 3px; }
 
 .nd-lines ul { padding: 4px 4px 6px; }
 .nd-lines header { padding-bottom: 2px; }
+.nd-who { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mn-wash); font-size: 15px; font-weight: 600; color: var(--mn-ink2); }
 .nd-all { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; min-height: 44px; border: 0; border-top: .5px solid var(--mn-sep); border-radius: 0 0 22px 22px; background: none; font-size: 15px; font-weight: 500; color: var(--mn-tint); }
 .nd-figures { padding-bottom: 15px; }
 .nd-big { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 7px; padding: 1px 16px 0; font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -.036em; }

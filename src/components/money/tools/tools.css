@@ -54,3 +54,9 @@ button.mt-row:active { background: var(--mn-wash); }
 a.mn-btn { text-decoration: none; }
 .mt-paper { display: block; width: 100%; height: auto; aspect-ratio: 794 / 1123; border-radius: 10px; background: #fff; box-shadow: 0 0 0 .5px var(--mn-sep), 0 14px 30px -18px rgba(0, 0, 0, .4); }
 @media (prefers-reduced-motion: reduce) { .mt-tile { transition: none; } .mt-tile:active, .mt-tile:hover:not(:active) { transform: none; } }
+
+/* Given and owed: a person's first letter, and the names used before. */
+.mt-face { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 16px; font-weight: 640; color: var(--mn-ink); background: var(--mn-fill); }
+.mt-all { justify-content: center; margin: 2px 0 14px; }
+.mt-like { margin-top: 10px; }
+.mn-swatch.is-none { color: var(--mn-ink2); background: var(--mn-fill); box-shadow: none; }

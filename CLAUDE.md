@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-25 (night, 2) — **Given and owed** (money lent or borrowed, by person, outside income and expense; Nidhi knows it) and **"Nidhi noticed"** (`money.md` §9.26). Owner to try on the phone: Home → Given and owed → I gave money; to Nidhi: "Ravi ki 2000 appu ichanu".
+
 - 2026-12-25 (late night) — **DTS Money: adding in one look** (own number pad with sums, earlier entries offered) **and finding** (Money in / out open their list, search on top, a sheet for each name) (`money.md` §9.26). Owner to try on the phone: + Expense → 120+45; tap a name in an entry.
 
 - 2026-12-25 (night) — **Nidhi answers with her face** (no talking mouth; 40 of 78 expressions filmed), **a photo fills in My details by itself**, **new soft sounds and touch** (`money.md` §9.26, rule 15, My details, Sounds). Owner to try on the phone: Nidhi → "tea ki 20, auto ki 150";

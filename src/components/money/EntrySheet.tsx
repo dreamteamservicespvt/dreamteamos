@@ -3,12 +3,13 @@ import { format } from "date-fns";
 import { Check, ChevronRight, FileText, Pencil, RotateCw, Trash2 } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import VoicePlayer from "@/components/money/VoicePlayer";
-import { lineTitle, lineWhat } from "@/components/money/lineWords";
+import { lineTile, lineTitle, lineWhat } from "@/components/money/lineWords";
 import { AccountBadge, CategoryTile, Rupees, Swatch } from "@/components/money/parts";
 import { inWords, shortDay } from "@/components/money/screen";
 import type { AccountSkin } from "@/components/money/accountStyle";
 import { onItsWay } from "@/services/nidhi/kept";
 import { paymentModeLabel } from "@/utils/moneyBook";
+import { loanOf } from "@/utils/moneyLent";
 import { whoKey, whoOf } from "@/utils/moneyNames";
 import { PAID_BY_LABEL } from "@/utils/salePayments";
 import { bookStart, isInside, signOf, type LedgerLine, type MoneyAccount } from "@/utils/moneyAccounts";
@@ -26,7 +27,7 @@ const ORIGIN: Partial<Record<LedgerLine["source"], string>> = {
   incentive: "Settlements paid this incentive, so it was added by itself. It changes only in Settlements.",
 };
 
-export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onAgain, onDelete, onMove, onInside, onName, onBack, onClose }: {
+export default function EntrySheet({ line: l, accountId, accounts, skins, nameOfAccount, nameOfUser, canEdit, onEdit, onAgain, onDelete, onMove, onInside, onName, onPerson, onBack, onClose }: {
   line: LedgerLine;
   accountId?: string;
   /** Live (not archived) accounts, in display order. */
@@ -45,6 +46,8 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   onInside: (inside: boolean, accounts: MoneyAccount[]) => void;
   /** Everything with the name this line carries. */
   onName: (key: string) => void;
+  /** Everything that went to and from this person (`utils/moneyLent`). */
+  onPerson: (key: string) => void;
   /** Back to where it was opened from (a name's sheet). */
   onBack?: () => void;
   onClose: () => void;
@@ -55,7 +58,7 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   const stepped = useRef(false);
   const step = (on: boolean) => { stepped.current = true; setChoosing(on); };
 
-  const transfer = l.kind === "transfer", income = l.kind === "income";
+  const loan = l.kind === "transfer" ? loanOf(l) : null, transfer = l.kind === "transfer", income = l.kind === "income";
   const sign = signOf(l, accountId);
   const day = new Date(`${l.date}T00:00:00`);
   const account = (id: string | null | undefined) => <>{id && <Swatch skin={skins.get(id)} />}{nameOfAccount(id)}</>;
@@ -69,7 +72,7 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   const typed = canEdit ? accounts.filter((a) => a.openingDate === l.date && (a.id === l.accountId || a.id === l.toAccountId)) : [];
   const inside = typed.length > 0 && typed.every((a) => isInside(l, a));
 
-  const facts: [string, React.ReactNode][] = transfer
+  const facts: [string, React.ReactNode][] = loan ? [[loan.way === "gave" ? "Out of" : "Went into", account(loan.way === "gave" ? l.accountId : l.toAccountId)], ...(l.description ? [["Note", l.description] as [string, React.ReactNode]] : [])] : transfer
     ? [["From", account(l.accountId)], ["To", account(l.toAccountId)]]
     : [...(movable ? [] : [[went, account(l.accountId)] as [string, React.ReactNode]]), ["Category", l.category]];
   facts.push(["Date", Number.isNaN(day.getTime()) ? l.date || "No date" : format(day, "EEE, d MMM yyyy")]);
@@ -90,7 +93,7 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
   };
 
   return (
-    <MoneySheet title={choosing ? went : transfer ? "Transfer" : income ? "Income" : "Expense"} onClose={onClose} onBack={choosing ? () => step(false) : onBack} locked={moving}
+    <MoneySheet title={choosing ? went : loan ? (loan.way === "gave" ? "Money given" : "Money got") : transfer ? "Transfer" : income ? "Income" : "Expense"} onClose={onClose} onBack={choosing ? () => step(false) : onBack} locked={moving}
       footer={canEdit && !l.auto && (
         <div className="mn-two">
           <button type="button" className="mn-btn is-big is-danger" onClick={onDelete} data-test="detail-delete"><Trash2 size={18} aria-hidden="true" /> Delete</button>
@@ -113,7 +116,7 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
       ) : (
         <div className="mn-step" data-from={stepped.current ? "left" : undefined} key="details">
           <div className="mn-detail">
-            <CategoryTile category={transfer ? "Transfer" : l.category} size="hero" />
+            <CategoryTile category={lineTile(l)} size="hero" />
             <p className="mn-detail-amt" data-sign={sign}>{sign < 0 ? "\u2212" : sign > 0 ? "+" : ""}<Rupees value={l.amount} /></p>
             <p>{lineTitle(l, nameOfAccount)}{l.auto && ` · ${lineWhat(l, nameOfAccount)}`}</p>
           </div>
@@ -126,6 +129,11 @@ export default function EntrySheet({ line: l, accountId, accounts, skins, nameOf
             <dl className="mn-facts">
               {facts.map(([name, value]) => <div className="mn-fact" key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
             </dl>
+            {loan && (
+              <button type="button" className="mn-fact is-tap" onClick={() => onPerson(loan.key)} data-test="detail-person" aria-label={`All between you and ${loan.name}`}>
+                <span>All between you</span><span>{loan.name}<ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" /></span>
+              </button>
+            )}
             {who && (
               <button type="button" className="mn-fact is-tap" onClick={() => onName(whoKey(l))} data-test="detail-name" aria-label={`Everything with ${who}`}>
                 <span>{income ? "Received from" : "Paid to"}</span><span>{who}<ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" /></span>

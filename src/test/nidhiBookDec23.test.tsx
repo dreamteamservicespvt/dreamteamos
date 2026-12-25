@@ -59,7 +59,7 @@ function usePage(uid = "boss") {
   const eventOf = useCallback((l: LedgerLine) => ({ what: l.kind, key: l.key, amount: l.amount, category: l.category }), []);
   const at = useNidhiBook({
     uid, name: "Srinu Chalamalasetti", today, online: true, accounts: live, ledger, entries, categories: useCallback((k: MoneyKind) => categoriesByUse(entries, k), [entries]),
-    categoryOf: useCallback((k: MoneyKind, p: string | null | undefined) => categoryOfParty(entries, k, p), [entries]), usualAccount: useCallback(() => "dts", []), rememberAccount: vi.fn(), nameOf, reminders: [], eventOf, onSaved: saved, onRefused: refused,
+    categoryOf: useCallback((k: MoneyKind, p: string | null | undefined) => categoryOfParty(entries, k, p), [entries]), usualAccount: useCallback(() => "dts", []), rememberAccount: vi.fn(), nameOf, reminders: [], standings: [], eventOf, onSaved: saved, onRefused: refused,
   });
   return { ...at, holds: (id: string) => accountFigures(accounts, ledger).get(id)?.balance };
 }

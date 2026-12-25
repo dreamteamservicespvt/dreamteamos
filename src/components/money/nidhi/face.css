@@ -1,0 +1,20 @@
+/* Her small round photo (`SmallFace.tsx`). The photo is the square at 168, 108 with sides of 412 of the films' 720 x 1088: the film is laid so that it fits. */
+.nf { position: relative; display: block; flex: none; overflow: hidden; border-radius: 50%; background: #e9ddd0; clip-path: circle(50%); -webkit-user-select: none; user-select: none; }
+.nf img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.nf video { position: absolute; left: -40.78%; top: -26.21%; width: 174.76%; height: 264.08%; max-width: none; object-fit: cover; opacity: 0; transition: opacity .3s ease; pointer-events: none; }
+.nf video[data-on] { opacity: 1; }
+
+/* ── "Nidhi noticed" (`Noticed.tsx`) ── */
+.nn { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 44px 14px 14px; }
+.nn .nf { width: 62px; height: 62px; }
+.nn-face { position: relative; flex: none; padding: 3px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--mn-tint-mark); }
+.nn[data-good] .nn-face { box-shadow: inset 0 0 0 2px var(--mn-up-mark); }
+.nn-words { flex: 1; min-width: 0; }
+.nn-words small { display: block; font-size: 12px; font-weight: 600; color: var(--mn-tint); }
+.nn[data-good] .nn-words small { color: var(--mn-up); }
+.nn-words b { display: block; margin-top: 1px; font-size: 16px; font-weight: 600; line-height: 1.25; letter-spacing: -.014em; overflow-wrap: anywhere; }
+.nn-words p { margin-top: 2px; font-size: 14px; line-height: 1.4; color: var(--mn-ink2); overflow-wrap: anywhere; }
+.nn-go { position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: none; border: 0; }
+.nn-go:active { background: var(--mn-press, rgba(0, 0, 0, .04)); }
+.nn-go:focus-visible { outline: 2.5px solid var(--mn-tint-mark); outline-offset: 2px; }
+.nn .mn-round { position: absolute; top: 8px; right: 8px; z-index: 2; }

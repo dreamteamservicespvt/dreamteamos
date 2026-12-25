@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night, 5) — DTS Money: given and owed, and what Nidhi noticed
+
+Second part of the owner's night. Money lent to a friend had only two places in the book, both wrong: an expense (Profit & Loss too low) or nowhere (the cash box did not agree).
+- **Given and owed:** a loan is a transfer with a person at one end, so no new collection and no change of the published rules. A sheet for each person with what is open, "All of it came back", a reminder text. "No account" for what was lent before the book began.
+- **Nidhi knows it:** "Ravi ki 2000 appu ichanu" is a loan on her card, never an expense; "evaru naaku ivvali" shows who owes, names on the card only.
+- **Nidhi noticed:** one card with one thing worth a look, from rules on the phone. Her small face in the bar answers a saving.
+- **Repaired on the way:** "Done" on the phone's keyboard saved a half-typed form.
+
+Files: `moneyLent`, `moneyNotice`, `LentSheet`, `Noticed`, `SmallFace`, `face.css` (new); `moneyAccounts`, `IncomeExpenses`, `MoneySheet`, `AddMoneySheet`, `EntrySheet`, `ActivityList`, `BalanceHero`, `lineWords`, `nidhi*`. Tests: `moneyLentDec26`, `moneyLentPageDec26`, `nidhiLentDec26`, `moneyNoticedDec25`, `nidhiWiringDec23`. Looked at in Chromium 390 light and WebKit 360 dark. Not tried on a real phone, nor with Google's real answers.
+
 ## 2026-12-25 (night, 4) — DTS Money: adding in one look, finding anything, eight more expressions
 
 The owner gave the night for "better, more convenient, more and better faces". Looked at every screen as a person with one thumb: the phone's keyboard covered the categories and accounts of the add form; a list could not say its own sum; a name could be read but not opened; the search was far down.

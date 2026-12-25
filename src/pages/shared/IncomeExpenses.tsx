@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { addDays, format } from "date-fns";
 import { AnimatePresence } from "framer-motion";
-import { ArrowLeftRight, BadgeCheck, CalendarClock, ChevronRight, CircleAlert, CloudOff, Gauge, HandCoins, Plus, Sparkles, User, Wallet, WalletCards, X } from "lucide-react";
+import { ArrowLeftRight, BadgeCheck, CalendarClock, ChevronRight, CircleAlert, CloudOff, Gauge, HandCoins, Handshake, Plus, Sparkles, User, Wallet, WalletCards, X } from "lucide-react";
 import "@/components/money/money.css";
 import AccountsSheet from "@/components/money/AccountsSheet";
 import AccountTiles, { type AccountFilter } from "@/components/money/AccountTiles";
@@ -27,6 +27,7 @@ import { accountSkins } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
 import { lineTitle } from "@/components/money/lineWords";
 import NidhiBar from "@/components/money/nidhi/NidhiBar";
+import Noticed, { useNoticed } from "@/components/money/nidhi/Noticed";
 import { isCall } from "@/money/device";
 import { canListen, soundAllowed } from "@/services/nidhi/sound";
 import { heyOffered, taughtBefore, useHerName, useHey, useHeyOffer } from "@/components/money/nidhi/herName";
@@ -39,6 +40,7 @@ import { CategoryTile, Trouble } from "@/components/money/parts";
 import BudgetSheet from "@/components/money/tools/BudgetSheet";
 import CollectSheet from "@/components/money/tools/CollectSheet";
 import ComingSheet from "@/components/money/tools/ComingSheet";
+import LentSheet, { type LentView } from "@/components/money/tools/LentSheet";
 import MoneyTools, { type MoneyTool } from "@/components/money/tools/MoneyTools";
 import ReportSheet from "@/components/money/tools/ReportSheet";
 import { keepsTheRow } from "@/utils/moneyStreak";
@@ -58,7 +60,7 @@ import { forgetMoneyNews, holdMoneyNews, sendMoneyNews, startMoneyNews, tellMone
 import { saveBudget } from "@/services/moneySettings";
 import { formatMoney } from "@/utils/formatters";
 import { isMoneyRole } from "@/utils/moneyApp";
-import { nameBook, namesLike, type NameBook } from "@/utils/moneyNames";
+import { nameBook, namesLike, namesOf, type NameBook } from "@/utils/moneyNames";
 import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodBounds, periodLabel, shiftMonth, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
 import { categoriesByUse, categoryOfParty, whyNotSaved, type MoneyEntry, type MoneyKind } from "@/utils/moneyBook";
 import type { Habit } from "@/utils/moneyHabits";
@@ -66,12 +68,15 @@ import type { MoneyEvent } from "@/utils/moneyNews";
 import { isDue, type KeptReminder } from "@/utils/moneyReminders";
 import { looksLikeBankMessage, readBankMessage } from "@/utils/bankMessage";
 import { draftOfHabit, draftOfWords } from "@/utils/nidhiAtHand";
-import { saveOf, type Draft } from "@/utils/nidhiDrafts";
+import { loanOfDraft, saveOf, type Draft } from "@/utils/nidhiDrafts";
 import type { LinesCard } from "@/utils/nidhiLookup";
 import type { SavedLine } from "@/utils/nidhiWords";
+import type { Feeling } from "@/utils/nidhiFeelings";
+import { endName, LOAN_NAME, lentTotals, loanOf, loanTransfer, OUTSIDE, standingsOf, type LoanInput } from "@/utils/moneyLent";
+import { noticesOf, type Notice } from "@/utils/moneyNotice";
 import {
   accountFigures, balanceSeries, booksStart, bookStart, buildLedger, effectOn, isCounted, ledgerCsv, ledgerTotals, partOf, saleLines, salesAccountOf, sortAccounts,
-  totalBalance, touchesAccount,
+  totalBalance, touchesAccount, transferLine,
   type AccountEdit, type LedgerLine, type MoneyAccount, type Transfer,
 } from "@/utils/moneyAccounts";
 import { checksDue, checkState } from "@/utils/moneyCheck";
@@ -149,12 +154,15 @@ const LATER_DAYS = 3;
 
 /** Nothing is lost without internet: the phone keeps it and sends it up itself. */
 const KEPT = "Saved on this phone. It goes up by itself when the internet is back.";
+const NOT_WAITING = "This one is not waiting any more: it is saved already, or taken away. Close the form and look at the list.";
 
 /** A link to an entry that is not here yet: somebody has added it this moment, and it is still on its way to this screen. */
 const ON_ITS_WAY_MS = 8000;
 
 /** What each kind of entry sounds like. */
 const FEELS: Record<SheetMode, Feel> = { expense: "paid", income: "came", transfer: "moved" };
+/** Her small face after a saving, by turns. Only those the face alone tells: her hands are not in that circle. */
+const ANSWERS: Record<SheetMode, Feeling[]> = { expense: ["yes", "tell-soft"], income: ["smile-big", "wow", "giggle"], transfer: ["yes"] };
 
 export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const uid = useAuthStore((s) => s.user?.uid ?? "");
@@ -211,16 +219,18 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const [hiddenUntil, setHiddenUntil] = useState(laterThan);
   const [getApp, setGetApp] = useState(0);
   /** One of the tools under the accounts, or the report, lies open. */
-  const [tool, setTool] = useState<{ id: number; name: "coming" | "budget" | "collect" | "report" } | null>(null);
+  const [tool, setTool] = useState<{ id: number; name: "coming" | "budget" | "collect" | "report" | "lent"; lent?: LentView } | null>(null);
   const openings = useRef(0);
   const [fresh, setFresh] = useState<string | null>(null);
+  /** Her small face in the bar answers what was just saved. */
+  const [answer, setAnswer] = useState<{ id: number; feels: Feeling[] } | null>(null);
   /** What was just saved lights up in the list; behind Nidhi's room that waits until the list can be seen. */
   const covered = useRef(false), unseen = useRef<string | null>(null);
   const lightUp = useCallback((key: string) => { if (covered.current) unseen.current = key; else setFresh(key); }, []);
 
   const live = useMemo(() => sortAccounts(accounts.filter((a) => !a.archived)), [accounts]);
   const skins = useMemo(() => accountSkins(accounts), [accounts]);
-  const accountName = useCallback((id: string | null | undefined) => (id ? accounts.find((a) => a.id === id)?.name ?? "Old account" : "No account"), [accounts]);
+  const accountName = useCallback((id: string | null | undefined) => (id ? accounts.find((a) => a.id === id)?.name ?? (endName(id) || "Old account") : "No account"), [accounts]);
 
   // Only what each account's book holds: the owner starts the books from the balance he types first (isCounted).
   const ledger = useMemo(() => buildLedger({ ...records, accounts }).filter((l) => isCounted(l, accounts)), [records, accounts]);
@@ -289,21 +299,26 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   const add = (mode: SheetMode, start?: SheetStart) => setSheet({ id: ++openings.current, mode, start });
   const openTool = (name: NonNullable<typeof tool>["name"]) => setTool({ id: ++openings.current, name });
+  const openLent = useCallback((lent: LentView) => { setDetail(null); setPerson(null); setTool({ id: ++openings.current, name: "lent", lent }); }, []);
   const typeAll = () => { setManaging(null); setTyping(++openings.current); };
   const manage = (editId?: string) => (accounts.length === 0 ? typeAll() : setManaging({ id: ++openings.current, editId }));
   const open = useCallback((l: LedgerLine) => setDetail(l.key), []);
   const edit = useCallback((l: LedgerLine) => {
     setDetail(null);
-    if (l.transfer) setSheet({ id: ++openings.current, mode: "transfer", transfer: l.transfer });
+    const loan = l.transfer && loanOf(l);
+    if (loan) openLent({ at: "form", way: loan.way, was: l.transfer });
+    else if (l.transfer) setSheet({ id: ++openings.current, mode: "transfer", transfer: l.transfer });
     else if (l.entry) setSheet({ id: ++openings.current, mode: l.entry.kind, entry: l.entry });
-  }, []);
+  }, [openLent]);
 
   /** The same once more, for today: looked at before it is saved. */
   const repeat = (l: LedgerLine) => {
     setDetail(null);
     /** An account that was put away is not offered again: nobody would see what goes into it. */
     const alive = (id?: string | null) => (live.some((a) => a.id === id) ? id ?? undefined : undefined);
-    if (l.transfer) add("transfer", { amount: l.amount, accountId: alive(l.transfer.fromId), toId: alive(l.transfer.toId), description: l.transfer.note });
+    const loan = l.transfer && loanOf(l);
+    if (loan) openLent({ at: "form", way: loan.way, name: loan.name, amount: l.amount, accountId: alive(loan.accountId), note: l.transfer!.note });
+    else if (l.transfer) add("transfer", { amount: l.amount, accountId: alive(l.transfer.fromId), toId: alive(l.transfer.toId), description: l.transfer.note });
     else if (l.entry) add(l.entry.kind, { amount: l.amount, accountId: alive(l.accountId), category: l.entry.category, description: l.entry.description, party: l.entry.party });
   };
 
@@ -424,23 +439,26 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     ...(l.kind === "transfer" ? { to: accountName(l.toAccountId) } : { category: l.category }), account: l.accountId ? accountName(l.accountId) : undefined,
   }), [today, accountName]);
 
-  const remove = useCallback(async (l: LedgerLine) => {
-    const moves = accounts.some((a) => !a.archived && effectOn(l, a) !== 0);
+  /** False when it was not deleted after all. */
+  const remove = useCallback(async (l: LedgerLine): Promise<boolean> => {
+    const moves = accounts.some((a) => !a.archived && effectOn(l, a) !== 0), loan = loanOf(l);
     const yes = await ask({
-      title: `Delete this ${l.kind}?`,
-      text: `“${lineTitle(l, accountName)}”, ${formatMoney(l.amount)} on ${shortDay(l.date)}. ${moves ? "The balances change with it, and it" : "No balance changes: the typed one held it already. It"} cannot be undone.`,
+      title: loan ? "Delete this entry?" : `Delete this ${l.kind}?`,
+      text: `“${lineTitle(l, accountName)}”, ${formatMoney(l.amount)} on ${shortDay(l.date)}. ${moves ? "The balances change with it, and it" : loan ? `What stands open with ${loan.name} changes with it. It` : "No balance changes: the typed one held it already. It"} cannot be undone.`,
       action: "Delete",
     });
-    if (!yes) return;
+    if (!yes) return false;
     readyFeel("undone", "wrong");
     try {
       const kept = await write(l.transfer ? deleteTransfer(l.transfer) : deleteMoneyEntry(l.entry!), { act: "deleted", ...eventOf(l) });
       setDetail(null);
       feel("undone");
       if (!checking) say("Deleted", kept ? KEPT : undefined); // the check that comes back says what is different now
+      return true;
     } catch {
       feel("wrong");
       say("Could not delete", "Check the connection and try again.", true);
+      return false;
     }
   }, [ask, accounts, accountName, say, checking, write, eventOf]);
 
@@ -473,8 +491,9 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   // ── Nidhi ──
   const onRefused = useCallback(() => say("It was not saved after all", "The server refused it. Do it once more.", true), [say]);
   const closeRoom = useRef(() => {});
+  const standings = useMemo(() => standingsOf(records.transfers), [records.transfers]);
   const { book, habits } = useNidhiBook({
-    uid, name: myName, today, online, accounts: live, ledger, entries, categories, categoryOf, usualAccount: defaultAccountId, rememberAccount, nameOf: accountName, reminders, eventOf,
+    uid, name: myName, today, online, accounts: live, ledger, entries, categories, categoryOf, usualAccount: defaultAccountId, rememberAccount, nameOf: accountName, reminders, standings, eventOf,
     onSaved: lightUp, onRefused, openDetails: shell?.onDetails && (() => { closeRoom.current(); shell.onDetails?.(); }),
     openMessage: (text) => { closeRoom.current(); openMessage(text); },
   });
@@ -492,10 +511,14 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   /** One of her drafts, in the form: what was said stays with it. */
   const editDraft = (id: number) => {
     const d = nidhi.state.drafts.find((x) => x.id === id);
+    const loan = d && loanOfDraft(d);
+    if (d && loan && !nidhi.state.saving) {
+      return openLent({ at: "form", draft: id, way: loan.way, name: loan.name, amount: d.amount ?? undefined, date: d.date, accountId: (loan.way === "gave" ? d.accountId : d.toId) === OUTSIDE ? null : loan.accountId ?? undefined, note: d.description });
+    }
     if (d && !nidhi.state.saving) setSheet({ id: ++openings.current, mode: d.kind, draft: id, start: { amount: d.amount ?? undefined, date: d.date, accountId: d.accountId || undefined, toId: d.toId, category: d.kind === "transfer" ? undefined : d.category, description: d.description, party: d.party, paymentMode: d.paymentMode, inside: d.held } });
   };
   // What lies open in the form is nobody else's to save, to change or to drop.
-  const onForm = sheet?.draft ?? null, herself = nidhi.parts?.nidhi;
+  const onForm = sheet?.draft ?? (tool?.lent?.at === "form" ? tool.lent.draft : undefined) ?? null, herself = nidhi.parts?.nidhi;
   useEffect(() => { herself?.onForm(onForm); }, [herself, onForm]);
   // Back on the page: what was saved in her room is said here too, with its Undo.
   useAfterRoom(!!nidhi.room, herself, (saved) => {
@@ -570,7 +593,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     try { await put(payload); } catch (e) { if (sheet?.draft !== undefined) herself?.sendingOnForm(null); feel("wrong"); throw e; }
   };
   const put = async (payload: SheetSave) => {
-    if (sheet?.draft !== undefined && !nidhi.state.drafts.some((d) => d.id === sheet.draft)) throw new Error("This one is not waiting any more: it is saved already, or taken away. Close the form and look at the list.");
+    if (sheet?.draft !== undefined && !nidhi.state.drafts.some((d) => d.id === sheet.draft)) throw new Error(NOT_WAITING);
     let key: string, line: SavedLine, kept: boolean;
     /** Said on the sheet: the balance typed that day held it already, or did not. First, so that no balance jumps there and back. */
     const saidInside = (date: string, ids: (string | undefined)[]) => {
@@ -613,7 +636,28 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     feel(feelOf(payload.type === "transfer" ? "transfer" : payload.input.kind, payload.input.date));
     setSheet(null);
     if (!(sheet?.entry || sheet?.transfer)) seeIt(payload);
+    if (sheet?.draft === undefined) setAnswer((a) => { const id = (a?.id ?? 0) + 1, ways = ANSWERS[line.kind]; return { id, feels: [ways[id % ways.length]] }; });
     lightUp(key);
+  };
+  /** Money to or from a person: a transfer whose other end is that person. The sheet stays, and shows how it stands now. */
+  const saveLent = async (input: LoanInput, was?: Transfer, draft?: number) => {
+    const feels: Feel = input.way === "got" ? "came" : "moved", t = loanTransfer(input);
+    readyFeel(feels, "wrong");
+    if (draft !== undefined && !nidhi.state.drafts.some((d) => d.id === draft)) throw new Error(NOT_WAITING);
+    if (draft !== undefined) herself?.sendingOnForm(draft);
+    try {
+      const id = was?.id ?? newTransferId();
+      const kept = await write(was ? updateTransfer(was, t, uid, today) : addTransfer(t, uid, today, id), {
+        act: was ? "changed" : "added", what: "transfer", key: `transfer#${id}`, amount: input.amount, before: was && was.amount !== input.amount ? was.amount : undefined,
+        day: input.date === today ? undefined : input.date, description: input.note?.trim() || undefined, account: accountName(t.fromId), to: accountName(t.toId),
+      });
+      if (draft !== undefined) {
+        const category = LOAN_NAME[input.way];
+        herself?.savedOnForm(draft, { kind: "transfer", amount: input.amount, what: input.note?.trim() || category, category, account: accountName(t.fromId), to: accountName(t.toId) }, { kind: "transfer", id }, kept, false);
+      }
+      feel(feels);
+      if (kept && draft === undefined) say("Saved", KEPT);
+    } catch (e) { if (draft !== undefined) herself?.sendingOnForm(null); feel("wrong"); throw e; }
   };
   /** A new entry that the filters would hide looks as if it was not saved, and is typed once more: those that hide it are taken off. */
   const seeIt = ({ type, input }: SheetSave) => {
@@ -775,10 +819,32 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   // The phone's Back takes the search or the filter away first; it does not leave the app.
   useBackCloses(() => { setOnly(null); setSearch(""); setSearching(false); setCategory(null); }, searching || !!search || !!only || !!category);
 
+  // ── What Nidhi noticed ── worked out here from the book the server has confirmed; one at a time.
+  const noticed = useMemo(() => (hers && sure && !loading && !needsBalances ? noticesOf({ lines: ledger, accounts: live, figures, today, from: periodBounds(cycle)!.from, since: booksStart(accounts), budgeted: Object.keys(settings?.budgets ?? {}) }) : []),
+    [hers, sure, loading, needsBalances, ledger, live, figures, today, cycle, accounts, settings]);
+  const { notice, putAway } = useNoticed(noticed, today);
+  const showNotice = ({ go }: Notice) => {
+    if (go.to === "talk") return void nidhi.start("talk");
+    if (go.to === "account") { setOnly(null); setSelected(go.id); return showActivity(); }
+    setSelected("all");
+    if (go.to === "lines") { setOnly({ title: go.title, keys: new Set(go.keys) }); setKind("all"); setCategory(null); setSearch(""); setSearching(false); setTab("activity"); return showActivity(); }
+    setPeriod(defaultPeriodFilter("cycle"));
+    if (go.to === "category") pick("expense", go.category); else showKind("income");
+  };
+
   /** What the add sheet offers. An old entry of an archived account can be corrected without giving it another one. */
   const choices = sheet?.entry || sheet?.transfer
     ? [...live, ...accounts.filter((a) => a.archived && [sheet.entry?.accountId, sheet.transfer?.fromId, sheet.transfer?.toId].includes(a.id))] : live;
   const label = account ? account.name : noAccounts && !loading ? "Money left" : "Total money";
+  // All transfers, also those no account's book holds: money lent long ago is still to come back.
+  const lent = useMemo(() => lentTotals(standings), [standings]);
+  /** What went to people or came from them in the period, through the accounts that make the total. */
+  const lentMoved = useMemo(() => {
+    if (account || noAccounts) return 0;
+    return scopedPeriod.reduce((sum, l) => (l.kind === "transfer" && loanOf(l) ? sum + live.reduce((n, a) => n + partOf(l, a), 0) : sum), 0) / 100;
+  }, [account, noAccounts, scopedPeriod, live]);
+  const lentWas = tool?.lent?.at === "form" ? tool.lent.was : undefined;
+  const lentNames = useMemo(() => (tool?.name !== "lent" ? [] : [...standings, ...namesOf(ledger, "expense")].filter((n, i, all) => all.findIndex((o) => o.key === n.key) === i).map((n) => n.name)), [tool?.name, standings, ledger]);
   const personBook = useMemo(() => (person ? nameBook(ledger, person.key) : null), [person, ledger]);
   const likely = useMemo(() => (only ? [] : namesLike(scopedAll, search)), [only, scopedAll, search]);
   const filtered = !!search.trim() || kind !== "all" || !!category || !!only;
@@ -786,7 +852,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   const hero = (
     <BalanceHero label={label} skin={account && skins.get(account.id)} value={heroValue} now={!noAccounts && !!bounds && bounds.to < today} points={points} change={change} totals={totals}
-      moved={change === null ? 0 : Math.round((change - totals.net) * 100) / 100} span={span} today={today} loading={loading} chartNote={chartNote} viewOnly={!canEdit} totalRef={totalRef} onFlow={showKind}
+      moved={change === null ? 0 : Math.round((change - totals.net - lentMoved) * 100) / 100} lent={lentMoved} span={span} today={today} loading={loading} chartNote={chartNote} viewOnly={!canEdit} totalRef={totalRef} onFlow={showKind}
       period={<PeriodControl value={period} onChange={(p) => { setOnly(null); setPeriod(p); }} today={today} />}
       foot={account && canCheck && (
         <div className="mn-checked" data-test="account-checked">
@@ -827,6 +893,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const tiles = (loading || !noAccounts) && (
     <AccountTiles accounts={live} skins={skins} figures={figures} selected={account ? account.id : "all"} onSelect={(a) => { setOnly(null); setSelected(a); }} loading={loading} onEdit={canEdit && !loading ? () => manage() : undefined} onCheck={canCheck ? () => startCheck(account?.id) : undefined} />
   );
+  const noticeCard = notice && !coach && <Noticed notice={notice} onGo={() => showNotice(notice)} onAway={() => putAway(notice.id)} />;
   const insights = loading ? <InsightsWait /> : (
     <MoneyInsights accounts={live} skins={skins} figures={figures} periodLines={scopedPeriod} allLines={scopedAll} basis={basis} chartEnd={chartEnd} today={today} nameOfUser={userName} onPick={pick} onName={(key) => openName(key)} showAccounts={!account && live.length > 1} />
   );
@@ -863,6 +930,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     { key: "coming", title: "Coming up", note: loading ? null : comingBills.length > 0 ? `${formatMoney(billsSum(comingBills))} in ${AHEAD_DAYS} days` : comingReminders.length > 0 ? `${comingReminders.length} ${comingReminders.length === 1 ? "reminder" : "reminders"}` : `No bill in ${AHEAD_DAYS} days`, icon: CalendarClock, colors: ["#3b82f6", "#1e40af"], onOpen: () => openTool("coming") },
     { key: "budget", title: "Budget", note: loading ? null : !fullest ? "Set a limit" : `${shortCategory(fullest.category)}: ${fullest.left < 0 ? budgetWords(fullest) : `${Math.floor((fullest.spent * 100) / fullest.limit)}% used`}`, warn: !!fullest && fullest.left < 0, icon: Gauge, colors: ["#f59e0b", "#b45309"], onOpen: () => openTool("budget") },
     ...(canEdit ? [{ key: "collect", title: "Collect", note: "What clients owe", icon: HandCoins, colors: ["#22a06b", "#0f5c3a"], onOpen: () => openTool("collect") } as MoneyTool] : []),
+    { key: "lent", title: "Given and owed", note: loading ? null : lent.owed > 0 ? `${formatMoney(lent.owed)} comes back` : lent.owe > 0 ? `${formatMoney(lent.owe)} to give back` : standings.length > 0 ? "All settled" : "Lent or borrowed", icon: Handshake, colors: ["#d6457f", "#8f1f4f"], onOpen: () => openLent({ at: "list" }) },
   ];
   const toolTiles = <MoneyTools tools={tools} />;
   const usual = <><Reminders due={dueReminders} today={today} onDone={reminderDone} onTomorrow={reminderTomorrow} /><UsualBills bills={bills} onAdd={addBill} onSkip={skipBill} innerRef={billsRef} /></>;
@@ -874,7 +942,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   // Once, when the book is in use: that she can be called at all is not found by looking.
   const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
   const nidhiBar = hers && !refused && (
-    <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears}
+    <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears} answers={answer}
       coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : offersHey ? { words: taughtBefore() ? `I hear better now. Teach me “Hey ${her}” once more.` : `Call me without tapping the mic: “Hey ${her}”. Say it three times to teach me.`, onClose: heyOffered,
         go: { label: "Teach", onGo: () => { heyOffered(); void nidhi.start("look", { hey: true }); } } } : undefined}
       onOpen={() => { coach?.end(); void nidhi.start("look"); }} onTalk={() => { coach?.end(); void nidhi.start("talk"); }} onPhoto={(photo) => { coach?.end(); void nidhi.start("look", { photo }); }} />
@@ -908,7 +976,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       ) : blank ? <div className="mn-stack mn-first">{setup}</div> : wide ? (
         <div className="mn-cols">
           <div className="mn-stack">
-            {setup}{hint}{hero}{usual}{again}
+            {setup}{hint}{hero}{noticeCard}{usual}{again}
             <section className="mn-activity" ref={activity} aria-label="Activity">
               <div className="mn-bar-row"><h2 className="mn-h2">Activity{account && <small>{account.name}</small>}</h2><div className="mn-rounds">{download}</div></div>
               {list}
@@ -918,7 +986,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         </div>
       ) : (
         <div className="mn-stack">
-          {setup}{hero}{hint}{tiles}{toolTiles}{usual}{again}
+          {setup}{hero}{hint}{tiles}{toolTiles}{noticeCard}{usual}{again}
           <section className="mn-activity" ref={activity} aria-label={tab === "activity" ? "Activity" : "Insights"} data-searching={(tab === "activity" && searching) || undefined}>
             <div className="mn-bar-row">
               <div className="mn-tabs" role="tablist" aria-label="View">
@@ -945,12 +1013,12 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
       <AnimatePresence>
         {nidhi.room && nidhi.parts && (
-          <nidhi.parts.engine.Room key={`nidhi-${nidhi.room.id}`} nidhi={nidhi.parts.nidhi} start={nidhi.room} book={cardBook} name={myName} habits={habits} reminders={reminders} onEdit={editDraft} onForm={(note) => setSheet({ id: ++openings.current, mode: "expense", note })} onOpen={open} onOpenSaved={(ref) => setDetail(keyOf(ref))} onAll={showFound}
+          <nidhi.parts.engine.Room key={`nidhi-${nidhi.room.id}`} nidhi={nidhi.parts.nidhi} start={nidhi.room} book={cardBook} name={myName} habits={habits} reminders={reminders} onEdit={editDraft} onForm={(note) => setSheet({ id: ++openings.current, mode: "expense", note })} onOpen={open} onPerson={(key) => openLent({ at: "person", key })} onOpenSaved={(ref) => setDetail(keyOf(ref))} onAll={showFound}
             onHabit={(h) => herself?.quick(draftOfHabit(h, today, defaultAccountId("expense"))) ?? Promise.resolve(false)} onForgetReminder={(r) => { dropReminder(r).catch(cannot); }} choose={nidhi.choose} onClose={nidhi.close} />
         )}
         {line && (
           <EntrySheet key="detail" line={line} accountId={account?.id} accounts={live} skins={skins} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onEdit={() => edit(line)} onAgain={() => repeat(line)} onDelete={() => remove(line)} onMove={(to) => move(line, to)} onInside={(inside, typed) => holdInside(line.key, inside, typed)}
-            onName={(key) => openName(key, line.key)} onBack={person ? () => setDetail(null) : undefined} onClose={() => { setDetail(null); setPerson(null); }} />
+            onName={(key) => openName(key, line.key)} onPerson={(key) => openLent({ at: "person", key })} onBack={person ? () => setDetail(null) : undefined} onClose={() => { setDetail(null); setPerson(null); }} />
         )}
         {person && personBook && !line && !sheet && !managing && (
           <NameSheet key={`name-${person.key}`} book={personBook} basis={basis} month={basis === "cycle" ? currentCycleMonth() : currentMonth()} today={today} nameOfAccount={accountName}
@@ -958,7 +1026,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         )}
         {canEdit && sheet && (
           <AddMoneySheet key={`add-${sheet.id}`} mode={sheet.mode} entry={sheet.entry} transfer={sheet.transfer} start={sheet.start} draft={sheet.draft !== undefined} accounts={choices} skins={skins} balances={balances} loading={loading} today={today} entries={entries} categories={categories} categoryOf={categoryOf} defaultAccountId={defaultAccountId}
-            onManageAccounts={() => { setSheet(null); manage(); }} onMessage={sheet.note === undefined ? fromMessage : undefined} onClose={() => setSheet(null)} onSave={save} />
+            onManageAccounts={() => { setSheet(null); manage(); }} onMessage={sheet.note === undefined ? fromMessage : undefined} onLent={sheet.note === undefined ? (amount, accountId) => { setSheet(null); openLent({ at: "form", way: "gave", amount, accountId: accountId || undefined }); } : undefined} onClose={() => setSheet(null)} onSave={save} />
         )}
         {canEdit && message && (
           <MessageSheet key={`message-${message.id}`} text={message.text} today={today} loading={loading} accounts={live} skins={skins} ledger={ledger} categories={categories} categoryOf={categoryOf} usualAccount={defaultAccountId} nameOfAccount={accountName}
@@ -994,6 +1062,11 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
           <BudgetSheet key={`tool-${tool.id}`} rows={budgets} period={periodLabel(cycle)} categories={categories("expense")} before={spentBefore} canEdit={canEdit} onSave={(c, limit) => saveBudget(c, limit, cannot)} onClose={() => setTool(null)} />
         )}
         {tool?.name === "collect" && canEdit && <CollectSheet key={`tool-${tool.id}`} onClose={() => setTool(null)} />}
+        {tool?.name === "lent" && !loading && (
+          <LentSheet key={`tool-${tool.id}`} start={tool.lent ?? { at: "list" }} standings={standings} names={lentNames} skins={skins} balances={balances} loading={loading} today={today} canEdit={canEdit} nameOfAccount={accountName}
+            accounts={[...live, ...accounts.filter((a) => a.archived && [lentWas?.fromId, lentWas?.toId].includes(a.id))]} usualAccount={(way) => defaultAccountId(way === "gave" ? "expense" : "income")}
+            onSave={saveLent} onDelete={(t) => remove(transferLine(t))} onClose={() => setTool(null)} />
+        )}
         {tool?.name === "report" && !loading && (
           <ReportSheet key={`tool-${tool.id}`} onClose={() => setTool(null)}
             report={reportOf({ of: account?.name ?? "All accounts", period: periodLabel(period), accounts: scope, lines: scopedAll, bounds, today, made: `Made on ${format(new Date(`${today}T00:00:00`), "d MMM yyyy")}` })} />

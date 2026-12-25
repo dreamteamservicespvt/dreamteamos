@@ -1,5 +1,5 @@
 import { amountDigits, hasTelugu, tenglish } from "./tenglish";
-import type { Draft, DraftKind, Missing } from "./nidhiDrafts";
+import { loanOfDraft, type Draft, type DraftKind, type Missing } from "./nidhiDrafts";
 
 /**
  * ── What the app says in Nidhi's name (2026-12-23) ──
@@ -27,6 +27,8 @@ export interface SavedLine {
 export function saidDrafts(drafts: Draft[], missing: Missing | null, nameOf: (accountId: string) => string, turn: number): string {
   if (drafts.length === 0) return "";
   const at = drafts.findIndex((d) => d.amount === null || !d.accountId || (d.kind === "transfer" && !d.toId)), d = drafts[at < 0 ? 0 : at];
+  const loan = loanOfDraft(d);
+  if (loan && missing) return missing === "amount" ? (loan.way === "gave" ? `${loan.name} ki entha ichharu?` : `${loan.name} nunchi entha vachindi?`) : loan.way === "gave" ? "Ye account nunchi?" : "Ye account lo vachayi?";
   if (missing === "amount") {
     return d.kind === "income" ? pick(["Entha vachayi?", "Entha amount vachindi?"], turn) : d.kind === "transfer" ? "Entha transfer chesaru?" : pick([`${d.description} ki entha ayyindi?`, `${d.description} ki entha ichharu?`], turn);
   }
@@ -42,6 +44,11 @@ export function saidDrafts(drafts: Draft[], missing: Missing | null, nameOf: (ac
   const amount = money(d.amount!), account = nameOf(d.accountId);
   if (d.twin?.auto) return `Ee ${amount} oka sale nunchi already vachesindi anukunta. Idi veredi aithe save cheyyana?`;
   if (d.twin) return `Ilantide ${amount} aa roju already undi. Idi inkokati aithe save cheyyana?`;
+  if (loan) {
+    const through = loan.accountId ? nameOf(loan.accountId) : "";
+    return loan.way === "gave" ? pick([`${loan.name} ki ${amount}${through && `, ${through} nunchi`}. Idi appu, kharchu kaadu. Save cheyyana?`, `${amount}, ${loan.name} ki${through && `, ${through} nunchi`}. Save cheyyana?`], turn)
+      : pick([`${loan.name} nunchi ${amount} vachayi${through && `, ${through} lo`}. Save cheyyana?`, `${amount}, ${loan.name} nunchi${through && `, ${through} loki`}. Save cheyyana?`], turn);
+  }
   if (d.kind === "transfer") return pick([`${account} nunchi ${nameOf(d.toId!)} ki ${amount}. Save cheyyana?`, `${amount}, ${account} nunchi ${nameOf(d.toId!)} loki. Save cheyyana?`], turn);
   if (d.kind === "income") {
     const from = d.party || d.description;

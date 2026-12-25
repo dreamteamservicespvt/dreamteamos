@@ -1,8 +1,9 @@
 import {
-  AppWindow, ArrowLeftRight, AtSign, BadgeIndianRupee, Briefcase, Camera, Car, Clapperboard, CodeXml, Coins, Ellipsis, Flag, Globe, HandCoins, Headset, House,
+  AppWindow, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, AtSign, BadgeIndianRupee, Briefcase, Camera, Car, Clapperboard, CodeXml, Coins, Ellipsis, Flag, Globe, HandCoins, Headset, House,
   IdCard, Image, KeyRound, Laptop, Layers, MailOpen, MapPin, Megaphone, Paperclip, PartyPopper, PenTool, Percent, ReceiptText, RotateCcw, Server,
   Share2, Sparkles, Tag, Target, TrendingUp, Trophy, Users, UtensilsCrossed, Video, Wifi, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
+import { LOAN_NAME } from "@/utils/moneyLent";
 
 /**
  * One glyph and one colour per category, the same in the activity list, the add sheet, the insights and Profit & Loss, so "Travel" is
@@ -58,7 +59,13 @@ const LOOKS: Record<string, CategoryLook> = {
   "Custom": { icon: Sparkles, hue: "#5F6E82" },
   // Between accounts
   "Transfer": { icon: ArrowLeftRight, hue: "#3A7AF0" },
+  // To and from a person (`utils/moneyLent`)
+  "Money given": { icon: ArrowUpRight, hue: "#C2417A" },
+  "Money got": { icon: ArrowDownLeft, hue: "#1E8C80" },
 };
+
+/** The tile of a movement between us and a person. */
+export const LOAN_TILE = LOAN_NAME;
 
 /** The team's own categories take a colour from their name, so each keeps the same one on every screen and every day. */
 const OWN_HUES = ["#0D8BBE", "#AE462E", "#7D5BD0", "#1E8C80", "#DE4178", "#957650", "#3D61D9", "#658F1B"];

@@ -140,6 +140,27 @@ describe("a new version of the app", () => {
   });
 });
 
+describe("money lent, told to her", () => {
+  const lent = () => mem.__all("money_transfers");
+  const told = async (more: object = {}) => { await start(); await write("Ravi ki 2000 appu", draft(entry("gave", 2000, "", { person: "Ravi", paid_by: "cash", ...more }))); await come("nidhi-draft-0"); };
+  it("saved on her card: the account goes down, nothing is an expense", async () => {
+    await told(); tap("nidhi-save"); await come("nidhi-saved"); await holds("Cash", "₹3,000"); expect(tid("nidhi-saved").textContent).toContain("Given to Ravi");
+    expect(lent()).toMatchObject([{ amount: 2000, fromId: "cash", toId: "with:Ravi", date: "2026-12-23" }]); expect(book()).toEqual([]);
+    tap("nidhi-undo"); await holds("Cash", "₹5,000"); expect(lent()).toEqual([]);
+  });
+  it("opened, it is the loan's own form; put right there it is in the book once and off her card", async () => {
+    await told(); tap("nidhi-draft-0"); await come("lent-save");
+    expect((tid("lent-amount") as HTMLInputElement).value).toBe("2,000"); expect((tid("lent-name") as HTMLInputElement).value).toBe("Ravi");
+    type("lent-amount", "2500"); tap("lent-save"); tap("lent-save"); await gone("lent-save");
+    await holds("Cash", "₹2,500"); expect(lent()).toMatchObject([{ amount: 2500, fromId: "cash", toId: "with:Ravi" }]); expect(book()).toEqual([]);
+    expect(find("nidhi-drafts")).toBeUndefined();
+  });
+  it("the form closed again: nothing saved, and it still waits on her card", async () => {
+    await told(); tap("nidhi-draft-0"); await come("lent-save"); word("Close", document.querySelector(".mn-sheet")!); await gone("lent-save");
+    expect(lent()).toEqual([]); expect(tid("nidhi-draft-0").textContent).toContain("2,000");
+  });
+});
+
 describe("a draft in the page's own form", () => {
   const opened = async (...entries: object[]) => { await start(); await write("raayi", draft(...entries)); await come("nidhi-draft-0"); tap("nidhi-draft-0"); await come("amount"); };
 

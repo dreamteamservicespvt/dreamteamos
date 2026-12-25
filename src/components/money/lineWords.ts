@@ -1,6 +1,7 @@
 import { format } from "date-fns";
-import { shortCategory } from "@/components/money/categoryStyle";
+import { LOAN_TILE, shortCategory } from "@/components/money/categoryStyle";
 import type { LedgerLine } from "@/utils/moneyAccounts";
+import { loanOf } from "@/utils/moneyLent";
 
 /** The words of one movement: the same in the list, in its details and in the question before it is deleted. */
 
@@ -30,12 +31,23 @@ function autoParts(l: LedgerLine): { who: string; what: string } | null {
 export function lineTitle(l: LedgerLine, nameOfAccount: NameOf): string {
   const auto = autoParts(l);
   if (auto) return auto.who;
+  const loan = l.kind === "transfer" ? loanOf(l) : null;
+  if (loan) return `${loan.way === "gave" ? "Given to" : "Got from"} ${loan.name}`;
   if (l.description) return l.description === l.category ? shortCategory(l.category) : l.description;
   return l.kind === "transfer" ? routeOf(l, nameOfAccount) : shortCategory(l.category);
 }
 
+/** Which tile stands before it. */
+export function lineTile(l: LedgerLine): string {
+  if (l.kind !== "transfer") return l.category;
+  const loan = loanOf(l);
+  return loan ? LOAN_TILE[loan.way] : "Transfer";
+}
+
 /** What it was for, when the title has not said it already. */
 export function lineWhat(l: LedgerLine, nameOfAccount: NameOf): string {
+  const loan = l.kind === "transfer" ? loanOf(l) : null;
+  if (loan) return [l.description, nameOfAccount(loan.way === "gave" ? l.accountId : l.toAccountId)].filter(Boolean).join(" · ");
   const title = lineTitle(l, nameOfAccount);
   const what = l.kind === "transfer" ? routeOf(l, nameOfAccount) : autoParts(l)?.what ?? shortCategory(l.category);
   return what !== title ? what : l.kind === "transfer" ? "Transfer" : "";

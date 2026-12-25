@@ -4,6 +4,7 @@ import { collectionKey, paymentEvents, saleItemsOf } from "./salePayments.js";
 import { saleIdOf } from "./saleIdentity.js";
 import { isApprovedSale, isAwaitingApproval } from "./salesRevenue.js";
 import { inCalendar, readVoice, type MoneyEntry, type VoiceNote } from "./moneyBook.js";
+import { loanOf } from "./moneyLent.js";
 import type { CommissionSettlement, Lead, PaidBy, SaleDetail } from "../types/index.js";
 import type { PayrollLine } from "../types/payroll.js";
 
@@ -645,12 +646,12 @@ export function balanceSeries(accounts: MoneyAccount[], ledger: LedgerLine[], wi
 
 /**
  * How a line reads: +1 money in, −1 money out, 0 neither. A transfer is neither for the company as a whole, but looking at
- * ONE account it came in or went out.
+ * ONE account it came in or went out. Money given to a person or got back from one really left, or came.
  */
 export function signOf(line: LedgerLine, accountId?: string): 1 | -1 | 0 {
   if (line.kind === "income") return 1;
   if (line.kind === "expense") return -1;
-  if (!accountId) return 0;
+  if (!accountId) { const loan = loanOf(line); return !loan ? 0 : loan.way === "got" ? 1 : -1; }
   return line.toAccountId === accountId ? 1 : line.accountId === accountId ? -1 : 0;
 }
 
