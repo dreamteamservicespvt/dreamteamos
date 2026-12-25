@@ -66,6 +66,25 @@ describe("never kept", () => {
     expect(left("Password\nabc@123\nRavi Kumar")).toEqual(["Ravi Kumar", "password"]);
     expect(left("Kakinada\nPIN\n533003")[0]).toContain("533003"); // an address
     expect(left("Exp 08/29 CVV 123")).toEqual(["Exp 08/29", "CVV"]);
+    // Its value before the word (2026-12-26).
+    expect(left("482113 is your OTP")).toEqual(["", "OTP"]);
+    expect(left("482 113 is your OTP for a payment of Rs 5000. Valid for 10 minutes")).toEqual(["", "OTP"]);
+    expect(left("SBI: 482113 is your OTP")).toEqual(["SBI:", "OTP"]);
+    expect(left("4821 is your ATM PIN")).toEqual(["", "PIN"]);
+    expect(left("4821 is my PIN")).toEqual(["", "PIN"]);
+    expect(left("123 is the CVV")).toEqual(["", "CVV"]);
+    expect(left("Exp 08/29 123 CVV")).toEqual(["Exp 08/29", "CVV"]);
+    expect(left("4111 1111 1111 1111 123 CVV")).toEqual(["4111 1111 1111 1111", "CVV"]);
+    expect(left("123 CVV 4821 ATM PIN")).toEqual(["", "CVV"]);
+    expect(left("Secret@12 is my password")).toEqual(["", "password"]);
+    expect(left("CVV (3 digits)\n123\nRavi")).toEqual(["Ravi", "CVV"]);
+    // What is no secret stays.
+    expect(left("4111 1111 1111 1111 CVV\n123")).toEqual(["4111 1111 1111 1111", "CVV"]);
+    expect(left("A/c 123456789012 ATM PIN 4821")).toEqual(["A/c 123456789012", "PIN"]);
+    expect(left("Kakinada 533003 ATM PIN 4821")).toEqual(["Kakinada 533003", "PIN"]);
+    expect(left("Call 98480 12345 OTP")[0]).toBe("Call 98480 12345");
+    expect(left("PIN: 533003")).toEqual(["PIN: 533003", ""]);
+    expect(left("HDFC net banking password\nabc123\nRavi")).toEqual(["HDFC net banking|Ravi", "password"]);
     const r = readDetails("4111 1111 1111 1111\nExp 08/29\nCVV\n123\nATM PIN\n4821");
     expect(r.drafts[0]).toMatchObject({ kind: "card", fields: { number: "4111111111111111", expiry: "08/29" } });
     expect(JSON.stringify(r.drafts)).not.toMatch(/\b123\b|4821/);

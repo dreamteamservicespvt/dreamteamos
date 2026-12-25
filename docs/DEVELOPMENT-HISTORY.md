@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 11) — DTS Money: a secret that stands before its word
+
+An automatic security check of the last release found it: `withoutSecrets` took away what stands behind "CVV", "PIN", "OTP" or "password", or on the next line, but not what stands before it. "482113 is your OTP" kept the 482113.
+- **Now** the value goes on whichever side it stands ("123 CVV", "4821 is my PIN", "abc is my password"). A date, a card's or account's number, a phone number and an address's PIN code beside the word stay. Where it is not clear, the digits go.
+- "CVV (3 digits)" with the number on the next line is understood too.
+- **Looked at, nothing to repair:** the live app opened as on a slow phone (processor 4x slower, 1.6 Mbit): the first time 5.4 s, after that 1.1 s with nothing loaded from the internet; every screen in Chromium 360 dark and 320 light, and WebKit 412 light.
+- Files: `utils/moneyDetails`; tests in `moneyDetailsDec25`.
+
 ## 2026-12-26 (night, 10) — DTS Money: ten more faults found by reading it through
 
 A second helper read the lock, My details, saving and the notices; every finding was checked in the code before it was repaired. Nothing new was added.
