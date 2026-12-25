@@ -4,6 +4,17 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night, 2) — My details: a CVV left open in photos taken sideways, and three more holes closed
+
+An automatic security look at `2b2a9ca` found three, all real:
+- a card's back whose CVV was not found (or a photo that was not read) was saved by itself, CVV and all → `cvvMissed` / `cvvMayShow`: the form opens and asks to look; the four digits on an American Express are covered too;
+- a detail changed to a PAN or Aadhaar in the form stayed with Company, and an identity paper taught the next detail its owner → `ownerFor`, `Form.chosen`;
+- "Saved" showed full numbers without an end, came back after an unrelated save, and opened the form without a proof → 30 s (`Kept.until`), emptied when it is left, `sure` before it is shown or changed; an old detail that a photo asks about is covered first (`guard`).
+
+Seen while looking at the pictures: **on a photo taken sideways or upside down the CVV was NOT covered, though the app said so.** `turned` left the canvas's turn set and the patch was drawn through it, somewhere else (since `fef867e`, the same afternoon). Now it is put straight; photos of card backs kept before this have to be looked at once and taken anew.
+
+Files: `Details.tsx`, `FromPhoto.tsx`, `readPicture.ts`, `pictureDetails.ts`. Tests: `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `coverCvvDec25`. Kept photos of cards held three ways looked at in Chromium and WebKit. Not tried with a real card.
+
 ## 2026-12-25 (night) — DTS Money: Nidhi answers with her face, a photo fills in everything, new sounds
 
 Three wishes after the owner's try. **Her face:** the moving mouth went (23 and 24 December both tried lip-sync; the owner: not good to look at). In its place short silent films, one expression each, chosen by what was said, what happened and what she does; 78 are described, 32 are filmed and live, the other 46 wait

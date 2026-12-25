@@ -106,12 +106,12 @@ export const plainRows = (lines: ReadLine[]): string => rowsOf(cellsOf(lines)).m
 export type Patch = [number, number][];
 /**
  * Where a CVV stands: to be covered before the photo is kept. With its word beside it, or (on the back of a card, where it mostly has none) as a lone group of
- * three digits, or as the last three behind the card's four in the signature strip.
+ * three digits, or as the last three behind the card's four in the signature strip. An American Express has four, alone, on its front.
  */
 export function secretPatches(lines: ReadLine[]): Patch[] {
   const out: Patch[] = [], all = lines.map((l) => l.text).join(" ");
   const card = (all.match(/(?:\d[ -]?){12,18}\d/g) ?? []).some((n) => isCardNumber(n.replace(/\D/g, ""))) || /valid\s*thru|\bcvv|authori[sz]ed\s*signature|\bvisa\b|mastercard|\brupay\b/i.test(all);
-  const word = /\b(?:cvv2?|cvc2?|cvn|csc|cid)\b/i;
+  const word = /\b(?:cvv2?|cvc2?|cvn|csc|cid)\b/i, amex = /american\s*express|\bamex\b/i.test(all) || (all.match(/(?<!\d)3[47]\d{2}[ -]?\d{6}[ -]?\d{5}(?!\d)/g) ?? []).some((n) => isCardNumber(n.replace(/\D/g, "")));
   /** The letters from..to of a line, with some air. */
   const patch = (l: ReadLine, from: number, to: number) => {
     const span = l.half * 2, per = span / Math.max(1, l.text.length), at = (i: number) => (l.at?.[i] ?? (i + 0.5) / l.text.length) * span - l.half;
@@ -121,13 +121,17 @@ export function secretPatches(lines: ReadLine[]): Patch[] {
   for (const l of lines) {
     const said = /\b(?:cvv2?|cvc2?|cvn|csc|cid)\b\W*(?:no\.?\W*)?(\d{3,4})(?!\d)/i.exec(l.text);
     if (said) { const i = said.index + said[0].length - said[1].length; patch(l, i, i + said[1].length - 1); continue; }
-    const lone = /^\W*(\d{3})\W*$/.exec(l.text) ?? (card ? /^\W*(?:\d{4}|[X*]{4})\s+(\d{3})\W*$/.exec(l.text) : null);
+    const lone = /^\W*(\d{3})\W*$/.exec(l.text) ?? (amex ? /^\W*((?!3[47])\d{4})\W*$/.exec(l.text) : null) ?? (card ? /^\W*(?:\d{4}|[X*]{4})\s+(\d{3})\W*$/.exec(l.text) : null);
     if (!lone) continue;
     const beside = lines.some((o) => o !== l && word.test(o.text) && Math.abs(o.cy - l.cy) < l.tall * 8 && Math.abs(o.cx - l.cx) < o.half + l.half + l.tall * 14);
-    if (beside || card) { const i = l.text.indexOf(lone[1], lone[0].length - lone[1].length - 2 < 0 ? 0 : lone[0].trimEnd().length - lone[1].length); patch(l, Math.max(0, i), Math.max(0, i) + 2); }
+    if (beside || card || amex) { const i = l.text.indexOf(lone[1], lone[0].length - lone[1].length - 2 < 0 ? 0 : lone[0].trimEnd().length - lone[1].length); patch(l, Math.max(0, i), Math.max(0, i) + lone[1].length - 1); }
   }
   return out;
 }
+
+/** It is the side of a card where the CVV stands, and nothing was found there to cover. */
+export const cvvMissed = (lines: ReadLine[], patches: Patch[]): boolean =>
+  !patches.length && /\bcvv|\bcvc|\bcvn\b|authori[sz]ed\s*sign|not\s*valid\s*unless/i.test(lines.map((l) => l.text).join(" "));
 
 // ── Several photos, and what is there already ───────────────────────────────────────
 
@@ -160,6 +164,14 @@ export function gathered(shots: Pick<PictureRead, "drafts" | "unsure">[], all: D
     const { id: _id, owner: _owner, photos: _photos, ...kept } = had;
     return { ...f, had, draft: joined(kept, f.draft), unsure: f.unsure.filter((u) => !had.fields[u.split(".")[1]]) };
   });
+}
+/**
+ * A CVV may still stand open in one of its photos: somebody has to look before it is kept (a CVV is never kept). So it is with a photo that could not be
+ * read, with a card's back on which nothing was found to cover, and with a photo that shows nothing known, next to a card.
+ */
+export function cvvMayShow(f: Pick<Found, "shots">, shots: (Pick<PictureRead, "drafts"> & { covered?: boolean; failed?: boolean; missed?: boolean })[]): boolean {
+  const cards = shots.some((s) => s.drafts.some((d) => d.kind === "card"));
+  return f.shots.some((n) => { const s = shots[n]; return !!s.failed || !!s.missed || (cards && !s.drafts.length && !s.covered); });
 }
 /** Everything it must have is there and certain: it can be kept without a question. */
 export function isSettled({ draft, unsure }: Pick<Found, "draft" | "unsure">): boolean {

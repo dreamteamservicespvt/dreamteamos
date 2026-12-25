@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { Camera, Check, Lock as LockSign, Pencil, Undo2, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, Check, Eye, Lock as LockSign, Pencil, Undo2, Users } from "lucide-react";
 import { Segmented } from "@/components/money/parts";
 import { isPhone } from "@/money/device";
 import { KIND_LOOK, lookOf } from "@/money/details/kinds";
 import type { HowFar } from "@/services/readPicture";
-import { COMPANY, detailRows, kindLabel, MAX_PHOTOS, type Detail, type DetailDraft } from "@/utils/moneyDetails";
+import { COMPANY, detailRows, kindLabel, masked, MAX_PHOTOS, type Detail, type DetailDraft } from "@/utils/moneyDetails";
 
 /**
  * From a photo to a kept detail without a finger on the keyboard (owner, 2026-12-25: "after I gave the photo there must be no work for me"). While it is
@@ -38,12 +38,19 @@ export function Reading({ blob, n, of, how, saving }: { blob: Blob; n: number; o
   );
 }
 
-/** One that was kept by itself. `before`: it was there already and was only filled up. */
-export interface Kept { id: string; draft: DetailDraft; owner: string; unsure: string[]; photo?: Blob; before?: Detail }
+/** Shown so long, then it covers itself again. */
+export const SHOWS_MS = 30_000;
 
-export function KeptOne({ item, now, busy, note, onOwner, onUndo, onEdit, onOther }: { item: Kept; now?: Detail; busy: boolean; note?: string; onOwner: (company: boolean) => void; onUndo: () => void; onEdit: (field?: string) => void; onOther: () => void }) {
+/** One that was kept by itself. `before`: it was there already and was only filled up. `until`: so long (ms) it stands open, then it is covered like any other. */
+export interface Kept { until: number; id: string; draft: DetailDraft; owner: string; unsure: string[]; photo?: Blob; before?: Detail }
+
+export function KeptOne({ item, now, busy, note, sure, onOwner, onUndo, onEdit, onOther }: { item: Kept; now?: Detail; busy: boolean; note?: string; sure: (run: () => void) => void; onOwner: (company: boolean) => void; onUndo: () => void; onEdit: (field?: string) => void; onOther: () => void }) {
   const one = now ?? item.draft, owner = now?.owner ?? item.owner, url = usePicture(item.photo ?? null), rows = detailRows(one), Icon = KIND_LOOK[one.kind].icon;
   const asks = (key: string) => item.unsure.includes(`${one.kind}.${key}`) && one.fields[key] === item.draft.fields[key];
+  // Who gave the photo may compare it with what was read. What was there before (a customer ID, say) is not in that photo: it stays covered.
+  const time = useRef(item.until - Date.now()), [open, setOpen] = useState<"all" | "photo" | "none">(time.current <= 0 ? "none" : item.before ? "photo" : "all");
+  useEffect(() => { if (open === "none") return; const t = setTimeout(() => setOpen("none"), time.current); return () => clearTimeout(t); }, [open]);
+  const covers = open !== "all" && (rows.some((r) => r.secret) || (!!url && open === "none"));
   const more = (now?.photos.length ?? 1) < MAX_PHOTOS;
   return (
     <section className="md-kept" aria-label={one.title} data-test="kept">
@@ -52,16 +59,17 @@ export function KeptOne({ item, now, busy, note, onOwner, onUndo, onEdit, onOthe
         <div><b>{one.title}</b><small>{kindLabel(one.kind)} · {owner === COMPANY ? <Users size={13} strokeWidth={2.3} aria-hidden="true" /> : <LockSign size={12} strokeWidth={2.5} aria-hidden="true" />} {owner === COMPANY ? "Company" : "Only me"}</small></div>
         <i data-test="kept-saved"><Check size={15} strokeWidth={3.2} aria-hidden="true" />{item.before ? "Filled up" : "Saved"}</i>
       </header>
-      {url && <img className="md-kept-photo" src={url} alt="The photo that is kept with it" />}
+      {url && open !== "none" && <img className="md-kept-photo" src={url} alt="The photo that is kept with it" />}
       {note && <p className="md-note" role="status" data-test="detail-note">{note}</p>}
       <div className="mn-group">
         {rows.map((r) => (
           <button type="button" key={r.key} className="md-row" onClick={() => onEdit(r.key)} data-ask={asks(r.key) || undefined} data-test={`kept-${r.key}`}>
-            <span><small>{r.label}</small><b className="mn-num">{r.shown}</b></span>
+            <span><small>{r.label}</small><b className="mn-num">{open === "all" ? r.shown : masked(r)}</b></span>
             {asks(r.key) ? <i className="md-check">Check</i> : <i aria-hidden="true"><Pencil size={15} /></i>}
           </button>
         ))}
       </div>
+      {covers && <button type="button" className="mn-btn is-big" onClick={() => sure(() => { time.current = SHOWS_MS; setOpen("all"); })} data-test="kept-eye"><Eye size={18} aria-hidden="true" />Show the number</button>}
       <Segmented label="Who sees it" value={owner === COMPANY ? "company" : "me"} onChange={(k) => { if (!busy && (k === "company") !== (owner === COMPANY)) onOwner(k === "company"); }} options={[{ key: "me", label: "Only me", test: "kept-me" }, { key: "company", label: "Company", test: "kept-company" }]} />
       <div className="md-kept-acts">
         <button type="button" disabled={busy} onClick={onUndo} data-test="kept-undo"><Undo2 size={17} aria-hidden="true" />Undo</button>

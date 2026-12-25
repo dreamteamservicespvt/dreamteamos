@@ -35,7 +35,7 @@ let held: (() => void) | null = null, isSure = true;
 const sure = (run: () => void) => { if (isSure) run(); else held = run; };
 const screen = (shut = false) => <Details uid={who.uid} locked={shut} shut={shut} sure={sure} onClose={() => undefined} />;
 const start = () => render(screen());
-const photo = (over: Partial<TakenPhoto> = {}): TakenPhoto => ({ drafts: [{ kind: "bank", title: "Union Bank 5277", extras: [], fields: { name: "RAVI KUMAR", number: "195145475277", ifsc: "UBIN0204056" } }], leftOut: [], unsure: [], photo: new Uint8Array([255, 216, 5, 6, 7]), covered: false, rows: "", failed: false, ...over });
+const photo = (over: Partial<TakenPhoto> = {}): TakenPhoto => ({ drafts: [{ kind: "bank", title: "Union Bank 5277", extras: [], fields: { name: "RAVI KUMAR", number: "195145475277", ifsc: "UBIN0204056" } }], leftOut: [], unsure: [], photo: new Uint8Array([255, 216, 5, 6, 7]), covered: false, missed: false, rows: "", failed: false, ...over });
 const aFile = () => new File([new Uint8Array(4)], "p.jpg", { type: "image/jpeg" });
 const pick = (n = 1) => fireEvent.change(tid("photo-album"), { target: { files: Array.from({ length: n }, aFile) } });
 const stored = () => [...mem.__all("money_details"), ...mem.__all("money_detail_photos")];
@@ -126,6 +126,58 @@ describe("a photo is kept with what stands in it", () => {
     const yes = await waitFor(() => { const b = [...document.querySelectorAll<HTMLElement>(".mn-alert button")].find((x) => /delete/i.test(x.textContent ?? "")); if (!b) throw new Error("no question"); return b; });
     fireEvent.click(yes);
     await waitFor(() => expect(stored()).toHaveLength(0));
+  });
+});
+
+describe("closed after the security look of 25 December", () => {
+  const card = (over: Partial<TakenPhoto> = {}) => photo({ drafts: [{ kind: "card", title: "HDFC Bank 1111", extras: [], fields: { number: "4111111111111111", bank: "HDFC Bank" } }], ...over });
+  const back = (over: Partial<TakenPhoto> = {}) => photo({ drafts: [], ...over });
+  const owners = () => new Set(stored().map((d) => (d as unknown as { owner: string }).owner));
+
+  it("a card's back with a CVV that was not found is not kept before somebody looked", async () => {
+    for (const other of [back(), back({ failed: true }), back({ missed: true })]) {
+      taken.queue = [card(), other]; const page = start(); await come("way-album"); pick(2); await come("detail-save");
+      expect(tid("detail-note").textContent).toMatch(/CVV/); expect(stored()).toHaveLength(0);
+      page.unmount();
+    }
+    taken.queue = [card(), back({ covered: true })]; start(); await come("way-album"); pick(2); await come("kept");
+    expect(mem.__all("money_details")).toHaveLength(1);
+  });
+  it("what was saved before does not come back with the next one", async () => {
+    await savedFromPhoto(); tap("detail-add"); await come("way-type"); tap("way-type"); await come("detail-kind");
+    fireEvent.change(tid("detail-kind"), { target: { value: "upi" } }); type("field-upi", "ravi@okaxis"); tap("detail-save");
+    await come("detail-add"); expect(find("kept")).toBeNull();
+    await waitFor(() => expect(tiles()).toHaveLength(2));
+  });
+  it("'Saved' covers itself after a while; to see it or change it again takes a proof", async () => {
+    const now = vi.spyOn(Date, "now"); const real = Date.now();
+    start(); await come("way-album"); pick(); await come("kept"); await waitFor(() => expect(mem.__all("money_details")).toHaveLength(1));
+    expect(tid("kept-number").textContent?.replace(/\s/g, "")).toContain("195145475277"); expect(find("kept-eye")).toBeNull();
+    // Away to the photo of the other side and back, half a minute later.
+    now.mockReturnValue(real + 60_000); taken.next = new Promise(() => undefined);
+    fireEvent.change(tid("kept-photo"), { target: { files: [aFile()] } }); await waitFor(() => expect(find("kept")).toBeNull());
+    fireEvent.click(document.querySelector<HTMLElement>('[aria-label="Back"]')!); await come("kept");
+    expect(tid("kept-number").textContent).not.toContain("1951"); expect(tid("kept-number").textContent).toContain("5277");
+    isSure = false; tap("kept-number"); expect(find("field-number")).toBeNull(); expect(held).toBeTruthy();
+    held = null; tap("kept-eye"); expect(tid("kept-number").textContent).not.toContain("1951");
+    await act(async () => { held!(); }); expect(tid("kept-number").textContent?.replace(/\s/g, "")).toContain("195145475277");
+    now.mockRestore();
+  });
+  it("what was there already stays covered when a photo fills it up or asks about it", async () => {
+    await savedFromPhoto(); await waitFor(() => expect(tiles()).toHaveLength(1)); isSure = false;
+    tap("detail-add"); await come("way-album"); pick(); await come("kept");
+    expect(tid("kept-saved").textContent).toMatch(/Filled up/); expect(tid("kept-number").textContent).not.toContain("1951");
+    tap("kept-more"); await come("way-album"); taken.next = photo({ failed: true }); pick(); await come("detail-uncover");
+    expect(find("field-number")).toBeNull(); isSure = true; tap("detail-uncover"); await come("field-number");
+  });
+  it("what turns out to be a PAN is only one's own, unless Company was chosen for it; and it teaches the next one nothing", async () => {
+    localStorage.setItem("dts.money.detailOwner", "company");
+    const pan = async () => { await come("detail-kind"); fireEvent.change(tid("detail-kind"), { target: { value: "pan" } }); type("field-pan", "ABCPE1234F"); };
+    const page = start(); await come("way-type"); tap("way-type"); await pan(); tap("detail-save");
+    await waitFor(() => expect(owners()).toEqual(new Set(["boss"]))); expect(localStorage.getItem("dts.money.detailOwner")).toBe("company");
+    page.unmount(); mem.__reset();
+    start(); await come("way-type"); tap("way-type"); await come("owner-me"); tap("owner-me"); tap("owner-company"); await pan(); tap("detail-save");
+    await waitFor(() => expect(owners()).toEqual(new Set(["company"])));
   });
 });
 

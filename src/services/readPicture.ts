@@ -1,5 +1,5 @@
 import type { Asking, Told } from "@/services/pageReader";
-import { plainRows, readPicture, secretPatches, type Patch, type PictureRead } from "@/utils/pictureDetails";
+import { cvvMissed, plainRows, readPicture, secretPatches, type Patch, type PictureRead } from "@/utils/pictureDetails";
 import { readUpiLink } from "@/utils/moneyDetails";
 import type { ReadPage } from "@/utils/textInPicture";
 
@@ -49,16 +49,20 @@ export async function toKeep(c: HTMLCanvasElement): Promise<Uint8Array> {
   }
 }
 
-const turned = (c: HTMLCanvasElement, quarters: 1 | 2 | 3): HTMLCanvasElement => {
+/** Set upright. Its paper is put straight again: whatever is drawn on it afterwards (the patch over a CVV) stands where the reader saw it. */
+export const turned = (c: HTMLCanvasElement, quarters: 1 | 2 | 3): HTMLCanvasElement => {
   const t = document.createElement("canvas");
   [t.width, t.height] = quarters === 2 ? [c.width, c.height] : [c.height, c.width];
   const x = t.getContext("2d")!;
   x.translate(t.width / 2, t.height / 2); x.rotate((quarters * Math.PI) / 2); x.drawImage(c, -c.width / 2, -c.height / 2);
+  x.setTransform(1, 0, 0, 1, 0, 0);
   return t;
 };
 
-function cover(c: HTMLCanvasElement, patches: Patch[]): void {
+export function cover(c: HTMLCanvasElement, patches: Patch[]): void {
   const x = c.getContext("2d")!;
+  // 2026-12-25: on a photo taken sideways the paper was still turned from `turned`, the patch went elsewhere, and the CVV stood open in the kept photo.
+  x.setTransform(1, 0, 0, 1, 0, 0);
   x.fillStyle = "#111";
   for (const p of patches) { x.beginPath(); p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); }
 }
@@ -129,6 +133,8 @@ export interface TakenPhoto extends PictureRead {
   photo: Uint8Array;
   /** Something in it was covered. */
   covered: boolean;
+  /** The side of a card with the CVV, and none was found to cover. */
+  missed: boolean;
   /** Every row as it was read, for a detail with rows of its own. */
   rows: string;
   /** The reader did not come or did not work here: the photo is there, the fields have to be typed. */
@@ -138,7 +144,7 @@ export interface TakenPhoto extends PictureRead {
 const EMPTY: PictureRead = { drafts: [], leftOut: [], unsure: [] };
 
 export async function takePhoto(file: Blob, gone: () => boolean, tell: (how: HowFar) => void = () => undefined): Promise<TakenPhoto> {
-  let c = await drawn(file, READS), read = EMPTY, rows = "", failed = false, covered = false;
+  let c = await drawn(file, READS), read = EMPTY, rows = "", failed = false, covered = false, missed = false;
   busy++;
   try {
     const upi = readUpiLink(await qrIn(c));
@@ -148,9 +154,9 @@ export async function takePhoto(file: Blob, gone: () => boolean, tell: (how: How
       if (page.quarters) c = turned(c, page.quarters);
       read = readPicture(page.lines); rows = plainRows(page.lines);
       const patches = secretPatches(page.lines);
-      cover(c, patches); covered = patches.length > 0;
+      cover(c, patches); covered = patches.length > 0; missed = cvvMissed(page.lines, patches);
     } else failed = !gone();
     if (upi) read = { ...read, drafts: [upi, ...read.drafts.filter((d) => d.kind !== "upi")], unsure: read.unsure.filter((u) => !u.startsWith("upi.")) };
   } catch { failed = true; } finally { busy--; rest(); }
-  return { ...read, rows, failed, covered, photo: await toKeep(c) };
+  return { ...read, rows, failed, covered, missed, photo: await toKeep(c) };
 }

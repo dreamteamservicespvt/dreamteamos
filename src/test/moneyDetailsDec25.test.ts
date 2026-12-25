@@ -5,7 +5,7 @@ import {
 } from "@/utils/moneyDetails";
 import { seal, toKey, unseal } from "@/utils/moneySeal";
 import { isAadhaar, passportCheck } from "@/utils/papers";
-import { gathered, isSettled, mendRow, readPicture, secretPatches } from "@/utils/pictureDetails";
+import { cvvMayShow, cvvMissed, gathered, isSettled, mendRow, readPicture, secretPatches } from "@/utils/pictureDetails";
 import type { ReadLine } from "@/utils/textInPicture";
 import { asksDetails } from "@/utils/nidhiAtHand";
 
@@ -152,6 +152,25 @@ describe("read out of a photo", () => {
     expect(all).toHaveLength(1); expect(all[0].draft.fields.number).toBe("4111111111111111"); expect(all[0].shots).toEqual([0, 1]);
     expect(secretPatches(back)).toHaveLength(1); expect(secretPatches(front)).toHaveLength(0);
     expect(JSON.stringify(all)).not.toMatch(/\b123\b/);
+  });
+  it("a card's side with the CVV, where none was found, is looked at by a person first", () => {
+    const front = [at("HDFC BANK", 0, 20), at("4111 1111 1111 1111", 0, 120, 0.98, 14), at("VALID THRU 08/29", 0, 160)], back = [at("AUTHORISED SIGNATURE", 0, 20)], pan = [at("INCOME TAX DEPARTMENT", 0, 20), at("ABCPE1234F", 0, 80)];
+    const shot = (lines: ReadLine[], failed = false) => ({ ...readPicture(failed ? [] : lines), failed, covered: secretPatches(lines).length > 0, missed: cvvMissed(lines, secretPatches(lines)) });
+    const open = (...shots: ReturnType<typeof shot>[]) => gathered(shots).map((f) => cvvMayShow(f, shots));
+    expect(open(shot(front))).toEqual([false]);
+    expect(open(shot(front), shot([...back, at("123", 500, 60)]))).toEqual([false]);
+    expect(open(shot(front), shot(back))).toEqual([true]); // nothing covered on its back
+    expect(open(shot(front), shot([at("Customer care", 0, 20)]))).toEqual([true]); // nothing on it says what it is
+    expect(open(shot(front), shot(back, true))).toEqual([true]); // not read at all
+    expect(open(shot([...front, ...back]))).toEqual([true]); // all on one side
+    expect(open(shot(passbook()), shot(passbook(), true))).toEqual([true]);
+    expect(open(shot(front), shot(pan), shot(back)).some(Boolean)).toBe(true); // wherever the stray back went
+    expect(open(shot(passbook()), shot([at("Page 2", 0, 20)]))).toEqual([false]);
+  });
+  it("an American Express has four digits on its front, and they are covered", () => {
+    const amex = [at("AMERICAN EXPRESS", 0, 20), at("3782 822463 10005", 0, 120, 0.98, 14), at("1234", 500, 60)];
+    expect(secretPatches(amex)).toHaveLength(1); expect(secretPatches([at("3782", 0, 0), ...amex.slice(0, 1)])).toHaveLength(0);
+    expect(secretPatches([at("195145475277", 0, 0), at("0533", 400, 0)])).toEqual([]);
   });
   it("what is kept already is filled up and not kept twice; what a person wrote stays", () => {
     const had = { id: "a", owner: "company", photos: ["p"], kind: "bank" as const, title: "Shop account", extras: [], fields: { number: "195145475277", ifsc: "UBIN0204056", name: "Ravi" } };
