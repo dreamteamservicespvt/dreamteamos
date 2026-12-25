@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 16) — DTS Money: every screen looked at again on small phones
+
+Every screen drawn at 320 / 360 (Android) and 390 dark (iPhone's engine) and looked at one by one.
+- **Collect:** the message to a client stood in the browser's own white box of two lines: its style had gone with the clean-up of night 7. Back, and `moneyStylesDec26` now refuses any class without a style.
+- **The microphone lay on the amounts** while somebody read down the list. It now goes down into the row of Income / Expense / Transfer, which make room; the first move up brings Nidhi's bar back. A browser without `:has()` keeps it as it was.
+- "Software/Tools" broke inside a word in Budget; the cursor of an empty amount touched the ₹.
+- Files: `nidhi/bar.css`, `pad.css`, `tools/tools.css`, `tools/BudgetSheet`. Checked in Chromium and WebKit, not on a real phone. Full suite 6,375 passed, build, typecheck 0.
+
 ## 2026-12-26 (night, 15) — DTS Money: opens on older iPhones, and three more faults
 
 A sixth helper read the night's own repairs. Every finding was checked in the code first. Nothing new on any screen.

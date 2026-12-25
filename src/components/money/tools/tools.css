@@ -55,3 +55,6 @@ a.mn-btn { text-decoration: none; }
 .mt-all { justify-content: center; margin: 2px 0 14px; }
 .mt-like { margin-top: 10px; }
 .mn-swatch.is-none { color: var(--mn-ink2); background: var(--mn-fill); box-shadow: none; }
+/* Collect: the words for the client, all of them to be seen. */
+.mt-words-out { display: block; width: 100%; min-height: 270px; field-sizing: content; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--mn-group); color: var(--mn-ink); font: inherit; font-size: 16px; line-height: 1.45; resize: vertical; }
+.mt-words-out:focus-visible { outline: 3px solid var(--mn-ring); outline-offset: 0; }

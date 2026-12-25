@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { ChevronRight, CircleAlert, Plus } from "lucide-react";
 import MoneySheet from "@/components/money/MoneySheet";
 import { shortCategory } from "@/components/money/categoryStyle";
@@ -68,7 +68,7 @@ export default function BudgetSheet({ rows, period, categories, before, canEdit,
           {canEdit && free.length > 0 && <div className="mn-block mn-group"><button type="button" className="mn-acct is-add" onClick={() => go("choose")} data-test="budget-add"><Plus size={20} strokeWidth={2.3} aria-hidden="true" /> Add a budget</button></div>}
           <p className="mn-tip">For one pay month, from the 10th to the 9th. The same for all admins.</p>
         </>}
-        {step === "choose" && <div className="mt-choose">{free.map((c) => <button type="button" key={c} onClick={() => edit(c)} data-test="budget-category"><CategoryTile category={c} size="small" /><span>{shortCategory(c)}</span></button>)}</div>}
+        {step === "choose" && <div className="mt-choose">{free.map((c) => <button type="button" key={c} onClick={() => edit(c)} data-test="budget-category"><CategoryTile category={c} size="small" /><span>{shortCategory(c).split("/").map((w, i) => <Fragment key={w}>{i > 0 && <>/<wbr /></>}{w}</Fragment>)}</span></button>)}</div>}
         {step === "edit" && <>
           <div className="mn-group"><div className="mn-field"><span>For one month</span><AmountField row value={typed} onChange={(v) => { setTyped(v); setError(""); }} label="Budget in rupees" inputRef={field} test="budget-amount" /></div></div>
           {last > 0 && <p className="mn-tip">The month before: {formatMoney(last)}. {Number(typed) !== last && <button type="button" className="mn-link" onClick={() => setTyped(String(last))}>Use that</button>}</p>}

@@ -182,7 +182,7 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
   use what they get. A UPI QR in the photo is read as such (where the browser can). `/assets/ort-wasm*` (12 MB) is left to the browser's own store, so a new version of the app does not fetch it again.
 - **The photo is kept with it** (at most 4, made small), a CVV in it covered first; `RubOut`: anything can be rubbed out by finger, and that picture is the one kept. A card's back (or an American Express) on which nothing is surely the CVV (`secretsIn`), or a photo that could not be read, is **not saved by itself**: the form opens and asks to look (`cvvMayShow`). After a change here LOOK at a kept photo of a card held sideways: "The CVV is covered" was once said and not true.
 - **No regular expression with "(?<!" or "(?<=" in any file DTS Money can load** (2026-12-26): an iPhone before iOS 16.4 refuses it, and in a file of the start the app does not open. Write `(?:^|\D)` and take the group.
-  `moneyOldPhonesDec26.test` walks every file from `src/money/main.tsx` on. So nothing here imports `geminiService` or `spokenNumbers`: use `services/geminiCall` and `utils/numberWords`.
+  `moneyStylesDec26.test`: every class name used here has a style (a clean-up once took one still in use). `moneyOldPhonesDec26.test` walks every file from `src/money/main.tsx` on. So nothing here imports `geminiService` or `spokenNumbers`: use `services/geminiCall` and `utils/numberWords`.
 - **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out"), also with the digits right behind the word ("cvv123"), before it ("482113 is your OTP") or alone on the next line (`withoutSecrets`: every raw text goes through it before it is shown or kept). Only a line that says so itself ("… is my PIN") lets the next line pass unlooked at; where it is not clear which side holds the secret, both go.
 - **One account, not two people's (2026-12-26):** without a number on both photos another name or another IFSC is another account (`sameThing`); a number and an IFSC that come from different photos without a name that agrees are asked about.
 - **Changed on another phone while its form was open:** Save says so first; the second Save is somebody's choice.
@@ -270,7 +270,7 @@ Tiles under the accounts, in both apps (My details only in DTS Money); each open
 "Give a picture and a few words, or say it with the mic on; keep the recording with it; I want to talk and discuss with her; a lovely girl, with
 feelings." She is a person in the app, not a form: a woman who does not exist (one photo, eight short silent films made from it that melt into each
 other), a Telugu voice (three to choose from, `Voices`; or none: she can be read only), and a few tools. Her bar waits at the bottom of the page in both
-apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic, never while an entry waits); a tap opens her room (`NidhiRoom`, its menu
+apps (`NidhiBar`: type, camera, mic; reading down the list it folds into the mic, which goes down into the row of the three buttons (over the list it lay on the amounts), never while an entry waits); a tap opens her room (`NidhiRoom`, its menu
 `RoomMenu`). **Without her everything works as before:** no key, no internet, no microphone, her part of the app not loaded: the page and the form do not notice.
 
 **Three ways in, one conversation** (`services/nidhi/nidhi`, one object while the page is open; knows neither React nor Firestore):

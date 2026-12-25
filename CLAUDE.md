@@ -295,8 +295,8 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-26, 34 s: `money` 121 KB, IncomeExpenses 352 KB (129 KB zipped), `geminiCall` 285 KB; geminiService 618 KB, no longer over Vite's 900 KB warning).
-- `npx vitest run` 396 files, 6,374 tests (2026-12-26, in three shards: 6,373 passed; one hook in `geminiModelFallback` ran past its 10 s under that load, and the file passed alone three times).
-- `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-24).
+- `npx vitest run` ✅ 397 files, all 6,375 tests (2026-12-26, in three shards). Under heavy parallel load a few can time out; they pass alone.
+- `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-26).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a
   logo / card attached and check in ChatGPT / Gemini and Flow: is the business name the one on the files, are the frames,

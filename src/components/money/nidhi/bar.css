@@ -45,6 +45,15 @@
 .nb[data-folded]::before { transform: scale(.24, .78); opacity: 0; }
 .nb[data-folded] :is(.nb-main, .nb-round) { transform: translateX(26px); opacity: 0; }
 .nb[data-folded] .nb-mic { translate: 0 7px; pointer-events: auto; box-shadow: 0 8px 24px rgba(0, 0, 0, .24), 0 4px 14px rgba(216, 84, 12, .3), inset 0 .5px 0 rgba(255, 255, 255, .5); }
+/* It goes down into the row of the three buttons, which make room: over the list it lay on the amounts (2026-12-26). A browser without :has() keeps it above. */
+.mn-dock > div { contain: layout; margin-right: 0; transition: margin-right .36s var(--mn-ease); }
+.mn-dock > div > .mn-btn > svg { flex: none; transition: opacity .2s ease, margin .36s var(--mn-ease), scale .36s var(--mn-ease); }
+@supports selector(:has(*)) {
+  .nb[data-docked] { z-index: 1; }
+  .mn-dock > .nb[data-folded] .nb-mic { translate: 4px 70px; box-shadow: 0 4px 14px rgba(216, 84, 12, .34), inset 0 .5px 0 rgba(255, 255, 255, .5); }
+  .mn-dock:has(> .nb[data-folded]) > div { margin-right: 60px; }
+  .mn-dock:has(> .nb[data-folded]) > div > .mn-btn > svg { margin-inline: -11px; scale: .4; opacity: 0; }
+}
 
 /* The first time: her words above the bar, their tip on the microphone. */
 .nb-coach { position: absolute; right: 0; bottom: calc(100% + 13px); display: flex; align-items: flex-start; gap: 8px; width: min(330px, 100%); padding: 13px 10px 14px 17px; border-radius: 22px; background: #fff; color: var(--mn-ink); box-shadow: 0 0 0 .5px var(--mn-sep), var(--mn-lift); transform-origin: calc(100% - 30px) 110%; animation: nb-coach .5s var(--mn-ease) .25s both; }
@@ -70,7 +79,7 @@
   :root:has(.mn-dock .nb-coach) { --toast-lift: 234px; } /* over what she says, not on it */
 }
 @media (prefers-reduced-motion: reduce) {
-  .nb, .nb::before, .nb-main, .nb-round, .nb-mic { transition: opacity .2s ease; }
+  .nb, .nb::before, .nb-main, .nb-round, .nb-mic, .mn-dock > div, .mn-dock > div > .mn-btn > svg { transition: opacity .2s ease; }
   .nb[data-aside], .nb[data-folded]::before, .nb[data-folded] :is(.nb-main, .nb-round) { transform: none; }
   .nb-words small, .nb[data-busy] .nb-face::before, .nb-coach, .nb-mic[data-nudge]::before { animation: none; }
 }
