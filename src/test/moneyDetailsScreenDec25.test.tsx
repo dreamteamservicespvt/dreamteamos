@@ -33,7 +33,8 @@ const server = vi.fn();
 const clipboard = vi.fn(async (_: string) => undefined);
 let held: (() => void) | null = null, isSure = true;
 const sure = (run: () => void) => { if (isSure) run(); else held = run; };
-const start = () => render(<Details uid={who.uid} locked={false} sure={sure} onClose={() => undefined} />);
+const screen = (shut = false) => <Details uid={who.uid} locked={shut} shut={shut} sure={sure} onClose={() => undefined} />;
+const start = () => render(screen());
 const photo = (over: Partial<TakenPhoto> = {}): TakenPhoto => ({ drafts: [{ kind: "bank", title: "Union Bank 5277", extras: [], fields: { name: "RAVI KUMAR", number: "195145475277", ifsc: "UBIN0204056" } }], leftOut: [], unsure: [], photo: new Uint8Array([255, 216, 5, 6, 7]), covered: false, rows: "", failed: false, ...over });
 const pick = () => fireEvent.change(tid("photo-album"), { target: { files: [new File([new Uint8Array(4)], "p.jpg", { type: "image/jpeg" })] } });
 const stored = () => [...mem.__all("money_details"), ...mem.__all("money_detail_photos")];
@@ -116,6 +117,28 @@ describe("a full number", () => {
     await savedFromPhoto(); await waitFor(() => expect(tiles()).toHaveLength(1));
     isSure = false; openTile(/5277/); await come("copy-ifsc"); tap("copy-ifsc");
     await waitFor(() => expect(clipboard).toHaveBeenCalledWith("UBIN0204056"));
+  });
+});
+
+describe("the app is locked while something is open", () => {
+  const lockAndOpen = (page: ReturnType<typeof start>) => { page.rerender(screen(true)); page.rerender(screen()); };
+  const one = async () => { const page = start(); await come("way-album"); pick(); await come("detail-save"); tap("detail-save"); await come("detail-add"); await waitFor(() => expect(tiles()).toHaveLength(1)); return page; };
+  it("a photo is not there any more after the unlock", async () => {
+    const page = await one(); openTile(/5277/); await come("photo-0"); tap("photo-0"); await come("photo-big");
+    lockAndOpen(page);
+    await come("detail-main"); expect(find("photo-big")).toBeNull();
+  });
+  it("a form is covered until who holds it proves it, and nothing typed is lost", async () => {
+    const page = await one(); openTile(/5277/); await come("detail-edit"); tap("detail-edit"); await come("field-name"); type("field-name", "ANIL KUMAR");
+    lockAndOpen(page);
+    expect(find("field-number")).toBeNull(); expect(find("detail-save")).toBeNull();
+    isSure = false; tap("detail-uncover"); expect(find("field-number")).toBeNull();
+    isSure = true; await act(async () => { held!(); });
+    expect(value("field-name")).toBe("ANIL KUMAR"); expect(value("field-number").replace(/\s/g, "")).toBe("195145475277");
+  });
+  it("the list and a detail need no uncovering", async () => {
+    const page = await one(); lockAndOpen(page); expect(tiles()).toHaveLength(1);
+    openTile(/5277/); await come("detail-edit"); tap("detail-edit"); await come("field-number"); expect(find("detail-uncover")).toBeNull();
   });
 });
 

@@ -622,6 +622,16 @@ describe("the settings", () => {
 });
 
 describe("My details", () => {
+  it("signed out from elsewhere (a lost phone): the keys leave this phone too", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(String(url) === "/api/money" ? JSON.stringify({ ok: true, key: Buffer.alloc(32, 7).toString("base64") }) : "{}", { status: 200 })));
+    const asks = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u) === "/api/money").length;
+    const look = async () => { start(); await book(); tap("my-details"); await waitFor(() => expect(document.querySelector(".md-tile-open")).toBeTruthy()); };
+    settled(); start(); await book(); tap("my-details"); await come("way-type"); tap("way-type"); await come("field-number");
+    type("field-name", "ANIL KUMAR"); type("field-number", "195145475277"); type("field-ifsc", "UBIN0204056"); tap("detail-save"); await come("detail-add");
+    expect(asks()).toBe(1); cleanup(); await look(); expect(asks()).toBe(1);
+    act(() => { login.user = null; login.watchers.forEach((w) => w(null)); }); await waitFor(() => expect(find("hero")).toBeNull()); cleanup();
+    signedIn(); await look(); expect(asks()).toBe(2);
+  });
   it("opens from the home page and from its own address", async () => {
     settled(); start(); await book(); tap("my-details"); await come("way-type");
     cleanup(); start("/money?do=details"); await book(); await come("way-type");

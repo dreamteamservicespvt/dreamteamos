@@ -56,7 +56,7 @@ function keyFor(owner: string, uid: string): Promise<CryptoKey> {
       const kept = await withStore("readonly", (s) => s.get(name) as IDBRequest<CryptoKey | undefined>);
       if (kept) return kept;
       const fresh = await fetchKey(owner);
-      await withStore("readwrite", (s) => s.put(fresh, name));
+      if (auth.currentUser?.uid === uid) await withStore("readwrite", (s) => s.put(fresh, name)); // signed out meanwhile: it does not stay here
       return fresh;
     })();
     inMemory.set(name, key);

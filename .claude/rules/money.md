@@ -175,9 +175,10 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **Out:** a tap copies a line, "Copy all" and Share give a ready text (never a card's number), a UPI QR with an amount (`upi://pay`). The most used stand first. A secret leaves the clipboard after 60 s only while the app stayed in front: a page may
   not touch it from the back. It cannot fill in another app's form.
 - **A full number, its copy or its photo** needs a proof not older than a minute (`sure.ts`; `MoneyApp.sure` → `<Lock sure>`); a face must blink here, always (`checkLivingFace`).
+  The search finds a masked number by its last four digits only. The app locked over an open photo or form (`shut`): the photo is closed, the form is covered until that proof is given, with nothing typed lost.
 - **Company or Only me** (`owner` = `company` or the uid). Moved from one to the other it is written anew under the other key: an owner never changes (rules).
 - **Sealed on the device** (`moneySeal`, AES-GCM 256) before Firestore. The keys are the server's (`money_vault_keys`, no rule lets a browser in), handed out by `api/money` `{action:"key"}`; on the phone the key cannot be taken out again, works
-  without internet, and goes at sign-out. A new phone: sign in. A lost one: change the DTS password. **Limit: somebody with the server's own access has key and data both.** Never delete or change a doc of `money_vault_keys`: everything sealed with it is lost.
+  without internet, and goes at every way of being signed out, also from elsewhere (`MoneyApp.shutDetails`). A new phone: sign in. A lost one: change the DTS password. **Limit: somebody with the server's own access has key and data both.** Never delete or change a doc of `money_vault_keys`: everything sealed with it is lost.
 - Measured on 30 made-up photos: card numbers 12 of 12, IFSC 11 of 12, account numbers 11 of 12, PAN 5 of 6; no wrong value without "Check this"; about 2 to 3 s on a laptop. **Not tried:** real passbooks, cards with raised letters, a real phone.
 
 ### Nidhi, the AI of the book (2026-12-23, owner)

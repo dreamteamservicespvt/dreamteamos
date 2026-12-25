@@ -383,11 +383,14 @@ export function readUpiLink(raw: string): DetailDraft | null {
 }
 
 const plainOf = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}@]+/gu, " ").trim();
-/** By name, kind, bank or the last digits. Every word has to be somewhere. */
+/**
+ * By name, kind, bank or the last digits. Every word has to be somewhere. Of what is masked only the four digits everybody sees are looked at: else whoever
+ * holds the open app could find out a full number digit by digit.
+ */
 export function findDetails<T extends DetailDraft>(all: T[], words: string): T[] {
   const wanted = plainOf(words).split(" ").filter(Boolean);
   if (!wanted.length) return all;
-  return all.filter((d) => { const hay = plainOf([d.title, kindLabel(d.kind), ...Object.values(d.fields), ...d.extras.flatMap((x) => [x.label, x.value])].join(" ")); return wanted.every((w) => hay.includes(w)); });
+  return all.filter((d) => { const hay = plainOf([d.title, kindLabel(d.kind), ...DETAIL_FIELDS[d.kind].map((f) => (f.secret ? lastFour(d.fields[f.key] ?? "") : d.fields[f.key] ?? "")), ...d.extras.flatMap((x) => [x.label, x.value])].join(" ")); return wanted.every((w) => hay.includes(w)); });
 }
 /** The most used first; what was never used by name. */
 export const byUse = <T extends Detail>(all: T[], uses: Record<string, number>): T[] =>

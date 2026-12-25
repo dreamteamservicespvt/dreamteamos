@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (evening) — My details: three weak places closed
+
+An automatic security review of the new vault found them, all three real. (1) The search looked at full account, card and PAN numbers: whoever held the open app could have found one out digit by digit
+without a proof; now only the last four digits are looked at. (2) A photo or a form with full numbers, open when the app locked, was there again after an unlock by a look alone; now the photo is closed and the form
+covered until the stronger proof, with nothing typed lost. (3) Signed out from elsewhere (the password changed: a lost phone), the keys stayed on the phone; now they go, and a key on its way at that moment is not kept.
+Files: `utils/moneyDetails`, `services/moneyDetails`, `money/details/Details`, `money/MoneyApp`. Tests: `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `moneyAppDec22`.
+
 ## 2026-12-25 (afternoon) — DTS Money: My details
 
 Owner: "take my bank details and cards out with AI, store them, reuse them wherever I must give or enter them, copy and paste"; then: "I take a photo, you extract and store it, with the images".

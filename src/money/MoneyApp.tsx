@@ -15,6 +15,7 @@ import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { auth } from "@/services/firebase";
 import IncomeExpenses from "@/pages/shared/IncomeExpenses";
+import { closePhotos, forgetDetailKeys } from "@/services/moneyDetails";
 import { onUpdateAvailable, openNewVersion, safeToAutoApply, startUpdateWatch } from "@/services/appUpdate";
 import { isMoneyRole, MONEY_APP_NAME } from "@/utils/moneyApp";
 import type { AppUser } from "@/types";
@@ -59,7 +60,7 @@ export default function MoneyApp() {
   const signingIn = useRef(false);
   if (!loading) signingIn.current = !user && (signingIn.current || !auth.currentUser);
   const unread = !loading && !user && !signingIn.current;
-  useEffect(() => { if (!loading && !user && !auth.currentUser) void stopRinging(); }, [loading, user]);
+  useEffect(() => { if (!loading && !user && !auth.currentUser) { void stopRinging(); shutDetails(); } }, [loading, user]);
   useLinks();
   const tour = useTour();
   const part = useTourPart(tour.phase !== "over" && !installing, tour.asked);
@@ -82,6 +83,9 @@ export default function MoneyApp() {
 /** The same picture `money.html` shows while the code is on its way: from one to the other nothing moves. */
 const Splash = () => <div className="mn-splash" role="status" aria-label={`Opening ${MONEY_APP_NAME}`}><img src="/dts-money/icon-192.png" width={96} height={96} alt="" /></div>;
 
+/** The sign-in ended without "Sign out" (the password was changed: a lost phone): this phone can open nothing of "My details" any more. Entries not sent yet stay for the next sign-in. */
+const shutDetails = (): void => { closePhotos(); void forgetDetailKeys().catch(() => undefined); };
+
 /** The login stands, but who it is could not be read: no reason to ask for the password again. It tries by itself when the internet is back. */
 function Unread() {
   const { ask, question } = useQuestion();
@@ -92,7 +96,7 @@ function Unread() {
     return () => window.removeEventListener("online", again);
   }, []);
   // The same way out as everywhere: the phone stops ringing, and the lock and the copy of the book go too.
-  const out = () => { const uid = auth.currentUser?.uid; if (uid) void leave(uid, ask, () => setGoing(true)); else void signOut(auth); };
+  const out = () => { const uid = auth.currentUser?.uid; if (uid) void leave(uid, ask, () => setGoing(true)); else { shutDetails(); void signOut(auth); } };
   return (
     <>
       <Gate title="Could not open the book" text="The internet is too slow, or not there. You are still signed in." test="unread" foot={<BigButton onClick={() => window.location.reload()}>Try again</BigButton>}
@@ -150,7 +154,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
     setAsking(true);
   }, [lock?.way]);
   const answered = (yes: boolean) => { const run = wanted.current; wanted.current = null; setAsking(false); if (yes) { noteSure(); run?.(); } };
-  useEffect(() => { if (locked) { notSure(); wanted.current = null; setAsking(false); } }, [locked]);
+  useEffect(() => { if (locked) { notSure(); closePhotos(); wanted.current = null; setAsking(false); } }, [locked]);
   const openDetails = useCallback(() => setDetails((n) => n + 1), []);
 
   // ── The first time: she greets, then stands beside each question this phone has not answered yet ──
@@ -185,7 +189,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
         </main>
       </div>
       {behind && (here ? <here.Talk onDone={toPage} /> : <Splash />)}
-      <AnimatePresence>{details > 0 && Details && <Details key={`details-${details}`} uid={user.uid} locked={locked || asking} sure={sure} onClose={() => setDetails(0)} />}</AnimatePresence>
+      <AnimatePresence>{details > 0 && Details && <Details key={`details-${details}`} uid={user.uid} locked={locked || asking} shut={locked} sure={sure} onClose={() => setDetails(0)} />}</AnimatePresence>
       <Lock sure open={asking && !locked} lock={lock} who={who} onOpen={() => answered(true)} onAgain={() => { again(); answered(true); }} onSignOut={() => answered(false)} />
       <Lock open={locked} lock={lock} who={who} calm={inFront} onOpen={open} onAgain={again} onSignOut={goOut} />
       <MoneyAlert question={question} overLock />

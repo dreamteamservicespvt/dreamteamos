@@ -39,7 +39,7 @@ type Step = { at: "list" } | { at: "add" } | { at: "paste" } | { at: "reading"; 
 const emptyDraft = (kind: DetailKind): DetailDraft => ({ kind, title: "", fields: {}, extras: kind === "other" ? [{ label: "", value: "" }] : [] });
 const taken = (bytes: Uint8Array): Taken => ({ bytes, blob: new Blob([bytes as BlobPart], { type: "image/jpeg" }) });
 
-export default function Details({ uid, locked, sure, onClose }: { uid: string; locked: boolean; sure: (run: () => void) => void; onClose: () => void }) {
+export default function Details({ uid, locked, shut, sure, onClose }: { uid: string; locked: boolean; /** The app itself is locked, not only a question about who is there. */ shut: boolean; sure: (run: () => void) => void; onClose: () => void }) {
   const { all, ready, trouble, retry, uses, used } = useDetails(uid);
   const { ask, question } = useQuestion();
   const [step, setStep] = useState<Step>({ at: "list" });
@@ -49,6 +49,9 @@ export default function Details({ uid, locked, sure, onClose }: { uid: string; l
   const [saving, setSaving] = useState(false);
   const [paste, setPaste] = useState("");
   const [fresh, setFresh] = useState("");
+  /** The app was locked over a photo or a form: whoever opens it now may have done so with a look alone, so what is open here is covered until they prove it. */
+  const [covered, setCovered] = useState(false);
+  useEffect(() => { if (shut) { setStep((s) => (s.at === "photo" ? { at: "view", id: s.id } : s)); setCovered(true); } }, [shut]);
   const turn = useRef(0);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -125,13 +128,18 @@ export default function Details({ uid, locked, sure, onClose }: { uid: string; l
     } finally { if (alive.current) setSaving(false); }
   };
 
+  const hidden = covered && ["form", "rub", "reading", "paste"].includes(step.at);
+  // Nothing of it is open: there is nothing to cover.
+  useEffect(() => { if (covered && !shut && !hidden) setCovered(false); }, [covered, shut, hidden]);
+
   const title = step.at === "form" ? form!.had ? "Edit" : form!.of > 1 ? `Check and save · ${form!.at} of ${form!.of}` : form!.add.length || form!.note ? "Check and save" : "New detail"
     : { list: "My details", add: "Add a detail", paste: "Paste a text", reading: "Reading the photo", rub: "Rub out", qr: "Get paid by QR", photo: "Photo", view: one ? kindLabel(one.kind) : "" }[step.at];
 
   return (
     <>
-      <MoneySheet title={title} onClose={close} onBack={back} locked={saving} onSubmit={step.at === "form" ? (e) => { e.preventDefault(); void save(); } : undefined}
+      <MoneySheet title={title} onClose={close} onBack={back} locked={saving} onSubmit={step.at === "form" && !hidden ? (e) => { e.preventDefault(); void save(); } : undefined}
         footer={step.at === "list" && all.length > 0 ? <button type="button" className="mn-btn is-solid is-big" onClick={() => setStep({ at: "add" })} data-test="detail-add"><Plus size={19} strokeWidth={2.6} aria-hidden="true" />Add a detail</button>
+          : hidden ? <button type="button" className="mn-btn is-solid is-big" onClick={() => sure(() => setCovered(false))} data-test="detail-uncover">Show it again</button>
           : step.at === "form" ? <>
             {error && <p className="mn-error" role="alert" data-test="detail-error"><CircleAlert size={17} strokeWidth={2.3} aria-hidden="true" /><span>{error.text}</span></p>}
             <button type="submit" className="mn-btn is-solid is-big" disabled={saving} data-test="detail-save">{saving && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}<span>{saving ? "Locking it away…" : form!.rest.length ? "Save and next" : "Save"}</span></button>
@@ -139,7 +147,8 @@ export default function Details({ uid, locked, sure, onClose }: { uid: string; l
           </> : undefined}>
         {step.at === "list" && <List all={all} ready={ready} trouble={trouble} retry={retry} uses={uses} used={used} fresh={fresh} sure={sure} onOpen={(id) => setStep({ at: "view", id })} ways={<Ways onPhoto={onPhoto} onPaste={() => setStep({ at: "paste" })} onType={() => open({ draft: emptyDraft("bank") })} />} />}
         {step.at === "add" && <Ways onPhoto={onPhoto} onPaste={() => setStep({ at: "paste" })} onType={() => open({ draft: emptyDraft("bank") })} />}
-        {step.at === "paste" && (
+        {hidden && <div className="md-none"><span className="md-sign" aria-hidden="true"><LockSign size={30} strokeWidth={1.9} /></span><h3>The app was locked</h3><p>What you were writing is still here.</p></div>}
+        {step.at === "paste" && !hidden && (
           <form className="md-paste" onSubmit={(e) => { e.preventDefault(); if (paste.trim()) onPaste(paste); }}>
             <textarea value={paste} onChange={(e) => setPaste(e.target.value)} rows={8} placeholder={"The message as it is:\n\nA/c name …\nA/c no …\nIFSC …"} aria-label="Text with the details" data-test="paste-box" />
             <p className="md-tip">It is read on this phone. CVV, PIN and OTP are left out.</p>
@@ -147,9 +156,9 @@ export default function Details({ uid, locked, sure, onClose }: { uid: string; l
             {paste.trim() && <button type="submit" className="mn-btn is-solid is-big" data-test="paste-read">Read it</button>}
           </form>
         )}
-        {step.at === "reading" && <Reading blob={step.blob} />}
-        {step.at === "form" && form && <Fields key={form.at} form={form} uid={uid} error={error} onChange={(f) => { setForm(f); setTyped(true); setError(null); }} onRub={(n) => setStep({ at: "rub", n })} onPhoto={onPhoto} />}
-        {step.at === "rub" && form?.add[step.n] && <RubOut photo={form.add[step.n].blob} onDone={(bytes) => { if (bytes) setForm({ ...form, add: form.add.map((p, i) => (i === step.n ? taken(bytes) : p)) }); setStep({ at: "form" }); }} />}
+        {step.at === "reading" && !hidden && <Reading blob={step.blob} />}
+        {step.at === "form" && !hidden && form && <Fields key={form.at} form={form} uid={uid} error={error} onChange={(f) => { setForm(f); setTyped(true); setError(null); }} onRub={(n) => setStep({ at: "rub", n })} onPhoto={onPhoto} />}
+        {step.at === "rub" && !hidden && form?.add[step.n] && <RubOut photo={form.add[step.n].blob} onDone={(bytes) => { if (bytes) setForm({ ...form, add: form.add.map((p, i) => (i === step.n ? taken(bytes) : p)) }); setStep({ at: "form" }); }} />}
         {step.at === "view" && one && (
           <View key={one.id} one={one} locked={locked} sure={sure} onUsed={() => used(one.id)} onQr={() => setStep({ at: "qr", id: one.id })} onPhoto={(photo) => setStep({ at: "photo", id: one.id, photo })}
             onEdit={() => sure(() => { setTyped(false); open({ had: one, draft: { kind: one.kind, title: one.title, fields: one.fields, extras: one.extras }, owner: one.owner, keep: one.photos }); })}

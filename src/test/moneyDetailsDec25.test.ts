@@ -98,6 +98,8 @@ describe("shown and copied", () => {
   });
   it("found by words, the most used first", () => {
     expect(findDetails([bank, card], "hdfc 9012")).toEqual([bank]); expect(findDetails([bank, card], "card")).toEqual([card]); expect(findDetails([bank, card], "zz")).toEqual([]);
+    // Of a masked number only what everybody sees: else it could be found out digit by digit.
+    for (const [d, hidden, seen] of [[bank, ["1234567", "56789", "789012"], "HDFC0001234"], [card, ["41111", "4111111111111111"], "1111"]] as const) { for (const q of hidden) expect(findDetails([d], q)).toEqual([]); expect(findDetails([d], seen)).toEqual([d]); }
     expect(byUse([bank, card], { "2": 3 })).toEqual([card, bank]);
     expect(usualTitle({ kind: "upi", fields: { upi: "a@b" } })).toBe("UPI a@b");
     expect(toDetail("1", "u", { kind: "nope" })).toBeNull(); expect(toDetail("1", "u", { kind: "pan", fields: { pan: 5 } })).toMatchObject({ fields: {}, title: "PAN" });
