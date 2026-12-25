@@ -577,6 +577,15 @@ export function accountFigures(
 export const booksStart = (accounts: MoneyAccount[]): string => accounts.filter((a) => !a.archived && a.openingDate).map(bookStart).sort()[0] ?? "";
 
 /**
+ * What each account holds, for the forms. An archived one that is older than the books in use is left out (2026-12-26): its lines are read only from the first day of
+ * the books, so what it holds cannot be said.
+ */
+export function knownBalances(accounts: MoneyAccount[], lines: LedgerLine[], today: string): Map<string, number> {
+  const from = booksStart(accounts) || today, figures = accountFigures(accounts, lines);
+  return new Map(accounts.filter((a) => !a.archived || a.openingDate >= from).map((a) => [a.id, figures.get(a.id)?.balance ?? 0]));
+}
+
+/**
  * Does this line belong to the books? (2026-12-21, owner: "forget the old history; I tell what cash and bank hold today, count from
  * then".) Once accounts exist, a line is shown only from the first day of its account's book: an older sale, entry or salary is neither shown
  * nor added, and an entry with no account (from before accounts) is left out too. With no account at all, everything shows so the

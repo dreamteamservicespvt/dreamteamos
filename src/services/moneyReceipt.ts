@@ -50,7 +50,7 @@ export function readingFrom(text: string | undefined | null): ReceiptReading {
 export async function readReceipt(file: File): Promise<ReceiptReading> {
   try {
     const reading = (async () => {
-      const [{ callGeminiWithFallback }, { fileToBase64 }] = await Promise.all([import("@/services/geminiService"), import("@/utils/fileHelpers")]);
+      const [{ callGeminiWithFallback }, { fileToBase64 }] = await Promise.all([import("@/services/geminiCall"), import("@/utils/fileHelpers")]);
       const data = await fileToBase64(file);
       const response = await callGeminiWithFallback(async (ai, model) => ai.models.generateContent({
         model,

@@ -4,6 +4,18 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (night, 15) — DTS Money: opens on older iPhones, and three more faults
+
+A sixth helper read the night's own repairs. Every finding was checked in the code first. Nothing new on any screen.
+- **DTS Money could not open on an iPhone before iOS 16.4:** its browser refuses a pattern with "(?<!" or "(?<=", and several files of the app's start held one (older than this night; one was added in it). All are written another way. The words
+  for numbers moved from `spokenNumbers` to `utils/numberWords`. A new test walks every file the app can load and refuses such a pattern.
+- **Reading a payment screenshot fetched the whole ads engine** (957 KB, with such patterns too): how a Gemini call is made is now `services/geminiCall` (moved as it was; `geminiService` uses it and passes it on), and the screenshot needs only that.
+- **Usual bills:** rent paid early two months running (29 November for December, 30 December for January) was asked for again on 1 January and could be booked twice.
+- **My details:** a PIN in front of its word was kept when other digits stood before it ("… 6789 4821 is my pin").
+- **Archived account:** one older than the books in use showed a wrong amount in the forms (the repair of night 14 was not enough: its older lines are not read at all). It says "Archived" now and no "will hold" line.
+- Files: `utils/numberWords` (new), `spokenNumbers`, `nidhiLookup`, `moneyDetails`, `papers`, `pictureDetails`, `moneyRepeat`, `moneyAccounts`, `services/geminiCall` (new), `geminiService`, `moneyReceipt`, `AddMoneySheet`, `LentSheet`, `IncomeExpenses`.
+  Tests: `moneyOldPhonesDec26`, `moneyNightDec26`; full suite 6,373 of 6,374 (one hook of `geminiModelFallback` over its 10 s under load; the file alone passes). Build, typecheck 0. Not tried on a real older iPhone.
+
 ## 2026-12-26 (night, 14) — DTS Money: nine faults in the balances, the archive, the report and the start after an update
 
 A fifth helper read the accounts, the report and the app's start; a new test makes 200 books at random (entries, transfers, bills, balances typed on any day, sales approved late) and compares every way of counting. Every finding was checked in the code first. Nothing new on any screen.

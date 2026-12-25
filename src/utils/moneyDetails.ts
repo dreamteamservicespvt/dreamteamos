@@ -206,7 +206,7 @@ const NEVER: [RegExp, string][] = [
 const BARE_PIN = /\bpin(?![A-Za-z])(?!\s*code)\s*(?:no\.?|number)?\s*[:=-]?\s*(?:is\s*)?\d{4,5}\b(?!\d)/i;
 
 /** The other way round: "4821 is my PIN". */
-const PIN_AFTER = /(?<!\d[\s./-]?)\d{4,5}\s*(?:is|=)\s*(?:(?:my|your|the|our)\s+)?(?:new\s+)?pin(?![A-Za-z])(?!\s*code)/i;
+const PIN_AFTER = /(?:^|\D)\d{4,5}\s*(?:is|=)\s*(?:(?:my|your|the|our)\s+)?(?:new\s+)?pin(?![A-Za-z])(?!\s*code)/i;
 
 /** The word for it, when a label or a line speaks of something that is never kept. */
 export function neverKept(text: string): string | null {
@@ -262,7 +262,7 @@ export function withoutSecrets(raw: string): { lines: string[]; leftOut: string[
   const lines: string[] = [], leftOut: string[] = [];
   const gone = (word: string) => { if (!leftOut.includes(word)) leftOut.push(word); };
   let below: { word: string; fits: (s: string) => boolean } | null = null;
-  for (const line of raw.split(/\r?\n|(?<=\d)\s*;\s*/)) {
+  for (const line of raw.replace(/(\d)\s*;\s*/g, "$1\n").split(/\r?\n/)) {
     if (below && tidy(line)) { const { word, fits } = below; below = null; if (fits(tidy(line))) { gone(word); continue; } }
     const said = neverKept(line);
     if (!said) { lines.push(line); continue; }
@@ -373,7 +373,7 @@ export function readDetails(raw: string, cells?: Cell[]): ReadDetails {
   const ifsc = ifscAt && /\d/.test(ifscAt[2]) ? `${ifscAt[1]}0${ifscAt[2]}` : "";
   const upis = [...new Set((text.match(/[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9]{1,30}\b(?!\.[A-Za-z])/g) ?? []).filter(isUpi))];
 
-  const runs = (text.match(/(?<![\w@.])(?:\d[ -]?){8,18}\d(?![\w@])/g) ?? []).map(onlyDigits);
+  const runs = [...text.matchAll(/(?:^|[^\w@.])((?:\d[ -]?){8,18}\d)(?![\w@])/g)].map((m) => onlyDigits(m[1]));
   const phone = asPhone(said.phone ?? "") || runs.map(asPhone).find((p, i) => p && /^(?:91)?[6-9]\d{9}$/.test(runs[i])) || "";
   const saidNumber = onlyDigits((said.number ?? "").replace(/[A-Za-z].*$/, ""));
   const card = runs.find((r) => r !== saidNumber && r.length >= 15 && isCardNumber(r) && cardBrand(r) && !(ifsc && !/card|valid|exp/i.test(text))) ?? "";

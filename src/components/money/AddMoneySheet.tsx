@@ -272,7 +272,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
     const others = a.inside?.filter((k) => k !== next.key) ?? [];
     return inside === undefined || a.openingDate !== date ? a : { ...a, inside: inside ? [...others, next.key!] : others };
   };
-  const moves = ends.map((a) => ({ name: a.name, now: balances.get(a.id) ?? 0, balance: balanceAfter(a, balances.get(a.id) ?? 0, next, before, then(a)) })).filter((a) => a.balance !== a.now);
+  const moves = ends.filter((a) => !a.archived || balances.has(a.id)).map((a) => ({ name: a.name, now: balances.get(a.id) ?? 0, balance: balanceAfter(a, balances.get(a.id) ?? 0, next, before, then(a)) })).filter((a) => a.balance !== a.now);
   const low = moves.some((a) => a.balance < 0 && a.balance < a.now);
   const opened = accounts.find((a) => a.id === (mode === "transfer" ? fromId : accountId));
   const tooEarly = !!opened && (mode !== "transfer" || !!toId) && !isCounted(next, accounts);
@@ -460,7 +460,7 @@ export function AccountPicks({ label, accounts, skins, balances, loading, value,
       <p className="mn-cap">{label}</p>
       <div className="mn-picks" role="group" aria-label={label}>
         {accounts.map((a) => {
-          const Icon = accountIcon(a.kind), holds = formatMoney(balances.get(a.id) ?? 0);
+          const Icon = accountIcon(a.kind), holds = a.archived && !balances.has(a.id) ? "Archived" : formatMoney(balances.get(a.id) ?? 0);
           return (
             <button type="button" key={a.id} className="mn-pick" onClick={() => onChange(a.id)} aria-pressed={value === a.id} aria-label={a.name} aria-describedby={`${id}${a.id}`}>
               <span className="mn-swatch is-big" style={skinVars(skins.get(a.id))} aria-hidden="true"><Icon size={17} /></span>

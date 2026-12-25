@@ -197,7 +197,7 @@ function Form({ start, standings, names, accounts, skins, balances, loading, tod
 
   const input: LoanInput = { way, name, amount: sum, date, accountId: at === OUTSIDE ? null : at, note };
   const next: Movement = { key: was ? transferLine(was).key : "new", kind: "transfer", date, amount: sum, accountId: loanTransfer(input).fromId, toAccountId: loanTransfer(input).toId };
-  const now = account ? balances.get(account.id) ?? 0 : 0, then = account && sum > 0 ? balanceAfter(account, now, next, was && transferLine(was)) : now;
+  const now = account ? balances.get(account.id) ?? 0 : 0, then = account && sum > 0 && (!account.archived || balances.has(account.id)) ? balanceAfter(account, now, next, was && transferLine(was)) : now;
   const early = !!account && date < bookStart(account);
 
   const submit = async (e: React.FormEvent) => {

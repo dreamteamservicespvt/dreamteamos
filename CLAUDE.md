@@ -237,7 +237,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 - 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,
   a calm Home (Today, one To do list, the tools), number pad with sums and earlier entries, Undo, calendar, an eye over the amounts, Budget, Coming up, Collect, Given and owed, one-page report,
   My details (sealed; a photo fills it in), a bank's message to an entry, notices that can be answered, "Hey Nidhi" (Android app 2.1). Nidhi answers with expressions, never a talking mouth (40 of 78 filmed).
-  Five read-throughs repaired 51 faults (Profit & Loss too: a deleted member's paid salary stays a cost). Owner's rule: only features that are really used. **Not yet tried on a real phone:** passbook and card photos, a bank's own message, the notices' buttons.
+  Six read-throughs repaired 55 faults (Profit & Loss too: a deleted member's paid salary stays a cost). Owner's rule: only features that are really used. **Not yet tried on a real phone:** passbook and card photos, a bank's own message, the notices' buttons.
 
 - 2026-12-24 (afternoon) — **Late Work** (`late-work.md` §9.27): every late day is one count, 3 warnings, then a Penalty Absent; "Waiting for client" stops the clock and gives the Team Lead
   the message; Team Lead / Tech Admin can forgive; websites and logos have a job card of their own. Trial to 31 Dec, real from 1 Jan. Owner to try: Orders → "Waiting for client" on one order
@@ -294,8 +294,8 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   contract, the Real Owner Duo · 13: the bell, poster refine, contact numbers, half-day leave, Team Lead view-only · 10: attendance → pay salary on
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
-- `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 394 files (2026-12-26, in three shards: all 6,367 passed). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npm run build` ✅ (2026-12-26, 34 s: `money` 121 KB, IncomeExpenses 352 KB (129 KB zipped), `geminiCall` 285 KB; geminiService 618 KB, no longer over Vite's 900 KB warning).
+- `npx vitest run` 396 files, 6,374 tests (2026-12-26, in three shards: 6,373 passed; one hook in `geminiModelFallback` ran past its 10 s under that load, and the file passed alone three times).
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-24).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a

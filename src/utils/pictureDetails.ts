@@ -123,7 +123,7 @@ export function secretsIn(lines: ReadLine[]): { patches: Patch[]; sure: boolean;
   const ends = lines.flatMap((l) => l.text.match(/(?:\d[ -]?){12,18}\d/g) ?? []).map((n) => n.replace(/\D/g, "")).filter(isCardNumber).map((n) => n.slice(-4));
   const card = ends.length > 0 || (all.match(/(?:\d[ -]?){12,18}\d/g) ?? []).some((n) => isCardNumber(n.replace(/\D/g, ""))) || /valid\s*thru|\bcvv|authori[sz]ed\s*signature|\bvisa\b|mastercard|\brupay\b/i.test(all);
   // Its number in its own three groups is enough, also with a digit misread.
-  const amex = /american\s*express|\bamex\b/i.test(all) || /(?<!\d)3[47]\d{2}[ -]\d{6}[ -]\d{5}(?!\d)/.test(all) || (all.match(/(?<!\d)3[47]\d{13}(?!\d)/g) ?? []).some(isCardNumber);
+  const amex = /american\s*express|\bamex\b/i.test(all) || /(?:^|\D)3[47]\d{2}[ -]\d{6}[ -]\d{5}(?!\d)/.test(all) || [...all.matchAll(/(?:^|\D)(3[47]\d{13})(?!\d)/g)].some((m) => isCardNumber(m[1]));
   const word = /\b(?:cvv2?|cvc2?|cvn|csc|cid)\b/i, side = /\bcvv|\bcvc|\bcvn\b|authori[sz]ed\s*sign|not\s*valid\s*unless/i;
   /** What only a card's back says. With the number there too (cards of today), the one lone group of three is the CVV. */
   const back = side.test(all) || (card && /if\s*found|not\s*transferable/i.test(all)), alone = back && ends.length > 0 && lines.filter((l) => /^\W*\d{3}\W*$/.test(l.text)).length === 1;
@@ -136,7 +136,7 @@ export function secretsIn(lines: ReadLine[]): { patches: Patch[]; sure: boolean;
   const first = (l: ReadLine) => lines.some((o) => { const d = off(l, o); return o !== l && /^\W*\d{6}(?!\d)/.test(o.text) && d.along > 0 && d.across < l.tall; });
   /** An American Express's code: the only four digits alone, above its number and to the right; no year, no 1800 number, not the beginning of the card's own. */
   const code = (l: ReadLine) => !/^\W*(?:19|20|3[47]|18[06]0)/.test(l.text) && lines.filter((o) => /^\W*\d{4}\W*$/.test(o.text)).length === 1 && lines.some((o) => {
-    if (o === l || !/(?<!\d)3[47]\d{2}[ -]?\d{6}[ -]?\d{5}(?!\d)/.test(o.text)) return false;
+    if (o === l || !/(?:^|\D)3[47]\d{2}[ -]?\d{6}[ -]?\d{5}(?!\d)/.test(o.text)) return false;
     const dx = l.cx - o.cx, dy = l.cy - o.cy;
     return dx * o.ux + dy * o.uy > 0 && dy * o.ux - dx * o.uy < -o.tall / 2;
   });

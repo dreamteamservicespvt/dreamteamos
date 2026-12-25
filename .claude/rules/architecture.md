@@ -263,7 +263,8 @@ Files to know by heart:
 | `src/services/workAssign.ts` | The single path for creating or unassigning work |
 | `src/hooks/useCompleteWork.ts` · `src/services/workVerify.ts` | Complete and verify side-effects |
 | `src/components/ai-platform/AIPlatformApp.tsx` | The AI ad generator UI (≈2.4k lines) |
-| `src/services/geminiService.ts` | All Gemini calls, key/model rotation, generation pipeline (≈3.8k lines) |
+| `src/services/geminiCall.ts` | How every Gemini call is made: key and model rotation, limits (no prompts in it) |
+| `src/services/geminiService.ts` | The generation pipeline of the ads (≈5k lines) |
 | `src/services/prompts.ts` + `src/services/prompts/*` | Every system prompt |
 | `src/services/smm.ts` | Social Media Management operations (transactional) |
 | `src/services/notifications.ts` | In-app notification plus push fan-out |

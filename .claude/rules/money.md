@@ -6,7 +6,7 @@ paths:
   - "src/utils/{moneyBook,moneyAccounts,moneyCheck,moneyNews,moneyRepeat,moneyHabits,moneyReminders,moneyApp,moneyDetails,moneySeal,textInPicture,pictureDetails,papers,bankStatement,sheetFile,appLock,faceLock,profitView,profitAnalytics}.ts"
   - "src/utils/{nidhi*,tenglish,pcm,wakeWord}.ts"
   - "src/services/nidhi/**"
-  - "src/services/{moneyBook,moneyAccounts,moneyAuto,moneyNews,moneyReceipt,moneyDetails,readPicture,statementFile,deploymentReload}.ts"
+  - "src/services/{moneyBook,moneyAccounts,moneyAuto,moneyNews,moneyReceipt,geminiCall,moneyDetails,readPicture,statementFile,deploymentReload}.ts"
   - "src/hooks/{useMoneyRecords,useProfitRecords}.ts"
   - "src/test/{money*,nidhi*,incomeExpenses*,bankStatement*,statementFile*,cashSale*,appLock*,faceLock*,profit*}"
   - "api/{money,money-ai}.ts"
@@ -63,6 +63,7 @@ after it moves it, and typing it again hides nothing:
   `inside` as well (that number held its cash). To know them the page reads the records 60 days back when a balance is typed (`WAITS_DAYS`, 2026-12-26).
 - **What an account holds is counted from all its lines** (`everyLine`), never from the list on the page, which begins with the books in use: an archived account may be older. The account the sales come
   into is archived only after another has got them; the mark stays on an archived one (it takes nothing there) and is good again when it is restored.
+- **An archived account older than the books in use shows no amount in the forms** (`knownBalances`, 2026-12-26): its lines are read only from the first day of the books. The reading is not made wider for it.
 - `holds[]` = automatic lines kept in this account by hand, or by a change of the accounts (`linesToKeep`: another sales account, an account
   archived; the old money stays where it was). One account at most holds a key.
 - `accountsChange` writes all four, never do it by hand; and only on the server's own word (`useMoneyRecords.bookSince`), since a line this phone had
@@ -86,7 +87,7 @@ app, at, who); whether it agrees is worked out each time. **The statement is rea
 password never kept.** The reader knows no bank by name; it trusts the running balance. A scanned PDF cannot be read and says so, and so does one of over 300 pages.
 No Back while a file is read, and the result keeps its own account. Without a balance on the statement, "Everything matches" needs lines that were found.
 
-**Usual bills (2026-12-22).** A second payment within 5 days before the next month's usual day is the next month's (`monthsPaid`: rent of the 1st paid on the 30th). `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
+**Usual bills (2026-12-22).** A second payment within 5 days before the next month's usual day is the next month's (`monthsPaid`: rent of the 1st paid on the 30th), also when that month itself was paid early (2026-12-26); never with a bill that comes twice in a month. `moneyRepeat.billsDue`: an expense typed by hand in two of the last three months (monthly categories: last month
 alone) and not in the book yet this month is offered with everything filled in; "Not this month" counts for everybody (`billsAside` on an account, "2026-12|Rent|office rent": only the admins can read those; `api/money` reads it too) and for that month alone: the next month asks again (`everAside`, given to `billsDue` / `billsAhead`).
 
 **Offline.** An entry saved without internet is on the phone at once and goes up later (`sendOrKeep`); the page says so. Its news is written into
@@ -180,6 +181,8 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **The reader is on the phone** (`services/pageReader`: PP-OCRv5 mobile, Apache-2.0, with `onnxruntime-web`, in a worker; `public/dts-money/read/2`, fetched at the first photo, worker cache `dts-money-read`). **Never sent to Google or Cloudinary**; the free Gemini keys let Google
   use what they get. A UPI QR in the photo is read as such (where the browser can). `/assets/ort-wasm*` (12 MB) is left to the browser's own store, so a new version of the app does not fetch it again.
 - **The photo is kept with it** (at most 4, made small), a CVV in it covered first; `RubOut`: anything can be rubbed out by finger, and that picture is the one kept. A card's back (or an American Express) on which nothing is surely the CVV (`secretsIn`), or a photo that could not be read, is **not saved by itself**: the form opens and asks to look (`cvvMayShow`). After a change here LOOK at a kept photo of a card held sideways: "The CVV is covered" was once said and not true.
+- **No regular expression with "(?<!" or "(?<=" in any file DTS Money can load** (2026-12-26): an iPhone before iOS 16.4 refuses it, and in a file of the start the app does not open. Write `(?:^|\D)` and take the group.
+  `moneyOldPhonesDec26.test` walks every file from `src/money/main.tsx` on. So nothing here imports `geminiService` or `spokenNumbers`: use `services/geminiCall` and `utils/numberWords`.
 - **Never kept, whatever row it is typed in:** CVV, any PIN, OTP, passwords (`neverKept`; said as "left out"), also with the digits right behind the word ("cvv123"), before it ("482113 is your OTP") or alone on the next line (`withoutSecrets`: every raw text goes through it before it is shown or kept). Only a line that says so itself ("… is my PIN") lets the next line pass unlooked at; where it is not clear which side holds the secret, both go.
 - **One account, not two people's (2026-12-26):** without a number on both photos another name or another IFSC is another account (`sameThing`); a number and an IFSC that come from different photos without a name that agrees are asked about.
 - **Changed on another phone while its form was open:** Save says so first; the second Save is somebody's choice.

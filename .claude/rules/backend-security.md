@@ -323,8 +323,8 @@ bundled into client JavaScript**.
 
 | Variable | Where | Purpose |
 |---|---|---|
-| `VITE_API_KEY_1` … `VITE_API_KEY_30` / `API_KEY_1` … `API_KEY_30` | `geminiService.ts` | Gemini key rotation pool (local `.env` defines `API_KEY_1..30`) |
-| `VITE_API_KEY` / `API_KEY` / `GEMINI_API_KEY` | `geminiService.ts` | Single-key fallback when no numbered key exists |
+| `VITE_API_KEY_1` … `VITE_API_KEY_30` / `API_KEY_1` … `API_KEY_30` | `geminiCall.ts` | Gemini key rotation pool (local `.env` defines `API_KEY_1..30`) |
+| `VITE_API_KEY` / `API_KEY` / `GEMINI_API_KEY` | `geminiCall.ts` | Single-key fallback when no numbered key exists |
 | `VITE_FIREBASE_VAPID_KEY` | `services/fcm.ts` | Web Push VAPID key for FCM `getToken`. **Not in local `.env`**; Vercel value [NOT CONFIRMED] |
 | `FIREBASE_SERVICE_ACCOUNT_KEY` | `api/*.ts` (server only) | JSON service account for firebase-admin (Vercel project env) |
 | `CRON_SECRET` (2026-10-15) | `api/devos.ts` GET and `api/money.ts` GET (server only; NOT `VITE_`-prefixed, never bundled) | OPTIONAL hardening of the two: unset → they are open but throttled (one run per slot / per day) and run by themselves on Vercel's crons. Vercel Cron sends it as `Authorization: Bearer`, another caller may use `x-cron-secret`. Not set as of 2026-12-22 |

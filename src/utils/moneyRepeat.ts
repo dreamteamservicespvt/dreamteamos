@@ -107,16 +107,19 @@ export function billsAhead(entries: MoneyEntry[], today: string, until: string, 
 const EARLY = 5;
 const dayNumber = (day: string): number => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
 /**
- * The month each payment of one bill is for. The second one of a month, in the days before the bill's usual day of the next, is the next month's (2026-12-25:
- * asked for again on the 1st, it was booked twice). Not with a bill that comes twice in every month.
+ * The month each payment of one bill is for, the oldest first. One made in the days before the bill's usual day of the next month is the next month's, when its own
+ * month is paid for already (2026-12-25: asked for again on the 1st, it was booked twice), also by one that was itself early: rent paid on 29 November for
+ * December and on 30 December for January. Not with a bill that comes twice in a month.
  */
 function monthsPaid(list: MoneyEntry[], usual: number): Map<MoneyEntry, string> {
-  const own = (e: MoneyEntry) => e.date.slice(0, 7), many = (m: string) => list.filter((e) => own(e) === m).length;
-  return new Map(list.map((e) => {
-    const month = own(e), next = monthsFrom(month, 1), day = `${next}-${two(Math.min(usual, daysIn(next)))}`;
-    const early = many(month) === 2 && list.every((o) => o.date <= e.date || own(o) !== month) && dayNumber(day) - dayNumber(e.date) <= EARLY && !list.some((o) => own(o) !== month && many(own(o)) > 1);
-    return [e, early ? next : month];
-  }));
+  const paid = new Map<MoneyEntry, string>(), taken = new Set<string>();
+  for (const e of [...list].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
+    const own = e.date.slice(0, 7), next = monthsFrom(own, 1), away = dayNumber(`${next}-${two(Math.min(usual, daysIn(next)))}`) - dayNumber(e.date);
+    const month = taken.has(own) && !taken.has(next) && away <= EARLY ? next : own;
+    if (taken.has(month)) return new Map(list.map((o) => [o, o.date.slice(0, 7)]));
+    paid.set(e, month); taken.add(month);
+  }
+  return paid;
 }
 
 /** The bills of one month that are not in the book yet, those whose usual day is `wanted`. */
@@ -134,7 +137,7 @@ function billsOf(entries: MoneyEntry[], month: string, wanted: (day: string) => 
     const paid = monthsPaid(list, middle), paidFor = [...paid.values()];
     if (paidFor.includes(month) || list.some((e) => e.date.startsWith(month))) continue;
     const months = earlier.filter((m) => paidFor.includes(m));
-    const often = Math.max(...months.map((m) => list.filter((e) => e.date.startsWith(m)).length));
+    const often = Math.max(...months.map((m) => paidFor.filter((p) => p === m).length));
     // The month before; when it was put aside then, the one before that.
     const newest = earlier.find((m) => months.includes(m) || !ever.includes(asideKey(m, key)));
     const known = MONTHLY.has(list[0].category) ? months.length > 0 && months[0] === newest : months.length >= 2;

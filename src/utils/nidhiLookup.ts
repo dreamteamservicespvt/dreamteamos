@@ -5,7 +5,7 @@ import { accountNamed } from "./nidhiDrafts";
 import { lentTotals, type Standing } from "./moneyLent";
 import { NIDHI_CHARTS, NIDHI_PERIODS, type NidhiChart, type NidhiPeriod } from "./nidhi";
 import { defaultPeriodFilter, periodBounds, shiftMonth } from "./periodFilter";
-import { teluguNumberWords } from "./spokenNumbers";
+import { teluguNumberWords } from "./numberWords";
 import { amountDigits } from "./tenglish";
 
 /**

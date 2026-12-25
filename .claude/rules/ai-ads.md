@@ -3,7 +3,7 @@ paths:
   - "src/components/ai-platform/**"
   - "src/components/cinematic-ads/**"
   - "src/services/prompts/**"
-  - "src/services/{geminiService,gemini,prompts,characterPacks,characterCatalogue,posterStyles,adLanguages,cinematicAdsService,cinematicProjects}.ts"
+  - "src/services/{geminiService,geminiCall,gemini,prompts,characterPacks,characterCatalogue,posterStyles,adLanguages,cinematicAdsService,cinematicProjects}.ts"
   - "src/store/cinematicAdsStore.ts"
   - "src/types/{aiPlatform,cinematicAds}.ts"
   - "src/pages/tech-admin/CinematicAds.tsx"
@@ -939,7 +939,7 @@ before shows its old concepts as it did. The mission guide opens ONE Gemini tab;
   never-retired aliases; 3.8-flash and 3.5-flash-lite that day). No previews, no names Google routes elsewhere.
   `gemini-2.0-flash` / `-lite` (shut down 2026-06-01) were still listed and asked on every page load — the
   owner saw their raw 404 on screen ("sometimes prompts are not generating").
-- **Call layer (`services/geminiService.callWithFallback`, rewritten 2026-10-10):** the shared state holds only
+- **Call layer (`services/geminiCall.callGeminiWithFallback`, in a file of its own since 2026-12-26, `callWithFallback` inside geminiService; rewritten 2026-10-10):** the shared state holds only
   facts — retired models (localStorage, a week), dead keys, keys lacking a model, a rest per KEY × MODEL (Google's
   delay, or until the daily reset at midnight Pacific = 12:30 PM IST in summer; daily rests kept in localStorage), a
   model "used up for the day" after 3 daily 429s in a row (asked last, once per call, until the reset; kept in
@@ -1427,8 +1427,8 @@ attribution (`Clip.voScript` is one string).
   ChatGPT / Gemini decorate a client's photo WITHOUT changing it is untested, and the name rule ran live only without
   files (the sale's name, correctly). Frame prompts grew: the clip-1 hero frame is ~2,100–2,200 words live (ChatGPT
   reads it; long frame prompts predate this change).
-- **The geminiService chunk passed Vite's 900 KB warning (2026-11-05: 953 KB, 295 KB gzip; 913 KB on 2026-10-22).** It
-  loads only in the studio; the warning is not an error. Splitting the prompts out would be a separate task.
+- **The geminiService chunk is 618 KB (2026-12-26)**, under Vite's 900 KB warning again: the call layer (keys, models, the Google library) is its own
+  file, `services/geminiCall` (285 KB), so a screen that only asks one question does not load the ad prompts.
 - Veo's text limit: third-party summaries put Veo 3 at about 1,024 input tokens [NOT CONFIRMED — Google's
   table did not load]. Since 2026-10-22 the prompts are ~204–252 words for one presenter (248–264 live, a Telugu festival
   greeting with its namaskaram cue the longest) and ~372–387 for Motu & Patlu (was ~170–190 / ~350–380): the new

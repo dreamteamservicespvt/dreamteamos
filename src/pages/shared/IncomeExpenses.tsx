@@ -78,7 +78,7 @@ import type { Feeling } from "@/utils/nidhiFeelings";
 import { endName, LOAN_NAME, lentTotals, loanOf, loanTransfer, OUTSIDE, standingsOf, type LoanInput } from "@/utils/moneyLent";
 import { noticesOf, type Notice } from "@/utils/moneyNotice";
 import {
-  accountFigures, balanceSeries, booksStart, bookStart, buildLedger, effectOn, isCounted, ledgerCsv, ledgerTotals, partOf, saleLines, salesAccountOf, sortAccounts,
+  accountFigures, balanceSeries, booksStart, bookStart, buildLedger, effectOn, isCounted, knownBalances, ledgerCsv, ledgerTotals, partOf, saleLines, salesAccountOf, sortAccounts,
   totalBalance, touchesAccount, transferLine,
   type AccountEdit, type LedgerLine, type MoneyAccount, type Transfer,
 } from "@/utils/moneyAccounts";
@@ -307,7 +307,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const categories = useCallback((k: MoneyKind) => categoriesByUse(entries, k), [entries]);
   const categoryOf = useCallback((k: MoneyKind, party: string | null | undefined) => categoryOfParty(entries, k, party), [entries]);
   // An archived account may be older than the books in use, which the list is cut to: what it holds is counted from all of its lines.
-  const balances = useMemo(() => new Map([...accountFigures(accounts, everyLine)].map(([id, f]) => [id, f.balance])), [accounts, everyLine]);
+  const balances = useMemo(() => knownBalances(accounts, everyLine, today), [accounts, everyLine, today]);
 
   const exportCsv = () => downloadText(`dts-money-${(only ? only.title : search.trim() ? `search ${search}` : periodLabel(period)).replace(/[^\w]+/g, "-").toLowerCase()}.csv`, ledgerCsv(shown, accountName));
 

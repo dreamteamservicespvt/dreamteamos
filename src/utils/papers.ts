@@ -115,7 +115,7 @@ function aadhaar(cells: Cell[], all: string): Paper | null {
   if ((/\bifsc\b/i.test(all) && !/aa?dhaa?r/i.test(all)) || !/aa?dhaa?r|unique\s*identification|uidai|enrol|\bvid\b|government\s*of\s*india|\b(?:fe)?male\b|\bdob\b|year\s*of\s*birth|\buid\b/i.test(all)) return null;
   let number: { value: string; at: Cell } | null = null;
   for (const c of cells) {
-    const m = /(?<!\d|\d )([2-9]\d{3}) ?(\d{4}) ?(\d{4})(?! ?\d)/.exec(c.text);
+    const m = /(?:^ ?|[^\d ]|\D )([2-9]\d{3}) ?(\d{4}) ?(\d{4})(?! ?\d)/.exec(c.text);
     if (m && isAadhaar(m[1] + m[2] + m[3])) { number = { value: m[1] + m[2] + m[3], at: c }; break; }
   }
   if (!number) return null;
@@ -134,8 +134,8 @@ function aadhaar(cells: Cell[], all: string): Paper | null {
 function pan(cells: Cell[], all: string): Paper | null {
   const here = /income\s*tax|permanent\s*account|\bpan\b/i.test(all);
   let hit: { value: string; at: Cell } | null = null;
-  for (const c of cells) for (const m of c.text.toUpperCase().matchAll(/(?<![A-Z0-9])[A-Z0-9]{5} ?[A-Z0-9]{4} ?[A-Z0-9](?![A-Z0-9])/g)) {
-    const raw = m[0].replace(/ /g, ""), v = here ? byPlaces(raw, "AAAAA9999A") : raw;
+  for (const c of cells) for (const m of c.text.toUpperCase().matchAll(/(?:^|[^A-Z0-9])([A-Z0-9]{5} ?[A-Z0-9]{4} ?[A-Z0-9])(?![A-Z0-9])/g)) {
+    const raw = m[1].replace(/ /g, ""), v = here ? byPlaces(raw, "AAAAA9999A") : raw;
     if (!hit && /^[A-Z]{3}[ABCFGHJLPTK][A-Z]\d{4}[A-Z]$/.test(v) && (raw === v || /\d{3}/.test(raw))) hit = { value: v, at: v === raw ? c : { ...c, each: undefined, least: 0.5 } };
   }
   if (!hit) return null;
@@ -193,7 +193,7 @@ function licence(cells: Cell[], all: string): Paper | null {
   if (!/driving|licen[cs]e|\bdl\b/i.test(all)) return null;
   let no: { value: string; at: Cell } | null = null;
   for (const c of cells) {
-    const m = /(?<![A-Z0-9])([A-Z]{2})[- ]?([0-9OISB]{2})[-/ ]?((?:19|20|2O)[0-9OISB]{2})[-/ ]?([0-9OISB]{7})(?![A-Z0-9])/.exec(c.text.toUpperCase());
+    const m = /(?:^|[^A-Z0-9])([A-Z]{2})[- ]?([0-9OISB]{2})[-/ ]?((?:19|20|2O)[0-9OISB]{2})[-/ ]?([0-9OISB]{7})(?![A-Z0-9])/.exec(c.text.toUpperCase());
     if (m) { no = { value: m[1] + byPlaces(m[2] + m[3] + m[4], "9".repeat(13)), at: c }; break; }
   }
   return no && paper("licence", (put) => {
@@ -207,7 +207,7 @@ function licence(cells: Cell[], all: string): Paper | null {
 function voter(cells: Cell[], all: string): Paper | null {
   if (!/elect(?:ion|or|oral)|\bvoter|\bepic\b/i.test(all)) return null;
   let no: { value: string; at: Cell } | null = null;
-  for (const c of cells) { const m = /(?<![A-Z0-9])([A-Z0-9]{3}) ?([0-9OISB]{7})(?![A-Z0-9])/.exec(c.text.toUpperCase()), v = m && byPlaces(m[1] + m[2], "AAA9999999"); if (v && /^[A-Z]{3}\d{7}$/.test(v) && /[A-Z]{2}/.test(m[1])) { no = { value: v, at: c }; break; } }
+  for (const c of cells) { const m = /(?:^|[^A-Z0-9])([A-Z0-9]{3}) ?([0-9OISB]{7})(?![A-Z0-9])/.exec(c.text.toUpperCase()), v = m && byPlaces(m[1] + m[2], "AAA9999999"); if (v && /^[A-Z]{3}\d{7}$/.test(v) && /[A-Z]{2}/.test(m[1])) { no = { value: v, at: c }; break; } }
   return no && paper("voter", (put) => {
     put("number", no); put("name", valueOf(cells.filter((c) => !RELATION.test(c.text)), NAME, asName)); put("father", valueOf(cells, FATHER, asName));
     put("dob", valueOf(cells, BIRTH, date)); put("gender", SEX(cells)); put("address", addressAt(cells));
@@ -218,7 +218,7 @@ const STATES = "AN|AP|AR|AS|BR|CG|CH|DD|DL|DN|GA|GJ|HP|HR|JH|JK|KA|KL|LA|LD|MH|M
 function vehicle(cells: Cell[], all: string): Paper | null {
   if (!/chassis|\bregn|registration\s*(?:certificate|number|no|mark)|\bvehicle\b|\brc\s*(?:no|number|book)/i.test(all)) return null;
   let no: { value: string; at: Cell } | null = null;
-  for (const c of cells) { const m = new RegExp(`(?<![A-Z0-9])(${STATES})[- ]?(\\d{1,2})[- ]?([A-Z]{1,3})[- ]?(\\d{4})(?![A-Z0-9])`).exec(c.text.toUpperCase()); if (m) { no = { value: m.slice(1).join(""), at: c }; break; } }
+  for (const c of cells) { const m = new RegExp(`(?:^|[^A-Z0-9])(${STATES})[- ]?(\\d{1,2})[- ]?([A-Z]{1,3})[- ]?(\\d{4})(?![A-Z0-9])`).exec(c.text.toUpperCase()); if (m) { no = { value: m.slice(1).join(""), at: c }; break; } }
   const long = (s: string) => /^[A-Z0-9*]{6,20}/.exec(s.toUpperCase().replace(/\s/g, ""))?.[0] ?? "";
   return no && paper("vehicle", (put) => {
     put("number", no); put("name", valueOf(cells.filter((c) => !RELATION.test(c.text)), NAME, asName));
