@@ -193,6 +193,14 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **Never read by itself, on purpose:** in India Google's Play Protect blocks the install of an app from a browser that asks for SMS, notification-listener or accessibility rights. Never put `READ_SMS`, `RECEIVE_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE` or an
   accessibility service into `android-money/`: the whole app could no longer be installed. An iPhone cannot share into a web app: paste.
 
+### Sounds, touch and small rewards (2026-12-25, owner: "sound effects and satisfying")
+
+- **Sounds and trembles** (`components/money/feel.ts`, `sounds/*.mp3`, 3 to 17 KB each): spent, came in, moved, undone, went wrong, unlocked, and a bell when the bank and the app agree. **Only in DTS Money** (`soundsHere`, called by `MoneyApp`), started by a tap,
+  never over Nidhi's voice or an open microphone; Settings → "Sounds and touch" has a switch for each (kept on the phone). `screen.buzz` obeys the second one. An iPhone gives a web page no trembling: that switch is not shown there.
+- **Written down, N days in a row** (`utils/moneyStreak`, `WrittenDown`): from two days on, with the last seven days as dots; entries typed by hand only; a Sunday without one neither breaks nor counts. It never scolds.
+- A tile's figure rolls when an entry changed it (`AccountTiles`, `data-moved`); a check that agrees to the paisa throws a little paper (`CheckSheet.Tick`). All of it `transform` / `opacity`, none with reduced motion.
+- **Measured, not heard:** loudness and length were measured; nobody has listened to them on a phone.
+
 ### Nidhi, the AI of the book (2026-12-23, owner)
 
 "Give a picture and a few words, or say it with the mic on; keep the recording with it; I want to talk and discuss with her; a lovely girl, with
@@ -340,6 +348,6 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
-  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `bankMessageDec25`, `moneyMessageDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
+  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.

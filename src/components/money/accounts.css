@@ -36,6 +36,8 @@
 .ma-name { font-size: 15px; font-weight: 600; letter-spacing: -.014em; }
 .ma-sum { display: block; margin-top: 1px; font-size: 20px; font-weight: 700; letter-spacing: -.03em; line-height: 1.25; white-space: nowrap; }
 @supports (width: 1cqi) { .ma-sum { font-size: min(23px, calc(100cqi / var(--ems))); } }
+.ma-sum[data-moved] { animation: ma-roll .6s var(--mn-ease); }
+@keyframes ma-roll { from { opacity: 0; transform: translateY(.5em); } }
 .ma-sum.is-minus { color: var(--mn-down); }
 :root[data-mn="dark"] .ma-sum.is-minus { color: #ffb3ad; }
 .ma-note { margin-top: 2px; font-size: 13px; color: color-mix(in srgb, var(--mn-ink) 74%, transparent); }

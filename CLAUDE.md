@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-25 — **Sounds, touch and small rewards in DTS Money** (`money.md` §9.26). Owner to try on the phone: add an expense with the sound on; Settings → Sounds and touch.
+
 - 2026-12-25 — **A bank's message becomes an entry with one tap, and Nidhi on the phone's home screen** (Android app 2.0) (`money.md` §9.26). Owner to try on the phone: a bank message → Share → DTS Money → tap what it was for;
   Settings → Nidhi on your home screen.
 

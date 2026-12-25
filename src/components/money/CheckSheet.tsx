@@ -4,6 +4,7 @@ import type { SheetMode, SheetStart } from "@/components/money/AddMoneySheet";
 import MoneySheet from "@/components/money/MoneySheet";
 import { lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
 import { AccountBadge, AmountField, CategoryTile, DateField, Rupees, Segmented } from "@/components/money/parts";
+import { feel, readyFeel } from "@/components/money/feel";
 import { shortDay } from "@/components/money/screen";
 import type { AccountSkin } from "@/components/money/accountStyle";
 import type { StatementProblem } from "@/services/statementFile";
@@ -122,6 +123,7 @@ export default function CheckSheet({ draft, onChange, accounts, skins, ledger, a
 
   const compare = () => {
     if (!account) return;
+    readyFeel("agrees");
     const balance = Number(draft.typed);
     if (!/\d/.test(draft.typed)) { setError(cash ? "Type how much cash there is." : "Type the balance the bank shows."); return; }
     if (Math.abs(balance) > MAX_BALANCE) { setError("That balance looks too large. Check the zeros."); return; }
@@ -132,6 +134,7 @@ export default function CheckSheet({ draft, onChange, accounts, skins, ledger, a
 
   const read = async (file: File | undefined | null, key?: string) => {
     if (!file || !account || reading) return;
+    readyFeel("agrees");
     setReading(true); setError(null);
     try {
       const { openStatement } = await import("@/services/statementFile");
@@ -171,6 +174,8 @@ export default function CheckSheet({ draft, onChange, accounts, skins, ledger, a
   /** The next account nobody has looked at yet, so a round over all of them is one tap each. */
   const next = accounts.find((a) => a.id !== account?.id && a.kind !== "personal" && !a.checks?.some((c) => c.date >= (waiting.day > a.openingDate ? waiting.day : a.openingDate)));
   const settled = compared?.off === 0 && !compared.found?.missing.length && !compared.found?.extra.length;
+  /** To the rupee: the bell, also when the last missing entry was just put in from here. */
+  useEffect(() => { if (settled) feel("agrees"); }, [settled]);
 
   return (
     <MoneySheet title={account && step !== "pick" ? `Check ${account.name}` : "Check the balances"} onClose={onClose} onBack={back} locked={starting} onSubmit={submit} focusRef={amountRef}
@@ -294,8 +299,9 @@ function Ask({ side, account, draft, onChange, today, ledger, amountRef, reading
   );
 }
 
+/** It agrees to the rupee: a small shower of paper, once. */
 const Tick = () => (
-  <span className="mn-tick" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><path d="M19 33.5 28.5 43 46 22.5" pathLength={1} /></svg></span>
+  <span className="mn-tick" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ "--n": i } as React.CSSProperties} />)}<svg viewBox="0 0 64 64" width="64" height="64"><path d="M19 33.5 28.5 43 46 22.5" pathLength={1} /></svg></span>
 );
 
 function Verdict({ account, day, today, bank, app, off }: { account: MoneyAccount; day: string; today: string; bank: number; app: number; off: number }) {

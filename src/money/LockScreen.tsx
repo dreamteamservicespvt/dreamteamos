@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { KeyRound, LoaderCircle, LockKeyhole, ScanFace } from "lucide-react";
-import { buzz, useBackCloses } from "@/components/money/screen";
+import { feel, readyFeel } from "@/components/money/feel";
+import { useBackCloses } from "@/components/money/screen";
 import { MONEY_APP_NAME } from "@/utils/moneyApp";
 import { LINES } from "@/components/money/nidhi/lines";
 import Gate, { AppIcon, BigButton, Problem, Words } from "@/money/Gate";
@@ -125,7 +126,7 @@ function Inside({ lock, who, calm, sure, onOpen, onAgain, onSignOut }: Omit<Para
     setFace("runs");
   };
   const onFace = (end: FaceEnd) => {
-    if (end === "yes") { buzz(); opened(onOpen, "face"); return; }
+    if (end === "yes") { feel("open"); opened(onOpen, "face"); return; }
     setFace(faceOpens(who.uid) ? "ready" : "closed");
     setFaceSaid(FACE_SAID[end] ?? null);
     if (end !== "stopped" && byItself.current && lock.way === "phone") void withPhone();
@@ -143,13 +144,14 @@ function Inside({ lock, who, calm, sure, onOpen, onAgain, onSignOut }: Omit<Para
     if (!alive.current || turn !== last.current.turn) return; // asked again since, or the password was chosen
     last.current.at = 0;
     setWaiting(false);
-    if (yes) { buzz(); opened(onOpen, "phone"); return; }
+    if (yes) { feel("open"); opened(onOpen, "phone"); return; }
     setRefused((n) => n + 1);
     if (!calm) void look(); // its window was sent away: the face looks on, and the PIN stands there
   };
   const withPin = async (typed: string) => {
+    readyFeel("open", "wrong");
     setError(null);
-    if (await tryPin(who.uid, typed)) { if (alive.current) { buzz(); opened(onOpen); } return true; }
+    if (await tryPin(who.uid, typed)) { if (alive.current) { feel("open"); opened(onOpen); } return true; }
     if (!alive.current) return false;
     const left = pinTries(who.uid);
     if (left) setError(`That is not the PIN. ${left === 1 ? "One more try." : `${left} tries left.`}`);

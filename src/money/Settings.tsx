@@ -3,6 +3,7 @@ import { doc, updateDoc } from "firebase/firestore";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence } from "framer-motion";
 import { Bell, BellOff, Check, ChevronRight, Download, ExternalLink, Fingerprint, Grip, KeyRound, LoaderCircle, LockKeyhole, LockOpen, Mic, RefreshCw, Smartphone, Sparkles, Timer } from "lucide-react";
+import { canTremble, feel, hasSense, readyFeel, setSense } from "@/components/money/feel";
 import MoneySheet from "@/components/money/MoneySheet";
 import { GetAppSheet } from "@/components/money/GetApp";
 import { useHerName } from "@/components/money/nidhi/herName";
@@ -66,6 +67,7 @@ function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onWelco
       </div>
 
       <Block title="Look"><Segmented<MoneyLook> label="Look" value={own ?? "light"} onChange={setTheme} options={[{ key: "auto", label: "Automatic", test: "look-auto" }, { key: "light", label: "Light", test: "look-light" }, { key: "dark", label: "Dark", test: "look-dark" }]} /></Block>
+      <SenseBlock />
       <LockBlock user={user} lock={lock} onLock={onLock} onAgain={onAgain} onShut={() => { onClose(); onShut(); }} />
       <NewsBlock user={user} />
 
@@ -88,6 +90,23 @@ function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onWelco
 const Block = ({ title, tip, children }: { title: string; tip?: React.ReactNode; children: React.ReactNode }) => (
   <section className="mn-block"><h3 className="mn-cap">{title}</h3>{children}{tip && <p className="mn-tip">{tip}</p>}</section>
 );
+
+/** On this phone only: another one may lie in a meeting. */
+function SenseBlock() {
+  const [sounds, setSounds] = useState(() => hasSense("sounds")), [trembles, setTrembles] = useState(() => hasSense("trembles"));
+  const sound = (on: boolean) => { setSense("sounds", on); setSounds(on); if (on) { readyFeel("came"); feel("came"); } };
+  const tremble = (on: boolean) => { setSense("trembles", on); setTrembles(on); if (on) try { navigator.vibrate([14, 45, 20]); } catch { /* not allowed here */ } };
+  return (
+    <Block title="Sounds and touch">
+      <div className="mn-group">
+        <label className="mn-field is-tall"><span>Sounds<small>When an entry is saved, or the bank agrees</small></span>
+          <input type="checkbox" role="switch" className="mn-switch" checked={sounds} onChange={(e) => sound(e.target.checked)} data-test="sense-sounds" /></label>
+        {canTremble() && <label className="mn-field is-tall"><span>Vibration<small>A short tap of the phone when it is done</small></span>
+          <input type="checkbox" role="switch" className="mn-switch" checked={trembles} onChange={(e) => tremble(e.target.checked)} data-test="sense-trembles" /></label>}
+      </div>
+    </Block>
+  );
+}
 
 function Row({ icon, children, onClick, busy, on, test }: { icon: React.ReactNode; children: React.ReactNode; onClick?: () => void; busy?: boolean; on?: boolean; test?: string }) {
   return (

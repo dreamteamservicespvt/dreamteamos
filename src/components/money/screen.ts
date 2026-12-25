@@ -1,3 +1,4 @@
+import { hasSense } from "@/components/money/feel";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { format } from "date-fns";
 import { periodBounds, type PeriodFilter } from "@/utils/periodFilter";
@@ -136,7 +137,7 @@ export function useQuestion(): { ask: (q: Question) => Promise<boolean>; questio
 }
 
 /** A short tap of the phone when something was done (Android; an iPhone has none for web apps). */
-export const buzz = (): void => { try { navigator.vibrate?.(12); } catch { /* not allowed here */ } };
+export const buzz = (): void => { if (hasSense("trembles")) try { navigator.vibrate?.(12); } catch { /* not allowed here */ } };
 
 /** Is there internet, as far as the device knows? */
 export const useOnline = (): boolean => useSyncExternalStore((tell) => {

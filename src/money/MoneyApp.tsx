@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
 import { BellRing, ChevronRight, WalletCards } from "lucide-react";
 import "@/components/money/money.css";
+import { soundsHere } from "@/components/money/feel";
 import MoneyAlert from "@/components/money/MoneyAlert";
 import type { StartFrame } from "@/components/money/StartSheet";
 import ThemeSwitch from "@/components/money/ThemeSwitch";
@@ -53,7 +54,7 @@ export default function MoneyApp() {
   useKeyboardRoom();
   useStatusBar();
   useAddress(installing ? INSTALL : BOOK);
-  useEffect(() => { void startWorker(); }, []);
+  useEffect(() => { soundsHere(); void startWorker(); }, []);
   // Nobody is signed in: by hand, or because the password was changed elsewhere. Then nobody's news comes to this phone either.
   // (Signed in and the profile did not come is another matter: a poor line, and the phone goes on ringing.)
   // Only for a login this phone had kept: while somebody signs in here, the form stays and says itself what is wrong.

@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (afternoon, 2) — DTS Money: sounds, touch, small rewards
+
+Parts 4 and 5 of the round "Complete all". Seven short sounds, each with its own tremble, only after a tap and only in the phone app, with two switches in Settings; "N days in a row" of writing things down; a tile's figure rolls when an
+entry changed it; paper and a bell when the month's check agrees to the paisa. The hero balance and the new line did this already.
+Files: `feel.ts`, `sounds/`, `WrittenDown`, `moneyStreak`, `screen`, `CheckSheet`, `AccountTiles`, `IncomeExpenses`, `LockScreen`, `PinPad`, `MoneyApp`, `Settings`. Tests: `moneyFeelDec25`, `moneyStreakDec25`; looked at in Chromium and WebKit at 320 and 390, light and dark.
+Not possible here: hearing the sounds (measured only), a real phone's tremble.
+
 ## 2026-12-25 (later) — A bank's message becomes an entry; Nidhi one tap from the home screen
 
 Parts 2 and 3 of the owner's round "Complete all". **Message:** shared, marked or pasted, read on the phone (`utils/bankMessage`: amount, name, day, account, in or out, cash machine, one-time codes refused), one tap on a category saves it. The first plan, reading the bank app's

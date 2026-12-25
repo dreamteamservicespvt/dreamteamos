@@ -34,10 +34,13 @@ function Thing({ kind, skin }: { kind: AccountKind; skin: AccountSkin | undefine
 
 /** What stands on a tile; the account form shows the same one while the account is typed. */
 function Words({ name, balance, note, loading = false }: { name: string; balance: number; note: string; loading?: boolean }) {
+  // The figure rolls to what an entry made of it, never when the page only opens.
+  const [seen, setSeen] = useState({ balance, loading, moved: 0 });
+  if (seen.balance !== balance || seen.loading !== loading) setSeen({ balance, loading, moved: seen.loading || loading || seen.balance === balance ? 0 : seen.moved + 1 });
   return (
     <span className="ma-words">
       <span className="ma-name">{name}</span>
-      <span className={`ma-sum mn-num${!loading && balance < 0 ? " is-minus" : ""}`}>{loading ? <Waiting /> : <Rupees value={balance} />}</span>
+      <span key={seen.moved} className={`ma-sum mn-num${!loading && balance < 0 ? " is-minus" : ""}`} data-moved={seen.moved || undefined}>{loading ? <Waiting /> : <Rupees value={balance} />}</span>
       <span className="ma-note">{loading ? <Waiting /> : note}</span>
     </span>
   );

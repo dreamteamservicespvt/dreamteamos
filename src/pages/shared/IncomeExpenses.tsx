@@ -20,6 +20,7 @@ import PeriodControl from "@/components/money/PeriodControl";
 import Reminders, { useReminders } from "@/components/money/Reminders";
 import StartSheet, { type StartFrame } from "@/components/money/StartSheet";
 import ThemeSwitch from "@/components/money/ThemeSwitch";
+import WrittenDown from "@/components/money/WrittenDown";
 import UsualBills, { useUsualBills } from "@/components/money/UsualBills";
 import { accountSkins } from "@/components/money/accountStyle";
 import { shortCategory } from "@/components/money/categoryStyle";
@@ -34,7 +35,8 @@ import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
 import { useNidhi } from "@/components/money/nidhi/useNidhi";
 import { useNidhiBook } from "@/components/money/nidhi/useNidhiBook";
 import { CategoryTile, Trouble } from "@/components/money/parts";
-import { buzz, periodTitle, shortDay, TWO_COLUMNS, useBackCloses, useMedia, useOnline, useQuestion, useScrolled, useStayInView, useWide } from "@/components/money/screen";
+import { feel, readyFeel, type Feel } from "@/components/money/feel";
+import { periodTitle, shortDay, TWO_COLUMNS, useBackCloses, useMedia, useOnline, useQuestion, useScrolled, useStayInView, useWide } from "@/components/money/screen";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -133,6 +135,9 @@ const KEPT = "Saved on this phone. It goes up by itself when the internet is bac
 
 /** A link to an entry that is not here yet: somebody has added it this moment, and it is still on its way to this screen. */
 const ON_ITS_WAY_MS = 8000;
+
+/** What each kind of entry sounds like. */
+const FEELS: Record<SheetMode, Feel> = { expense: "paid", income: "came", transfer: "moved" };
 
 export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const uid = useAuthStore((s) => s.user?.uid ?? "");
@@ -324,6 +329,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     try {
       const how = await sendOrKeep(job, () => {
         forgetMoneyNews(news);
+        feel("wrong");
         say("It was not saved after all", `${event ? `${formatMoney(event.amount)}${event.category ? ` · ${shortCategory(event.category)}` : ""}. ` : ""}The server refused it. Do it once more.`, true);
       });
       sendMoneyNews(news);
@@ -372,11 +378,14 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       action: "Delete",
     });
     if (!yes) return;
+    readyFeel("undone", "wrong");
     try {
       const kept = await write(l.transfer ? deleteTransfer(l.transfer) : deleteMoneyEntry(l.entry!), { act: "deleted", ...eventOf(l) });
       setDetail(null);
+      feel("undone");
       if (!checking) say("Deleted", kept ? KEPT : undefined); // the check that comes back says what is different now
     } catch {
+      feel("wrong");
       say("Could not delete", "Check the connection and try again.", true);
     }
   }, [ask, accounts, accountName, say, checking, write, eventOf]);
@@ -451,16 +460,19 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   });
   /** Saved with one tap, so it can be taken back with one. */
   const saveNow = async (draft: Draft) => {
+    readyFeel(FEELS[draft.kind], "wrong");
     const { refs, kept } = await book.save([draft]), what = draft.description || draft.category, figure = formatMoney(draft.amount ?? 0);
     const where = draft.kind === "transfer" ? `${accountName(draft.accountId)} → ${accountName(draft.toId)}` : draft.accountId && accountName(draft.accountId);
+    feel(FEELS[draft.kind]);
     say(`${what} added`, `${figure}${where ? ` · ${where}` : ""}${kept ? `\n${KEPT}` : ""}`, false, () => {
-      book.undo(refs).then(() => say("Taken back", `${what}, ${figure}`), () => say("Could not undo it", "Check the connection and try again.", true));
+      readyFeel("undone", "wrong");
+      book.undo(refs).then(() => { feel("undone"); say("Taken back", `${what}, ${figure}`); }, () => { feel("wrong"); say("Could not undo it", "Check the connection and try again.", true); });
     });
   };
   /** The usual thing, with one tap. */
   const addAgain = async (h: Habit): Promise<boolean> => {
     try { await saveNow(draftOfHabit(h, today, defaultAccountId("expense"))); return true; }
-    catch (e) { say("It was not saved", whyNotSaved(e), true); return false; }
+    catch (e) { feel("wrong"); say("It was not saved", whyNotSaved(e), true); return false; }
   };
   const openMessage = (text: string) => { setSheet(null); setDetail(null); setMessage({ id: ++openings.current, text }); };
   /** From the form: what was pasted there, else what was copied last. Only a bank's message is taken; whatever else was copied is nobody's business here. */
@@ -480,9 +492,9 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   /** One of hers is not hers to offer any more from here on, also when the app is closed before the book has answered. */
   const save = async (payload: SheetSave) => {
-    if (sheet?.draft === undefined) return put(payload);
-    herself?.sendingOnForm(sheet.draft);
-    try { await put(payload); } catch (e) { herself?.sendingOnForm(null); throw e; }
+    readyFeel(FEELS[payload.type === "transfer" ? "transfer" : payload.input.kind], "wrong"); // in the tap itself, before anything is waited for
+    if (sheet?.draft !== undefined) herself?.sendingOnForm(sheet.draft);
+    try { await put(payload); } catch (e) { if (sheet?.draft !== undefined) herself?.sendingOnForm(null); feel("wrong"); throw e; }
   };
   const put = async (payload: SheetSave) => {
     if (sheet?.draft !== undefined && !nidhi.state.drafts.some((d) => d.id === sheet.draft)) throw new Error("This one is not waiting any more: it is saved already, or taken away. Close the form and look at the list.");
@@ -525,7 +537,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       herself?.savedOnForm(sheet.draft, line, { kind, id }, kept, payload.type === "entry" && !!payload.input.receiptUrl);
     }
     if (sheet?.note !== undefined) herself?.settled(sheet.note);
-    buzz();
+    feel(FEELS[payload.type === "transfer" ? "transfer" : payload.input.kind]);
     setSheet(null);
     if (!(sheet?.entry || sheet?.transfer)) seeIt(payload);
     lightUp(key);
@@ -758,7 +770,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     </>
   );
   const usual = <><Reminders due={dueReminders} today={today} onDone={reminderDone} onTomorrow={reminderTomorrow} /><UsualBills bills={bills} onAdd={addBill} onSkip={skipBill} innerRef={billsRef} /></>;
-  const again = hers && !loading && <AddAgain habits={habits} onAdd={addAgain} />;
+  const again = !loading && <>{hers && <AddAgain habits={habits} onAdd={addAgain} />}{shell && canEdit && <WrittenDown lines={ledger} today={today} />}</>;
   /** Above the phone's three buttons; on a wider screen, where these are at the top, by itself. */
   const roomy = useMedia("(min-width: 640px)");
   /** "Hey Nidhi" is a tap on her microphone. Not while something is being written, asked or counted; what was only looked at is put away for her. */

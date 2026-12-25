@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Delete } from "lucide-react";
-import { buzz } from "@/components/money/screen";
+import { feel } from "@/components/money/feel";
 import { isEasyPin, PIN_LENGTH } from "@/utils/appPin";
 
 /** How long a wrong one is shown before the dots are empty again. Whoever types on sooner is not held up. */
@@ -36,7 +36,7 @@ export default function PinPad({ onPin, onType }: { onPin: (pin: string) => bool
     asking.current = false;
     if (!alive.current) return;
     if (taken) { setCount(0); return; }
-    buzz(); setWrong(true);
+    feel("wrong"); setWrong(true);
     timer.current = setTimeout(() => { setWrong(false); setCount(typed.current.length); }, WRONG_MS);
   }, []);
 
