@@ -4,6 +4,18 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night, 8) — DTS Money: less to look at, and Undo for what was typed
+
+The night of improvements, second part; nothing new was added, what is there says less at once.
+- **The expense form:** the chips take two lines ("+ Other" is behind "More"), so the accounts under "Paid from" are no longer hidden by the number pad.
+- **Undo after typing:** only what was told to Nidhi or read from a message could be taken back with one tap; now every new entry and transfer can. A correction has none: its old values are not kept.
+- **The line just added** lay under the message that said so; it rolls clear of it, only when it is near.
+- **Settings → Notifications:** one row that says what is on, and unfolds. **Header of the app:** three buttons (the look is in Settings). **My details**, empty: two short lines.
+- **The "Hey" bubble** came at every opening until it was closed, over the Today card. It comes on one visit only.
+
+Files: `AddMoneySheet`, `TodayCard`, `days.css`, `tools/ComingSheet`, `nidhi/herName`, `MoneyApp`, `Settings`, `app.css`, `details/Details`, `IncomeExpenses`; tests `heyOfferDec25` (new), `nidhiWiringDec23`, `moneyAppDec22`, `incomeExpensesDec19`.
+Tested: whole suite, typecheck, build; the save, the message and Undo in Chromium 390 light, WebKit 360 dark and 430 light. Not on a real phone.
+
 ## 2026-12-25 (night, 7) — DTS Money: a calmer Home, the calendar, the eye
 
 The owner, during the night of improvements: "do not add crazy features, only what is really used; many features confuse". Home had grown to eleven blocks before the entries.

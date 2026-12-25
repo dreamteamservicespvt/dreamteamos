@@ -240,6 +240,14 @@ describe("the usual things, with one tap", () => {
     const { action, title } = h.toast.mock.calls[0][0]; expect(title).toBe("Tea added");
     act(() => action.props.onClick()); await holds("Cash", "₹4,700"); expect(book()).toEqual([]); expect(h.tell).not.toHaveBeenCalled();
   });
+  it("typed in the form it has its Undo too; a correction has none", async () => {
+    await start(); tap("add-expense"); await come("amount"); type("amount", "300"); fireEvent.click([...document.querySelectorAll<HTMLElement>(".mn-chip")].find((b) => b.textContent === "Rent")!); tap("save-money"); await gone("amount");
+    expect(book()).toMatchObject([{ amount: 300, category: "Rent" }]); const added = h.toast.mock.calls.at(-1)![0]; expect(added.title).toBe("Expense added");
+    act(() => added.action.props.onClick()); await waitFor(() => expect(book()).toEqual([])); await waitFor(() => expect(h.toast.mock.calls.at(-1)![0].title).toBe("Taken back"));
+    mem.__seed("expenses/old1", { date: "2026-12-20", category: "Rent", description: "Office", amount: 900, accountId: "dts", addedBy: "me" });
+    await waitFor(() => expect(tid("money-list").textContent).toContain("Office")); fireEvent.click(tid("money-list").querySelector("li button")!); await come("detail-edit"); tap("detail-edit"); await come("amount"); type("amount", "950"); tap("save-money"); await gone("amount");
+    expect(h.toast.mock.calls.at(-1)![0]).toMatchObject({ title: "Saved" }); expect(h.toast.mock.calls.at(-1)![0].action).toBeFalsy();
+  });
 });
 
 describe("what she found, on the page", () => {

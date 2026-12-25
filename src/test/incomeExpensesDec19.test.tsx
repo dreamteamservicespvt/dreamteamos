@@ -89,6 +89,7 @@ describe("Income & Expenses page", () => {
     await vi.waitFor(() => expect(tid("account-DTS")).toBeTruthy());
     fireEvent.click(tid("add-expense"));
     typeAmount("20000");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("button", { name: "+ Other" }));
     type("Category name", "Salary");
     type("What was it for", "Asha's salary");

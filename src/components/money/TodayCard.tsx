@@ -1,5 +1,5 @@
 import "@/components/money/days.css";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { CalendarDays, ChevronRight, X } from "lucide-react";
 import { CategoryTile, Rupees, Waiting } from "@/components/money/parts";
 import { lineTile, lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
@@ -45,6 +45,13 @@ export default function TodayCard({ lines, today, loading, short, news, freshKey
   const sum = useMemo(() => daySums(now).get(today) ?? { out: 0, in: 0, count: 0 }, [now, today]);
   const { days, week } = useMemo(() => writtenStreak(lines, today), [lines, today]);
   const open = week[6].state === "open";
+  /** The line that was just added comes out from behind the phone's buttons and the message over them. Only when it is near: nobody is taken away from where they read. */
+  const rows = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const line = freshKey ? rows.current?.querySelector<HTMLElement>("[data-fresh]") : null, at = line?.getBoundingClientRect();
+    if (!line || !at || at.bottom < 0 || at.top > window.innerHeight + 200) return;
+    line.scrollIntoView?.({ block: "nearest", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [freshKey]);
   return (
     <section className="mn-panel dy-today" aria-label="Today" aria-busy={loading || undefined} data-test="today">
       <div className="dy-head">
@@ -87,7 +94,7 @@ export default function TodayCard({ lines, today, loading, short, news, freshKey
       {!loading && news.length > 0 && <button type="button" className="dy-seen" onClick={onSeen} data-test="today-seen"><X size={13} strokeWidth={2.8} aria-hidden="true" />Seen</button>}
 
       {!short && !loading && now.length > 0 && (
-        <ul className="dy-rows">
+        <ul className="dy-rows" ref={rows}>
           {now.slice(0, FIRST).map((l) => {
             const sign = signOf(l), who = l.addedBy ? nameOfUser(l.addedBy) : "";
             return (

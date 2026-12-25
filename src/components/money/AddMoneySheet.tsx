@@ -59,7 +59,7 @@ const NONE: MoneyEntry[] = [];
 const MODES: readonly SegmentOption<SheetMode>[] = [
   { key: "income", label: "Income", test: "mode-income" }, { key: "expense", label: "Expense", test: "mode-expense" }, { key: "transfer", label: "Transfer", test: "mode-transfer" },
 ];
-/** Three lines of chips on a phone, with "More" and "+ Other"; the rest are one tap away. */
+/** Two lines of chips on a phone, with "More": the account below stays in sight over the number pad. "+ Other" is behind "More". */
 const FIRST_CHIPS = 5;
 
 export default function AddMoneySheet({ mode: startMode, entry, transfer, start, draft = false, accounts, skins, balances, loading, today, entries = NONE, categories, categoryOf, defaultAccountId, onManageAccounts, onMessage, onLent, onClose, onSave }: {
@@ -347,7 +347,7 @@ export default function AddMoneySheet({ mode: startMode, entry, transfer, start,
               </button>
             ))}
             {!allChips && options.length > FIRST_CHIPS && <button type="button" className="mn-chip is-text" onClick={() => setAllChips(true)}>More</button>}
-            <button type="button" className="mn-chip is-text" onClick={() => { choose(CUSTOM); pad.setOpen(false); requestAnimationFrame(() => customRef.current?.focus()); }} aria-pressed={category === CUSTOM}>+ Other</button>
+            {(allChips || options.length <= FIRST_CHIPS || category === CUSTOM) && <button type="button" className="mn-chip is-text" onClick={() => { choose(CUSTOM); pad.setOpen(false); requestAnimationFrame(() => customRef.current?.focus()); }} aria-pressed={category === CUSTOM}>+ Other</button>}
           </div>
           {category === CUSTOM && (
             <div className="mn-group" style={{ marginTop: 10 }}>

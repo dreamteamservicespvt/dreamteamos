@@ -33,7 +33,7 @@ import NidhiBar from "@/components/money/nidhi/NidhiBar";
 import Noticed, { useNoticed } from "@/components/money/nidhi/Noticed";
 import { isCall } from "@/money/device";
 import { canListen, soundAllowed } from "@/services/nidhi/sound";
-import { heyOffered, taughtBefore, useHerName, useHey, useHeyOffer } from "@/components/money/nidhi/herName";
+import { heyOffered, heyShown, taughtBefore, useHerName, useHey, useHeyOffer } from "@/components/money/nidhi/herName";
 import { FACE } from "@/components/money/nidhi/clips";
 import { LINES } from "@/components/money/nidhi/lines";
 import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
@@ -546,6 +546,11 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   });
   /** Money that came has its own joy; else the first entry of a day that keeps the row going sounds like it. */
   const feelOf = (kind: SheetMode, date: string): Feel => (kind !== "income" && shell && keepsTheRow(ledger, date, today) ? "streak" : FEELS[kind]);
+  /** What was just added goes out again with one tap. */
+  const takeBack = (refs: Parameters<typeof book.undo>[0], what: string) => () => {
+    readyFeel("undone", "wrong");
+    book.undo(refs).then(() => { feel("undone"); say("Taken back", what); }, () => { feel("wrong"); say("Could not undo it", "Check the connection and try again.", true); });
+  };
   /** Saved with one tap, so it can be taken back with one. */
   const saveNow = async (draft: Draft) => {
     const feels = feelOf(draft.kind, draft.date);
@@ -553,10 +558,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     const { refs, kept } = await book.save([draft]), what = draft.description || draft.category, figure = formatMoney(draft.amount ?? 0);
     const where = draft.kind === "transfer" ? `${accountName(draft.accountId)} → ${accountName(draft.toId)}` : draft.accountId && accountName(draft.accountId);
     feel(feels);
-    say(`${what} added`, `${figure}${where ? ` · ${where}` : ""}${kept ? `\n${KEPT}` : ""}`, false, () => {
-      readyFeel("undone", "wrong");
-      book.undo(refs).then(() => { feel("undone"); say("Taken back", `${what}, ${figure}`); }, () => { feel("wrong"); say("Could not undo it", "Check the connection and try again.", true); });
-    });
+    say(`${what} added`, `${figure}${where ? ` · ${where}` : ""}${kept ? `\n${KEPT}` : ""}`, false, takeBack(refs, `${what}, ${figure}`));
   };
   /**
    * "Paid, add it" was tapped on the notice: written down as last time, with the day of today and an Undo. The newest entries are looked at
@@ -610,7 +612,13 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       if (typed.length > 0) holdInside(key, payload.inside!, typed);
     };
     /** The word after saving; none over a check, which comes back and says it better. */
-    const done = (title: string, description: string) => { if (!checking && sheet?.draft === undefined) say(title, kept ? `${description}\n${KEPT}` : description); };
+    const done = (title: string, description: string) => {
+      if (checking || sheet?.draft !== undefined) return;
+      const [kind, id] = key.split("#") as [SheetMode, string];
+      // Not where the balance typed that day was told about it too: that word would stay behind.
+      const back = !sheet?.entry && !sheet?.transfer && payload.inside === undefined ? takeBack([{ kind, id }], description) : undefined;
+      say(title, kept ? `${description}\n${KEPT}` : description, false, back);
+    };
     /** What the news says about either kind. */
     const news = (amount: number, was: { amount: number } | undefined, date: string) => ({
       act: was ? "changed" as const : "added" as const, key, amount, before: was && was.amount !== amount ? was.amount : undefined, day: date === today ? undefined : date,
@@ -977,6 +985,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !message && !question && !tool && !managing?.editId && !check && !typing && !asks && !shell?.busy, () => { coach?.end(); setDetail(null); setPerson(null); setCalendar(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
   // Once, when the book is in use: that she can be called at all is not found by looking.
   const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
+  useEffect(() => { if (offersHey) heyShown(); }, [offersHey]);
   const nidhiBar = hers && !refused && (
     <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears} answers={answer}
       coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : offersHey ? { words: taughtBefore() ? `I hear better now. Teach me “Hey ${her}” once more.` : `Call me without tapping the mic: “Hey ${her}”. Say it three times to teach me.`, onClose: heyOffered,
@@ -1102,7 +1111,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
           <ComingSheet key={`tool-${tool.id}`} bills={comingBills} reminders={comingReminders} total={total} today={today} canEdit={canCheck && !needsBalances} onAdd={(b) => { setTool(null); addBill(b); }} onClose={() => setTool(null)} />
         )}
         {tool?.name === "budget" && !loading && settings && (
-          <BudgetSheet key={`tool-${tool.id}`} rows={budgets} period={periodLabel(cycle)} categories={categories("expense")} before={spentBefore} canEdit={canEdit} onSave={(c, limit) => saveBudget(c, limit, cannot)} onClose={() => setTool(null)} />
+          <BudgetSheet key={`tool-${tool.id}`} rows={budgets} period={periodTitle(cycle, today)} categories={categories("expense")} before={spentBefore} canEdit={canEdit} onSave={(c, limit) => saveBudget(c, limit, cannot)} onClose={() => setTool(null)} />
         )}
         {tool?.name === "collect" && canEdit && <CollectSheet key={`tool-${tool.id}`} onClose={() => setTool(null)} />}
         {tool?.name === "lent" && !loading && (

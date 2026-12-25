@@ -184,7 +184,7 @@ describe("coming up", () => {
     tap("coming");
     expect((await come("coming-after")).textContent).toBe("₹54,500");
     // December's is late, January's falls inside the 30 days: only the first can be added now.
-    expect(all("coming-bill").map((b) => b.textContent)).toEqual([expect.stringContaining("Not added yet · 20 Dec"), expect.stringContaining("20 Jan")]);
+    expect(all("coming-bill").map((b) => b.textContent)).toEqual([expect.stringContaining("Was due 20 Dec"), expect.stringContaining("20 Jan")]);
     expect(all("coming-reminder").map((b) => b.textContent)).toEqual([expect.stringContaining("GST")]);
     expect(all("coming-add")).toHaveLength(1);
     fireEvent.click(tid("coming-add"));

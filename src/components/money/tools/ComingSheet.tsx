@@ -25,7 +25,7 @@ export default function ComingSheet({ bills, reminders, total, today, canEdit, o
           {rows.map(({ day, bill, reminder }) => (bill ? (
             <li key={`${bill.key}${bill.next ? "+" : ""}`} className="mt-row" data-test="coming-bill">
               <CategoryTile category={bill.last.category} size="small" />
-              <span className="mt-row-text"><b>{bill.title}</b><small className="mn-num"><span data-warn={bill.late || undefined}>{bill.late ? `Not added yet · ${shortDay(day)}` : when(day)}</span> · about&nbsp;{formatMoney(bill.last.amount)}</small></span>
+              <span className="mt-row-text"><b>{bill.title}</b><small className="mn-num"><span data-warn={bill.late || undefined}>{bill.late ? `Was due ${shortDay(day)}` : when(day)}</span> · about&nbsp;{formatMoney(bill.last.amount)}</small></span>
               {canEdit && !bill.next && <button type="button" className="mn-btn is-short" onClick={() => onAdd(bill)} aria-label={`Add ${bill.title}`} data-test="coming-add"><Plus size={16} strokeWidth={2.6} aria-hidden="true" />Add</button>}
             </li>
           ) : reminder && (

@@ -319,7 +319,7 @@ function List({ all, ready, trouble, retry, uses, used, fresh, sure, onOpen, way
     : <Trouble title="Your details did not come" text="Look at the internet and try again. Your sign-in may also be too old." onRetry={retry} test="details-trouble" />;
   if (!ready && !all.length) return <div className="md-grid" aria-label="Opening your details" role="status">{[0, 1, 2, 3].map((n) => <div key={n} className="md-tile is-ghost" />)}</div>;
   if (!all.length) return <>
-    <div className="md-none"><span className="md-sign" aria-hidden="true"><LockSign size={30} strokeWidth={1.9} /></span><h3>Take a photo. It is filled in and kept.</h3><p>Passbook, cheque, card, PAN, Aadhaar, passport, licence, RC. Later one tap copies what somebody asks for.</p></div>
+    <div className="md-none"><span className="md-sign" aria-hidden="true"><LockSign size={30} strokeWidth={1.9} /></span><h3>Your papers, one tap away</h3><p>Passbook, cheque, card, PAN, Aadhaar, passport, licence, RC. When somebody asks, one tap copies it.</p></div>
     {ways}
   </>;
   return (
@@ -357,8 +357,8 @@ function Ways({ onPhotos, onPaste, onType }: { onPhotos: (f: File[]) => void; on
   return (
     <div className="md-ways">
       <input ref={camera} {...input} capture="environment" data-test="photo-camera" /><input ref={album} {...input} multiple data-test="photo-album" />
-      {isPhone && <button type="button" className="md-way is-first" onClick={() => pick(camera)} data-test="way-camera"><span aria-hidden="true"><Camera size={30} strokeWidth={1.8} /></span><b>Take a photo</b><small>Bank, card, PAN, Aadhaar, passport and more. It fills in and keeps itself.</small></button>}
-      <button type="button" className={`md-way${isPhone ? "" : " is-first"}`} onClick={() => pick(album)} data-test="way-album"><span aria-hidden="true"><Images size={24} strokeWidth={1.9} /></span><b>{isPhone ? "Gallery" : "Choose a photo"}</b>{!isPhone && <small>Bank, card, PAN, Aadhaar, passport and more. It fills in and keeps itself.</small>}</button>
+      {isPhone && <button type="button" className="md-way is-first" onClick={() => pick(camera)} data-test="way-camera"><span aria-hidden="true"><Camera size={30} strokeWidth={1.8} /></span><b>Take a photo</b><small>It fills in and saves by itself</small></button>}
+      <button type="button" className={`md-way${isPhone ? "" : " is-first"}`} onClick={() => pick(album)} data-test="way-album"><span aria-hidden="true"><Images size={24} strokeWidth={1.9} /></span><b>{isPhone ? "Gallery" : "Choose a photo"}</b>{!isPhone && <small>It fills in and saves by itself</small>}</button>
       <button type="button" className="md-way" onClick={onPaste} data-test="way-paste"><span aria-hidden="true"><ClipboardPaste size={24} strokeWidth={1.9} /></span><b>Paste</b></button>
       <button type="button" className="md-way" onClick={onType} data-test="way-type"><span aria-hidden="true"><Keyboard size={24} strokeWidth={1.9} /></span><b>Type</b></button>
       <p className="md-tip"><LockSign size={14} strokeWidth={2.4} aria-hidden="true" /> Photos are read on this {isPhone ? "phone" : "computer"} and kept locked. CVV, PIN, OTP and passwords are never kept.</p>

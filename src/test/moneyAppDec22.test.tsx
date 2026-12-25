@@ -552,6 +552,9 @@ describe("the settings", () => {
     start();
     await book();
     tap("me");
+    expect((await come("rings")).textContent).toContain("Everything");
+    expect(find("ring-entries")).toBeNull(); // chosen once, so behind one row
+    tap("rings");
     const others = await come("ring-entries") as HTMLInputElement;
     expect(others.checked).toBe(true);
     fireEvent.click(others);
@@ -559,6 +562,7 @@ describe("the settings", () => {
     await waitFor(() => expect((tid("ring-entries") as HTMLInputElement).checked).toBe(false));
     fireEvent.click(tid("ring-evening")); fireEvent.click(tid("ring-reminders"));
     await waitFor(() => expect(mem.__read("users/boss")?.moneyNotify).toMatchObject({ entries: false, evening: false, reminders: false }));
+    await waitFor(() => expect(tid("rings").textContent).toContain("3 of 6"));
   });
   // The test's own device is a computer, so it is the browser's settings that are named; on a phone it says "the phone's".
   it("a device that does not let the app ring says so above the switches; they stay usable for this person's other phone", async () => {
@@ -567,6 +571,7 @@ describe("the settings", () => {
     await book();
     tap("me");
     expect((await come("push-blocked")).textContent).toContain("switched off for this app in the browser's own settings");
+    tap("rings");
     expect(tid("ring-entries").closest("[data-mute]")).not.toBeNull();
     expect(find("push-on") ?? find("push-test")).toBeNull();
     fireEvent.click(tid("ring-entries"));

@@ -7,7 +7,6 @@ import "@/components/money/money.css";
 import { soundsHere } from "@/components/money/feel";
 import MoneyAlert from "@/components/money/MoneyAlert";
 import type { StartFrame } from "@/components/money/StartSheet";
-import ThemeSwitch from "@/components/money/ThemeSwitch";
 import { LINES } from "@/components/money/nidhi/lines";
 import { holdBack, useKeyboardRoom, useQuestion } from "@/components/money/screen";
 import { pageUnderClock, useMoneyTheme } from "@/components/money/theme";
@@ -185,7 +184,7 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
           <IncomeExpenses shell={{
             title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture, takeText: takeSharedText, takeBill: takePaidBill, busy: details > 0, onDetails: openDetails,
             detailsComing: details > 0 && !Details,
-            tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={goOut} onWelcome={tour.again} /></>,
+            tools: <><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={goOut} onWelcome={tour.again} /></>,
           }} />
         </main>
       </div>

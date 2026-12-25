@@ -172,6 +172,9 @@ button.mn-look.is-again:active .mn-look-ring { transform: scale(.95); transition
 .mn-acct.is-row > svg:last-child { color: var(--mn-ink3); }
 .mn-acct.is-row > svg.is-tick { color: var(--mn-tint); }
 .mn-acct.is-row > small { flex: none; }
+.mn-turns { transition: transform .2s; }
+[aria-expanded="true"] > .mn-turns { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .mn-turns { transition: none; } }
 .mn .mn-choose { gap: 13px; }
 .mn .mn-choose:not(:last-child)::after { left: 47px; }
 .mn-choose > svg { flex: none; color: var(--mn-ink2); }

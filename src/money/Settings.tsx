@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { doc, updateDoc } from "firebase/firestore";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence } from "framer-motion";
-import { Bell, BellOff, Check, ChevronRight, Download, ExternalLink, Fingerprint, Grip, KeyRound, LoaderCircle, LockKeyhole, LockOpen, Mic, RefreshCw, Smartphone, Sparkles, Timer } from "lucide-react";
+import { Bell, BellOff, Check, ChevronDown, ChevronRight, Download, ExternalLink, Fingerprint, Grip, KeyRound, LoaderCircle, LockKeyhole, LockOpen, Mic, RefreshCw, SlidersHorizontal, Smartphone, Sparkles, Timer } from "lucide-react";
 import { canTremble, feel, hasSense, readyFeel, setSense } from "@/components/money/feel";
 import MoneySheet from "@/components/money/MoneySheet";
 import { GetAppSheet } from "@/components/money/GetApp";
@@ -273,6 +273,8 @@ function NewsBlock({ user }: { user: AppUser }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  /** Chosen once and then left alone: the switches are behind one row. */
+  const [all, setAll] = useState(false);
   // Allowed in the phone's own settings, it counts as soon as the person is back.
   useEffect(() => {
     const look = () => setState(pushState());
@@ -300,19 +302,22 @@ function NewsBlock({ user }: { user: AppUser }) {
     updateDoc(doc(db, "users", user.uid), { [`moneyNotify.${key}`]: on }).catch(() => setFailed(true));
   };
   const blocked = state === "blocked", quiet = user.moneyNotify?.quiet || null;
+  const wanted = RINGS.filter((r) => wantsNews(user.moneyNotify, r.key)).length;
   return (
     <Block title="Notifications" tip={failed ? "That could not be saved. Try again." : said ?? (blocked ? undefined : STATE[state])}>
       {/* Green switches say that it rings. (They can still be changed: another phone of this person may.) */}
       {blocked && <p className="mn-offline is-in-sheet" role="status" data-test="push-blocked"><BellOff size={18} strokeWidth={2.1} aria-hidden="true" /><span>{STATE.blocked}</span></p>}
       <div className="mn-group" data-mute={blocked || undefined}>
         {state === "off" && <Row icon={<Bell size={18} />} busy={busy} onClick={turnOn} test="push-on">Turn on for this {here}</Row>}
-        {RINGS.map((r) => (
+        <button type="button" className="mn-acct is-row" onClick={() => setAll(!all)} aria-expanded={all} data-test="rings"><SlidersHorizontal size={18} aria-hidden="true" /><span>What you are told</span>
+          <small>{wanted === RINGS.length ? "Everything" : wanted === 0 ? "Nothing" : `${wanted} of ${RINGS.length}`}{quiet && ", quiet hours"}</small><ChevronDown className="mn-turns" size={17} strokeWidth={2.3} aria-hidden="true" /></button>
+        {all && RINGS.map((r) => (
           <label className="mn-field is-tall" key={r.key}><span>{r.title}<small>{r.text}</small></span>
             <input type="checkbox" role="switch" className="mn-switch" checked={wantsNews(user.moneyNotify, r.key)} onChange={(e) => set(r.key, e.target.checked)} data-test={`ring-${r.key}`} /></label>
         ))}
         {state === "on" && <Row icon={<Bell size={18} />} busy={busy} onClick={test} test="push-test">Send a test</Row>}
       </div>
-      <div className="mn-group mn-block" data-mute={blocked || undefined}>
+      {all && <><div className="mn-group mn-block" data-mute={blocked || undefined}>
         <label className="mn-field is-tall"><span>Quiet hours<small>The news still comes, without a sound</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={!!quiet} onChange={(e) => set("quiet", e.target.checked ? QUIET : false)} data-test="quiet" /></label>
         {quiet && ([["from", "From"], ["to", "Until"]] as const).map(([end, words]) => (
@@ -320,7 +325,7 @@ function NewsBlock({ user }: { user: AppUser }) {
             <input type="time" className="mn-time" value={quiet[end]} onChange={(e) => { if (e.target.value) set("quiet", { ...quiet, [end]: e.target.value }); }} data-test={`quiet-${end}`} /></label>
         ))}
       </div>
-      <LargeRow />
+      <LargeRow /></>}
     </Block>
   );
 }

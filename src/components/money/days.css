@@ -36,6 +36,7 @@
 .dy-rows > li + li button::before { content: ""; position: absolute; top: 0; right: 0; left: 60px; border-top: .5px solid var(--mn-sep); }
 .dy-rows button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 16px; border: 0; background: none; color: inherit; text-align: left; }
 .dy-rows button:active { background: var(--mn-wash); }
+.dy-rows li[data-fresh] { scroll-margin: 90px 0 calc(var(--toast-lift, 0px) + env(safe-area-inset-bottom) + 80px); } /* clear of the message over the buttons */
 .dy-rows li[data-fresh] button { animation: mn-fresh 2.2s ease-out; }
 .dy-amt { flex: none; font-size: 15.5px; font-weight: 600; letter-spacing: -.02em; }
 .dy-amt.mn-in { color: var(--mn-up); }

@@ -59,6 +59,8 @@ const OFFERED = "dts.money.nidhi.heyOffered";
 let offered: boolean | null = null;
 const offerOpen = (): boolean => !(offered ??= read(OFFERED) === "2") && !taughtNow();
 export const useHeyOffer = (): boolean => useSyncExternalStore(watch, offerOpen);
+/** It is on the screen now: it stays for this visit and does not come back at the next, whether it was answered or not. It covers the page's first lines, and "Hey" waits in her menu. */
+export const heyShown = (): void => keep(OFFERED, "2");
 export function heyOffered(): void { offered = true; keep(OFFERED, "2"); tell(); }
 
 /** She listens for her name while `free`: the page is not locked, nobody is talking with her or writing. What it says is on her bar; "" = off. */
