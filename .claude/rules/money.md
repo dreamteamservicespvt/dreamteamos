@@ -344,6 +344,7 @@ the page (`golden.bin`). After a change of `wakeWord` or `hey/1`: `MAKE_EAR=1 np
   The key (`D:/all/keys/dts-money`) is in no git and on no server; lost = nobody can update the installed app. Pushing a workflow needs a GitHub login with the `workflow` permission (this computer's has it).
 - **Nidhi in one tap (2.0, 2026-12-25):** a widget (mic, Expense, Bill photo) and a quick-settings tile; the row "Nidhi on your home screen" (Settings, her menu) opens the app's own screen that places it (`device.homeScreen`); an app older than 2.0, or none, gets the download. An iPhone has no such thing
   for a web app: open the app, one tap on the mic.
+- **"Tap to turn it on again"** (after a restart) is one tap (2.1, 2026-12-26): `HeyAgain`, not exported, does what the button of `HeyActivity` does. Never put such a word on `HeyActivity`, which any page can open. Off takes only her own three notifications (`EarService.quiet`).
 - **Download:** in the browser on Android, from Settings and the room's menu ("App close lo unnappudu kuda", `device.canHaveApp`). The worker never keeps that file. The old browser-installed app may be removed: both share Chrome's storage.
 - **The library** (`androidbrowserhelper` 2.8.0) falls over at every opening when `ManageDataLauncherActivity` is not in the manifest. `BootReceiver` says nothing when she listens already: Android may bring "started" minutes late.
 
