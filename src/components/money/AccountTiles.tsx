@@ -4,7 +4,7 @@ import "@/components/money/accounts.css";
 import { accountObject } from "@/components/money/accountObject";
 import { accountIcon, skinVars, type AccountSkin } from "@/components/money/accountStyle";
 import { Rupees, Waiting } from "@/components/money/parts";
-import { emsOf, fitVars, shareText } from "@/components/money/screen";
+import { emsOf, fitVars, paneOf, shareText } from "@/components/money/screen";
 import { formatMoney } from "@/utils/formatters";
 import type { AccountFigures, AccountKind, MoneyAccount } from "@/utils/moneyAccounts";
 
@@ -18,13 +18,6 @@ import type { AccountFigures, AccountKind, MoneyAccount } from "@/utils/moneyAcc
  */
 
 export type AccountFilter = "all" | (string & {});
-
-/** What scrolls the page the tiles lie on. */
-function paneOf(el: HTMLElement): Element | null {
-  let pane = el.parentElement;
-  while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight)) pane = pane.parentElement;
-  return pane ?? document.scrollingElement;
-}
 
 /** The object, and the account's plain sign when the picture could not be fetched (no internet on the first day). */
 function Thing({ kind, skin }: { kind: AccountKind; skin: AccountSkin | undefined }) {

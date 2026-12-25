@@ -2,6 +2,7 @@ import { addMonths, differenceInCalendarDays, format } from "date-fns";
 import type { AccountFigures, LedgerLine, MoneyAccount } from "@/utils/moneyAccounts";
 import { nameKey } from "@/utils/moneyBook";
 import { formatMoney } from "@/utils/formatters";
+import type { Standing } from "@/utils/moneyLent";
 import type { Feeling } from "@/utils/nidhiFeelings";
 
 /**
@@ -22,7 +23,7 @@ export interface Notice {
   feels: Feeling[];
   /** Good news has another colour. */
   good?: boolean;
-  go: { to: "lines"; title: string; keys: string[] } | { to: "category"; category: string } | { to: "account"; id: string } | { to: "talk" } | { to: "income" };
+  go: { to: "lines"; title: string; keys: string[] } | { to: "category"; category: string } | { to: "account"; id: string } | { to: "talk" } | { to: "income" } | { to: "person"; key: string };
 }
 
 export interface NoticeBook {
@@ -36,6 +37,8 @@ export interface NoticeBook {
   since: string;
   /** They have a tile of their own that says it. */
   budgeted: readonly string[];
+  /** Who still has our money, and whom we owe, the most open first. */
+  standings?: readonly Standing[];
 }
 
 const at = (day: string): Date => new Date(`${day}T12:00:00`);
@@ -132,6 +135,18 @@ function dearer({ lines, today }: NoticeBook): Notice[] {
   return found;
 }
 
+/** Money that has been with somebody for a month, and nothing moved for two weeks: what is easily forgotten. Once in thirty days for each, one at a time. */
+function lentLong({ standings = [], today }: NoticeBook): Notice[] {
+  const ago = (day: string) => differenceInCalendarDays(at(today), at(day));
+  const s = standings.find((p) => p.net !== 0 && ago(p.since) >= 30 && ago(p.last) >= 14);
+  if (!s) return [];
+  const figure = formatMoney(Math.abs(s.net)), days = ago(s.since), since = `Open since ${format(at(s.since), s.since.slice(0, 4) === today.slice(0, 4) ? "d MMM" : "d MMM yyyy")}, ${days} days.`;
+  return [{
+    id: `lent|${s.key}|${s.since}|${Math.floor(days / 30)}`, feels: ["tell-soft", "think-side"], go: { to: "person", key: s.key },
+    ...(s.net > 0 ? { title: `${s.name} still has ${figure}`, text: `${since} A reminder is ready to send.` } : { title: `You still owe ${s.name} ${figure}`, text: since }),
+  }];
+}
+
 /** This pay month so far, beside the same number of days of the (two or three) months before. Two earlier months must be whole in the book. */
 function pace({ lines, today, from, since, budgeted }: NoticeBook): { more: Notice[]; less: Notice[] } {
   const none = { more: [], less: [] }, gone = differenceInCalendarDays(at(today), at(from)) + 1;
@@ -185,5 +200,5 @@ function betterMonth({ lines, today, from, since }: NoticeBook): Notice[] {
 /** The most pressing first. */
 export function noticesOf(book: NoticeBook): Notice[] {
   const { more, less } = pace(book);
-  return [...twice(book), ...belowZero(book), ...cashRunsOut(book), ...dearer(book), ...silent(book), ...more, ...betterMonth(book), ...less];
+  return [...twice(book), ...belowZero(book), ...cashRunsOut(book), ...dearer(book), ...lentLong(book), ...silent(book), ...more, ...betterMonth(book), ...less];
 }

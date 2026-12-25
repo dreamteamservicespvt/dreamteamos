@@ -24,7 +24,7 @@ export function useNoticed(all: Notice[], today: string): { notice: Notice | nul
   return { notice: had.day === today ? null : all.find((n) => !had.away.includes(n.id)) ?? null, putAway };
 }
 
-const DOES: Record<Notice["go"]["to"], string> = { lines: "Show the entries", category: "Show the entries", account: "Show the account", talk: "Tell her", income: "Show the income" };
+const DOES: Record<Notice["go"]["to"], string> = { lines: "Show the entries", category: "Show the entries", account: "Show the account", talk: "Tell her", income: "Show the income", person: "Show what is open" };
 
 /** One thing in the book she would say something about (`utils/moneyNotice`), with the face that goes with it. A tap shows it; the cross puts it away for good. */
 export default function Noticed({ notice, onGo, onAway }: { notice: Notice; onGo: () => void; onAway: () => void }) {

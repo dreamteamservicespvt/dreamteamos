@@ -4,6 +4,15 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (night, 6) — DTS Money: quick also with a full book
+
+Third part of the owner's night. A made-up book of 2,500 entries, the bench built as the live app is, the processor slowed six times.
+- **Cause of the slow form:** the sheet's library writes `pointer-events` and the width of the hidden scroll bar on `<body>`; both are handed down, so the browser styled the whole page anew two or three times at each opening and closing. The page now sets the first itself and the second is declared as not inherited. Open 824 → 512 ms, close 456 → 192.
+- **The list** draws 40 rows, not 120, and grows by itself while scrolling; a row on a phone no longer carries the two buttons only a mouse can see. An account tapped 464 → 264 ms, the worst stop while scrolling 350 → 117 ms.
+- **The search** follows the typing (344 → 128 ms).
+- **Nidhi noticed** tells of money that has been with somebody for a month (`moneyNotice.lentLong`); a tap opens the person.
+- Files: `money.css`, `screen.ts` (`paneOf`), `AccountTiles`, `ActivityList`, `IncomeExpenses`. Looked at in Chromium 390 light and WebKit 360 dark: the page is locked behind a sheet, a tap beside it only closes it, 16 days load on the way down. Never on a real phone.
+
 ## 2026-12-25 (night, 5) — DTS Money: given and owed, and what Nidhi noticed
 
 Second part of the owner's night. Money lent to a friend had only two places in the book, both wrong: an expense (Profit & Loss too low) or nowhere (the cash box did not agree).

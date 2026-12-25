@@ -217,6 +217,15 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
   Put away = gone for good on this phone, and nothing more that day. Every rule needs enough behind it: a card that cries wolf is not read. Her small face in the bar answers a saving.
 - **"Done" on the phone's keyboard only closes the keyboard** (`MoneySheet`, touch only): it used to save half a form.
 
+"Nidhi noticed" also speaks of a loan open for 30 days in which nothing moved for 14 (`lentLong`: the largest one only, again after 30 more days); its tap opens that person, where the reminder text is.
+
+### Quick also with a full book (2026-12-25 night)
+
+Measured with 2,500 entries on a processor slowed six times: the form opens in 0.5 s (was 0.8), closes in 0.2 (0.46), an account in 0.26 (0.46), a letter in the search 0.13 (0.34). **Keep:**
+- **Nothing that a sheet writes on `<body>` may be handed down to the page:** `.mn-page { pointer-events: auto }` and `@property --removed-body-scroll-bar-size` (not inherited), both in `money.css`. Without them every element is styled anew at each opening and closing.
+- **The list draws 40 rows and grows by itself** (`ActivityList`: 40 more when the end is within 1,200 px of the screen; the "Show more days" button is for a browser without `IntersectionObserver`). Nothing may stand under the list on a phone. A day not drawn yet keeps its place by its number of rows (`ROW`, 66 px).
+- The two buttons under the pointer are not drawn where `money.css` hides them (`bare`: the same media words in both). The search follows the typing with `useDeferredValue`.
+
 ### Tools and limits (2026-12-25, owner's plan parts 6 and 7)
 
 Tiles under the accounts, in both apps (My details only in DTS Money); each opens a sheet (`MoneyTools`).

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { addDays, format } from "date-fns";
 import { AnimatePresence } from "framer-motion";
@@ -246,9 +246,11 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const scopedAll = useMemo(() => (account ? ledger.filter((l) => touchesAccount(l, account.id)) : ledger), [ledger, account]);
   const scopedPeriod = useMemo(() => scopedAll.filter((l) => withinPeriod(l.date, period)), [scopedAll, period]);
   const totals = useMemo(() => ledgerTotals(scopedPeriod), [scopedPeriod]);
+  // The letter is in the field at once; the list follows when the finger rests.
+  const sought = useDeferredValue(search);
   const shown = useMemo(() => {
     if (only) return ledger.filter((l) => only.keys.has(l.key));
-    const q = search.trim().toLowerCase();
+    const q = sought.trim().toLowerCase();
     // An amount typed as the screen writes it finds it too: "₹25,000", "616.50".
     const typed = /^₹?\s*\d[\d,]*(\.\d*)?$/.test(q) ? q.replace(/[₹,\s]/g, "") : "";
     const hasAmount = (n: number) => !!typed && (typed.includes(".") ? n.toFixed(2) : String(n)).includes(typed);
@@ -259,7 +261,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       if (!q || hasAmount(l.amount)) return true;
       return `${l.description} ${l.category} ${l.party ?? ""} ${l.amount} ${accountName(l.accountId)} ${l.toAccountId ? accountName(l.toAccountId) : ""}`.toLowerCase().includes(q);
     });
-  }, [scopedAll, scopedPeriod, kind, category, search, accountName, only, ledger]);
+  }, [scopedAll, scopedPeriod, kind, category, sought, accountName, only, ledger]);
 
   const points = useMemo(() => balanceSeries(scope, ledger, bounds, today), [scope, ledger, bounds, today]);
   // Before the first account there is no balance to know: what came in less what went out stands in for it.
@@ -820,11 +822,12 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   useBackCloses(() => { setOnly(null); setSearch(""); setSearching(false); setCategory(null); }, searching || !!search || !!only || !!category);
 
   // ── What Nidhi noticed ── worked out here from the book the server has confirmed; one at a time.
-  const noticed = useMemo(() => (hers && sure && !loading && !needsBalances ? noticesOf({ lines: ledger, accounts: live, figures, today, from: periodBounds(cycle)!.from, since: booksStart(accounts), budgeted: Object.keys(settings?.budgets ?? {}) }) : []),
-    [hers, sure, loading, needsBalances, ledger, live, figures, today, cycle, accounts, settings]);
+  const noticed = useMemo(() => (hers && sure && !loading && !needsBalances ? noticesOf({ lines: ledger, accounts: live, figures, today, from: periodBounds(cycle)!.from, since: booksStart(accounts), budgeted: Object.keys(settings?.budgets ?? {}), standings }) : []),
+    [hers, sure, loading, needsBalances, ledger, live, figures, today, cycle, accounts, settings, standings]);
   const { notice, putAway } = useNoticed(noticed, today);
   const showNotice = ({ go }: Notice) => {
     if (go.to === "talk") return void nidhi.start("talk");
+    if (go.to === "person") return openLent({ at: "person", key: go.key });
     if (go.to === "account") { setOnly(null); setSelected(go.id); return showActivity(); }
     setSelected("all");
     if (go.to === "lines") { setOnly({ title: go.title, keys: new Set(go.keys) }); setKind("all"); setCategory(null); setSearch(""); setSearching(false); setTab("activity"); return showActivity(); }
@@ -846,7 +849,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const lentWas = tool?.lent?.at === "form" ? tool.lent.was : undefined;
   const lentNames = useMemo(() => (tool?.name !== "lent" ? [] : [...standings, ...namesOf(ledger, "expense")].filter((n, i, all) => all.findIndex((o) => o.key === n.key) === i).map((n) => n.name)), [tool?.name, standings, ledger]);
   const personBook = useMemo(() => (person ? nameBook(ledger, person.key) : null), [person, ledger]);
-  const likely = useMemo(() => (only ? [] : namesLike(scopedAll, search)), [only, scopedAll, search]);
+  const likely = useMemo(() => (only ? [] : namesLike(scopedAll, sought)), [only, scopedAll, sought]);
   const filtered = !!search.trim() || kind !== "all" || !!category || !!only;
   const checked = account && canCheck ? checkState(account, ledger) : null;
 

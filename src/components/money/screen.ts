@@ -40,6 +40,13 @@ export function useWide(ref: React.RefObject<HTMLElement>, min: number): boolean
 /** A page needs this much for two columns: less, and its rows would wrap. */
 export const TWO_COLUMNS = 980;
 
+/** What scrolls the page that `el` lies on. */
+export function paneOf(el: HTMLElement): Element | null {
+  let pane = el.parentElement;
+  while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight)) pane = pane.parentElement;
+  return pane ?? document.scrollingElement;
+}
+
 /** Has the page moved at all (the bar turns to glass), and has the big balance gone under the bar (the bar then says it)? */
 export function useScrolled(page: React.RefObject<HTMLElement>, total: React.RefObject<HTMLElement>) {
   const [state, setState] = useState({ scrolled: false, past: false });

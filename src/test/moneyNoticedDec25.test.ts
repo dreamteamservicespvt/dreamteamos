@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerLine } from "@/utils/moneyAccounts";
 import { EVERY_FEELING } from "@/utils/nidhiFeelings";
+import { standingsOf } from "@/utils/moneyLent";
 import { noticesOf, type NoticeBook } from "@/utils/moneyNotice";
 
 /** "Nidhi noticed" (2026-12-25, night): what is said, and above all when nothing is. */
@@ -20,6 +21,19 @@ describe("what Nidhi noticed", () => {
   it("nothing in an ordinary book, and nothing in an empty one", () => {
     expect(noticesOf(book([]))).toEqual([]);
     expect(noticesOf(book([line(TODAY, 120), line("2026-12-24", 80), line("2026-12-23", 95)]))).toEqual([]);
+  });
+
+  it("money that has been with somebody for a month, once in thirty days; not a fresh loan, one that moves, or one that is even", () => {
+    const loan = (date: string, amount: number, name: string, way: "gave" | "got" = "gave") => ({ id: `t${++n}`, date, amount, note: "", createdAtSec: 0, fromId: way === "gave" ? "cash" : `with:${name}`, toId: way === "gave" ? `with:${name}` : "cash" }) as never;
+    const said = (...all: never[]) => noticesOf(book([], { standings: standingsOf(all) }));
+    const [x, ...more] = said(loan("2026-11-10", 2000, "Ravi"), loan("2026-11-01", 500, "Asha"));
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({ title: "Ravi still has ₹2,000", text: "Open since 10 Nov, 45 days. A reminder is ready to send.", go: { to: "person", key: "ravi" } });
+    expect(said(loan("2026-10-10", 2000, "Ravi"))[0].id).not.toBe(x.id);
+    expect(said(loan("2025-12-01", 700, "Asha", "got"))[0]).toMatchObject({ title: "You still owe Asha ₹700", text: "Open since 1 Dec 2025, 389 days." });
+    expect(said(loan("2026-11-26", 2000, "Ravi"))).toEqual([]);
+    expect(said(loan("2026-10-01", 2000, "Ravi"), loan("2026-12-15", 500, "Ravi", "got"))).toEqual([]);
+    expect(said(loan("2026-10-01", 2000, "Ravi"), loan("2026-11-01", 2000, "Ravi", "got"))).toEqual([]);
   });
 
   it("the same payment written twice on one day, with both entries behind it", () => {

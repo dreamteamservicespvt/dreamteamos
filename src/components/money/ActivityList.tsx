@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Download, FileText, Mic, Paperclip, Pencil, Search, Trash2, WalletMinimal, X } from "lucide-react";
 import { lineTile, lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
 import { CategoryTile, Rupees, Segmented, type SegmentOption } from "@/components/money/parts";
-import { liftSpeed, useMedia, type Trail } from "@/components/money/screen";
+import { liftSpeed, paneOf, useMedia, type Trail } from "@/components/money/screen";
 import { formatMoney } from "@/utils/formatters";
 import { dayHeading, ledgerTotals, signOf, type LedgerLine } from "@/utils/moneyAccounts";
 
@@ -17,8 +17,15 @@ const KINDS: readonly SegmentOption<KindFilter>[] = [
 ];
 export type KindFilter = "all" | LedgerLine["kind"];
 
-/** "All time" can hold years of sales; the first screenfuls are drawn at once and the rest when asked for. */
-const PAGE = 120;
+/**
+ * "All time" can hold years of sales. The first screenfuls are drawn at once, and the next ones by themselves before the finger reaches the end; where a
+ * browser cannot say that the end is near, a button asks. Few at a time: 120 rows at once held a slow phone for a third of a second (2026-12-25).
+ */
+const ASKS = typeof IntersectionObserver === "undefined";
+const PAGE = ASKS ? 120 : 40;
+
+/** About how high a row is. */
+const ROW = 66;
 
 /** The search looks inside the chosen type, so on a phone, where the field takes the type's place, it says which one. */
 const WITHIN: Record<KindFilter, string> = { all: "Search", income: "Search money in", expense: "Search money out", transfer: "Search transfers" };
@@ -72,7 +79,12 @@ export default function ActivityList({ lines, loading, today, accountId, freshKe
   empty: { title: string; text: string };
 }) {
   const [limit, setLimit] = useState(PAGE);
+  // Another account is another list: it begins with its own first screenfuls.
+  const [of, setOf] = useState(accountId);
+  if (of !== accountId) { setOf(accountId); setLimit(PAGE); }
   const touch = useMedia("(pointer: coarse)");
+  /** The two buttons under the pointer have no place on a phone (the same words as in `money.css`): not drawn there, a row is a quarter lighter. */
+  const bare = useMedia("(hover: none), (max-width: 639px)");
   const list = useRef<HTMLDivElement>(null);
   useSwipe(list, touch && canEdit, loading || lines.length === 0);
 
@@ -88,6 +100,17 @@ export default function ActivityList({ lines, loading, today, accountId, freshKe
     return days.filter((d) => { const fits = rows < limit; rows += d.all.length; return fits; });
   }, [days, limit]);
   const hidden = days.length - shown.length;
+  const more = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const end = more.current;
+    if (ASKS || !end) return;
+    const pane = paneOf(end);
+    // Watched anew after every step: an end that is still near (short days) must be told again.
+    const watch = new IntersectionObserver((seen) => { if (seen.some((s) => s.isIntersecting)) startTransition(() => setLimit((n) => n + PAGE)); },
+      { root: pane === document.scrollingElement ? null : pane, rootMargin: "0px 0px 1200px" });
+    watch.observe(end);
+    return () => watch.disconnect();
+  }, [hidden]);
 
   if (loading) {
     return (
@@ -104,7 +127,8 @@ export default function ActivityList({ lines, loading, today, accountId, freshKe
   return (
     <div className="mn-days" data-test="money-list" ref={list}>
       {shown.map(({ date, all, net }) => (
-        <section className="mn-day" key={date}>
+        // Its height before it is drawn, by its rows: the scroll bar does not jump on the way down.
+        <section className="mn-day" key={date} style={{ containIntrinsicSize: `auto ${29 + all.length * ROW}px` }}>
           <div className="mn-day-head">
             <h3>{dayHeading(date, today)}</h3>
             {/* Only transfers that day: the company is neither up nor down, so there is no total to give. */}
@@ -112,20 +136,20 @@ export default function ActivityList({ lines, loading, today, accountId, freshKe
           </div>
           <ul className="mn-list">
             {all.map((l) => (
-              <Row key={l.key} line={l} accountId={accountId} fresh={l.key === freshKey} nameOfAccount={nameOfAccount} nameOfUser={nameOfUser} canAct={canEdit && !l.auto} touch={touch} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+              <Row key={l.key} line={l} accountId={accountId} fresh={l.key === freshKey} nameOfAccount={nameOfAccount} nameOfUser={nameOfUser} canAct={canEdit && !l.auto} touch={touch} bare={bare} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
             ))}
           </ul>
         </section>
       ))}
-      {hidden > 0 && <button type="button" className="mn-btn mn-more" style={{ marginTop: 0 }} onClick={() => setLimit((n) => n + PAGE * 2)}>Show {hidden === 1 ? "1 more day" : `${hidden} more days`}</button>}
+      {hidden > 0 && <button type="button" ref={more} className="mn-btn mn-more" style={{ marginTop: 0 }} onClick={() => setLimit((n) => n + PAGE * 2)}>Show {hidden === 1 ? "1 more day" : `${hidden} more days`}</button>}
     </div>
   );
 }
 
 /** Memoised: a letter typed in the search, or a sheet opening, must not draw hundreds of unchanged rows again. */
-const Row = memo(function Row({ line: l, accountId, fresh, nameOfAccount, nameOfUser, canAct, touch, onOpen, onEdit, onDelete }: {
+const Row = memo(function Row({ line: l, accountId, fresh, nameOfAccount, nameOfUser, canAct, touch, bare, onOpen, onEdit, onDelete }: {
   line: LedgerLine; accountId?: string; fresh: boolean; nameOfAccount: NameOf; nameOfUser: (uid: string | undefined) => string;
-  canAct: boolean; touch: boolean; onOpen: (l: LedgerLine) => void; onEdit: (l: LedgerLine) => void; onDelete: (l: LedgerLine) => void;
+  canAct: boolean; touch: boolean; bare: boolean; onOpen: (l: LedgerLine) => void; onEdit: (l: LedgerLine) => void; onDelete: (l: LedgerLine) => void;
 }) {
   const transfer = l.kind === "transfer";
   const sign = signOf(l, accountId);
@@ -154,7 +178,7 @@ const Row = memo(function Row({ line: l, accountId, fresh, nameOfAccount, nameOf
             <span className="mn-row-sub"><span>{facts}</span>{who && <span className="mn-row-by">{facts && " · "}by {who}</span>}{l.auto && <span className="mn-auto">Auto</span>}</span>
           </span>
         </button>
-        {canAct && (
+        {canAct && !bare && (
           <span className="mn-row-hold">
             <span className="mn-row-quick">
               <button type="button" className="mn-round is-small" onClick={() => onEdit(l)} aria-label="Edit" title="Edit"><Pencil size={14} strokeWidth={2.2} /></button>

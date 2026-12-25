@@ -127,6 +127,11 @@ main:has(> .mn-page)::-webkit-scrollbar-thumb { background: rgba(128, 128, 136, 
 /* ── Page ───────────────────────────────────────────────────────────────────────────────────────── */
 
 .mn-page { position: relative; padding-bottom: 2.5rem; }
+/* A sheet writes two things on <body> as it opens and takes them off as it goes: that nothing takes a tap, and the width of the hidden scroll bar.
+   Both were handed down to every element of a long page, which was then styled anew each time (a third of the wait on a slow phone, measured
+   2026-12-25). The scrim lies over the page anyway, so the page need not be told; and nothing here reads the width. */
+.mn-page { pointer-events: auto; }
+@property --removed-body-scroll-bar-size { syntax: "*"; inherits: false; }
 /* The bar spans the whole pane, so the page has no width of its own: the bar's contents and the columns under it do. */
 .mn-cols, .mn-page > .mn-stack { width: 100%; max-width: 1240px; margin-inline: auto; }
 .mn-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
