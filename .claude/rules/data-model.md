@@ -79,7 +79,7 @@ policy (`docs/firestore-rules.md`). Times in ms; days `yyyy-MM-dd` (India). `sig
 
 `notifications` of the money book (2026-12-23, written only by `api/money`, only for an admin without the DTS Money app): `money_*`, doc id
 `mny_<n_event>_<uid>`, says who did what WITHOUT a figure, because the whole staff can read this collection; the news itself is in `notification_state`. `money_asked` = "there is a reminder", never what it says.
-`users.moneyNotify` {`entries`, `own`, `evening`, `reminders`} = what rings that person's phone, absent = on.
+`users.moneyNotify` {`entries`, `own`, `evening`, `week`, `limits`, `reminders`} = what rings that person's phone, absent = on; `quiet` {`from`, `to`} ("22:00") = no sound between them, absent or false = never quiet. `notification_state.moneyLater.<id>` {`bill`, `date`} = a usual bill put off on its notice (written by `api/money` only).
 
 `notifications` from the Dev OS: `devos_invite` · `devos_quest` · `devos_due` · `devos_result` · `devos_badge` ·
 `devos_rankup` · `devos_league` · `devos_mission` · `devos_report`, doc id = the notice key, `meta.source "devos"`.
@@ -131,6 +131,8 @@ the escalation timings and limits, clientChaseDays[], and since phase 1 weeklyLo
 `updatedByUid` / `updatedByName`, `lastRunAt` + `lastRunSummary {at ms, mode, months, alerts, delivered, errors, ms, deferred?, pushed?}` (the server checker's heartbeat after each successful run — `api/smm-monitor`, Admin SDK, merge); written by
 `services/smmDeliverySettings` (main / tech admin only; own rule in `docs/firestore-rules.md`), read leniently by
 `utils/smmDeliverySettings.parseSmmDeliverySettings` — see `smm.md` §9.9).
+
+`money_settings/book` (2026-12-25, `utils/moneyLimits`, `money.md` §9.26): `budgets` {category: rupees for one pay month}, `big` (from this amount an expense is a large one, null = never); the four money admins read and write it, nobody deletes it. `money_accounts.lowAt` (same day): be told when the account holds less; null = no limit.
 
 `money_details/{id}` and `money_detail_photos/{id}` (2026-12-25, "My details" of DTS Money, `money.md` §9.26): `{v: 1, iv, data, owner: "company" | uid, by, at}`, a photo also `of` (its detail's id). `data` is sealed on the device:
 nothing in it can be read or searched in the database. Written only by `services/moneyDetails`. `money_vault_keys/{company | uid}` `{key, at}`: server only (`api/money`), never changed and never deleted.

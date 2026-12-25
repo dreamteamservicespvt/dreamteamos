@@ -73,7 +73,8 @@ Notification links per recipient come from `homeFor(role)`.
 The money book's news (`money.md` §9.26); the book itself is written by the browser. **POST** `{action: "tell", event}` / `{action: "test"}`: `Authorization:
 Bearer <Firebase ID token>` → `verifyIdToken` → `users/{uid}` must be one of the four admins and active; the name comes from the record, never from
 the body; an event is checked and cut to size (`moneyNews.readMoneyEvent`), older than its limit it is dropped, and told once (a transaction
-on the person's own document, by the event's id). A test rings only the caller's own phones. **GET** = the daily notices: with `CRON_SECRET` set it needs it
+on the person's own document, by the event's id). A test rings only the caller's own phones. `{action: "later"}` (2026-12-25, "Tomorrow" on a usual bill's notice) comes from
+the worker, which has no login: it needs the ticket of that notice (an HMAC over person, bill and day, keyed with the service account; three days), and can only put that one bill off by a day for that person. **GET** = the daily notices: with `CRON_SECRET` set it needs it
 (`utils/cronAuth.cronAuthProblem`), without it it is open, but each notice runs only in its own India hours and once a day (a claim in
 `app_settings/money_reminders`). Accepted risk: anybody can make the normal notice run on time, never twice. **Writes** the news and the
 phones into each admin's `notification_state/{uid}`, which only that person can open (2026-12-23: amounts never go into `notifications`, which any staff login

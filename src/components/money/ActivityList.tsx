@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Download, Mic, Paperclip, Pencil, Search, Trash2, WalletMinimal, X } from "lucide-react";
+import { ChevronRight, Download, FileText, Mic, Paperclip, Pencil, Search, Trash2, WalletMinimal, X } from "lucide-react";
 import { lineTitle, lineWhat, type NameOf } from "@/components/money/lineWords";
 import { CategoryTile, Rupees, Segmented, type SegmentOption } from "@/components/money/parts";
 import { liftSpeed, useMedia, type Trail } from "@/components/money/screen";
@@ -45,6 +45,10 @@ export function ActivityTools({ kind, onKind, search, onSearch, searching, onSea
 
 export const SearchButton = ({ onClick }: { onClick: () => void }) => (
   <button type="button" className="mn-round" onClick={onClick} aria-label="Search"><Search size={18} strokeWidth={2.3} /></button>
+);
+
+export const ReportButton = ({ onClick, disabled }: { onClick: () => void; disabled: boolean }) => (
+  <button type="button" className="mn-round" onClick={onClick} disabled={disabled} aria-label="Report on one page (PDF)" title="Report on one page (PDF)" data-test="report"><FileText size={18} strokeWidth={2.2} /></button>
 );
 
 export const DownloadButton = ({ onClick, disabled }: { onClick: () => void; disabled: boolean }) => (

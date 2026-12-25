@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-25 (evening, 2) — DTS Money: tools, limits, notices with buttons
+
+Parts 6 and 7, the last of the round "Complete all". Four tiles under the accounts (My details, Coming up, Budget, Collect), the period as a one-page PDF, search through the whole book; limits that tell (budget 80 / 100 %, an account that runs low, a large expense); Sunday's week in one notice, "Paid, add it" and
+"Tomorrow" on a usual bill, quiet hours. New collection `money_settings` with its rule. Decided on the way: which bill was paid is never in the address (any page could have made the app save an entry); "Tomorrow" carries a signed ticket, since the worker has no login; an iPhone gets no push in quiet hours.
+Found while looking at it: two cards touching, a line under the Add button, the time fields beside their label instead of at the edge.
+Files: `components/money/tools/*`, `moneyLimits`, `moneyCollect`, `moneyReport`, `moneyRepeat`, `moneyNews`, `moneySettings`, `useMoneySettings`, `IncomeExpenses`, `Settings`, `AccountsSheet`, `ActivityList`, `MoneyApp`, `money/shared`, `money-sw.js`, `api/money`. Tests: `moneyLimitsDec25`, `moneyToolsDec25`,
+`moneyApiDec22`, `moneyNewsDec22`, `moneyWorkerDec23`; walked through with made-up data in Chromium (320, 390, 1440) and WebKit (390), light and dark. Not tried: a real phone, a real notice's buttons, real logins.
+
 ## 2026-12-25 (afternoon, 2) — DTS Money: sounds, touch, small rewards
 
 Parts 4 and 5 of the round "Complete all". Seven short sounds, each with its own tremble, only after a tap and only in the phone app, with two switches in Settings; "N days in a row" of writing things down; a tile's figure rolls when an

@@ -69,6 +69,8 @@ export interface MoneyAccount {
   checks?: BalanceCheck[];
   /** Usual bills somebody said "not this month" to, as `moneyRepeat.asideKey`. Kept on an account because only the four admins can read those. */
   billsAside?: string[];
+  /** Somebody wants to be told when it holds less than this (2026-12-25, `utils/moneyLimits`). Absent = no limit. */
+  lowAt?: number;
 }
 
 /**
@@ -146,6 +148,7 @@ export function toMoneyAccount(id: string, raw: Record<string, unknown>): MoneyA
     outside: readKeys(raw.outside),
     checks: readChecks(raw.checks),
     ...(Array.isArray(raw.billsAside) ? { billsAside: readKeys(raw.billsAside) } : {}),
+    ...(typeof raw.lowAt === "number" && Number.isFinite(raw.lowAt) ? { lowAt: raw.lowAt } : {}),
   };
 }
 
@@ -161,6 +164,8 @@ export interface AccountInput {
   since?: string;
   inside?: string[];
   outside?: string[];
+  /** `MoneyAccount.lowAt`; null takes the limit away, absent leaves it as it is. */
+  lowAt?: number | null;
 }
 
 /** Why an account cannot be saved, in plain words, or null. `others` = the other accounts (for the name check). */
@@ -189,6 +194,7 @@ export function accountFields(input: AccountInput): Record<string, unknown> {
     ...(input.asOfNow ? { typed: true } : {}),
     ...(input.inside ? { inside: input.inside } : {}),
     ...(input.outside ? { outside: input.outside } : {}),
+    ...(input.lowAt !== undefined ? { lowAt: input.lowAt === null ? null : Math.round(input.lowAt * 100) / 100 } : {}),
   };
 }
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps,
 import { AnimatePresence } from "framer-motion";
 import { useLocation, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
-import { BellRing, ChevronRight, WalletCards } from "lucide-react";
+import { BellRing } from "lucide-react";
 import "@/components/money/money.css";
 import { soundsHere } from "@/components/money/feel";
 import MoneyAlert from "@/components/money/MoneyAlert";
@@ -32,7 +32,7 @@ import { isLooking } from "@/money/face";
 import { leave } from "@/money/leave";
 import { isAsking } from "@/money/lock";
 import { pushState, refreshPhone, startWorker, stopRinging, turnOnPush } from "@/money/push";
-import { takeSharedPicture, takeSharedText } from "@/money/shared";
+import { takePaidBill, takeSharedPicture, takeSharedText } from "@/money/shared";
 import { isSure, noteSure, notSure } from "@/money/sure";
 import { firstTime, useTour, useTourPart, type Tour, type TourPart, type TourStep } from "@/money/tour";
 import { useAppLock } from "@/money/useAppLock";
@@ -183,8 +183,8 @@ function Inside({ user, tour, part }: { user: AppUser; tour: Tour; part: TourPar
       <div className="mn-app" data-behind={behind || undefined}>
         <main>
           <IncomeExpenses shell={{
-            title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture, takeText: takeSharedText, busy: details > 0, onDetails: openDetails,
-            shortcuts: <DetailsButton onClick={openDetails} busy={details > 0 && !Details} />,
+            title: "Money", locked: locked || behind, coach, met, takePicture: takeSharedPicture, takeText: takeSharedText, takeBill: takePaidBill, busy: details > 0, onDetails: openDetails,
+            detailsComing: details > 0 && !Details,
             tools: <><ThemeSwitch /><Bell uid={user.uid} locked={locked} /><Me user={user} lock={lock} onLock={change} onAgain={again} onShut={shut} onSignOut={goOut} onWelcome={tour.again} /></>,
           }} />
         </main>
@@ -220,16 +220,6 @@ function useDetailsPart(wanted: boolean, onGone: () => void): DetailsPart | null
     return () => { over = true; clearTimeout(late); };
   }, [wanted, part]);
   return part?.Part ?? null;
-}
-
-function DetailsButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {
-  return (
-    <button type="button" className="mn-short" onClick={onClick} aria-busy={busy || undefined} data-test="my-details">
-      <span aria-hidden="true"><WalletCards size={22} strokeWidth={2} /></span>
-      <span><b>My details</b><small>Bank, UPI, cards, PAN: copy in one tap</small></span>
-      <ChevronRight size={18} strokeWidth={2.4} aria-hidden="true" />
-    </button>
-  );
 }
 
 const ASKED_PUSH = "dts.money.askedPush", ASKED_MORE = "dts.money.askedMore";

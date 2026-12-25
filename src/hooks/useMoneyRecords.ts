@@ -46,8 +46,11 @@ export function useMoneyRecords(uid: string, today: string, onTrouble: () => voi
 
   /** Which of them is the server's word by now, and not only what this device had kept. */
   const words = useRef(new Map<string, boolean>());
-  const heard = useCallback((part: string, sure: boolean) => { words.current.set(part === "every lead" ? "leads" : part, sure); }, []);
-  const unheard = (parts: string[]) => parts.forEach((p) => words.current.set(p, false));
+  /** All of them are: what is seen now is how it stands, not how it stood when the phone was last open. */
+  const [sure, setSure] = useState(false);
+  const weigh = useCallback(() => setSure(WORDS.every((p) => !!words.current.get(p))), []);
+  const heard = useCallback((part: string, sure: boolean) => { words.current.set(part === "every lead" ? "leads" : part, sure); weigh(); }, [weigh]);
+  const unheard = (parts: string[]) => { parts.forEach((p) => words.current.set(p, false)); weigh(); };
 
   useEffect(() => whenTroubled(onTrouble), [onTrouble]);
   useEffect(() => {
@@ -112,7 +115,7 @@ export function useMoneyRecords(uid: string, today: string, onTrouble: () => voi
     return { accounts, records: !day || day >= autoFrom! ? records : { ...records, ...(await fetchAutoRecords(day)) } };
   }, [loading, autoFrom]);
 
-  return { accounts, records, loading, refused, bookSince };
+  return { accounts, records, loading, refused, sure: sure && !loading, bookSince };
 }
 
 /**

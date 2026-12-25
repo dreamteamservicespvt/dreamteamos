@@ -7,15 +7,18 @@ import { canTremble, feel, hasSense, readyFeel, setSense } from "@/components/mo
 import MoneySheet from "@/components/money/MoneySheet";
 import { GetAppSheet } from "@/components/money/GetApp";
 import { useHerName } from "@/components/money/nidhi/herName";
-import { Segmented } from "@/components/money/parts";
+import { AmountField, Segmented } from "@/components/money/parts";
 import { useBackCloses } from "@/components/money/screen";
 import { useMoneyTheme, type MoneyLook } from "@/components/money/theme";
 import { db } from "@/services/firebase";
 import { checkForUpdate, openNewVersion, pendingBuildId, RUNNING_BUILD_ID } from "@/services/appUpdate";
 import { testMoneyNews } from "@/services/moneyNews";
+import { saveLarge } from "@/services/moneySettings";
+import { useMoneySettings } from "@/hooks/useMoneySettings";
 import { LOCK_AFTER, lockAfterWords, readLockAfter } from "@/utils/appLock";
 import { MONEY_APP_NAME, moneyRouteOf } from "@/utils/moneyApp";
-import { wantsNews, type MoneyNotify } from "@/utils/moneyNews";
+import { whyNoLimit } from "@/utils/moneyLimits";
+import { QUIET, wantsNews, type MoneyNotify } from "@/utils/moneyNews";
 import type { AppUser } from "@/types";
 import { ANDROID_APP, canHaveApp, homeScreen, HOW_TO_INSTALL, inAndroidApp, isInstalled, isPhone, ownCheck } from "@/money/device";
 import { forgetFace, hasCamera, knowsFace, learnFace, type FaceEnd } from "@/money/face";
@@ -26,10 +29,13 @@ import { knowsPin, setPin } from "@/money/pin";
 import { usePinChoice } from "@/money/PinPad";
 import { pushState, thisToken, turnOnPush, type PushState } from "@/money/push";
 
-const RINGS: { key: keyof MoneyNotify; title: string; text: string }[] = [
+type Ring = Exclude<keyof MoneyNotify, "quiet">;
+const RINGS: { key: Ring; title: string; text: string }[] = [
   { key: "entries", title: "What the others do", text: "Every expense, income, transfer and correction" },
   { key: "own", title: "What I do myself", text: "A quiet copy, like the bank's message" },
   { key: "evening", title: "The day, every evening", text: "About 8:30: what moved, and what is left" },
+  { key: "week", title: "The week, on Sunday", text: "In the evening: spent, came in, and most on what" },
+  { key: "limits", title: "Limits", text: "An account runs low, a budget is nearly used, a large expense" },
   { key: "reminders", title: "Reminders", text: "The usual bills, and the check at the month's end" },
 ];
 
@@ -288,15 +294,15 @@ function NewsBlock({ user }: { user: AppUser }) {
       setSaid(rang > 0 ? "Sent. It should be at the top of the screen now." : `It could not be sent to this ${here}. Turn the notifications off and on once in the ${isPhone ? "phone" : "browser"}'s settings.`);
     } catch { setSaid("It could not be sent. Check the internet and try again."); } finally { setBusy(false); }
   };
-  const set = (key: keyof MoneyNotify, on: boolean) => {
+  const set = (key: keyof MoneyNotify, on: MoneyNotify[keyof MoneyNotify]) => {
     setFailed(false);
     // At once: each switch is a field of its own, and without internet a write answers only when it is back, so nothing may wait behind it.
     updateDoc(doc(db, "users", user.uid), { [`moneyNotify.${key}`]: on }).catch(() => setFailed(true));
   };
-  const blocked = state === "blocked";
+  const blocked = state === "blocked", quiet = user.moneyNotify?.quiet || null;
   return (
     <Block title="Notifications" tip={failed ? "That could not be saved. Try again." : said ?? (blocked ? undefined : STATE[state])}>
-      {/* Four green switches say that it rings. (They can still be changed: another phone of this person may.) */}
+      {/* Green switches say that it rings. (They can still be changed: another phone of this person may.) */}
       {blocked && <p className="mn-offline is-in-sheet" role="status" data-test="push-blocked"><BellOff size={18} strokeWidth={2.1} aria-hidden="true" /><span>{STATE.blocked}</span></p>}
       <div className="mn-group" data-mute={blocked || undefined}>
         {state === "off" && <Row icon={<Bell size={18} />} busy={busy} onClick={turnOn} test="push-on">Turn on for this {here}</Row>}
@@ -306,7 +312,40 @@ function NewsBlock({ user }: { user: AppUser }) {
         ))}
         {state === "on" && <Row icon={<Bell size={18} />} busy={busy} onClick={test} test="push-test">Send a test</Row>}
       </div>
+      <div className="mn-group mn-block" data-mute={blocked || undefined}>
+        <label className="mn-field is-tall"><span>Quiet hours<small>The news still comes, without a sound</small></span>
+          <input type="checkbox" role="switch" className="mn-switch" checked={!!quiet} onChange={(e) => set("quiet", e.target.checked ? QUIET : false)} data-test="quiet" /></label>
+        {quiet && ([["from", "From"], ["to", "Until"]] as const).map(([end, words]) => (
+          <label className="mn-field" key={end}><span>{words}</span>
+            <input type="time" className="mn-time" value={quiet[end]} onChange={(e) => { if (e.target.value) set("quiet", { ...quiet, [end]: e.target.value }); }} data-test={`quiet-${end}`} /></label>
+        ))}
+      </div>
+      <LargeRow />
     </Block>
+  );
+}
+
+/** From which amount one expense is said louder. One number for all four admins (`money_settings/book`), saved when the field is left. */
+function LargeRow() {
+  const settings = useMoneySettings(true);
+  const [typed, setTyped] = useState<string | null>(null), [error, setError] = useState("");
+  const now = settings?.big ? String(settings.big) : "";
+  const save = async () => {
+    if (typed === null || Number(typed || 0) === Number(now || 0)) { setTyped(null); return; }
+    const amount = Number(typed) > 0 ? Number(typed) : null, problem = amount === null ? null : whyNoLimit(amount);
+    if (problem) { setError(problem); return; }
+    setError("");
+    const refused = () => setError("That could not be saved. Try again.");
+    try { await saveLarge(amount, refused); setTyped(null); } catch { refused(); }
+  };
+  return (
+    <>
+      <div className="mn-group mn-block" onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLElement).blur?.(); }}>
+        <div className="mn-field is-tall"><span>A large expense<small>From this amount on it is said louder. Empty: never.</small></span>
+          <AmountField row value={typed ?? now} onChange={(v) => { setTyped(v); setError(""); }} label="A large expense starts at" test="large-from" /></div>
+      </div>
+      <p className="mn-tip" data-warn={!!error || undefined} role={error ? "alert" : undefined}>{error || "The amount is the same for all admins. The switches and quiet hours are yours alone."}</p>
+    </>
   );
 }
 

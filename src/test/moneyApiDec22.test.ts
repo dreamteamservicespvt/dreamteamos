@@ -408,3 +408,116 @@ describe("the key of My details", () => {
     expect(__all("money_vault_keys")).toHaveLength(0);
   });
 });
+
+describe("limits, the week, and a bill answered on its notice (2026-12-25)", () => {
+  const secret = "{\"private_key\":\"made up\"}";
+  beforeEach(() => { process.env.FIREBASE_SERVICE_ACCOUNT_KEY = secret; });
+  afterEach(() => { delete process.env.FIREBASE_SERVICE_ACCOUNT_KEY; });
+  const book = (over: object = {}) => {
+    __seed("money_accounts/bank", { name: "DTS bank", kind: "bank", openingBalance: 100000, openingDate: "2026-12-01", salesLand: true, order: 1 });
+    __seed("money_accounts/cash", { name: "Cash", kind: "cash", openingBalance: 5000, openingDate: "2026-12-01", order: 2, ...over });
+  };
+  const evening = (day: string) => { vi.setSystemTime(at(`${day}T20:45:00`)); return call("GET"); };
+  const morning = (day: string) => { vi.setSystemTime(at(`${day}T09:40:00`)); return call("GET"); };
+  const wants = (uid: string, moneyNotify: object) => __seed(`users/${uid}`, { ...__read(`users/${uid}`), moneyNotify });
+  const spend = (id: string, date: string, amount: number, category = "Travel") => __seed(`expenses/${id}`, { date, category, description: id, amount, accountId: "cash", createdAt: stamp(`${date}T12:00:00`) });
+  const rent = () => __seed("expenses/rent", { date: "2026-11-24", category: "Rent", description: "Office rent Nov", amount: 25000, accountId: "bank" });
+
+  it("a limit a phone noticed is told to all four, once, whichever phones noticed it", async () => {
+    const low = { id: "low_cash_2026-12-23", act: "limit", what: undefined, key: undefined, category: undefined, description: undefined, amount: 800, before: 1000, account: "Cash" };
+    wants("gov", { limits: false });
+    expect((await tell("t_srinu", low)).body).toMatchObject({ told: 4, rang: 1 });
+    expect((await tell("t_gov", low)).body).toMatchObject({ told: 0 });
+    expect(bell("srinu")[0]).toMatchObject({ type: "money_low", title: "Cash is down to ₹800" }); expect(bell("srinu")[0].own).toBeUndefined();
+    expect(JSON.stringify(open().map((n) => [n.title, n.message]))).not.toMatch(/800|Cash/);
+  });
+  it("a large expense is said louder, also to whoever hears no other entries", async () => {
+    __seed("money_settings/book", { big: 4000 });
+    wants("gov", { entries: false });
+    await tell("t_srinu");
+    expect(bell("gov")[0].title).toBe("Large expense: ₹4,500 · Rent");
+    expect(h.pushed.map((p) => p.token).sort()).toEqual(["phoneG", "phoneS", "tabG"]);
+    h.pushed.length = 0;
+    await tell("t_srinu", { id: "ev2", amount: 100 });
+    expect(bell("gov").some((n) => n.title === "₹100 spent · Rent")).toBe(true); expect(h.pushed.map((p) => p.token)).toEqual(["phoneS"]);
+  });
+  it("the evening finds what no open page saw, and does not say again what one did", async () => {
+    book({ lowAt: 1000 });
+    __seed("money_settings/book", { budgets: { Travel: 5000 } });
+    spend("a", "2026-12-23", 4600);
+    await tell("t_srinu", { id: "low_cash_2026-12-23", act: "limit", what: undefined, amount: 400, before: 1000, account: "Cash" });
+    await evening("2026-12-23");
+    expect(bell("gov").map((n) => n.type).sort()).toEqual(["money_budget", "money_evening", "money_low"]);
+    expect(bell("gov").find((n) => n.type === "money_budget")).toMatchObject({ title: "Travel: ₹400 left of its budget", open: "do=budget" });
+    expect(bell("boss").map((n) => n.type).sort()).toEqual(["money_budget", "money_low"]); // without the app: limits, and no daily notice
+    await evening("2026-12-24");
+    expect(bell("gov").filter((n) => n.type !== "money_evening")).toHaveLength(2);
+  });
+  it("Sunday: the week for whoever wants it, the day for the others", async () => {
+    book(); spend("a", "2026-12-21", 600); spend("b", "2026-12-22", 100, "Food"); spend("c", "2026-12-16", 1000); spend("d", "2026-12-27", 50);
+    wants("srinu", { week: false });
+    await evening("2026-12-27");
+    expect(bell("gov")).toMatchObject([{ type: "money_week", title: "This week: ₹750 spent", body: "Most on Travel: ₹650. ₹250 less than last week." }]);
+    expect(bell("srinu").map((n) => n.type)).toEqual(["money_evening"]);
+  });
+  it("no word of last week when the book began in it", async () => {
+    book(); __seed("money_accounts/cash", { name: "Cash", kind: "cash", openingBalance: 5000, openingDate: "2026-12-16", order: 2 }); spend("a", "2026-12-21", 600);
+    await evening("2026-12-27");
+    expect(bell("gov")[0].body).toBe("Everything is in the book.");
+  });
+  it("in the quiet hours an Android phone gets it without a sound, an iPhone not at all; the bell has it; a test rings", async () => {
+    wants("gov", { quiet: { from: "10:00", to: "12:00" } });
+    __seed("notification_state/gov", { moneyPhones: { a: { token: "and", platform: "android", seenAt: 100 }, i: { token: "ip", platform: "ios", seenAt: 100 } } });
+    await tell("t_srinu");
+    expect(h.pushed.find((p) => p.token === "and")!.data.quiet).toBe("1");
+    expect(h.pushed.map((p) => p.token)).not.toContain("ip"); expect(bell("gov")).toHaveLength(1);
+    h.pushed.length = 0;
+    await call("POST", "t_gov", { action: "test" });
+    expect(h.pushed.map((p) => [p.token, p.data.quiet])).toEqual([["and", undefined], ["ip", undefined]]);
+  });
+
+  describe("Paid, or Tomorrow", () => {
+    const answer = (over: object = {}) => { const { who: uid, bill, day, ticket } = h.pushed.find((p) => p.token === "phoneG")!.data; return call("POST", undefined, { action: "later", uid, bill, day, ticket, ...over }); };
+    it("one bill brings what the phone needs to answer it; the bell keeps none of that", async () => {
+      book(); rent();
+      await morning("2026-12-24");
+      const { data } = h.pushed.find((p) => p.token === "phoneG")!;
+      expect(data).toMatchObject({ title: "Office rent Dec: paid this month?", link: "/money?do=bills", bill: "Rent|office rent", who: "gov", day: "2026-12-24" });
+      expect(data.ticket.length).toBeGreaterThan(30);
+      expect(JSON.stringify(bell("gov"))).not.toContain(data.ticket);
+    });
+    it("Tomorrow: said again the next morning to that person alone, then forgotten", async () => {
+      book(); rent();
+      await morning("2026-12-24");
+      expect((await answer()).statusCode).toBe(200);
+      h.pushed.length = 0;
+      expect((await morning("2026-12-25")).body).toMatchObject({ told: 1, rang: 2 });
+      expect(h.pushed.map((p) => p.token).sort()).toEqual(["phoneG", "tabG"]);
+      expect(Object.keys((__read("notification_state/gov") as MoneyBell).moneyLater ?? {})).toHaveLength(0);
+      expect((await morning("2026-12-26")).body).toMatchObject({ told: 0 });
+    });
+    it("Tomorrow, and paid meanwhile: nothing is said", async () => {
+      book(); rent();
+      await morning("2026-12-24"); await answer();
+      __seed("expenses/dec", { date: "2026-12-24", category: "Rent", description: "Office rent Dec", amount: 25000, accountId: "bank" });
+      expect((await morning("2026-12-25")).body).toMatchObject({ told: 0 });
+    });
+    it("only with its own ticket, for its own person, bill and day, and not for ever", async () => {
+      book(); rent();
+      await morning("2026-12-24");
+      for (const over of [{ uid: "srinu" }, { bill: "Rent|x" }, { day: "2026-12-23" }, { ticket: "" }, { ticket: "x".repeat(43) }, { ticket: undefined }, { uid: "a/b" }]) expect((await answer(over)).statusCode).toBe(403);
+      vi.setSystemTime(at("2026-12-28T09:00:00"));
+      expect((await answer()).statusCode).toBe(410);
+      expect(__read("notification_state/gov")).not.toHaveProperty("moneyLater");
+    });
+    it("a phone nobody can vouch for gets no bill and no ticket; more than three bills are one notice", async () => {
+      book(); rent(); h.signIns = "down"; vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await morning("2026-12-24");
+      expect(h.pushed[0].data).not.toHaveProperty("bill"); expect(h.pushed[0].data).not.toHaveProperty("ticket");
+      h.signIns = "up"; h.pushed.length = 0;
+      for (const [i, c] of ["Rent", "Electricity", "Internet & phone", "Software/Tools"].entries()) __seed(`expenses/m${i}`, { date: "2026-11-25", category: c, description: `Thing ${"abcd"[i]}`, amount: 100 + i, accountId: "bank" });
+      await morning("2026-12-25");
+      expect(h.pushed.filter((p) => p.token === "phoneG").map((p) => p.data.title)).toEqual(["4 usual bills are not added yet"]);
+    });
+  });
+});

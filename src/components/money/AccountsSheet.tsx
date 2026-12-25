@@ -8,6 +8,7 @@ import { accountSkins, type AccountSkin } from "@/components/money/accountStyle"
 import { formatMoney } from "@/utils/formatters";
 import { ACCOUNT_KINDS, bookStart, cashAccountOf, validateAccount, type AccountInput, type AccountKind, type MoneyAccount } from "@/utils/moneyAccounts";
 import { whyNotSaved } from "@/utils/moneyBook";
+import { whyNoLimit } from "@/utils/moneyLimits";
 
 /**
  * The accounts and what each holds (the first ones are typed together, on `StartSheet`). Editing one is a step inside the same sheet,
@@ -21,6 +22,8 @@ interface Draft {
   opening: string;
   /** Somebody typed in the amount. The same number again is an answer too: it holds that much NOW. */
   touched?: boolean;
+  /** "Tell me below": what is typed there; saved only when it was changed. */
+  low: string; lowTouched?: boolean;
 }
 
 const hasAmount = (d: Draft) => /\d/.test(d.opening);
@@ -37,6 +40,7 @@ const sameBalance = (d: Draft) => !!d.existing && !isTyped(d) && d.openingDate =
 
 const draftOf = (initial: AccountInput, existing?: MoneyAccount): Draft => ({
   existing, initial, name: initial.name, kind: initial.kind, opening: initial.openingBalance ? String(initial.openingBalance) : "", openingDate: initial.openingDate, salesLand: initial.salesLand,
+  low: existing?.lowAt ? String(existing.lowAt) : "",
 });
 
 export default function AccountsSheet({ accounts, balances, startEditId, today, onTypeAll, onSave, onArchive, onClose }: {
@@ -91,7 +95,8 @@ export default function AccountsSheet({ accounts, balances, startEditId, today, 
         ? { openingBalance: existing.openingBalance, openingDate: existing.openingDate }
         : { openingBalance: typedBalance(draft), openingDate, asOfNow: openingDate === today && hasAmount(draft) }),
     };
-    const problem = validateAccount(input, today, accounts, existing?.id);
+    if (draft.lowTouched) input.lowAt = Number(draft.low) > 0 ? Number(draft.low) : null;
+    const problem = validateAccount(input, today, accounts, existing?.id) ?? (input.lowAt ? whyNoLimit(input.lowAt) : null);
     if (problem) { setError(problem); return; }
     busy.current = true; setSaving(true); setError(null);
     try { open(null, await onSave(input, existing)); }
@@ -189,6 +194,10 @@ function AccountForm({ slide, draft, change, today, cash, skin, now, nameRef, ba
           <span>Sales come here<small>Approved sales come in by themselves{cash && draft.kind !== "cash" ? ` (cash ones go to ${cash.name})` : ""}, and the salaries and incentives paid go out.</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={draft.salesLand} onChange={(e) => change({ salesLand: e.target.checked })} />
         </label>
+        <div className="mn-field is-tall">
+          <span>Tell me below<small>The phones ring when it holds less than this. Empty: never.</small></span>
+          <AmountField row value={draft.low} onChange={(low) => change({ low, lowTouched: true })} label="Tell me when it holds less than" test="account-low" />
+        </div>
       </div>
 
       {onArchive && (

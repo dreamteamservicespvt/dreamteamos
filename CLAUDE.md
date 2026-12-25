@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-25 (evening) — **Budget, Coming up, Collect, a one-page report, whole-book search, and notices that can be answered** in the money pages (`money.md` §9.26, Tools and limits). Owner to try on the phone: Home → Budget → Add a budget; Collect → a client → Copy; Activity → the page icon → Save PDF.
+
 - 2026-12-25 — **Sounds, touch and small rewards in DTS Money** (`money.md` §9.26). Owner to try on the phone: add an expense with the sound on; Settings → Sounds and touch.
 
 - 2026-12-25 — **A bank's message becomes an entry with one tap, and Nidhi on the phone's home screen** (Android app 2.0) (`money.md` §9.26). Owner to try on the phone: a bank message → Share → DTS Money → tap what it was for;
@@ -330,7 +332,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-23, 2 min 45 s on a busy laptop: `index` 219 KB, `money` 49 KB, IncomeExpenses 226 KB (85 KB zipped: it understands a plain line without internet), Nidhi's engine 83 KB, fetched afterwards; geminiService 957 KB, over Vite's 900 KB warning).
-- `npx vitest run` ✅ 376 files, 6024 tests (2026-12-25, in three shards beside a build; two ran out of time on the busy laptop and pass alone). Under heavy parallel load a few UI tests can time out; they pass alone.
+- `npx vitest run` ✅ 382 files, 6141 tests (2026-12-25, in three shards beside a build; one ran out of time on the busy laptop and passes alone). Under heavy parallel load a few UI tests can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-24).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a

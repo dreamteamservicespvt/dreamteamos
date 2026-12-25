@@ -11,7 +11,7 @@ import { moneyRouteOf } from "./moneyApp.js";
  * Pure: no React, no Firestore; read by the server, the app and the tests.
  */
 
-export type MoneyAct = "added" | "changed" | "deleted" | "balance" | "checked";
+export type MoneyAct = "added" | "changed" | "deleted" | "balance" | "checked" | "limit";
 export type MoneyWhat = "expense" | "income" | "transfer";
 
 export interface MoneyEvent {
@@ -25,7 +25,7 @@ export interface MoneyEvent {
   key?: string;
   /** The entry's amount; for `balance` and `checked`, what the account really holds. */
   amount: number;
-  /** `changed`: the amount before. `checked`: what the app held. */
+  /** `changed`: the amount before. `checked`: what the app held. `limit`: the limit itself (`amount` = where it stands now). */
   before?: number;
   category?: string;
   description?: string;
@@ -37,11 +37,13 @@ export interface MoneyEvent {
   day?: string;
   /** `balance`: every account typed together. */
   accounts?: { name: string; amount: number }[];
+  /** `limit` of a budget: 80 or 100, the part of it that is used. Absent = an account that ran low. */
+  mark?: number;
   /** Several entries of one kind, said in one breath to Nidhi: one piece of news, `amount` is what they come to and `description` names them. */
   count?: number;
 }
 
-const ACTS = new Set<string>(["added", "changed", "deleted", "balance", "checked"]);
+const ACTS = new Set<string>(["added", "changed", "deleted", "balance", "checked", "limit"]);
 const WHATS = new Set<string>(["expense", "income", "transfer"]);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -58,7 +60,9 @@ export function readMoneyEvent(raw: unknown): MoneyEvent | null {
   const amount = rupees(e.amount), id = word(e.id, 60);
   if (!id || amount === undefined || typeof e.at !== "number" || !Number.isFinite(e.at) || e.at <= 0 || !ACTS.has(String(e.act))) return null;
   const act = e.act as MoneyAct;
-  if (act !== "balance" && act !== "checked" && !WHATS.has(String(e.what))) return null;
+  if (act === "limit") {
+    if (rupees(e.before) === undefined || !word(e.mark === undefined ? e.account : e.category, 60)) return null;
+  } else if (act !== "balance" && act !== "checked" && !WHATS.has(String(e.what))) return null;
   const accounts = (Array.isArray(e.accounts) ? e.accounts : []).slice(0, 12)
     .map((a) => ({ name: word((a as { name?: unknown } | null)?.name, 40) ?? "", amount: rupees((a as { amount?: unknown } | null)?.amount) ?? 0 })).filter((a) => a.name);
   const event: MoneyEvent = {
@@ -67,6 +71,7 @@ export function readMoneyEvent(raw: unknown): MoneyEvent | null {
     key: word(e.key, 200), before: rupees(e.before), category: word(e.category, 60), description: word(e.description, 200), party: word(e.party, 100),
     account: word(e.account, 40), to: word(e.to, 40), day: DAY.test(String(e.day)) ? String(e.day) : undefined,
     accounts: accounts.length ? accounts : undefined,
+    mark: act === "limit" && e.mark !== undefined ? (Number(e.mark) >= 100 ? 100 : 80) : undefined,
     count: typeof e.count === "number" && Number.isInteger(e.count) && e.count > 1 && e.count <= 50 ? e.count : undefined,
   };
   return event;
@@ -125,6 +130,16 @@ export function eventNews(e: MoneyEvent, who: string): MoneyNews {
         ? { type: "money_check", title: `${account} matches: ${amount}`, body: `Checked${when} by ${who}.` }
         : { type: "money_check", title: `${account}: ${formatMoney(Math.abs(apart))} apart`, body: `It really holds ${amount}, the app says ${formatMoney(e.before!)}. Checked${when} by ${who}.` };
     }
+    case "limit": {
+      const limit = formatMoney(e.before ?? 0);
+      if (e.mark === undefined) {
+        return { type: "money_low", title: e.amount < 0 ? `${e.account} is ${formatMoney(-e.amount)} below zero` : `${e.account} is down to ${amount}`, body: `You are told when it holds less than ${limit}.` };
+      }
+      const left = Math.round(((e.before ?? 0) - e.amount) * 100) / 100, days = e.description ? ` (${e.description})` : "";
+      return left < 0
+        ? { type: "money_budget", title: `${e.category} is ${formatMoney(-left)} over its budget`, body: `${amount} spent of ${limit}${days}.` }
+        : { type: "money_budget", title: left === 0 ? `${e.category}: the whole budget is used` : `${e.category}: ${formatMoney(left)} left of its budget`, body: `${amount} spent of ${limit}${days}.` };
+    }
   }
 }
 
@@ -134,9 +149,13 @@ export function eventNews(e: MoneyEvent, who: string): MoneyNews {
  */
 export function plainNews(e: MoneyEvent, who: string): MoneyNews {
   const thing = e.count ? `${e.count} ${KINDS[e.what ?? "expense"]}` : e.what === "transfer" ? "a transfer" : e.what === "income" ? "an income entry" : "an expense";
+  if (e.act === "limit") return { type: eventNews(e, who).type, title: e.mark === undefined ? "An account is running low" : "A budget is nearly used, or over", body: "Open Income & Expenses to see it." };
   const title = e.act === "balance" ? `${who} typed what the accounts hold` : e.act === "checked" ? `${who} checked an account against the bank` : `${who} ${e.act} ${thing}`;
   return { type: eventNews(e, who).type, title, body: "Open Income & Expenses to see it." };
 }
+
+/** One large expense: the same news, said so that nobody takes it for a cup of tea. */
+export const largeNews = (e: MoneyEvent, who: string): MoneyNews => ({ ...eventNews(e, who), title: `Large expense: ${formatMoney(e.amount)} · ${nameOf(e)}` });
 
 /** For the lock screen of a phone nobody can say is still its owner's: there is news, and not what. */
 export const UNSAID: Pick<MoneyNews, "title" | "body"> = { title: "News from the money book", body: "Open the app to read it." };
@@ -151,6 +170,22 @@ export function eveningNews(d: DaySummary): MoneyNews {
     return { type: "money_evening", title: "Spent anything today?", body: `${moved ? `Today: ${moved}, by itself. ` : ""}No expense was added today. ${holds}` };
   }
   return { type: "money_evening", title: moved ? `Today: ${moved}` : "Today: money moved between accounts", body: holds };
+}
+
+export interface WeekSummary { expense: number; income: number; most?: { category: string; amount: number }; /** What the week before cost; absent when the book does not reach back over all of it. */ before?: number }
+
+/** Sunday evening: the week in one notice. */
+export function weekNews(w: WeekSummary): MoneyNews {
+  const apart = w.before === undefined ? 0 : Math.round((w.expense - w.before) * 100) / 100;
+  return {
+    type: "money_week",
+    title: w.expense > 0 ? `This week: ${formatMoney(w.expense)} spent` : `This week: ${formatMoney(w.income)} came in, nothing spent`,
+    body: [
+      w.expense > 0 && w.income > 0 && `${formatMoney(w.income)} came in.`,
+      w.most && `Most on ${w.most.category}: ${formatMoney(w.most.amount)}.`,
+      w.before !== undefined && (apart === 0 ? "The same as last week." : `${formatMoney(Math.abs(apart))} ${apart > 0 ? "more" : "less"} than last week.`),
+    ].filter(Boolean).join(" ") || "Everything is in the book.",
+  };
 }
 
 /** The month is over: does each account still hold what the app says? `day` = the last day of that month. */
@@ -190,8 +225,24 @@ export interface MoneyNotify {
   evening?: boolean;
   /** The month-end check and the usual bills. */
   reminders?: boolean;
+  /** Sunday evening, the week in one notice (2026-12-25). */
+  week?: boolean;
+  /** An account that runs low, a budget nearly used, a large expense. */
+  limits?: boolean;
+  /** Between these two times ("22:00", "08:00") nothing makes a sound. Absent or false = never quiet. */
+  quiet?: { from: string; to: string } | false;
 }
-export const wantsNews = (prefs: MoneyNotify | null | undefined, what: keyof MoneyNotify): boolean => prefs?.[what] !== false;
+export const wantsNews = (prefs: MoneyNotify | null | undefined, what: Exclude<keyof MoneyNotify, "quiet">): boolean => prefs?.[what] !== false;
+
+export const QUIET = { from: "22:00", to: "08:00" };
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const minuteOf = (time: unknown): number | null => { const t = TIME.exec(String(time)); return t ? Number(t[1]) * 60 + Number(t[2]) : null; };
+/** Is it this person's quiet time? `minute` = the minute of the day in India. The same time twice is no time at all. */
+export function isQuiet(prefs: MoneyNotify | null | undefined, minute: number): boolean {
+  const from = prefs?.quiet ? minuteOf(prefs.quiet.from) : null, to = prefs?.quiet ? minuteOf(prefs.quiet.to) : null;
+  if (from === null || to === null || from === to) return false;
+  return from < to ? minute >= from && minute < to : minute >= from || minute < to;
+}
 
 // ── Where one person's news is kept ────────────────────────────────────────────────────────────────────────────────
 
@@ -222,6 +273,8 @@ export interface MoneyBell {
   moneyPhones?: Record<string, MoneyPhone>;
   /** What this person asked to be reminded of (`utils/moneyReminders`). */
   moneyReminders?: Record<string, { what: string; date: string; at: number; told?: string }>;
+  /** Usual bills somebody answered with "Tomorrow" on the notice itself (2026-12-25): the bill's key, and the day to say it again. */
+  moneyLater?: Record<string, { bill: string; date: string }>;
 }
 
 /** So many pieces of news are kept for a person; then the oldest fall off. */
@@ -240,9 +293,9 @@ export function roomFor(bell: MoneyBell | undefined, id: string, at: number): st
   return off.includes(id) ? null : off;
 }
 
-export interface ListedPhone { device: string; token: string; seenAt: number }
+export interface ListedPhone { device: string; token: string; seenAt: number; platform?: string }
 export const phonesIn = (bell: MoneyBell | undefined): ListedPhone[] =>
-  Object.entries(bell?.moneyPhones ?? {}).filter(([, p]) => typeof p?.token === "string" && !!p.token).map(([device, p]) => ({ device, token: p.token, seenAt: Number(p.seenAt) || 0 }));
+  Object.entries(bell?.moneyPhones ?? {}).filter(([, p]) => typeof p?.token === "string" && !!p.token).map(([device, p]) => ({ device, token: p.token, seenAt: Number(p.seenAt) || 0, ...(typeof p.platform === "string" ? { platform: p.platform } : {}) }));
 
 /** Where a notification leads inside DTS-OS, for this person: the entry itself when there still is one. */
 export const moneyLink = (role: string | undefined, key?: string): string => `${moneyRouteOf(role)}${key ? `?entry=${encodeURIComponent(key)}` : ""}`;

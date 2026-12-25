@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { addDays, format } from "date-fns";
 import { AnimatePresence } from "framer-motion";
-import { ArrowLeftRight, BadgeCheck, CircleAlert, CloudOff, Plus, Sparkles, Wallet, X } from "lucide-react";
+import { ArrowLeftRight, BadgeCheck, CalendarClock, CircleAlert, CloudOff, Gauge, HandCoins, Plus, Sparkles, Wallet, WalletCards, X } from "lucide-react";
 import "@/components/money/money.css";
 import AccountsSheet from "@/components/money/AccountsSheet";
 import AccountTiles, { type AccountFilter } from "@/components/money/AccountTiles";
 import AddAgain from "@/components/money/AddAgain";
-import ActivityList, { ActivityTools, DownloadButton, SearchButton, type KindFilter } from "@/components/money/ActivityList";
+import ActivityList, { ActivityTools, DownloadButton, ReportButton, SearchButton, type KindFilter } from "@/components/money/ActivityList";
 import AddMoneySheet, { type SheetMode, type SheetSave, type SheetStart } from "@/components/money/AddMoneySheet";
 import BalanceHero from "@/components/money/BalanceHero";
 import CheckSheet, { type CheckDraft } from "@/components/money/CheckSheet";
@@ -35,21 +35,28 @@ import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
 import { useNidhi } from "@/components/money/nidhi/useNidhi";
 import { useNidhiBook } from "@/components/money/nidhi/useNidhiBook";
 import { CategoryTile, Trouble } from "@/components/money/parts";
+import BudgetSheet from "@/components/money/tools/BudgetSheet";
+import CollectSheet from "@/components/money/tools/CollectSheet";
+import ComingSheet from "@/components/money/tools/ComingSheet";
+import MoneyTools, { type MoneyTool } from "@/components/money/tools/MoneyTools";
+import ReportSheet from "@/components/money/tools/ReportSheet";
 import { feel, readyFeel, type Feel } from "@/components/money/feel";
 import { periodTitle, shortDay, TWO_COLUMNS, useBackCloses, useMedia, useOnline, useQuestion, useScrolled, useStayInView, useWide } from "@/components/money/screen";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import { useMoneyRecords, usePeopleNames } from "@/hooks/useMoneyRecords";
+import { useMoneySettings } from "@/hooks/useMoneySettings";
 import { useToday } from "@/hooks/useToday";
 import { addMoneyEntry, deleteMoneyEntry, keyOf, newMoneyId, sendOrKeep, updateMoneyEntry } from "@/services/moneyBook";
 import {
   addTransfer, deleteTransfer, moveAutoLine, newAccountId, newTransferId, saveAccounts, saveCheck, setAccountArchived, setInside, updateTransfer,
 } from "@/services/moneyAccounts";
 import { forgetMoneyNews, holdMoneyNews, sendMoneyNews, startMoneyNews, tellMoney } from "@/services/moneyNews";
+import { saveBudget } from "@/services/moneySettings";
 import { formatMoney } from "@/utils/formatters";
 import { isMoneyRole } from "@/utils/moneyApp";
-import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodBounds, periodLabel, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
+import { currentCycleMonth, currentMonth, defaultPeriodFilter, periodBounds, periodLabel, shiftMonth, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
 import { categoriesByUse, categoryOfParty, whyNotSaved, type MoneyEntry, type MoneyKind } from "@/utils/moneyBook";
 import type { Habit } from "@/utils/moneyHabits";
 import type { MoneyEvent } from "@/utils/moneyNews";
@@ -65,7 +72,9 @@ import {
   type AccountEdit, type LedgerLine, type MoneyAccount, type Transfer,
 } from "@/utils/moneyAccounts";
 import { checksDue, checkState } from "@/utils/moneyCheck";
-import type { Bill } from "@/utils/moneyRepeat";
+import { budgetRows, budgetWords, crossed, levelEvent, levelsOf, type Level } from "@/utils/moneyLimits";
+import { billsAhead, billsDue, billsSum, type Bill } from "@/utils/moneyRepeat";
+import { reportOf } from "@/utils/moneyReport";
 import { downloadText } from "@/utils/salaryPayout";
 import { pendingSales } from "@/utils/salePayments";
 import { isAwaitingApproval } from "@/utils/salesRevenue";
@@ -86,7 +95,7 @@ import { isAwaitingApproval } from "@/utils/salesRevenue";
  *
  * A notification, a shortcut of the phone or a shared screenshot leads here by a link: `?entry=<line>` opens that line, `?add=expense`
  * the form, `?add=message` a bank's message sent from another app (`MessageSheet`), (with `&shared=1` the picture another app sent goes to Nidhi, or into the form when she is not there), `?ask=talk|picture` Nidhi's room,
- * `?do=check` the monthly check, `?do=bills` the usual bills, `?do=details` "My details" (only in the app).
+ * `?do=check` the monthly check, `?do=bills` the usual bills, `?do=paid` adds the usual bill whose "Paid, add it" was tapped on a notice, `?do=budget` the budgets, `?do=details` "My details" (only in the app).
  */
 export interface MoneyShell {
   title: string;
@@ -101,10 +110,12 @@ export interface MoneyShell {
   coach?: { say: (line: "start" | "done") => void; end: () => void; /** Her own screen for the balances the count begins with. */ ask?: StartFrame };
   /** She had shown this person around before the app was opened today: only then is there room for something new. */
   met?: boolean;
-  /** "My details" (`src/money/details`): its place under the accounts, how a link or Nidhi opens it, and whether it lies over the page now. */
-  shortcuts?: React.ReactNode;
+  /** The usual bill somebody has just said is paid, on the notice itself (`Bill.key`). */
+  takeBill?: () => Promise<string>;
+  /** "My details" (`src/money/details`): opens it, whether it lies over the page now, and whether it is still being fetched. */
   onDetails?: () => void;
   busy?: boolean;
+  detailsComing?: boolean;
 }
 
 const LAST_KEY = "dts.money.lastAccount.";
@@ -126,6 +137,9 @@ type Sheet = {
 
 /** What she says from her place at the bottom to somebody who has kept the book for a while. */
 const SHOWN = "When you spend something, just tap this mic and say it.";
+
+/** How far "Coming up" looks. */
+const AHEAD_DAYS = 30;
 
 /** "Not now" on the monthly check is this many days of quiet. */
 const LATER_DAYS = 3;
@@ -158,7 +172,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const online = useOnline();
 
   const trouble = useCallback(() => say("Could not load part of the book", "It is tried again by itself. Look at the internet meanwhile.", true), [say]);
-  const { accounts, records, loading, refused, bookSince } = useMoneyRecords(uid, today, trouble);
+  const { accounts, records, loading, refused, sure, bookSince } = useMoneyRecords(uid, today, trouble);
   const canEdit = isAdmin && !refused;
   const { entries, leads } = records;
   useEffect(startMoneyNews, []);
@@ -191,6 +205,8 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const [check, setCheck] = useState<CheckDraft | null>(null);
   const [hiddenUntil, setHiddenUntil] = useState(laterThan);
   const [getApp, setGetApp] = useState(0);
+  /** One of the tools under the accounts, or the report, lies open. */
+  const [tool, setTool] = useState<{ id: number; name: "coming" | "budget" | "collect" | "report" } | null>(null);
   const openings = useRef(0);
   const [fresh, setFresh] = useState<string | null>(null);
   /** What was just saved lights up in the list; behind Nidhi's room that waits until the list can be seen. */
@@ -221,13 +237,14 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     // An amount typed as the screen writes it finds it too: "₹25,000", "616.50".
     const typed = /^₹?\s*\d[\d,]*(\.\d*)?$/.test(q) ? q.replace(/[₹,\s]/g, "") : "";
     const hasAmount = (n: number) => !!typed && (typed.includes(".") ? n.toFixed(2) : String(n)).includes(typed);
-    return scopedPeriod.filter((l) => {
+    // Somebody who looks for a name does not know the month: the whole book is searched.
+    return (q ? scopedAll : scopedPeriod).filter((l) => {
       if (kind !== "all" && l.kind !== kind) return false;
       if (category && l.category !== category) return false;
       if (!q || hasAmount(l.amount)) return true;
       return `${l.description} ${l.category} ${l.party ?? ""} ${l.amount} ${accountName(l.accountId)} ${l.toAccountId ? accountName(l.toAccountId) : ""}`.toLowerCase().includes(q);
     });
-  }, [scopedPeriod, kind, category, search, accountName, only, ledger]);
+  }, [scopedAll, scopedPeriod, kind, category, search, accountName, only, ledger]);
 
   const points = useMemo(() => balanceSeries(scope, ledger, bounds, today), [scope, ledger, bounds, today]);
   // Before the first account there is no balance to know: what came in less what went out stands in for it.
@@ -263,9 +280,10 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const categoryOf = useCallback((k: MoneyKind, party: string | null | undefined) => categoryOfParty(entries, k, party), [entries]);
   const balances = useMemo(() => new Map([...accountFigures(accounts, ledger)].map(([id, f]) => [id, f.balance])), [accounts, ledger]);
 
-  const exportCsv = () => downloadText(`dts-money-${periodLabel(period).replace(/[^\w]+/g, "-").toLowerCase()}.csv`, ledgerCsv(shown, accountName));
+  const exportCsv = () => downloadText(`dts-money-${(search.trim() ? `search ${search}` : periodLabel(period)).replace(/[^\w]+/g, "-").toLowerCase()}.csv`, ledgerCsv(shown, accountName));
 
   const add = (mode: SheetMode, start?: SheetStart) => setSheet({ id: ++openings.current, mode, start });
+  const openTool = (name: NonNullable<typeof tool>["name"]) => setTool({ id: ++openings.current, name });
   const typeAll = () => { setManaging(null); setTyping(++openings.current); };
   const manage = (editId?: string) => (accounts.length === 0 ? typeAll() : setManaging({ id: ++openings.current, editId }));
   const open = useCallback((l: LedgerLine) => setDetail(l.key), []);
@@ -296,13 +314,22 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const canCheck = canEdit && !loading && checkable.length > 0;
 
   // The usual bills nobody has added yet. Before the count begins there is no balance they would be missing from.
-  const { bills, put: putBill } = useUsualBills(entries, accounts, today, booksStart(accounts), canCheck && !needsBalances);
+  const { bills, hidden: billsHidden, put: putBill } = useUsualBills(entries, accounts, today, booksStart(accounts), canCheck && !needsBalances);
   const billsRef = useRef<HTMLElement>(null);
   const addBill = (b: Bill) => add("expense", {
     amount: b.last.amount, guess: true, category: b.last.category, description: b.title === b.last.category ? "" : b.title, party: b.last.party,
     accountId: live.some((a) => a.id === b.last.accountId) ? b.last.accountId : undefined,
     note: `Filled in from ${shortDay(b.last.date)}. Change what is different this time.`,
   });
+  /** To the bills that wait on the page. */
+  const showBills = () => {
+    if (bills.length === 1) return addBill(bills[0]);
+    if (bills.length === 0) return say("No usual bill is waiting", "Each one is added, or put aside for this month.");
+    const list = billsRef.current;
+    scrollTo(list);
+    list?.setAttribute("data-look", "");
+    setTimeout(() => list?.removeAttribute("data-look"), 2200);
+  };
   const skipBill = (b: Bill) => {
     putBill(b, true);
     say(`${b.title}: not this month`, "It is asked again next month.", false, () => putBill(b, false));
@@ -310,6 +337,28 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
 
   const { reminders, drop: dropReminder, put: putReminder } = useReminders(uid, canEdit);
   const dueReminders = useMemo(() => reminders.filter((r) => isDue(r, today)), [reminders, today]);
+
+  // ── The tools ── what is coming, and the limits all four share
+  const until = format(addDays(new Date(`${today}T00:00:00`), AHEAD_DAYS), "yyyy-MM-dd");
+  const comingBills = useMemo(() => billsAhead(entries, today, until, booksStart(accounts), billsHidden), [entries, today, until, accounts, billsHidden]);
+  const comingReminders = useMemo(() => reminders.filter((r) => r.date <= until), [reminders, until]);
+  const settings = useMoneySettings(isAdmin);
+  /** A budget is for one pay month: the one that runs now, whatever the page shows. */
+  const cycle = useMemo(() => ({ ...defaultPeriodFilter("cycle"), month: today && currentCycleMonth() }), [today]);
+  const budgets = useMemo(() => budgetRows(ledger, settings?.budgets ?? {}, periodBounds(cycle)!), [ledger, settings, cycle]);
+  const spentBefore = (c: string): number => {
+    const days = shiftMonth(cycle, -1);
+    return ledger.reduce((sum, l) => sum + (l.kind === "expense" && l.category === c && withinPeriod(l.date, days) ? Math.round(l.amount * 100) : 0), 0) / 100;
+  };
+  // An account ran low, a budget is nearly gone: seen here, by whichever phone hears of it first, and told once (the news has the same id on
+  // all of them). Only from one state the server has confirmed to the next: a book that is still coming in crosses everything.
+  const levels = useRef<Level[] | null>(null);
+  useEffect(() => {
+    if (!sure || !canEdit || !settings) return;
+    const now = levelsOf(live, figures, budgets, periodBounds(cycle)!.from);
+    if (levels.current) crossed(levels.current, now).forEach((l) => tellMoney(levelEvent(l, today, periodLabel(cycle))));
+    levels.current = now;
+  }, [sure, canEdit, settings, live, figures, budgets, cycle, today]);
   const cannot = () => say("Could not change it", "Check the connection and try again.", true);
   const reminderDone = (r: KeptReminder) => {
     dropReminder(r).catch(cannot);
@@ -428,7 +477,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const hers = canEdit && !noAccounts;
   const her = useHerName();
   const nidhi = useNidhi({
-    on: hers && !loading, uid, book, locked: !!shell?.locked, over: !!sheet || !!message || !!line || !!question, remember: !!shell,
+    on: hers && !loading, uid, book, locked: !!shell?.locked, over: !!sheet || !!message || !!line || !!tool || !!question, remember: !!shell,
     onTrouble: () => say(`${her} could not come`, "Check the internet and tap again.", true),
   });
   covered.current = !!nidhi.room;
@@ -468,6 +517,22 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
       readyFeel("undone", "wrong");
       book.undo(refs).then(() => { feel("undone"); say("Taken back", `${what}, ${figure}`); }, () => { feel("wrong"); say("Could not undo it", "Check the connection and try again.", true); });
     });
+  };
+  /**
+   * "Paid, add it" was tapped on the notice: written down as last time, with the day of today and an Undo. The newest entries are looked at
+   * first, or two admins who tap at once pay it twice. When only a person can say what is right, the form opens, filled in.
+   */
+  const payBill = async (key: string) => {
+    if (!key) return showBills();
+    let known = entries, certain = true;
+    try { known = (await bookSince(today, online)).records.entries; } catch { certain = false; }
+    const b = billsDue(known, today, booksStart(accounts)).find((x) => x.key === key && !billsHidden.includes(x.key));
+    if (!b) return say("Nothing to add", "This bill is in the book already, or put aside for this month.");
+    const id = live.some((a) => a.id === b.last.accountId) ? b.last.accountId! : defaultAccountId("expense"), from = live.find((a) => a.id === id);
+    if (!certain || !from || from.openingDate >= today) return addBill(b);
+    try {
+      await saveNow({ kind: "expense", amount: b.last.amount, date: today, category: b.last.category, description: b.title, ...(b.last.party ? { party: b.last.party } : {}), accountId: id, guessed: {} });
+    } catch (e) { feel("wrong"); say("It was not saved", whyNotSaved(e), true); }
   };
   /** The usual thing, with one tap. */
   const addAgain = async (h: Habit): Promise<boolean> => {
@@ -593,7 +658,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const link = { entry: params.get("entry"), add: params.get("add"), run: params.get("do"), ask: params.get("ask") };
   const isHere = !!link.entry && ledger.some((l) => l.key === link.entry);
   /** A form that is open is never pushed aside: the link waits until it is closed. */
-  const free = !shell?.locked && !shell?.busy && !sheet && !message && !managing && !typing;
+  const free = !shell?.locked && !shell?.busy && !sheet && !message && !managing && !typing && !tool;
   /** The one that was followed, for as long as it still stands in the address: what it opens may be here before the address has changed. */
   const taken = useRef("");
   /** Followed once: afterwards the address is the page's own again, and the same link can be used a second time. */
@@ -646,6 +711,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     }
     if (link.run === "details") { followed(); coach?.end(); shell?.onDetails?.(); return; }
     if (loading) return;
+    const paid = link.run === "paid" ? shell?.takeBill?.() ?? Promise.resolve("") : null;
     const called = link.ask === "call" && isCall(params.get("word"));
     followed();
     if (link.ask) coach?.end();
@@ -654,16 +720,9 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     if (called && hers) void soundAllowed().then((may) => nidhi.start(may ? "talk" : "look", may ? {} : { nudge: "mic" }));
     else if (link.ask && hers) void nidhi.start("look", { nudge: link.ask === "picture" ? "camera" : "mic" });
     if (link.run === "check" && canCheck) startCheck(due.accounts.length === 1 ? due.accounts[0].id : "");
-    if (link.run === "bills" && canCheck) {
-      if (bills.length === 1) addBill(bills[0]);
-      else if (bills.length === 0) say("No usual bill is waiting", "Each one is added, or put aside for this month.");
-      else {
-        const list = billsRef.current;
-        scrollTo(list);
-        list?.setAttribute("data-look", "");
-        setTimeout(() => list?.removeAttribute("data-look"), 2200);
-      }
-    }
+    if (link.run === "bills" && canCheck) showBills();
+    if (paid && canCheck) void paid.then(payBill);
+    if (link.run === "budget") openTool("budget");
   });
 
   // ── Layout ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -762,19 +821,27 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         </p>
       )}
       <ActivityList lines={shown} loading={loading} today={today} accountId={account?.id} freshKey={fresh} nameOfAccount={accountName} nameOfUser={userName} canEdit={canEdit} onOpen={open} onEdit={edit} onDelete={remove}
-        empty={only ? { title: "Nothing left of it", text: "These entries are not in the book any more." } : filtered && scopedPeriod.length > 0
-          ? { title: "Nothing found", text: search.trim() ? `No entry matches “${search.trim()}” in ${periodTitle(period, today)}.` : `There is none of this in ${periodTitle(period, today)}.` }
+        empty={only ? { title: "Nothing left of it", text: "These entries are not in the book any more." } : filtered && (search.trim() ? scopedAll : scopedPeriod).length > 0
+          ? { title: "Nothing found", text: search.trim() ? `No entry matches “${search.trim()}” in ${account ? account.name : "the whole book"}.` : `There is none of this in ${periodTitle(period, today)}.` }
           : ledger.length === 0
             ? { title: "Nothing here yet", text: canEdit ? "Add the first income or expense. Approved sales and paid salaries come by themselves." : "Entries show here once they are added." }
             : { title: "No activity", text: `Nothing moved ${account ? `in ${account.name} ` : ""}in ${periodTitle(period, today)}.` }} />
     </>
   );
+  const fullest = [...budgets].sort((a, b) => b.spent / b.limit - a.spent / a.limit)[0];
+  const tools: MoneyTool[] = [
+    ...(shell?.onDetails ? [{ key: "my-details", title: "My details", note: "Bank, UPI, cards", icon: WalletCards, colors: ["#8b5cf6", "#5b21b6"], busy: shell.detailsComing, onOpen: shell.onDetails } as MoneyTool] : []),
+    { key: "coming", title: "Coming up", note: loading ? null : comingBills.length > 0 ? `${formatMoney(billsSum(comingBills))} in ${AHEAD_DAYS} days` : comingReminders.length > 0 ? `${comingReminders.length} ${comingReminders.length === 1 ? "reminder" : "reminders"}` : `No bill in ${AHEAD_DAYS} days`, icon: CalendarClock, colors: ["#3b82f6", "#1e40af"], onOpen: () => openTool("coming") },
+    { key: "budget", title: "Budget", note: loading ? null : !fullest ? "Set a limit" : `${shortCategory(fullest.category)}: ${fullest.left < 0 ? budgetWords(fullest) : `${Math.floor((fullest.spent * 100) / fullest.limit)}% used`}`, warn: !!fullest && fullest.left < 0, icon: Gauge, colors: ["#f59e0b", "#b45309"], onOpen: () => openTool("budget") },
+    ...(canEdit ? [{ key: "collect", title: "Collect", note: "What clients owe", icon: HandCoins, colors: ["#22a06b", "#0f5c3a"], onOpen: () => openTool("collect") } as MoneyTool] : []),
+  ];
+  const toolTiles = <MoneyTools tools={tools} />;
   const usual = <><Reminders due={dueReminders} today={today} onDone={reminderDone} onTomorrow={reminderTomorrow} /><UsualBills bills={bills} onAdd={addBill} onSkip={skipBill} innerRef={billsRef} /></>;
   const again = !loading && <>{hers && <AddAgain habits={habits} onAdd={addAgain} />}{shell && canEdit && <WrittenDown lines={ledger} today={today} />}</>;
   /** Above the phone's three buttons; on a wider screen, where these are at the top, by itself. */
   const roomy = useMedia("(min-width: 640px)");
   /** "Hey Nidhi" is a tap on her microphone. Not while something is being written, asked or counted; what was only looked at is put away for her. */
-  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !message && !question && !managing?.editId && !check && !typing && !asks && !shell?.busy, () => { coach?.end(); setDetail(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
+  const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !message && !question && !tool && !managing?.editId && !check && !typing && !asks && !shell?.busy, () => { coach?.end(); setDetail(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
   // Once, when the book is in use: that she can be called at all is not found by looking.
   const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
   const nidhiBar = hers && !refused && (
@@ -783,7 +850,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         go: { label: "Teach", onGo: () => { heyOffered(); void nidhi.start("look", { hey: true }); } } } : undefined}
       onOpen={() => { coach?.end(); void nidhi.start("look"); }} onTalk={() => { coach?.end(); void nidhi.start("talk"); }} onPhoto={(photo) => { coach?.end(); void nidhi.start("look", { photo }); }} />
   );
-  const download = <DownloadButton onClick={exportCsv} disabled={loading || shown.length === 0} />;
+  const download = <><ReportButton onClick={() => openTool("report")} disabled={loading || noAccounts} /><DownloadButton onClick={exportCsv} disabled={loading || shown.length === 0} /></>;
 
   return (
     <div className="mn mn-page" ref={page} data-app={shell ? "" : undefined} data-behind={asks ? "" : undefined}>
@@ -813,15 +880,15 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
           <div className="mn-stack">
             {setup}{hint}{hero}{usual}{again}
             <section className="mn-activity" ref={activity} aria-label="Activity">
-              <div className="mn-bar-row"><h2 className="mn-h2">Activity{account && <small>{account.name}</small>}</h2>{download}</div>
+              <div className="mn-bar-row"><h2 className="mn-h2">Activity{account && <small>{account.name}</small>}</h2><div className="mn-rounds">{download}</div></div>
               {list}
             </section>
           </div>
-          <div className="mn-stack mn-rail" ref={rail}>{tiles}{shell?.shortcuts}{insights}</div>
+          <div className="mn-stack mn-rail" ref={rail}>{tiles}{toolTiles}{insights}</div>
         </div>
       ) : (
         <div className="mn-stack">
-          {setup}{hero}{hint}{tiles}{shell?.shortcuts}{usual}{again}
+          {setup}{hero}{hint}{tiles}{toolTiles}{usual}{again}
           <section className="mn-activity" ref={activity} aria-label={tab === "activity" ? "Activity" : "Insights"} data-searching={(tab === "activity" && searching) || undefined}>
             <div className="mn-bar-row">
               <div className="mn-tabs" role="tablist" aria-label="View">
@@ -884,6 +951,17 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
         )}
         {canEdit && typing > 0 && (
           <StartSheet key={`start-${typing}`} accounts={sortAccounts(accounts)} balances={balances} today={today} newId={newAccountId} onClose={() => setTyping(0)} onSave={countFrom} />
+        )}
+        {tool?.name === "coming" && !loading && (
+          <ComingSheet key={`tool-${tool.id}`} bills={comingBills} reminders={comingReminders} total={total} today={today} canEdit={canCheck && !needsBalances} onAdd={(b) => { setTool(null); addBill(b); }} onClose={() => setTool(null)} />
+        )}
+        {tool?.name === "budget" && !loading && settings && (
+          <BudgetSheet key={`tool-${tool.id}`} rows={budgets} period={periodLabel(cycle)} categories={categories("expense")} before={spentBefore} canEdit={canEdit} onSave={(c, limit) => saveBudget(c, limit, cannot)} onClose={() => setTool(null)} />
+        )}
+        {tool?.name === "collect" && canEdit && <CollectSheet key={`tool-${tool.id}`} onClose={() => setTool(null)} />}
+        {tool?.name === "report" && !loading && (
+          <ReportSheet key={`tool-${tool.id}`} onClose={() => setTool(null)}
+            report={reportOf({ of: account?.name ?? "All accounts", period: periodLabel(period), accounts: scope, lines: scopedAll, bounds, today, made: `Made on ${format(new Date(`${today}T00:00:00`), "d MMM yyyy")}` })} />
         )}
         {getApp > 0 && <GetAppSheet key={`app-${getApp}`} onClose={() => setGetApp(0)} />}
       </AnimatePresence>

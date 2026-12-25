@@ -7,7 +7,7 @@
  * With internet the server's page always wins; a kept one only fills in when there is none, or when it is too slow.
  */
 const KEPT = "dts-money", SHARED = "dts-money-shared", FONTS = "dts-money-fonts", NIDHI = "dts-money-nidhi", FACE = "dts-money-face", HEY = "dts-money-hey", TALK = "dts-money-talk";
-const PAGE = "/money", PICTURE = "/money/shared-picture", TEXT = "/money/shared-text";
+const PAGE = "/money", PICTURE = "/money/shared-picture", TEXT = "/money/shared-text", PAID = "/money/paid-bill";
 /** Longer than this for the page, and the kept one opens; the new one is ready for the next time. */
 const PATIENCE = 2500;
 /** Somebody (or the app itself) asked for the new version: the kept page would be the old one once more. */
@@ -124,11 +124,14 @@ async function tell(news) {
     const open = (await self.clients.matchAll({ type: "window" })).filter((c) => c.visibilityState === "visible");
     if ((await Promise.all(open.map((c) => shownBy(c, news)))).some(Boolean)) return;
   }
-  const own = news.own === "1";
+  const own = news.own === "1", quiet = news.quiet === "1";
+  // One usual bill can be answered on the notice itself. An iPhone shows no buttons.
+  const buttons = !APPLE && news.bill ? [{ action: "paid", title: "Paid, add it" }, ...(news.ticket ? [{ action: "later", title: "Tomorrow" }] : [])] : [];
   await self.registration.showNotification(news.title || "DTS Money", {
-    body: news.body || "", icon: "/dts-money/icon-192.png", badge: "/dts-money/badge-96.png", data: { open: news.link || PAGE },
+    body: news.body || "", icon: "/dts-money/icon-192.png", badge: "/dts-money/badge-96.png", actions: buttons,
+    data: { open: news.link || PAGE, ...(buttons.length > 0 ? { bill: news.bill, who: news.who, day: news.day, ticket: news.ticket } : {}) },
     // Their own entries come without a sound and take each other's place; everybody else's stay side by side.
-    tag: own ? "mine" : news.id || "news", silent: own, timestamp: Date.now(),
+    tag: own ? "mine" : news.id || "news", silent: own || quiet, timestamp: Date.now(),
   });
   const waiting = (await self.registration.getNotifications()).length;
   await self.navigator.setAppBadge?.(waiting).catch(() => undefined);
@@ -142,8 +145,13 @@ const shownBy = (client, news) => new Promise((done) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const to = event.notification.data?.open || PAGE;
+  const said = event.notification.data || {};
+  if (event.action === "later") return event.waitUntil(putOff(said, event.notification.title));
+  const paid = event.action === "paid" && said.bill;
+  const to = paid ? `${PAGE}?do=paid` : said.open || PAGE;
   event.waitUntil((async () => {
+    // Which bill it was waits here and not in the address: any page of the internet can write an address, and this one saves an entry.
+    if (paid) await caches.open(SHARED).then((c) => c.put(PAID, new Response(said.bill))).catch(() => undefined);
     // Not its install screen, left open in the browser (`src/money/MoneyApp.tsx`).
     const open = (await self.clients.matchAll({ type: "window" })).find((c) => new URL(c.url).pathname === PAGE);
     if (!open) return self.clients.openWindow(to);
@@ -152,3 +160,9 @@ self.addEventListener("notificationclick", (event) => {
     return open.focus().catch(() => self.clients.openWindow(to));
   })());
 });
+
+/** "Tomorrow" on a usual bill. Without the internet it cannot be put off, and says so instead of being forgotten. */
+async function putOff({ who, bill, day, ticket }, title) {
+  const done = await fetch("/api/money", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "later", uid: who, bill, day, ticket }) }).then((r) => r.ok, () => false);
+  if (!done) await self.registration.showNotification("Not put off", { body: `${title} Open the app to see it again.`, icon: "/dts-money/icon-192.png", badge: "/dts-money/badge-96.png", tag: "later", data: { open: "/money?do=bills" } });
+}

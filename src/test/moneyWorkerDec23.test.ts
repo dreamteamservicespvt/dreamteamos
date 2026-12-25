@@ -178,3 +178,29 @@ describe("sent from another app", () => {
     expect(await share({})).toEqual({ to: "/money?add=expense&shared=1" });
   });
 });
+
+describe("a usual bill answered on its notice (2026-12-25)", () => {
+  const bill = { app: "money", id: "n1", title: "Office rent Dec: paid this month?", body: "…", link: "/money?do=bills", bill: "Rent|office rent", who: "gov", day: "2026-12-24", ticket: "t1" };
+  const names = () => (shown.at(-1)!.options.actions as { title: string }[]).map((a) => a.title);
+  const tap = (action: string) => run("notificationclick", { action, notification: { title: shown[0].title, close: () => undefined, data: shown[0].options.data } });
+  it("two buttons; one without a ticket; none on an iPhone or on any other notice", async () => {
+    await push(bill); expect(names()).toEqual(["Paid, add it", "Tomorrow"]);
+    await push({ ...bill, ticket: "" }); expect(names()).toEqual(["Paid, add it"]);
+    await push({ app: "money", id: "n2", title: "x" }); expect(names()).toEqual([]);
+    start("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari"); await push(bill); expect(names()).toEqual([]);
+  });
+  it("Paid: the page is opened, and which bill it was waits in the phone, not in the address", async () => {
+    await push(bill); await tap("paid");
+    expect(opened).toEqual(["/money?do=paid"]);
+    expect(await stores.get("dts-money-shared")!.get("/money/paid-bill")!.text()).toBe("Rent|office rent");
+  });
+  it("tapped beside the buttons, it leads to the bills as before", async () => { await push(bill); await tap(""); expect(opened).toEqual(["/money?do=bills"]); expect(stores.get("dts-money-shared")).toBeUndefined(); });
+  it("Tomorrow: told to the server, nothing opens; without the internet it says so", async () => {
+    server["/api/money"] = { body: "{}" };
+    await push(bill); await tap("later");
+    expect(opened).toEqual([]); expect(shown).toHaveLength(1);
+    online = false; await tap("later");
+    expect(shown.at(-1)).toMatchObject({ title: "Not put off", options: { data: { open: "/money?do=bills" } } });
+  });
+  it("in the quiet hours without a sound", async () => { await push({ ...bill, quiet: "1" }); expect(shown[0].options.silent).toBe(true); });
+});

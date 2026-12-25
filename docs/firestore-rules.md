@@ -614,6 +614,15 @@ service cloud.firestore {
       allow delete: if ownDetails(resource.data.owner);
     }
 
+    // The limits the money admins set (`money_settings/book`, 2026-12-25): a budget for a category, and from what amount an expense is a large one.
+    match /money_settings/{id} {
+      allow read:   if moneyReader();
+      allow create, update: if moneyWriter() && id == 'book' && request.resource.data.keys().hasOnly(['budgets', 'big'])
+                    && request.resource.data.get('budgets', {}) is map && request.resource.data.get('budgets', {}).size() <= 60
+                    && (request.resource.data.get('big', null) == null || request.resource.data.big is number);
+      allow delete: if false;
+    }
+
     // ── Late-work counts (`late_strikes/{uid}_{type}_{day}`, 2026-12-24) ─────────────────────────
     // A count can cost a day's pay, so nobody's browser makes or deletes one: only the server's daily check
     // (`api/late-work`, Admin SDK). A person reads their own; leaders and tech admins read the team's. A leader
@@ -639,7 +648,7 @@ service cloud.firestore {
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
         'late_strikes', 'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
         'users', 'payroll_lines', 'expenses', 'other_income', 'money_accounts', 'money_transfers',
-        'money_details', 'money_detail_photos', 'money_vault_keys',
+        'money_details', 'money_detail_photos', 'money_vault_keys', 'money_settings',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
       ]) && !collection.matches('devos_.*');
     }
@@ -703,6 +712,8 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**Published 2026-12-25 (evening IST), by the Firebase CLI as manaclgs@gmail.com (only this added to the block published at midday; compiled, released; anonymous `money_settings`, `money_details`, `money_accounts`, `orders` → 403; not tried with real logins or the emulator):** `money_settings` (the document `book`: read and written by the money admins, never deleted).
 
 **Published 2026-12-25 (midday IST), by the Firebase CLI as manaclgs@gmail.com (compiled, released; anonymous reads of the three → 403; not tried with real logins or the emulator):** `money_details` and
 `money_detail_photos` (the company's for the four money admins, a person's own for that person alone; the owner never changes; only the sealed shape is taken) and `money_vault_keys` (no browser at all, server only).

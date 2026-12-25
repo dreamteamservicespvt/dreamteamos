@@ -252,7 +252,7 @@ describe("finding things", () => {
       expect(rows(), typed).toHaveLength(found);
     }
     fireEvent.change(field, { target: { value: "electricity" } });
-    expect(document.body.textContent).toContain("No entry matches “electricity” in 10 Dec – 9 Jan.");
+    expect(document.body.textContent).toContain("No entry matches “electricity” in the whole book.");
     fireEvent.click(button("Cancel"));
     expect(rows()).toHaveLength(3);
   });

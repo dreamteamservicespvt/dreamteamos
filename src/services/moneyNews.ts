@@ -51,10 +51,10 @@ const held = new Set<string>();
  * Say what is being saved this moment, before it is answered: somebody who saves and closes the app at once has still told the others. It waits
  * here until `sendMoneyNews` (it is saved, or kept to go up later) or `forgetMoneyNews` (refused). Gives back its id; empty = nobody is signed in.
  */
-export function holdMoneyNews(event: Omit<MoneyEvent, "id" | "at">): string {
+export function holdMoneyNews(event: Omit<MoneyEvent, "id" | "at"> & { /** The same on every device that sees it (`moneyLimits.levelEvent`). */ id?: string }): string {
   const uid = auth.currentUser?.uid;
   if (!uid) return "";
-  const id = newId();
+  const id = event.id ?? newId();
   held.add(id);
   keep([...waiting(), { uid, event: { ...event, id, at: Date.now() } }].slice(-MOST));
   return id;
@@ -67,7 +67,7 @@ export function forgetMoneyNews(id: string): void {
   keep(waiting().filter((w) => w.event.id !== id));
 }
 /** Something that is done already. */
-export function tellMoney(event: Omit<MoneyEvent, "id" | "at">): string {
+export function tellMoney(event: Parameters<typeof holdMoneyNews>[0]): string {
   const id = holdMoneyNews(event);
   sendMoneyNews(id);
   return id;

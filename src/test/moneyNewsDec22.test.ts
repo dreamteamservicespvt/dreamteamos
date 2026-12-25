@@ -62,7 +62,7 @@ describe("one person's bell", () => {
   });
   it("the phones that can ring", () => {
     expect(phonesIn(undefined)).toEqual([]);
-    expect(phonesIn({ moneyPhones: { d1: { token: "a", platform: "android", seenAt: 5 }, d2: { token: "", platform: "android", seenAt: 5 }, d3: null as never } })).toEqual([{ device: "d1", token: "a", seenAt: 5 }]);
+    expect(phonesIn({ moneyPhones: { d1: { token: "a", platform: "android", seenAt: 5 }, d2: { token: "", platform: "android", seenAt: 5 }, d3: null as never } })).toEqual([{ device: "d1", token: "a", platform: "android", seenAt: 5 }]);
   });
 });
 

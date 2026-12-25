@@ -7,6 +7,7 @@
  *                                bell of each of the four admins, and to every phone that has the app. Told once, however often it is sent.
  *   POST {action:"key", of}      the key of "My details" (`utils/moneySeal`): `company` to the four admins, `me` to that person alone. Made at the first call, never changed.
  *   POST {action:"test"}         "Send a test" in the app's settings: a push to the caller's own phones.
+ *   POST {action:"later", …}     "Tomorrow" on the notice of a usual bill. The worker sends it, which knows no login: it carries the ticket that came with that notice.
  *   GET                          the daily crons (`vercel.json`). About 09:30: a month nobody has checked against the bank, and the usual bills
  *                                not added yet. About 20:30: the day in one line. These only for people who have the app on a phone. At both:
  *                                what somebody asked Nidhi to be reminded of, whether they have the app or not. Without `CRON_SECRET` it is
@@ -22,19 +23,21 @@
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import admin from "firebase-admin";
-import { randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { addDays, istDay, istHour } from "../src/devos/core/days.js";
 import { cronAuthProblem } from "../src/utils/cronAuth.js";
-import { accountFigures, booksStart, buildLedger, isCounted, ledgerTotals, toMoneyAccount, toTransfer, totalBalance, type MoneyAccount } from "../src/utils/moneyAccounts.js";
+import { accountFigures, bookStart, booksStart, buildLedger, isCounted, ledgerTotals, toMoneyAccount, toTransfer, totalBalance, type MoneyAccount } from "../src/utils/moneyAccounts.js";
 import { MONEY_APP_HOST, MONEY_ROLES, isMoneyRole } from "../src/utils/moneyApp.js";
 import { toMoneyEntry, type MoneyKind } from "../src/utils/moneyBook.js";
 import { checksDue } from "../src/utils/moneyCheck.js";
+import { SETTINGS, budgetRows, crossed, isLarge, levelEvent, levelsOf, toMoneySettings, type MoneySettings } from "../src/utils/moneyLimits.js";
 import {
-  ASKED_PLAIN, BELL, UNSAID, askedNews, billNews, checkNews, eveningNews, eventNews, moneyLink, phonesIn, plainNews, readMoneyEvent, roomFor, wantsNews,
+  ASKED_PLAIN, BELL, UNSAID, askedNews, billNews, checkNews, eveningNews, eventNews, isQuiet, largeNews, moneyLink, phonesIn, plainNews, readMoneyEvent, roomFor, wantsNews, weekNews,
   type KeptNews, type ListedPhone, type MoneyBell, type MoneyNews, type MoneyNotify,
 } from "../src/utils/moneyNews.js";
 import { remindersIn, toTell, type KeptReminder } from "../src/utils/moneyReminders.js";
-import { billsAside, billsDue, billsFrom } from "../src/utils/moneyRepeat.js";
+import { billsAside, billsDue, billsFrom, type Bill } from "../src/utils/moneyRepeat.js";
+import { defaultPeriodFilter, periodBounds, periodLabel } from "../src/utils/periodFilter.js";
 import type { CommissionSettlement, Lead } from "../src/types/index.js";
 import type { PayrollLine } from "../src/types/payroll.js";
 
@@ -67,18 +70,20 @@ interface Person {
   phones: ListedPhone[];
   /** What they asked to be reminded of. */
   asked: KeptReminder[];
+  /** Usual bills they answered with "Tomorrow". */
+  later: NonNullable<MoneyBell["moneyLater"]>;
   /** Nobody could say whether these phones are still in the right hands: they ring without a figure. */
   unsure?: boolean;
 }
 
 const personOf = (uid: string, u: admin.firestore.DocumentData): Person => ({
-  uid, name: String(u.name || "").trim().slice(0, 40) || "Team member", role: String(u.role ?? ""), notify: u.moneyNotify, phones: [], asked: [],
+  uid, name: String(u.name || "").trim().slice(0, 40) || "Team member", role: String(u.role ?? ""), notify: u.moneyNotify, phones: [], asked: [], later: {},
 });
 
 const bellOf = (db: admin.firestore.Firestore, uid: string) => db.collection(BELL).doc(uid);
-const theirsOf = async (db: admin.firestore.Firestore, uid: string): Promise<Pick<Person, "phones" | "asked">> => {
+const theirsOf = async (db: admin.firestore.Firestore, uid: string): Promise<Pick<Person, "phones" | "asked" | "later">> => {
   const bell = (await bellOf(db, uid).get()).data() as MoneyBell | undefined;
-  return { phones: phonesIn(bell), asked: remindersIn(bell) };
+  return { phones: phonesIn(bell), asked: remindersIn(bell), later: bell?.moneyLater ?? {} };
 };
 
 /** A phone's clock may be this far behind the server's. */
@@ -117,12 +122,37 @@ async function bookKeepers(db: admin.firestore.Firestore): Promise<Person[]> {
 
 /** The place of one event in a person's bell: always the same, so that it is told once. */
 const newsId = (what: string): string => `n_${what.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+/** A bill's key holds words of any script: this is it as a name. */
+const billId = (key: string): string => createHash("sha256").update(key).digest("hex").slice(0, 16);
+
+// ── "Tomorrow" on a bill's notice: no login is there, so the notice brings its own permission, for this person, this bill and this day ──
+const TICKET_DAYS = 3;
+function ticketOf(uid: string, bill: string, day: string): string | null {
+  const secret = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+  return secret ? createHmac("sha256", secret).update(["money-later", uid, bill, day].join("\n")).digest("base64url") : null;
+}
+async function later(req: VercelRequest, res: VercelResponse) {
+  const [uid, bill, day, ticket] = ["uid", "bill", "day", "ticket"].map((k) => (typeof req.body[k] === "string" ? (req.body[k] as string) : ""));
+  const right = uid && bill && uid.length <= 128 && bill.length <= 400 && !uid.includes("/") && /^\d{4}-\d{2}-\d{2}$/.test(day) ? ticketOf(uid, bill, day) : null;
+  if (!right || right.length !== ticket.length || !timingSafeEqual(Buffer.from(right), Buffer.from(ticket))) return res.status(403).json({ error: "Not allowed" });
+  const today = istDay(Date.now());
+  if (day > today || addDays(day, TICKET_DAYS) < today) return res.status(410).json({ error: "Too late" });
+  try {
+    await bellOf(database(), uid).set({ moneyLater: { [billId(bill)]: { bill, date: addDays(today, 1) } } }, { merge: true });
+    return res.status(200).json({ ok: true });
+  } catch (e) {
+    console.error("[money] later", e);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+}
 
 interface Told {
   person: Person;
   id: string;
   news: KeptNews;
   push: boolean;
+  /** The one usual bill it is about: the phone offers "Paid, add it" and "Tomorrow". Only the phone is told, the bell keeps the words. */
+  bill?: string;
   /** What DTS-OS's bell says instead, for somebody without the app. */
   plain?: MoneyNews;
   /** The reminders this is about: said with it, they are not said again. */
@@ -167,8 +197,20 @@ async function tellInDtsOs(db: admin.firestore.Firestore, t: Told, plain: MoneyN
 /** Firestore refuses `undefined`. */
 const withoutBlanks = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
-async function ring(db: admin.firestore.Firestore, all: Pick<Told, "person" | "id" | "news">[]): Promise<number> {
-  const calls = all.flatMap(({ person, id, news }) => person.phones.map((phone) => ({
+const minuteNow = (): number => { const [h, m] = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" }).split(":").map(Number); return h * 60 + m; };
+
+/** What only the phone gets with a bill's notice. */
+function answers(person: Person, bill: string | undefined): Record<string, string> {
+  if (!bill || person.unsure) return {};
+  const day = istDay(Date.now()), ticket = ticketOf(person.uid, bill, day);
+  return { bill, ...(ticket ? { who: person.uid, day, ticket } : {}) };
+}
+
+/** `loud`: somebody is holding the phone and asked for it, whatever the hour. */
+async function ring(db: admin.firestore.Firestore, all: Pick<Told, "person" | "id" | "news" | "bill">[], loud = false): Promise<number> {
+  const quiet = (p: Person) => !loud && isQuiet(p.notify, minuteNow());
+  // An iPhone rings for every push it is given, so in the quiet hours it is given none. It is in the bell.
+  const calls = all.flatMap(({ person, id, news, bill }) => person.phones.filter((f) => !(f.platform === "ios" && quiet(person))).map((phone) => ({
     uid: person.uid, phone,
     message: {
       token: phone.token,
@@ -176,9 +218,9 @@ async function ring(db: admin.firestore.Firestore, all: Pick<Told, "person" | "i
       data: {
         app: "money", id, type: news.type, ...(person.unsure ? UNSAID : { title: news.title, body: news.body }),
         link: `/money${news.key ? `?entry=${encodeURIComponent(news.key)}` : news.open ? `?${news.open}` : ""}`,
-        ...(news.own ? { own: "1" } : {}),
+        ...(news.own ? { own: "1" } : {}), ...(quiet(person) ? { quiet: "1" } : {}), ...answers(person, bill),
       },
-      webpush: { headers: { Urgency: news.own ? "normal" : "high", TTL: "86400" } },
+      webpush: { headers: { Urgency: news.own || quiet(person) ? "normal" : "high", TTL: "86400" } },
     } satisfies admin.messaging.TokenMessage,
   })));
   if (calls.length === 0) return 0;
@@ -200,6 +242,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === "GET") return daily(req, res);
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
+  if (req.body?.action === "later") return later(req, res);
   const token = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""))?.[1];
   if (!token) return res.status(401).json({ error: "Sign in required" });
   let db: admin.firestore.Firestore, uid: string;
@@ -219,7 +262,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const only = typeof req.body.token === "string" ? req.body.token : "";
       if (only) me.phones = me.phones.filter((f) => f.token === only);
       const news = { type: "money_test", title: "Notifications work", body: "This is how an expense, an income or a reminder reaches this phone.", at: Date.now() };
-      return res.status(200).json({ ok: true, phones: me.phones.length, rang: await ring(db, [{ person: me, news, id: `test_${news.at}` }]) });
+      return res.status(200).json({ ok: true, phones: me.phones.length, rang: await ring(db, [{ person: me, news, id: `test_${news.at}` }], true) });
     }
 
     if (req.body?.action === "key") {
@@ -243,15 +286,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!event) return res.status(400).json({ error: "Not an event" });
       // Kept on a phone that was offline for a fortnight: nobody needs to hear it now.
       if (Date.now() - event.at > 14 * 86_400_000) return res.status(200).json({ ok: true, told: 0, rang: 0 });
-      const news = eventNews(event, me.name), plain = plainNews(event, me.name);
-      const people = await bookKeepers(db);
+      const plain = plainNews(event, me.name), limit = event.act === "limit";
+      const [people, large] = await Promise.all([bookKeepers(db), event.what === "expense" && event.act !== "deleted" ? settingsOf(db).then((s) => isLarge(event, s.big)) : false]);
+      const news = large ? largeNews(event, me.name) : eventNews(event, me.name);
       // The list is in the order of `at`: a phone whose clock runs ahead would keep its news on top until that day comes.
       const at = Math.min(event.at, Date.now());
       return res.status(200).json({ ok: true, ...(await tell(db, people.map((person): Told => {
-        const own = person.uid === uid;
+        // A limit that is reached is nobody's own doing: it is news for whoever's phone noticed it too.
+        const own = !limit && person.uid === uid;
         return {
-          person, id: newsId(event.id), push: wantsNews(person.notify, own ? "own" : "entries"), plain: own ? undefined : plain,
-          news: { ...news, at, ...(own ? { own, read: true } : {}), key: event.act === "deleted" ? undefined : event.key, what: event.what, category: event.category },
+          person, id: newsId(event.id), plain: own ? undefined : plain,
+          push: limit ? wantsNews(person.notify, "limits") : wantsNews(person.notify, own ? "own" : "entries") || (!own && large && wantsNews(person.notify, "limits")),
+          news: { ...news, at, ...(own ? { own, read: true } : {}), open: limit && event.mark !== undefined ? "do=budget" : undefined, key: event.act === "deleted" ? undefined : event.key, what: event.what, category: event.category },
         };
       }))) });
     }
@@ -289,7 +335,7 @@ async function daily(req: VercelRequest, res: VercelResponse) {
       const all = await bookKeepers(db), own = await tell(db, askedFor(all, today, slot));
       // The usual two: only for people with the app on a phone. Nobody asked DTS-OS's bell for a daily notice.
       const people = all.filter((p) => p.phones.length > 0);
-      const usual = await (slot === "morning" ? morning : evening)(db, people.filter((p) => wantsNews(p.notify, slot === "morning" ? "reminders" : "evening")), today);
+      const usual = people.length === 0 ? { told: 0, rang: 0 } : slot === "morning" ? await morning(db, people.filter((p) => wantsNews(p.notify, "reminders")), today) : await evening(db, people, all, today);
       return res.status(200).json({ ok: true, ran: true, slot, told: own.told + usual.told, rang: own.rang + usual.rang });
     } catch (e) {
       await claim.set({ [slot]: null }, { merge: true }); // the next call may try again
@@ -318,8 +364,10 @@ const askedFor = (people: Person[], today: string, slot: Slot): Told[] => people
   return [{ person, id: newsId(`asked_${today}_${slot}`), news: { ...askedNews(due), at: Date.now() }, push: true, plain: ASKED_PLAIN, asked: { ids: due.map((r) => r.id), day: today } }];
 });
 
-const toAll = (people: Person[], today: string, what: string, news: MoneyNews, open?: string): Told[] =>
-  people.map((person) => ({ person, id: newsId(`${what}_${today}`), news: { ...news, at: Date.now(), open }, push: true }));
+const toAll = (people: Person[], today: string, what: string, news: MoneyNews, open?: string, bill?: string): Told[] =>
+  people.map((person) => ({ person, id: newsId(`${what}_${today}`), news: { ...news, at: Date.now(), open }, push: true, bill }));
+
+const settingsOf = async (db: admin.firestore.Firestore): Promise<MoneySettings> => toMoneySettings((await db.collection(SETTINGS.collection).doc(SETTINGS.id).get()).data());
 
 async function morning(db: admin.firestore.Firestore, people: Person[], today: string) {
   if (people.length === 0) return { told: 0, rang: 0 };
@@ -331,12 +379,20 @@ async function morning(db: admin.firestore.Firestore, people: Person[], today: s
   const due = checksDue(live, today);
   if (due.accounts.length > 0 && [1, 3, 7, 12].includes(Number(today.slice(8)))) news.push(...toAll(people, today, "check", checkNews(due.day, due.accounts.map((a) => a.name)), "do=check"));
 
-  // The usual bills: on their day, and once more three days later.
+  // The usual bills: on their day, once more three days later, and on the day after somebody tapped "Tomorrow". Up to three have a notice each, with its own buttons.
   const spent = await db.collection("expenses").where("date", ">=", billsFrom(today)).get();
   const aside = billsAside(all, today.slice(0, 7));
-  const bills = billsDue(spent.docs.map((d) => toMoneyEntry("expense", d.id, d.data())), today, booksStart(all)).filter((b) => !aside.includes(b.key) && (b.day === today || addDays(b.day, 3) === today));
-  if (bills.length > 0) news.push(...toAll(people, today, "bills", billNews(bills.map((b) => ({ title: b.title, amount: b.last.amount }))), "do=bills"));
-  return tell(db, news);
+  const bills = billsDue(spent.docs.map((d) => toMoneyEntry("expense", d.id, d.data())), today, booksStart(all)).filter((b) => !aside.includes(b.key));
+  const usual = bills.filter((b) => b.day === today || addDays(b.day, 3) === today), words = (list: Bill[]) => billNews(list.map((b) => ({ title: b.title, amount: b.last.amount })));
+  const single = (who: Person[], b: Bill) => toAll(who, today, `bill_${billId(b.key)}`, words([b]), "do=bills", b.key);
+  if (usual.length > 3) news.push(...toAll(people, today, "bills", words(usual), "do=bills"));
+  else news.push(...usual.flatMap((b) => single(people, b)));
+  const putOff = people.map((person) => ({ person, due: Object.entries(person.later).filter(([, l]) => l?.date <= today) }));
+  for (const { person, due } of putOff) news.push(...bills.filter((b) => !usual.includes(b) && due.some(([, l]) => l.bill === b.key)).flatMap((b) => single([person], b)));
+  const said = await tell(db, news);
+  const gone = admin.firestore.FieldValue.delete();
+  await Promise.all(putOff.filter((p) => p.due.length > 0).map(({ person, due }) => bellOf(db, person.uid).set({ moneyLater: Object.fromEntries(due.map(([id]) => [id, gone])) }, { merge: true })));
+  return said;
 }
 
 /** Leads with a sale written since the books opened, as the page reads them (`services/moneyAuto`): without their index, every lead with a sale. */
@@ -350,8 +406,11 @@ async function soldSince(db: admin.firestore.Firestore, since: admin.firestore.T
   }
 }
 
-async function evening(db: admin.firestore.Firestore, people: Person[], today: string) {
-  if (people.length === 0) return { told: 0, rang: 0 };
+/** `people`: those with the app on a phone, who get the day or the week. `all`: the four, who are told of a limit that no open page noticed. */
+async function evening(db: admin.firestore.Firestore, people: Person[], all4: Person[], today: string) {
+  const limits = people.some((p) => wantsNews(p.notify, "limits")), sunday = new Date(`${today}T00:00:00Z`).getUTCDay() === 0;
+  const forWeek = sunday ? people.filter((p) => wantsNews(p.notify, "week")) : [], forDay = people.filter((p) => !forWeek.includes(p) && wantsNews(p.notify, "evening"));
+  if (!limits && forWeek.length + forDay.length === 0) return { told: 0, rang: 0 };
   const { all, live, from } = await openAccounts(db);
   if (!from) return { told: 0, rang: 0 };
 
@@ -372,13 +431,44 @@ async function evening(db: admin.firestore.Firestore, people: Person[], today: s
     payroll: payroll.docs.map((d) => ({ id: d.id, ...d.data() }) as PayrollLine),
     settlements: settlements.docs.map((d) => ({ id: d.id, ...d.data() }) as CommissionSettlement),
   }).filter((l) => isCounted(l, all));
+  const news: Told[] = [];
+
+  // What got worse since last night. The page that saw it has said it already, under the same id; this is for a sale or a salary nobody was looking at.
+  if (limits) {
+    const { budgets } = await settingsOf(db), cycle = defaultPeriodFilter("cycle"), { from: first } = periodBounds(cycle)!, yesterday = addDays(today, -1);
+    const at = (day: string) => levelsOf(live, accountFigures(live, ledger, { upTo: day }), budgetRows(ledger, budgets, { from: first, to: day }), first);
+    for (const l of crossed(at(yesterday), at(today))) {
+      const event = { ...levelEvent(l, today, periodLabel(cycle)), at: Date.now() };
+      news.push(...all4.map((person): Told => ({
+        person, id: newsId(event.id), push: wantsNews(person.notify, "limits"), plain: plainNews(event, ""),
+        news: { ...eventNews(event, ""), at: event.at, category: event.category, open: event.mark !== undefined ? "do=budget" : undefined },
+      })));
+    }
+  }
+
+  if (forWeek.length > 0) {
+    const monday = addDays(today, -6), week = ledger.filter((l) => l.date >= monday && l.date <= today), sum = ledgerTotals(week);
+    const by = new Map<string, number>();
+    for (const l of week) if (l.kind === "expense") by.set(l.category, (by.get(l.category) ?? 0) + l.amount);
+    const [most] = [...by].sort((a, b) => b[1] - a[1]);
+    // Against last week only when every account was counted through all of it.
+    const whole = live.every((a) => bookStart(a) <= addDays(monday, -7));
+    if (sum.income > 0 || sum.expense > 0) {
+      news.push(...toAll(forWeek, today, "week", weekNews({
+        income: sum.income, expense: sum.expense, most: by.size > 1 ? { category: most[0], amount: Math.round(most[1] * 100) / 100 } : undefined,
+        before: whole ? ledgerTotals(ledger.filter((l) => l.date >= addDays(monday, -7) && l.date < monday)).expense : undefined,
+      })));
+    }
+  }
+  if (forDay.length === 0) return tell(db, news);
+
   const moved = ledger.filter((l) => l.date === today);
   // Typed today counts too, whatever day it is for: "nothing was added" would be wrong.
   const byHand = ledger.filter((l) => !l.auto && (l.date === today || (l.createdAtSec > 0 && istDay(l.createdAtSec * 1000) === today))).length;
   // A Sunday or a holiday with nothing on it is a day off.
-  if (moved.length === 0 && byHand === 0 && (new Date(`${today}T00:00:00Z`).getUTCDay() === 0 || (await db.collection("holidays").doc(today).get()).exists)) return { told: 0, rang: 0 };
+  if (moved.length === 0 && byHand === 0 && (sunday || (await db.collection("holidays").doc(today).get()).exists)) return tell(db, news);
 
   const { income, expense } = ledgerTotals(moved);
-  const news = eveningNews({ income, expense, byHand, total: totalBalance(live, accountFigures(live, ledger)) });
-  return tell(db, toAll(people, today, "evening", news, byHand === 0 ? "add=expense" : undefined));
+  news.push(...toAll(forDay, today, "evening", eveningNews({ income, expense, byHand, total: totalBalance(live, accountFigures(live, ledger)) }), byHand === 0 ? "add=expense" : undefined));
+  return tell(db, news);
 }

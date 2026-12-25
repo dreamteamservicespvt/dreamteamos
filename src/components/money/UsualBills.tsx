@@ -25,17 +25,15 @@ function readAside(month: string): string[] {
 export function useUsualBills(entries: MoneyEntry[], accounts: MoneyAccount[], today: string, since: string, on: boolean) {
   const month = today.slice(0, 7);
   const [aside, setAside] = useState<Aside>(() => ({ month, keys: readAside(month) }));
-  const bills = useMemo(() => {
-    const hidden = [...billsAside(accounts, month), ...(aside.month === month ? aside.keys : [])];
-    return on ? billsDue(entries, today, since).filter((b) => !hidden.includes(b.key)) : [];
-  }, [entries, today, since, on, aside, accounts, month]);
+  const hidden = useMemo(() => [...billsAside(accounts, month), ...(aside.month === month ? aside.keys : [])], [aside, accounts, month]);
+  const bills = useMemo(() => (on ? billsDue(entries, today, since).filter((b) => !hidden.includes(b.key)) : []), [entries, today, since, on, hidden]);
   const put = useCallback((bill: Bill, away: boolean) => {
     const keys = readAside(month).filter((k) => k !== bill.key).concat(away ? [bill.key] : []);
     try { localStorage.setItem(ASIDE_KEY, JSON.stringify({ month, keys })); } catch { /* private mode: until the page is opened again */ }
     setAside({ month, keys });
     void setBillAside(asideKey(month, bill.key), away, accounts).catch(() => undefined);
   }, [month, accounts]);
-  return { bills, put };
+  return { bills, hidden, put };
 }
 
 /** Three are read at a glance; the others are one tap away. */

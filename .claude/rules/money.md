@@ -35,6 +35,7 @@ same figures: **Income & Expenses** inside DTS-OS (`/main-admin|tech-admin|sales
 | Firestore and devices | `services/moneyBook`, `moneyAccounts`, `moneyAuto` (sales / salaries / incentives), `moneyReceipt` (screenshot), `statementFile`, `moneyNews` (outbox) · `hooks/useMoneyRecords`, `useProfitRecords` |
 | Screens | `components/money/*` with `money.css`; `components/profit/*` with `profit.css`; `src/money/*` with `app.css` (what only the app has) |
 | Nidhi, the AI | rules `utils/nidhi` (who she is, her tools, what she is told), `nidhiAtHand`, `nidhiDrafts`, `nidhiLookup`, `nidhiWords`, `nidhiBrain` (the server's half), `tenglish`, `pcm`, `mouthShape` + `talkingFace` (how she speaks), `wakeWord` ("Hey …") · device `services/nidhi/*` · screens `components/money/nidhi/*` (`bar.css`, `nidhi.css`, `charts.css`, `hey.css`: `nb-*`, `nd-*`, `nc-*`) |
+| Tools and limits | rules `utils/moneyLimits`, `moneyCollect`, `moneyReport`, `moneyRepeat.billsAhead` · `services/moneySettings`, `hooks/useMoneySettings` · screens `components/money/tools/*` (`mt-*`) |
 | My details | rules `utils/moneyDetails`, `pictureDetails`, `pictureClean`, `moneySeal` · device `services/moneyDetails`, `readPicture` · screens `src/money/details/*` (`md-*`) · `src/money/sure` |
 | Bank message | rules `utils/bankMessage` · screens `components/money/MessageSheet` (`mm-*`), `tails` (which account ends in 1234, on this phone) |
 | Server | `api/money.ts` (who is told; two daily notices; the key of "My details") · `api/money-ai.ts` (Nidhi's keys and answers) |
@@ -157,12 +158,12 @@ finger / PIN, news on top of the phone like Instagram's.
   `notification_state/{uid}` (`moneyNews.BELL`), which only that person can open: `moneyNews.<event>` (the last 60) and `moneyPhones.<device>` (own
   list, apart from `fcmTokens`). **Never in `notifications`: the whole staff can read that.** An admin without the app gets a row there all the
   same, for DTS-OS's bell, without a figure or a word of the entry (`plainNews`). Who gets what: `users.moneyNotify` {entries, own, evening,
-  reminders}, absent = on. **Whose phone rings:** one goes on the list when its owner has opened the lock (`seenAt`), not when it is started; one
+  week, limits, reminders, quiet}, absent = on. **Whose phone rings:** one goes on the list when its owner has opened the lock (`seenAt`), not when it is started; one
   not opened since the last change of the password is left out (`api/money.signedInSince`), and while nobody can say, it rings without a figure
   (`UNSAID`); with nobody signed in it stops listening (`stopRinging`). The offer to turn it on comes after the lock.
 - **Server** `api/money.ts`: POST `tell` (an event of an admin's device → the bell of each of the four admins + a push to their phones with the app;
   the doer's own is quiet and already read; a phone clock that runs ahead counts as now), POST `test`, GET = the two crons of `vercel.json` (04:00 and 15:00 UTC ≈ 09:30 and 20:30
-  IST): morning = a month not checked (1st, 3rd, 7th, 12th) and usual bills (their day, and three days later); evening = the day in one line,
+  IST): morning = a month not checked (1st, 3rd, 7th, 12th) and usual bills (their day, and three days later); evening = the day in one line (Sunday: the week),
   silent on a Sunday / holiday with nothing. Once a day each, by a claim in `app_settings/money_reminders`; only for people with the app on a phone.
   Without `CRON_SECRET` the GET is open but runs only in its hours.
 
@@ -192,6 +193,17 @@ Bank accounts, UPI, cards, PAN, GST, addresses, anything with a name: **only in 
 - **In the book already** (`alreadyIn`: same amount, about the same day): shown first, added only by "Add it anyway". A line of the cash box is never taken for a bank's payment.
 - **Never read by itself, on purpose:** in India Google's Play Protect blocks the install of an app from a browser that asks for SMS, notification-listener or accessibility rights. Never put `READ_SMS`, `RECEIVE_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE` or an
   accessibility service into `android-money/`: the whole app could no longer be installed. An iPhone cannot share into a web app: paste.
+
+### Tools and limits (2026-12-25, owner's plan parts 6 and 7)
+
+Tiles under the accounts, in both apps (My details only in DTS Money); each opens a sheet (`MoneyTools`).
+- **Budget** (`BudgetSheet`): rupees for a category in one pay month (10th to 9th), the same for all four admins (`money_settings/book`). **Coming up** (`ComingSheet`): the usual bills and reminders of 30 days, and what is left after them; salaries and money still to come in are not in it, and it
+  says so. **Collect** (`CollectSheet`): approved sales with a balance, one line for each client, with a friendly message to copy or open in WhatsApp; the app sends nothing itself. **Report** (button beside Download): the period on one A4 page (`reportPaper`, drawn on a canvas so ₹ is right), as PDF;
+  no client, person or salary by name. **Search** looks through the whole book, not only the period on the screen.
+- **Limits** stop nobody, they only tell: a budget at 80 % and at 100 %, an account below its `lowAt`, a large expense (`big`). The page that sees a limit crossed tells it (only between two states the server has confirmed: `useMoneyRecords.sure`); in the evening `api/money` tells what no open page
+  saw. Same event id, so once.
+- **Notices:** Sunday evening the week in place of the day; up to three usual bills have a notice each with "Paid, add it" and "Tomorrow" (Android; an iPhone shows no buttons). Which bill was paid waits in the phone's cache, never in the address: any page can write an address, and this one saves an entry.
+  Quiet hours: no sound; an iPhone is given no push then (it rings for every one), the news is in the bell. A web notice cannot have a sound of its own.
 
 ### Sounds, touch and small rewards (2026-12-25, owner: "sound effects and satisfying")
 
@@ -323,6 +335,8 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - A sale counts in the accounts on the day the money came, once it is approved; in P&L in full on the day it was sold.
 - Transfers are neither income nor expense. A salary is never typed as an expense.
 - News of an entry goes to all four admins; it rings only phones with DTS Money. Its figures are never written where the rest of the staff can read.
+- A budget or a limit stops no entry; it only tells the four admins. A large expense rings also for who switched off ordinary entries.
+- Clients are reminded of approved sales only, and only by a person: the app sends nothing.
 - A bank statement never leaves the device.
 - A bank's message is read on the phone and saved only by a tap; the same payment is shown, not added twice.
 - Bank details, cards and their photos are read on the phone, kept sealed, and never go to Google or Cloudinary. A CVV, PIN, OTP or password is never kept.
@@ -348,6 +362,6 @@ page then shows no profit at all rather than a wrong one. No person's salary is 
 - Payment screenshots and the recordings go to Cloudinary (`moneyReceipt`, `nidhi/kept`) as before; browser tests must block every outside address (CLAUDE.md §28).
 - Tests: `moneyBook`, `moneyAccounts`, `moneyAccountChangesDec22`, `moneyStartFromBalanceDec21`, `cashSalesDec22`, `cashSaleFormDec22`, `moneyCheckDec22`,
   `moneyCheckSheetDec22`, `bankStatementDec22`, `statementFileDec22`, `moneyNewsDec22`, `moneyApiDec22`, `moneyOfflineDec22`, `moneyRecordsDec22`, `moneyAppDec22`,
-  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
+  `moneyInstallDec22`, `appLockDec22`, `moneyThemeDec22`, `bankMessageDec25`, `moneyMessageDec25`, `moneyFeelDec25`, `moneyStreakDec25`, `moneyLimitsDec25`, `moneyToolsDec25`, `moneyDetailsDec25`, `moneyDetailsScreenDec25`, `nidhiDetailsDec25`, `moneyLinksDec22`, `moneyScreenDec22`, `moneyTypedBalanceDec23`, `moneySheetsDec23`,
   `moneyShellDec23`, `moneyWorkerDec23` (the worker in a sandbox), `moneyAccountTilesDec24`, `faceLockDec23`, `appPinDec24`, `moneyFixesDec24`, `incomeExpenses*`, `profitViewDec23`, `profitAnalytics`; Nidhi: `nidhi*` (`nidhiWorld` = the made-up book
   and line they share; `nidhiLipsDec23`, `nidhiChartsDec23`, `talkingFaceDec24`, `nidhiWakeDec23`, `nidhiCalledDec24`, `nidhiOutsideDec24`, `androidEarDec24`), `moneyTourDec23`.

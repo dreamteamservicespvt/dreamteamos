@@ -554,7 +554,7 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 452px; max-height: min(820px, 100%); overflow: hidden; border-radius: 28px; background: var(--mn-sheet); box-shadow: 0 0 0 .5px var(--mn-sep), 0 30px 80px rgba(0, 0, 0, .34); pointer-events: auto; }
 .mn-sheet > form, .mn-sheet > .mn-sheet-in { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .mn-sheet-head { position: relative; z-index: 2; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; flex: none; height: 64px; padding: 0 12px; }
-.mn-sheet-head h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-sheet-head h2 { padding-inline: 8px; font-size: 17px; font-weight: 600; letter-spacing: -.02em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mn-sheet-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; border-top: .5px solid var(--mn-sep); opacity: 0; transition: opacity .2s ease; }
 .mn-sheet-head[data-scrolled]::after { opacity: 1; }
 .mn-sheet-body { container-type: inline-size; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
@@ -634,6 +634,8 @@ button.mn-line:active { background: var(--mn-wash); }
 .mn-field > input:not([type="checkbox"]):focus { outline: none; }
 .mn-field:focus-within:not(:has(input[type="checkbox"])) { background: linear-gradient(var(--mn-wash), var(--mn-wash)), var(--mn-group); }
 .mn-field .mn-date { flex: 1; display: flex; align-items: center; justify-content: flex-end; min-height: 50px; color: var(--mn-tint); font-weight: 500; }
+.mn-field > input.mn-time { flex: none; width: auto; margin-left: auto; color: var(--mn-tint); font-weight: 500; }
+.mn-field > input.mn-time::-webkit-date-and-time-value { text-align: right; }
 .mn-field small { display: block; font-size: 13px; line-height: 1.35; color: var(--mn-ink2); }
 .mn-field.is-tall { align-items: center; padding-block: 12px; }
 .mn-field.is-tall > span { flex: 1; }
