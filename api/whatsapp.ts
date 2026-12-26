@@ -27,6 +27,8 @@ export const config = { maxDuration: 60, api: { bodyParser: false } };
 const MAX_PER_CALL = 40;
 const AT_ONCE = 5;
 const DAILY_CAP = 200;
+/** Her own words, per member and day. Counted apart from the offers, so answering clients never uses up the offers' limit. */
+const TEXTS_A_DAY = 200;
 
 type Db = admin.firestore.Firestore;
 type Doc = Record<string, any> & { id: string };
@@ -206,18 +208,28 @@ async function typed(db: Db, me: Person, body: any) {
   if (!phone || !text || !/^[\w-]{8,40}$/.test(key)) throw new Refusal(400, "Nothing to send.");
   if (text.length > WA_TEXT_MAX) throw new Refusal(400, `Write at most ${WA_TEXT_MAX} letters.`);
   if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
-  const answers = list(await db.collection("wa_replies").where("ownerUid", "==", me.uid).get()).filter((r) => r.phone === phone);
+  const [acc, clients, replies] = await Promise.all([readAccount(), ownClients(db, me.uid), db.collection("wa_replies").where("ownerUid", "==", me.uid).get()]);
+  if (!clients.has(phone)) throw new Refusal(403, "Not your client");
+  const answers = list(replies).filter((r) => r.phone === phone);
   const last = answers.sort((a, b) => b.atMs - a.atMs)[0];
   const now = Date.now();
   if (!last || !waMayType(Number(last.atMs), now)) throw new Refusal(409, "This client has not written in the last 24 hours. Send a ready message first.");
+  const stop = waStopReason({ quality: acc.quality, sentToday: 0, dailyCap: 1 }); // the quality alone; her own limit is counted below
+  if (stop) throw new Refusal(409, stop);
 
   const ref = db.collection("wa_messages").doc(`text__${me.uid}__${key}`);
-  try {
-    await ref.create({ ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__`, template: "", phone, name: last.name, text, status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now) });
-  } catch (err) {
-    if ((err as { code?: unknown }).code === 6) return { status: "skipped", error: "Already sent" };
-    throw err;
-  }
+  const day = db.collection("wa_days").doc(`${istDayOf(now)}__${me.uid}`);
+  // Claimed and counted together, as an offer is.
+  const refused = await db.runTransaction(async (tx) => {
+    const [before, count] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0)];
+    if (before.exists) return "Already sent";
+    if (count >= TEXTS_A_DAY) return `Today's limit of ${TEXTS_A_DAY} messages is reached. Continue tomorrow.`;
+    tx.set(day, { count: count + 1 });
+    tx.set(ref, { ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__`, template: "", phone, name: clients.get(phone) || last.name, text, status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now) });
+    return null;
+  });
+  if (refused === "Already sent") return { status: "skipped", error: refused };
+  if (refused) throw new Refusal(409, refused);
   try {
     const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, { messaging_product: "whatsapp", to: phone, type: "text", text: { body: text } });
     await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });

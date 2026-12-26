@@ -47,6 +47,8 @@ Then the typing bar (owner's wish): + brings the ready messages, the rest is "Ty
 The owner wants the team to follow up from 5 pm on 2026-12-26, through the API as soon as it is connected. Asked on 2026-12-26: may messages go from the shared number although Rebuild's server can receive a copy of the clients' answers?
 The owner asked for a sample message to one client (LiveTeck). Not sent: the lock is on and the samples are not approved by Meta. It needs an approved template first.
 
+The limits on own words (her client, rating, 200 a day) are committed but NOT pushed: push them before `WHATSAPP_LIVE=on`.
+
 ## Remaining, in order (nothing before the owner says "Rebuild is off", or gives a new number)
 1. Rebuild and School OS off the number (the number and the account themselves are NOT deleted). Tell the owner: from that minute their WhatsApp messages stop.
 2. A DTS app's own access key and app secret; set the `WHATSAPP_*` variables in Vercel (names: `backend-security.md` §21). The keys pasted in the chat should be changed.

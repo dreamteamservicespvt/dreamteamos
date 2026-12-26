@@ -215,7 +215,7 @@ describe("events", () => {
     __seed("wa_replies/old", { ownerUid: "k", phone: A, name: "Shop", text: "Hi", atMs: Date.now() - 86_400_001 });
     expect((await say("k", "Hello")).status).toBe(409);
     __seed("wa_replies/new", { ownerUid: "k", phone: A, name: "Shop", text: "Hi", atMs: Date.now() - 1000 });
-    expect((await say("s", "Hello")).status).toBe(409);
+    expect((await say("s", "Hello")).status).toBe(403);
     for (const bad of ["  ", "x".repeat(1001)]) expect((await say("k", bad)).status).toBe(400);
     expect((await say("k", "Hello", "a/b")).status).toBe(400);
     expect(posts()).toHaveLength(1);
@@ -226,6 +226,25 @@ describe("events", () => {
     expect((await hit({ as: "k", body: { action: "overview" } })).json.sent.map((m: any) => m.text)).toContain("Hello");
     vi.stubEnv("WHATSAPP_LIVE", "");
     expect((await say("k", "Again", "key-000002")).status).toBe(423);
+    expect(posts()).toHaveLength(2);
+  });
+  it("own words stop like offers do: not her client any more, a bad rating, her day's limit", async () => {
+    const say = (key: string) => hit({ as: "k", body: { action: "text", phone: A, text: "Hello", key } });
+    __seed("wa_replies/new", { ownerUid: "k", phone: A, name: "Shop", text: "Hi", atMs: Date.now() - 1000 });
+    const stranger = "919111111111";
+    __seed("wa_replies/other", { ownerUid: "k", phone: stranger, name: "Gone", text: "Hi", atMs: Date.now() - 1000 });
+    expect((await hit({ as: "k", body: { action: "text", phone: stranger, text: "Hello", key: "key-000009" } })).status).toBe(403);
+    const day = `wa_days/${new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}__k`;
+    __seed(day, { count: 199 });
+    const two = await Promise.all([say("key-000001"), say("key-000002")]);
+    expect(two.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(__read(day)).toEqual({ count: 200 });
+    expect(posts()).toHaveLength(2); // the offer, and one of the two
+    quality = "YELLOW";
+    vi.resetModules();
+    handler = (await import("../../api/whatsapp")).default as never;
+    __seed(day, { count: 0 });
+    expect((await say("key-000003")).status).toBe(409);
     expect(posts()).toHaveLength(2);
   });
   it("remembers which chat she opened, only for her", async () => {
