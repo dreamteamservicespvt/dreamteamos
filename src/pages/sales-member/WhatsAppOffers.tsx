@@ -64,7 +64,7 @@ export default function WhatsAppOffers() {
   const clients = useMemo(() => {
     const seen = new Set<string>();
     return buildSalesClients({ orders, clients: [] })
-      .map((c) => ({ phone: waPhone(c.phone) ?? waPhone(c.phoneId) ?? "", name: c.name || "Client" }))
+      .map((c) => ({ phone: waPhone(c.phone) ?? waPhone(c.phoneId) ?? "", name: c.name }))
       .filter((c) => c.phone && !seen.has(c.phone) && !!seen.add(c.phone));
   }, [orders]);
   const visible = useMemo(() => {
@@ -165,7 +165,7 @@ export default function WhatsAppOffers() {
                 {info.templates.map((t) => <option key={t.name} value={t.name}>{waTemplateLabel(t.name)}</option>)}
               </select>
             </label>
-            {template && <WaMessagePreview template={template} mediaUrl={info.mediaUrl} values={waValues(clients.find((c) => picked.has(c.phone))?.name || "Client name", user?.name || "")} />}
+            {template && <WaMessagePreview template={template} mediaUrl={info.mediaUrl} values={waValues(clients.find((c) => picked.has(c.phone))?.name ?? "Client name", user?.name || "")} />}
           </section>
 
           <section className="min-w-0">
@@ -188,7 +188,7 @@ export default function WhatsAppOffers() {
                       <button type="button" role="checkbox" aria-checked={on} data-test="wa-client" disabled={!!done || !!progress} onClick={() => toggle(c.phone)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left disabled:cursor-default">
                         <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"} ${done ? "opacity-30" : ""}`}>{on && <Check className="h-4 w-4" />}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-foreground">{c.name}</span>
+                          <span className="block truncate text-sm font-medium text-foreground">{c.name || "Client"}</span>
                           <span className="block text-xs text-muted-foreground">{formatPhoneDisplay(c.phone)}</span>
                           {s?.status === "failed" && s.error && <span className="block break-words text-xs text-destructive">{s.error}</span>}
                         </span>

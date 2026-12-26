@@ -13,6 +13,8 @@ the salesperson's own WhatsApp. The number is shared with Rebuild (a live client
 - Files: `api/whatsapp.ts`, `utils/waOffers`, `services/whatsappOffers`, `WhatsAppOffers`, `WhatsAppSettings`, `WaMessagePreview`, `App`, `roleHelpers`, `docs/firestore-rules.md` (not published).
 - Tested: `waOffers`, `waOffersApi` (lock, own clients only, once, signature, other products' events dropped); the real pages with made-up data in Chromium (360 / 390 / 412 / 1440) and WebKit (390 / 430), light and dark.
   Not tested: Meta itself (no message was ever sent), a real login, a real phone.
+- **After a security review, the same day:** the daily limit is counted in the transaction that claims a message (`wa_days`), so two members sending together cannot pass it; the client's name comes from the sale, never from the
+  browser, and a name that carries a link or a phone number is not said. Known and left: a staff member can forge a sale in Firestore (G2–G4).
 
 ## 2026-12-26 (night, 17) — DTS Money: a pasted bank text brings its holder's name
 

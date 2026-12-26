@@ -27,10 +27,11 @@ vi.mock("firebase-admin", () => {
       get, count: () => ({ get: async () => { const count = (await get()).docs.length; return { data: () => ({ count }) }; } }), add: async (d: any) => mem.addDoc(mem.collection(null, path), d),
     };
   };
+  let queue: Promise<any> = Promise.resolve();
   const db = {
     collection: (p: string) => col(p),
     getAll: async (...refs: any[]) => Promise.all(refs.map((r) => r.get())),
-    runTransaction: async (fn: any) => { const later: (() => Promise<void>)[] = []; const out = await fn({ get: (r: any) => r.get(), set: (r: any, d: any) => later.push(() => r.set(d)), update: (r: any, d: any) => later.push(() => r.update(d)) }); for (const w of later) await w(); return out; },
+    runTransaction: (fn: any) => (queue = queue.catch(() => undefined).then(async () => { const later: (() => Promise<void>)[] = []; const out = await fn({ get: (r: any) => r.get(), set: (r: any, d: any) => later.push(() => r.set(d)), update: (r: any, d: any) => later.push(() => r.update(d)) }); for (const w of later) await w(); return out; })),
   };
   return { default: {
     apps: [{}], initializeApp: () => undefined, credential: { cert: () => ({}) }, firestore: Object.assign(() => db, { FieldValue: { serverTimestamp: () => 0 } }),
@@ -62,7 +63,7 @@ async function hit(o: { method?: string; as?: string; body?: unknown; headers?: 
 const signed = (body: object) => { const raw = JSON.stringify(body); return { body: raw, headers: { "x-hub-signature-256": `sha256=${createHmac("sha256", "shh").update(raw).digest("hex")}` } }; };
 const event = (value: object, id = "111") => signed({ entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: id }, ...value } }] }] });
 const posts = () => calls.filter((c) => c.method === "POST");
-const send = (as: string, phones: string[]) => hit({ as, body: { action: "send", template: "dts_fest_k", clients: phones.map((phone) => ({ phone, name: "Shop" })) } });
+const send = (as: string, phones: string[]) => hit({ as, body: { action: "send", template: "dts_fest_k", clients: phones.map((phone) => ({ phone, name: "Typed in the browser" })) } });
 const A = "919876543210", B = "919000000001";
 
 beforeEach(async () => {
@@ -82,7 +83,7 @@ beforeEach(async () => {
   __seed("users/s", { role: "sales_member", name: "Sai Durga", createdBy: "admin" });
   __seed("users/t", { role: "tech_member", name: "Tech", createdBy: "x" });
   __seed("wa_members/k", { whatsapp: "919111111111", templates: ["dts_fest_k", "dts_wait"], mediaUrl: "" });
-  __seed("orders/o1", { soldBy: "k", clientPhone: "+919876543210", status: "verified" });
+  __seed("orders/o1", { soldBy: "k", clientPhone: "+919876543210", clientName: "Shop", status: "verified" });
   __seed("orders/o2", { soldBy: "s", clientPhone: "+919000000001", status: "verified" });
 });
 
@@ -150,6 +151,14 @@ describe("sending", () => {
     expect((await send("k", [A, "919000000003"])).json.results).toEqual(expect.arrayContaining([
       { phone: A, status: "sent", error: null }, { phone: "919000000003", status: "skipped", error: "Daily limit reached" }]));
     expect((await send("k", ["919000000003"])).status).toBe(409);
+    expect(posts()).toHaveLength(1);
+  });
+  it("holds the day's limit when many are sent at the same moment", async () => {
+    vi.stubEnv("WHATSAPP_DAILY_CAP", "2");
+    const phones = [1, 2, 3, 4].map((n) => `91900000010${n}`);
+    phones.forEach((clientPhone, i) => __seed(`orders/m${i}`, { soldBy: "k", clientPhone }));
+    __seed("wa_days/" + new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date()), { count: 1 });
+    await Promise.all([send("k", phones.slice(0, 2)), send("k", phones.slice(2))]);
     expect(posts()).toHaveLength(1);
   });
   it("never repeats a message when WhatsApp itself was down: it may have gone out", async () => {

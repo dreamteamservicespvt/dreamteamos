@@ -84,7 +84,9 @@ const seeAccount = (): Promise<Account> => readAccount().catch((e) => {
   return { connected: false, quality: "", templates: [] };
 });
 
-const sentToday = async (db: Db): Promise<number> => (await db.collection("wa_messages").where("day", "==", istDayOf(Date.now())).count().get()).data().count;
+/** The day's count, raised in the same transaction that claims a message: two members pressing Send together cannot pass the limit. */
+const dayRef = (db: Db) => db.collection("wa_days").doc(istDayOf(Date.now()));
+const sentToday = async (db: Db): Promise<number> => Number((await dayRef(db).get()).data()?.count ?? 0);
 
 const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.template, status: m.status, error: m.error ?? null, atMs: m.atMs });
 
@@ -106,16 +108,24 @@ async function overview(db: Db, me: Person) {
   };
 }
 
-/** Only numbers she really sold to. What the browser says is a wish, not a fact. */
-async function ownClients(db: Db, uid: string): Promise<Set<string>> {
-  const orders = list(await db.collection("orders").where("soldBy", "==", uid).select("clientPhone", "clientPhoneId", "status", "deleted").get());
-  return new Set(orders.filter((o) => !o.deleted && o.status !== "deleted" && o.status !== "cancelled")
-    .map((o) => waPhone(o.clientPhoneId || o.clientPhone)).filter((p): p is string => !!p));
+/**
+ * The member's own sold clients: number → the name on the sale. What the browser says is a wish, not a fact: neither a number nor a name is taken from it.
+ * The orders themselves are written by the browser (a known gap of the Firestore rules, G2–G4); the daily limit and the claim bound what a forged one could do.
+ */
+async function ownClients(db: Db, uid: string): Promise<Map<string, string>> {
+  const orders = list(await db.collection("orders").where("soldBy", "==", uid).select("clientPhone", "clientPhoneId", "clientName", "businessName", "status", "deleted").get());
+  const book = new Map<string, string>();
+  for (const o of orders) {
+    if (o.deleted || o.status === "deleted" || o.status === "cancelled") continue;
+    const phone = waPhone(o.clientPhoneId || o.clientPhone);
+    if (phone && !book.get(phone)) book.set(phone, String(o.businessName || o.clientName || ""));
+  }
+  return book;
 }
 
 async function send(db: Db, me: Person, body: any) {
   const picked: WaRecipient[] = (Array.isArray(body.clients) ? body.clients : []).slice(0, MAX_PER_CALL + 1)
-    .map((c: any) => ({ phone: String(c?.phone ?? ""), name: String(c?.name ?? "").slice(0, 80) }));
+    .map((c: any) => ({ phone: String(c?.phone ?? ""), name: "" }));
   if (!picked.length) throw new Refusal(400, "Pick at least one client.");
   if (picked.length > MAX_PER_CALL) throw new Refusal(400, `Send at most ${MAX_PER_CALL} at a time.`);
   if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
@@ -132,7 +142,7 @@ async function send(db: Db, me: Person, body: any) {
 
   const plan = planWaSend(picked, new Set());
   const strangers = plan.send.filter((r) => !clients.has(r.phone));
-  const hers = plan.send.filter((r) => clients.has(r.phone));
+  const hers = plan.send.filter((r) => clients.has(r.phone)).map((r) => ({ ...r, name: clients.get(r.phone) || "" }));
   const queue = hers.slice(0, dailyCap() - today);
   const results: { phone: string; status: WaStatus | "skipped"; error: string | null }[] = [
     ...plan.skipped.map((s) => ({ phone: s.phone, status: "skipped" as const, error: s.reason === "bad_number" ? "Wrong number" : "Picked twice" })),
@@ -143,18 +153,21 @@ async function send(db: Db, me: Person, body: any) {
   const one = async (r: WaRecipient) => {
     const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
     const now = Date.now();
+    const day = dayRef(db);
     // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal
     // by WhatsApp may be tried again; when the answer never came it may have gone out, so it stays taken.
-    const claimed = await db.runTransaction(async (tx) => {
-      const before = await tx.get(ref);
-      if (before.exists && before.data()?.status !== "failed") return false;
+    const refused = await db.runTransaction(async (tx) => {
+      const [before, count] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0)];
+      if (before.exists && before.data()?.status !== "failed") return "Already sent";
+      if (count >= dailyCap()) return "Daily limit reached";
+      tx.set(day, { count: count + 1 });
       tx.set(ref, {
         ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__${template.name}`, template: template.name, phone: r.phone, name: r.name,
         status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now),
       });
-      return true;
+      return null;
     });
-    if (!claimed) return results.push({ phone: r.phone, status: "skipped", error: "Already sent" });
+    if (refused) return results.push({ phone: r.phone, status: "skipped", error: refused });
     try {
       const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, waValues(r.name, me.name), media));
       await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });

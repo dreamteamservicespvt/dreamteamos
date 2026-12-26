@@ -166,8 +166,11 @@ export const waTemplateLabel = (name: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** Meta refuses a value with a line break or a run of spaces, and an empty one. */
-const value = (s: string, or: string): string => s.replace(/\s+/g, " ").trim().slice(0, 60) || or;
+/** Meta refuses a value with a line break or a run of spaces, and an empty one. A name that carries a link, an address or a phone number is not a name: the company's message never says it. */
+const value = (s: string, or: string): string => {
+  const name = s.replace(/\s+/g, " ").trim().slice(0, 60).trim();
+  return !name || /https?:|www\.|\/\/|@|\w\.(?:com|in|net|org|co|me|io|link|ly|shop|app)\b/i.test(name) || /\d(?:[\s-]?\d){5}/.test(name) ? or : name;
+};
 
 /** {{1}} is the client, {{2}} the salesperson. */
 export function waValues(clientName: string, salesName: string): string[] {

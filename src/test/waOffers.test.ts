@@ -113,6 +113,10 @@ describe("templates", () => {
     expect(waValues("  Sri\n Sai  Textiles ", "")).toEqual(["Sri Sai Textiles", "our team"]);
     expect(waValues("", "Pavani")[0]).toBe("Sir/Madam");
   });
+  it("never says a link, an address or a phone number in place of a name", () => {
+    for (const bad of ["win at bit.ly/x", "https://x.example", "www.x", "call 98765 43210", "9876543210", "a@b"]) expect(waValues(bad, bad)).toEqual(["Sir/Madam", "our team"]);
+    for (const good of ["K.V.R. Silks", "Hotel 24 7", "7 Hills Studio", "Sri Sai Jewellers 916", "శ్రీ సాయి"]) expect(waValues(good, "")[0]).toBe(good);
+  });
   it("shows the words filled in, and a readable name", () => {
     for (const s of WA_SAMPLES) expect(fillWaBody(s.body, waValues("Shop", "Pavani"))).not.toContain("{{");
     expect(waTemplateLabel("dts_new_year_offer")).toBe("New year offer");

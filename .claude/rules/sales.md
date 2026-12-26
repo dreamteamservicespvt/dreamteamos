@@ -167,7 +167,7 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 **9.28 WhatsApp offers** 🟡 (owner, 2026-12-26; built, sending LOCKED). `pages/sales-member/WhatsAppOffers.tsx` (`/sales/whatsapp`: choose a message, see it as the
 client will, pick clients, Send; Replies tab), `pages/sales-admin/WhatsAppSettings.tsx` (`/sales-admin/whatsapp`: each member's WhatsApp number, video link, messages),
 `components/sales/WaMessagePreview`, `services/whatsappOffers`, `utils/waOffers` (rules), server `api/whatsapp` (`backend-security.md` §12). Collections `wa_members`, `wa_messages`, `wa_replies` (`data-model.md`).
-- **Whose clients:** the list is the member's own sold clients (`buildSalesClients` over their orders); the server reads the orders again and skips everybody else's.
+- **Whose clients:** the list is the member's own sold clients (`buildSalesClients` over their orders); the server reads the orders again, skips everybody else's, and takes the client's name from the sale (a name with a link or a phone number becomes "Sir/Madam").
 - **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
 - **The lock:** nothing is sent and no event is kept unless the server variable `WHATSAPP_LIVE` is exactly `on`. Until then the page is "Practice mode" with sample messages. No button in the app opens it.
 - **"I'm interested":** the client gets a button that opens the salesperson's own WhatsApp (message or WhatsApp call); no phone-call button anywhere (the salespeople have no SIM).
