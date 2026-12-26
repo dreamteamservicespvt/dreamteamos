@@ -10,7 +10,7 @@
  *
  * Imported by `api/`, so runtime relative imports end in `.js` (CLAUDE.md §28).
  */
-import { phoneLockId } from "./phone.js";
+import { formatPhoneDisplay, phoneLockId } from "./phone.js";
 
 /** Templates of DTS-OS start with this. The account also holds other products' templates, which are never offered. */
 export const WA_TEMPLATE_PREFIX = "dts_";
@@ -182,9 +182,10 @@ const value = (s: string, or: string): string => {
   return !name || /https?:|www\.|\/\/|@|\w\. ?(?:com|net|org|io|ly|me)\b/i.test(name) || /\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){5}/u.test(name) ? or : name;
 };
 
-/** {{1}} is the client, {{2}} the salesperson. */
-export function waValues(clientName: string, salesName: string): string[] {
-  return [value(clientName, "Sir/Madam"), value(salesName, "our team")];
+/** {{1}} is the client, {{2}} the salesperson, {{3}} her own WhatsApp number: the client writes to her, not to the company's number. */
+export function waValues(clientName: string, salesName: string, whatsapp: string): string[] {
+  const own = waPhone(whatsapp);
+  return [value(clientName, "Sir/Madam"), value(salesName, "our team"), own ? formatPhoneDisplay(own) : "her number"];
 }
 
 export const fillWaBody = (body: string, values: string[]): string => body.replace(/\{\{\s*(\d+)\s*\}\}/g, (all, n) => values[Number(n) - 1] ?? all);

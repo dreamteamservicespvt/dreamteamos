@@ -203,7 +203,7 @@ export default function WhatsAppOffers() {
       <div className={`${paneOnPhone ? "" : "hidden lg:block"} h-full min-w-0 flex-1`}>
         {chat || selecting ? (
           <WaChatPane chat={chat} many={selecting ? { count: chosenChats.length, names: chosenChats.slice(0, 12).map((c) => c.name || "Client").join(", ") } : null}
-            templates={info.templates} template={template} mediaUrl={info.mediaUrl} salesName={user?.name || ""} firstName={chosenChats[0]?.name ?? ""}
+            templates={info.templates} template={template} mediaUrl={info.mediaUrl} salesName={user?.name || ""} whatsapp={info.whatsapp} firstName={chosenChats[0]?.name ?? ""}
             progress={progress} locked={locked} onBack={() => navigate(-1)} onTemplate={choose} onDrop={() => setAttached("")} onSend={send} onText={sendText} />
         ) : (
           <div data-test="wa-start" className="flex h-full flex-col items-center justify-center gap-8 bg-[var(--wa-rail)] p-6">
@@ -214,7 +214,7 @@ export default function WhatsAppOffers() {
                 <path d="M8 84h144l-6 8H14z" fill="#d9fdd3" stroke="#0b1f17" strokeWidth="1.5" />
               </svg>
               <h2 className="mt-7 text-2xl">Send a festival offer</h2>
-              <p className="mt-2 text-sm text-[var(--wa-sub)]">One message to the clients you sold to. Their answers come here.</p>
+              <p className="mt-2 text-sm text-[var(--wa-sub)]">One message to the clients you sold to. It gives them your WhatsApp number.</p>
               <button type="button" data-test="wa-start-offer" onClick={start} className="mt-6 h-10 rounded-full bg-[var(--wa-chip)] px-5 text-[15px] font-medium text-[var(--wa-chip-text)]">New offer</button>
             </div>
             <div className="flex gap-8 text-[13px]">

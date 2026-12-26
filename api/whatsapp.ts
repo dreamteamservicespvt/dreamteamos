@@ -169,7 +169,7 @@ async function send(db: Db, me: Person, body: any) {
 
   const one = async (r: WaRecipient) => {
     const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
-    const values = waValues(r.name, me.name);
+    const values = waValues(r.name, me.name, String(own.whatsapp));
     const now = Date.now();
     const day = dayRef(db);
     // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal

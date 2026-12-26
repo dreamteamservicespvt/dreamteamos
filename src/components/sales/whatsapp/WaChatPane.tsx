@@ -11,7 +11,7 @@ interface Props {
   /** One client's chat, or null while an offer for many is made. */
   chat: WaChat | null;
   many: { count: number; names: string } | null;
-  templates: WaTemplate[]; template: WaTemplate | null; mediaUrl: string; salesName: string; firstName: string;
+  templates: WaTemplate[]; template: WaTemplate | null; mediaUrl: string; salesName: string; whatsapp: string; firstName: string;
   progress: { done: number; all: number } | null;
   /** The company's number does not send yet. */
   locked: boolean;
@@ -19,7 +19,7 @@ interface Props {
   onText: (text: string, key: string) => Promise<boolean>;
 }
 
-export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, firstName, progress, locked, onBack, onTemplate, onDrop, onSend, onText }: Props) {
+export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, whatsapp, firstName, progress, locked, onBack, onTemplate, onDrop, onSend, onText }: Props) {
   const now = Date.now();
   const messages = chat?.messages ?? [];
   const got = !!chat && !!template && waHasGot(chat, template.name);
@@ -57,7 +57,7 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
           {template && !got && (
             <>
               <WaChip>Preview. Not sent yet.</WaChip>
-              <WaBubble test="wa-preview" out text={fillWaBody(template.body, waValues(chat ? chat.name : firstName || "Client name", salesName))} template={template} mediaUrl={mediaUrl} />
+              <WaBubble test="wa-preview" out text={fillWaBody(template.body, waValues(chat ? chat.name : firstName || "Client name", salesName, whatsapp))} template={template} mediaUrl={mediaUrl} />
             </>
           )}
         </div>
@@ -65,7 +65,7 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
 
       <WaComposer key={chat?.phone ?? "many"} phone={chat?.phone ?? null} mayType={!!chat && waCanType(chat, now)} templates={templates} template={template} got={got} salesName={salesName}
         count={count} canSend={canSend} progress={progress}
-        ownWords={locked && chat && template ? fillWaBody(template.body, waValues(chat.name, salesName)) : null} onTemplate={onTemplate} onDrop={onDrop} onSend={onSend} onText={onText} />
+        ownWords={locked && chat && template ? fillWaBody(template.body, waValues(chat.name, salesName, whatsapp)) : null} onTemplate={onTemplate} onDrop={onDrop} onSend={onSend} onText={onText} />
     </section>
   );
 }

@@ -32,7 +32,7 @@ function MemberCard({ member, templates, onSaved }: { member: WaMember; template
       <label className="block text-sm font-medium text-foreground">WhatsApp number
         <input data-test="wa-number" inputMode="tel" value={draft.whatsapp} onChange={(e) => setDraft({ ...draft, whatsapp: e.target.value })} placeholder="98765 43210" className={field} />
       </label>
-      {member.whatsapp && <p className="text-xs text-muted-foreground">Clients who press "I'm interested" get a button to {member.whatsapp}.</p>}
+      {member.whatsapp && <p className="text-xs text-muted-foreground">Clients are asked to message {member.whatsapp}.</p>}
       <label className="block text-sm font-medium text-foreground">Video link
         <input inputMode="url" value={draft.mediaUrl} onChange={(e) => setDraft({ ...draft, mediaUrl: e.target.value })} placeholder="https://… .mp4, up to 16 MB" className={field} />
       </label>

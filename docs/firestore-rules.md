@@ -715,7 +715,7 @@ service cloud.firestore {
 
 ## Status
 
-**NOT YET PUBLISHED (2026-12-26):** the `wa_.*` exclusion in the catch-all (WhatsApp offers: server only). Publish it before `WHATSAPP_LIVE` is switched on; until then those collections hold no client.
+**Published 2026-12-26 (16:02 IST), by the Firebase CLI as manaclgs@gmail.com (live compared with this file first: only this line differed; anonymous `wa_messages`, `wa_members`, `orders` → 403; not tried with real logins):** the `wa_.*` exclusion in the catch-all (WhatsApp offers: server only).
 
 **Published 2026-12-25 (evening IST), by the Firebase CLI as manaclgs@gmail.com (only this added to the block published at midday; compiled, released; anonymous `money_settings`, `money_details`, `money_accounts`, `orders` → 403; not tried with real logins or the emulator):** `money_settings` (the document `book`: read and written by the money admins, never deleted).
 

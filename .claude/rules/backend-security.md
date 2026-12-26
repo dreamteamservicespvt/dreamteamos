@@ -335,7 +335,7 @@ bundled into client JavaScript**.
 | `VITE_FIREBASE_VAPID_KEY` | `services/fcm.ts` | Web Push VAPID key for FCM `getToken`. **Not in local `.env`**; Vercel value [NOT CONFIRMED] |
 | `FIREBASE_SERVICE_ACCOUNT_KEY` | `api/*.ts` (server only) | JSON service account for firebase-admin (Vercel project env) |
 | `CRON_SECRET` (2026-10-15) | `api/devos.ts` GET and `api/money.ts` GET (server only; NOT `VITE_`-prefixed, never bundled) | OPTIONAL hardening of the two: unset → they are open but throttled (one run per slot / per day) and run by themselves on Vercel's crons. Vercel Cron sends it as `Authorization: Bearer`, another caller may use `x-cron-secret`. Not set as of 2026-12-22 |
-| `WHATSAPP_LIVE`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, optional `WHATSAPP_GRAPH_API_VERSION`, `WHATSAPP_DAILY_CAP` (200) | `api/whatsapp.ts` (server only) | WhatsApp offers. None is set as of 2026-12-26: the page shows samples and sends nothing |
+| `WHATSAPP_LIVE`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, optional `WHATSAPP_GRAPH_API_VERSION`, `WHATSAPP_DAILY_CAP` (200) | `api/whatsapp.ts` (server only) | WhatsApp offers. Set since 2026-12-26 except the app secret and the verify token (no webhook: `HANDOFF.md`). The key is the system user's of DTS's app "Dream Team Posting" |
 | `import.meta.env.DEV` | `onboardingGuest.ts`, `orderChatGuest.ts` | Enables in-browser fallbacks for `/api` flows during `vite dev` |
 | `__BUILD_ID__` (define, not env) | `services/appUpdate.ts` | Build identity compared with `/version.json` |
 

@@ -70,7 +70,7 @@ export default function WaComposer({ phone, mayType, templates, template, got, s
             <DropdownMenuRadioGroup value={template?.name ?? ""} onValueChange={onTemplate}>
               {templates.map((t) => (
                 <RadioItem key={t.name} value={t.name} data-test="wa-template-item" className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-[var(--wa-on)]">
-                  <span className="min-w-0 flex-1"><span className="block truncate text-[15px]">{waTemplateLabel(t.name)}</span><span className="block truncate text-[13px] text-[var(--wa-sub)]">{waPlain(t.body).replace(/\{\{1\}\}/g, "client").replace(/\{\{2\}\}/g, () => salesName || "you")}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[15px]">{waTemplateLabel(t.name)}</span><span className="block truncate text-[13px] text-[var(--wa-sub)]">{waPlain(t.body).replace(/\{\{1\}\}/g, "client").replace(/\{\{2\}\}/g, () => salesName || "you").replace(/\{\{3\}\}/g, "your number")}</span></span>
                   {t.name === template?.name && <Check className="h-5 w-5 shrink-0 text-[var(--wa-fresh)]" />}
                 </RadioItem>
               ))}
