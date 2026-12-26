@@ -168,8 +168,10 @@ export const waTemplateLabel = (name: string): string => {
 
 /** Meta refuses a value with a line break or a run of spaces, and an empty one. A name that carries a link, an address or a phone number is not a name: the company's message never says it. */
 const value = (s: string, or: string): string => {
-  const name = s.replace(/\s+/g, " ").trim().slice(0, 60).trim();
-  return !name || /https?:|www\.|\/\/|@|\w\.(?:com|in|net|org|co|me|io|link|ly|shop|app)\b/i.test(name) || /\d(?:[\s-]?\d){5}/.test(name) ? or : name;
+  // Look-alike letters are made plain, and a dot before a word gets its space ("Dr.Rao" → "Dr. Rao"), so nothing left can become a link, whatever its ending.
+  const name = s.normalize("NFKC").replace(/[\u{200B}\u{2060}\u{FEFF}\u{AD}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu, "").replace(/\u{3002}/gu, ".")
+    .replace(/\.(?=[\p{L}\p{N}\p{M}\p{Cf}]{2})/gu, ". ").replace(/\s+/g, " ").trim().slice(0, 60).trim();
+  return !name || /https?:|www\.|\/\/|@|\w\. ?(?:com|net|org|io|ly|me)\b/i.test(name) || /\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){5}/u.test(name) ? or : name;
 };
 
 /** {{1}} is the client, {{2}} the salesperson. */

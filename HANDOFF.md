@@ -43,6 +43,7 @@ Section 1 is built and tested with made-up data; see `.claude/rules/sales.md` §
 ## Remaining, in order (nothing before the owner says "Rebuild is off")
 1. Rebuild and School OS off the number (the number and the account themselves are NOT deleted). Tell the owner: from that minute their WhatsApp messages stop.
 2. A DTS app's own access key and app secret; set the `WHATSAPP_*` variables in Vercel (names: `backend-security.md` §21). The keys pasted in the chat should be changed.
+   Decide with the owner: any staff login can write `orders` (rules gap G2–G4), so a forged sale could reach any number, up to the daily limit. Closing it means `orders` written or approved by the server, or a limit per member.
 3. Publish the `wa_.*` rule (`docs/firestore-rules.md`, Firebase CLI as manaclgs@gmail.com).
 4. Logo on the number; the owner's three templates, named `dts_…`, sent to Meta for approval; body {{1}} = client, {{2}} = salesperson; quick reply "I'm interested".
 5. Sales admin → WhatsApp Offers: the three numbers (from memory, see the top), video links, messages.

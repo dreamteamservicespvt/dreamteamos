@@ -114,8 +114,10 @@ describe("templates", () => {
     expect(waValues("", "Pavani")[0]).toBe("Sir/Madam");
   });
   it("never says a link, an address or a phone number in place of a name", () => {
-    for (const bad of ["win at bit.ly/x", "https://x.example", "www.x", "call 98765 43210", "9876543210", "a@b"]) expect(waValues(bad, bad)).toEqual(["Sir/Madam", "our team"]);
-    for (const good of ["K.V.R. Silks", "Hotel 24 7", "7 Hills Studio", "Sri Sai Jewellers 916", "శ్రీ సాయి"]) expect(waValues(good, "")[0]).toBe(good);
+    for (const bad of ["win at bit.ly/x", "https://x.example", "www.x", "call 98765 43210", "9876543210", "a@b", "98.76.54.32.10", "(987) 654_3210", "\u{FF19}\u{FF18}\u{FF17}\u{FF16}\u{FF15}\u{FF14}", "bit\u{FF0E}ly/x", "bit.\u{200B}ly"]) expect(waValues(bad, bad)).toEqual(["Sir/Madam", "our team"]);
+    for (const good of ["K.V.R. Silks", "Hotel 24 7", "7 Hills Studio", "M/S Lakshmi Traders", "Dr. Rao Clinic", "Sri Sai Jewellers 916", "శ్రీ సాయి"]) expect(waValues(good, "")[0]).toBe(good);
+    // Any other ending: the space after the dot leaves nothing to tap.
+    for (const [raw, said] of [["Dr.Rao Clinic", "Dr. Rao Clinic"], ["K.V.R.Silks", "K.V.R. Silks"], ["win.xyz/a", "win. xyz/a"], ["x.top", "x. top"], ["win.x\u{200D}yz", "win. x\u{200D}yz"]]) expect(waValues(raw, "")[0]).toBe(said);
   });
   it("shows the words filled in, and a readable name", () => {
     for (const s of WA_SAMPLES) expect(fillWaBody(s.body, waValues("Shop", "Pavani"))).not.toContain("{{");
