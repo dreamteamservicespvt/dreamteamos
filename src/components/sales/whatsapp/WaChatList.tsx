@@ -1,0 +1,114 @@
+/** The left side of WhatsApp: title, search, filters, the chats. In "New offer" the same list is ticked. */
+import { ArrowLeft, ArrowRight, Check, Lock, Megaphone, MoreVertical, RefreshCw, Search, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { formatPhoneDisplay } from "@/utils/phone";
+import { waHasGot, waListTime, waPlain, type WaChat, type WaFilter } from "@/utils/waChats";
+import { WaAvatar, WaTicks, WA_ICON_BUTTON } from "./WaParts";
+
+/** Rows drawn at a time; the next ones come while scrolling. A book of 1,000 clients would freeze a phone otherwise. */
+const PAGE = 60;
+
+interface Props {
+  chats: WaChat[]; total: number; unread: number; replied: number; open: string | null; notice: { bad: boolean; title: string; text: string } | null;
+  filter: WaFilter; setFilter: (f: WaFilter) => void; search: string; setSearch: (s: string) => void;
+  selecting: boolean; picked: ReadonlySet<string>; template: string; busy: boolean;
+  onOpen: (phone: string) => void; onToggle: (phone: string) => void; onAll: () => void; allPicked: boolean; canPick: number;
+  onStart: () => void; onCancel: () => void; onReview: () => void; onRefresh: () => void;
+}
+
+export default function WaChatList(p: Props) {
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [p.filter, p.search]);
+  const now = Date.now();
+  const chips: [WaFilter, string, number][] = [["all", "All", 0], ["unread", "Unread", p.unread], ["replied", "Replied", p.replied]];
+  return (
+    <section aria-label="Chats" className="relative flex h-full min-h-0 flex-col bg-[var(--wa-panel)]">
+      {p.selecting ? (
+        <header className="flex h-16 shrink-0 items-center gap-3 px-3">
+          <button type="button" data-test="wa-cancel" aria-label="Close" disabled={p.busy} onClick={p.onCancel} className={WA_ICON_BUTTON}><X className="h-6 w-6" /></button>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-base font-medium">New offer</h1>
+            <p data-test="wa-picked" className="text-[13px] text-[var(--wa-sub)]">{p.picked.size ? `${p.picked.size} selected` : "Select clients"}</p>
+          </div>
+          {p.canPick > 0 && <button type="button" data-test="wa-all" disabled={p.busy} onClick={p.onAll} className="h-10 shrink-0 rounded-full px-3 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">{p.allPicked ? "Clear" : `Select all ${p.canPick}`}</button>}
+        </header>
+      ) : (
+        <header className="flex h-16 shrink-0 items-center gap-1 pl-5 pr-4">
+          <h1 className="min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight">WhatsApp</h1>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><button type="button" data-test="wa-menu" aria-label="Menu" className={WA_ICON_BUTTON}><MoreVertical className="h-6 w-6" /></button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="wa min-w-48 rounded-2xl border-[var(--wa-line)] bg-[var(--wa-pop)] p-2">
+              <DropdownMenuItem onSelect={p.onStart} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><Megaphone className="h-5 w-5" />New offer</DropdownMenuItem>
+              <DropdownMenuItem onSelect={p.onRefresh} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><RefreshCw className="h-5 w-5" />Refresh</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button type="button" data-test="wa-new" aria-label="New offer" title="New offer" onClick={p.onStart} className="ml-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--wa-green)] text-[var(--wa-on-green)]">
+            <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]"><path fill="currentColor" fillRule="evenodd" d="M4.5 4h15A2.5 2.5 0 0 1 22 6.5v11a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17.5V8L1.6 5.3C1 4.7 1.5 4 2.3 4zM12 8v3H9v2h3v3h2v-3h3v-2h-3V8z" /></svg>
+          </button>
+        </header>
+      )}
+
+      <div className="shrink-0 px-4">
+        <label className="flex h-10 items-center gap-3 rounded-full bg-[var(--wa-field)] px-4 text-[var(--wa-sub)] focus-within:ring-2 focus-within:ring-[var(--wa-green)]">
+          {p.search ? <button type="button" aria-label="Clear search" onClick={() => p.setSearch("")} className="-ml-1 flex h-7 w-7 shrink-0 items-center justify-center"><ArrowLeft className="h-5 w-5 text-[var(--wa-fresh)]" /></button> : <Search className="h-[18px] w-[18px] shrink-0" />}
+          <input data-test="wa-search" value={p.search} onChange={(e) => p.setSearch(e.target.value)} placeholder="Search name or number" aria-label="Search clients" className="h-full min-w-0 flex-1 bg-transparent text-base text-[var(--wa-text)] outline-none placeholder:text-[var(--wa-sub)] md:text-[15px]" />
+        </label>
+        <div role="group" aria-label="Filter chats" className="flex gap-2 py-2.5">
+          {chips.map(([key, label, count]) => (
+            <button key={key} type="button" data-test={`wa-filter-${key}`} aria-pressed={p.filter === key} onClick={() => p.setFilter(key)}
+              className={`h-8 rounded-full border px-3 text-sm font-medium ${p.filter === key ? "border-transparent bg-[var(--wa-chip)] text-[var(--wa-chip-text)]" : "border-[var(--wa-line)] text-[var(--wa-sub)] hover:bg-[var(--wa-hover)]"}`}>
+              {label}{count > 0 && <span className="ml-1 text-xs">{count}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div data-test="wa-list" className="wa-scroll min-h-0 flex-1 overflow-y-auto px-2.5 pb-3" onScroll={(e) => { const t = e.currentTarget; if (t.scrollHeight - t.scrollTop - t.clientHeight < 600 && shown < p.chats.length) setShown((n) => n + PAGE); }}>
+        {p.notice && (
+          <div data-test="wa-locked" className="mb-1 flex items-center gap-3.5 rounded-xl px-2.5 py-2.5">
+            <span className={`flex h-[49px] w-[49px] shrink-0 items-center justify-center rounded-full ${p.notice.bad ? "bg-[var(--wa-bad)] text-[var(--wa-panel)]" : "bg-[var(--wa-chip)] text-[var(--wa-chip-text)]"}`}><Lock className="h-5 w-5" /></span>
+            <div className="min-w-0"><p className="text-base">{p.notice.title}</p><p className="text-sm text-[var(--wa-sub)]">{p.notice.text}</p></div>
+          </div>
+        )}
+        {p.chats.length === 0 && (
+          <p className="px-6 py-14 text-center text-sm text-[var(--wa-sub)]">
+            {p.total === 0 ? "Clients you sell to will show here." : p.search ? "No chats found." : p.filter === "unread" ? "No unread chats." : "No replies yet."}
+          </p>
+        )}
+        <ul>
+          {p.chats.slice(0, shown).map((c) => {
+            const got = p.selecting && waHasGot(c, p.template);
+            const on = p.picked.has(c.phone);
+            const last = c.last;
+            return (
+              <li key={c.phone}>
+                <button type="button" data-test="wa-client" {...(p.selecting ? { role: "checkbox", "aria-checked": on } : { "aria-current": p.open === c.phone })} disabled={p.selecting && (got || p.busy)}
+                  onClick={() => (p.selecting ? p.onToggle(c.phone) : p.onOpen(c.phone))}
+                  className={`flex h-[72px] w-full items-center gap-3.5 rounded-xl px-2.5 text-left disabled:cursor-default ${got ? "opacity-60" : ""} ${!p.selecting && p.open === c.phone ? "bg-[var(--wa-on)]" : "enabled:hover:bg-[var(--wa-hover)]"}`}>
+                  {p.selecting && <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border-2 ${on ? "border-[var(--wa-green)] bg-[var(--wa-green)] text-[var(--wa-on-green)]" : "border-[var(--wa-sub)]"}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>}
+                  <WaAvatar phone={c.phone} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2">
+                      <span className="min-w-0 flex-1 truncate text-base">{c.name || "Client"}</span>
+                      {last && <span className={`shrink-0 text-xs ${c.unread ? "font-medium text-[var(--wa-fresh)]" : "text-[var(--wa-sub)]"}`}>{waListTime(last.atMs, now)}</span>}
+                    </span>
+                    <span className="mt-0.5 flex h-5 items-center gap-1 text-sm text-[var(--wa-sub)]">
+                      {last?.status && <WaTicks status={last.status} />}
+                      <span className="min-w-0 flex-1 truncate">{got ? "Already sent" : last?.status === "failed" ? "Not sent" : last ? waPlain(last.text) : formatPhoneDisplay(c.phone)}</span>
+                      {c.unread > 0 && <span data-test="wa-unread" className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--wa-green)] px-1.5 text-xs font-semibold text-[var(--wa-on-green)]">{c.unread}</span>}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {p.selecting && p.picked.size > 0 && (
+        <button type="button" data-test="wa-next" aria-label="See the message" onClick={p.onReview} className="absolute bottom-5 right-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--wa-green)] text-[var(--wa-on-green)] shadow-lg lg:hidden"><ArrowRight className="h-6 w-6" /></button>
+      )}
+    </section>
+  );
+}

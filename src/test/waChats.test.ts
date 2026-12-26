@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { buildWaChats, filterWaChats, waBold, waDay, waHasGot, waListTime, waPlain } from "@/utils/waChats";
+
+const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
+const sent = (phone: string, atMs: number, status: any = "read", template = "dts_a") => ({ phone, name: "Sale name", template, text: "Hi", status, error: null, atMs });
+const reply = (phone: string, atMs: number, id = `r${atMs}`) => ({ id, phone, name: "Reply name", text: "I'm interested", atMs });
+const A = "919876543210", B = "919000000001", C = "919000000002";
+const clients = [{ phone: A, name: "Asha Tiffins" }, { phone: B, name: "Bala Silvers" }, { phone: C, name: "Chitra" }];
+
+describe("the chat list", () => {
+  it("puts the newest message first and keeps the others in the book's order", () => {
+    const chats = buildWaChats({ clients, sent: [sent(C, at(26))], replies: [], seen: {} });
+    expect(chats.map((c) => c.phone)).toEqual([C, A, B]);
+    expect(chats[1].last).toBeNull();
+  });
+  it("joins both sides in order of time and counts only what she has not seen", () => {
+    const o = { clients, sent: [sent(A, at(25))], replies: [reply(A, at(26, 12)), reply(A, at(26, 9))] };
+    const [a] = buildWaChats({ ...o, seen: {} });
+    expect(a.messages.map((m) => m.out)).toEqual([true, false, false]);
+    expect(a.last?.atMs).toBe(at(26, 12));
+    expect([a.unread, a.replied, a.name]).toEqual([2, true, "Asha Tiffins"]);
+    expect(buildWaChats({ ...o, seen: { [A]: at(26, 10) } })[0].unread).toBe(1);
+  });
+  it("keeps an answer whose sale is no longer in the book", () => {
+    const chats = buildWaChats({ clients: [], sent: [], replies: [reply(A, at(26))], seen: {} });
+    expect(chats[0].name).toBe("Reply name");
+  });
+  it("filters and searches together", () => {
+    const chats = buildWaChats({ clients, sent: [], replies: [reply(A, at(26)), reply(B, at(25))], seen: { [B]: at(26) } });
+    expect(filterWaChats(chats, "unread", "").map((c) => c.phone)).toEqual([A]);
+    expect(filterWaChats(chats, "replied", "").map((c) => c.phone)).toEqual([A, B]);
+    expect(filterWaChats(chats, "replied", "silver").map((c) => c.phone)).toEqual([B]);
+    expect(filterWaChats(chats, "all", "90000 00002").map((c) => c.phone)).toEqual([C]);
+  });
+  it("lets a refused message be sent again, any other not", () => {
+    const [a] = buildWaChats({ clients, sent: [sent(A, at(26), "failed"), sent(A, at(26), "queued", "dts_b")], replies: [], seen: {} });
+    expect([waHasGot(a, "dts_a"), waHasGot(a, "dts_b"), waHasGot(a, "dts_c")]).toEqual([false, true, false]);
+  });
+});
+
+describe("words of the page", () => {
+  it("says the day as WhatsApp does", () => {
+    const now = at(26, 0);
+    expect([waDay(at(26, 0), now), waDay(at(25, 23), now), waDay(at(22), now), waDay(at(7), now)]).toEqual(["Today", "Yesterday", "Tuesday", "07/12/2026"]);
+    expect(waListTime(at(26, 14), at(26, 15))).toBe("2:00 pm");
+    expect(waListTime(at(25), now)).toBe("Yesterday");
+  });
+  it("makes *these words* bold and leaves a lone star alone", () => {
+    expect(waBold("Get *50% off* now")).toEqual([{ text: "Get ", bold: false }, { text: "50% off", bold: true }, { text: " now", bold: false }]);
+    expect(waPlain("Get *50% off*\n\nnow")).toBe("Get 50% off now");
+    expect(waBold("2 * 3 * 4")).toEqual([{ text: "2 * 3 * 4", bold: false }]);
+  });
+});

@@ -6,9 +6,11 @@ import type { WaRecipient, WaStatus, WaTemplate } from "@/utils/waOffers";
 export interface WaReply { id: string; phone: string; name: string; text: string; atMs: number }
 export interface WaOverview {
   live: boolean; connected: boolean; quality: string; sentToday: number; dailyCap: number; whatsapp: string; mediaUrl: string;
-  templates: WaTemplate[]; replies: WaReply[];
+  templates: WaTemplate[]; sent: WaSent[]; replies: WaReply[];
+  /** Client's number → when she last opened that chat. */
+  seen: Record<string, number>;
 }
-export interface WaSent { phone: string; name: string; template: string; status: WaStatus; error: string | null; atMs: number }
+export interface WaSent { phone: string; name: string; template: string; text: string; status: WaStatus; error: string | null; atMs: number }
 export interface WaResult { phone: string; status: WaStatus | "skipped"; error: string | null }
 export interface WaMember { uid: string; name: string; whatsapp: string; mediaUrl: string; templates: string[] }
 export interface WaTeam {
@@ -33,7 +35,7 @@ async function call<T>(action: string, body: object = {}): Promise<T> {
 }
 
 export const loadWaOverview = () => call<WaOverview>("overview");
-export const loadWaSent = (template: string) => call<{ sent: WaSent[] }>("sent", { template }).then((r) => r.sent);
+export const markWaSeen = (phone: string) => call<{ ok: true }>("seen", { phone });
 export const sendWaOffer = (template: string, clients: WaRecipient[]) => call<{ results: WaResult[] }>("send", { template, clients }).then((r) => r.results);
 export const loadWaTeam = () => call<WaTeam>("team");
 export const saveWaMember = (m: WaMember) => call<{ ok: true }>("save-member", { memberUid: m.uid, whatsapp: m.whatsapp, mediaUrl: m.mediaUrl, templates: m.templates });

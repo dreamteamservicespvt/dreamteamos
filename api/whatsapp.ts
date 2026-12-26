@@ -9,7 +9,7 @@
  * Nothing is sent, and no event is kept, unless `WHATSAPP_LIVE` is exactly "on". It is a server setting on purpose: no
  * button in the app can open it. The owner says when.
  *
- * The browser never touches `wa_messages`, `wa_replies` or `wa_members`: it asks here, so a member can only get her own.
+ * The browser never touches a `wa_…` record: it asks here, so a member can only get her own.
  * GET = Meta's webhook check · POST signed by Meta = events · POST with a staff token = the app.
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
@@ -17,7 +17,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import admin from "firebase-admin";
 import { istDayOf } from "../src/utils/lateWork.js";
 import {
-  isOurTemplate, isWaInterest, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waMessageId,
+  fillWaBody, isOurTemplate, isWaInterest, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waMessageId,
   waPhone, waStopReason, waTemplatePayload, waValues, WA_SAMPLES, type WaRecipient, type WaStatus, type WaTemplate,
 } from "../src/utils/waOffers.js";
 
@@ -88,7 +88,7 @@ const seeAccount = (): Promise<Account> => readAccount().catch((e) => {
 const dayRef = (db: Db) => db.collection("wa_days").doc(istDayOf(Date.now()));
 const sentToday = async (db: Db): Promise<number> => Number((await dayRef(db).get()).data()?.count ?? 0);
 
-const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.template, status: m.status, error: m.error ?? null, atMs: m.atMs });
+const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.template, text: String(m.text ?? ""), status: m.status, error: m.error ?? null, atMs: m.atMs });
 
 /** The templates a member may use: those the sales admin gave her; until then the samples. */
 function templatesFor(all: WaTemplate[], given: unknown): WaTemplate[] {
@@ -97,15 +97,30 @@ function templatesFor(all: WaTemplate[], given: unknown): WaTemplate[] {
   return mine.length ? mine : WA_SAMPLES;
 }
 
+/** What she sent with the messages she has now (at most 20, an `in` takes 30): a message taken away from her leaves the page, not the records. */
+async function sentBy(db: Db, uid: string, given: unknown) {
+  const names = (Array.isArray(given) ? given.map(String) : []).slice(0, 30);
+  return names.length ? list(await db.collection("wa_messages").where("ownerTemplate", "in", names.map((n) => `${uid}__${n}`)).get()).map(messageOut) : [];
+}
+
 async function overview(db: Db, me: Person) {
-  const [acc, own, replies, today] = await Promise.all([
-    seeAccount(), db.collection("wa_members").doc(me.uid).get(), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), sentToday(db),
+  const own = await db.collection("wa_members").doc(me.uid).get();
+  const [acc, sent, replies, seen, today] = await Promise.all([
+    seeAccount(), sentBy(db, me.uid, own.data()?.templates), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), db.collection("wa_seen").doc(me.uid).get(), sentToday(db),
   ]);
   return {
     live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: String(own.data()?.whatsapp ?? ""),
-    mediaUrl: String(own.data()?.mediaUrl ?? ""), templates: templatesFor(acc.templates, own.data()?.templates),
+    mediaUrl: String(own.data()?.mediaUrl ?? ""), templates: templatesFor(acc.templates, own.data()?.templates), sent, seen: seen.data() ?? {},
     replies: list(replies).map((r) => ({ id: r.id, phone: r.phone, name: r.name, text: r.text, atMs: r.atMs })).sort((a, b) => b.atMs - a.atMs).slice(0, 200),
   };
+}
+
+/** The chat was opened: its replies are no longer new, on every device of hers. */
+async function markSeen(db: Db, me: Person, body: any) {
+  const phone = waPhone(String(body.phone ?? ""));
+  if (!phone) throw new Refusal(400, "Wrong number");
+  await db.collection("wa_seen").doc(me.uid).set({ [phone]: Date.now() }, { merge: true });
+  return { ok: true };
 }
 
 /**
@@ -152,6 +167,7 @@ async function send(db: Db, me: Person, body: any) {
 
   const one = async (r: WaRecipient) => {
     const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
+    const values = waValues(r.name, me.name);
     const now = Date.now();
     const day = dayRef(db);
     // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal
@@ -163,13 +179,13 @@ async function send(db: Db, me: Person, body: any) {
       tx.set(day, { count: count + 1 });
       tx.set(ref, {
         ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__${template.name}`, template: template.name, phone: r.phone, name: r.name,
-        status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now),
+        text: fillWaBody(template.body, values), status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now),
       });
       return null;
     });
     if (refused) return results.push({ phone: r.phone, status: "skipped", error: refused });
     try {
-      const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, waValues(r.name, me.name), media));
+      const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, values, media));
       await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });
       results.push({ phone: r.phone, status: "sent", error: null });
     } catch (e) {
@@ -312,10 +328,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const me = await staff(db, req);
     if (me.role === "sales_member") {
       if (body.action === "overview") return res.status(200).json(await overview(db, me));
-      if (body.action === "sent") {
-        const rows = await db.collection("wa_messages").where("ownerTemplate", "==", `${me.uid}__${String(body.template ?? "")}`).get();
-        return res.status(200).json({ sent: list(rows).map(messageOut) });
-      }
+      if (body.action === "seen") return res.status(200).json(await markSeen(db, me, body));
       if (body.action === "send") return res.status(200).json(await send(db, me, body));
     }
     if (me.role === "sales_admin") {

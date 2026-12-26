@@ -40,7 +40,10 @@ WhatsApp (Kusuma, Sai Durga and Pavani each have a WhatsApp login, no SIM for no
 ## Done (2026-12-26)
 Section 1 is built and tested with made-up data; see `.claude/rules/sales.md` §9.28 and §25. No key is in Vercel, no rule published, nothing changed at Meta, no message sent.
 
-## Remaining, in order (nothing before the owner says "Rebuild is off")
+Later the same day: the page looks like WhatsApp Web (owner's wish). The owner also asked to take the send lock off, on the condition that neither side's data reaches the other. On the shared number that cannot be promised (see the facts above),
+so the lock stays until Rebuild is off the number or a second number is there.
+
+## Remaining, in order (nothing before the owner says "Rebuild is off", or gives a new number)
 1. Rebuild and School OS off the number (the number and the account themselves are NOT deleted). Tell the owner: from that minute their WhatsApp messages stop.
 2. A DTS app's own access key and app secret; set the `WHATSAPP_*` variables in Vercel (names: `backend-security.md` §21). The keys pasted in the chat should be changed.
    Decide with the owner: any staff login can write `orders` (rules gap G2–G4), so a forged sale could reach any number, up to the daily limit. Closing it means `orders` written or approved by the server, or a limit per member.

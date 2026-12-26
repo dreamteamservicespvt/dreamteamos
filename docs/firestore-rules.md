@@ -651,7 +651,7 @@ service cloud.firestore {
         'money_details', 'money_detail_photos', 'money_vault_keys', 'money_settings',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
       ]) && !collection.matches('devos_.*')
-        // WhatsApp offers (2026-12-26): wa_messages, wa_replies, wa_members. Clients' numbers and answers; only api/whatsapp reads or writes them.
+        // WhatsApp offers (2026-12-26): wa_messages, wa_replies, wa_members, wa_seen, wa_days. Clients' numbers and answers; only api/whatsapp reads or writes them.
         && !collection.matches('wa_.*');
     }
   }

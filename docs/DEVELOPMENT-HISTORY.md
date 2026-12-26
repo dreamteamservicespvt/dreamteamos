@@ -4,6 +4,15 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (later) — WhatsApp offers: the page looks like WhatsApp Web
+
+Owner, with a screenshot of WhatsApp Web: "I want the same WhatsApp interface, ditto."
+- The page is a chat list and a chat now (it was a form with a Replies tab). Colours measured from the owner's screenshot; the wallpaper is our own drawing in the same manner. Left out because they would do nothing here: calls, status, channels, media, free typing.
+- `overview` brings all of the member's own messages (with their words) and what was seen; new action `seen`; the action `sent` is gone. New `wa_seen/{uid}`, `wa_messages.text`.
+- The open chat is kept in the history state, so a phone's Back closes it and no client's number stands in the address.
+- Files: `WhatsAppOffers`, `components/sales/whatsapp/*`, `utils/waChats`, `services/whatsappOffers`, `api/whatsapp.ts`; `WaMessagePreview` removed. The lock is unchanged.
+- Tested: `waChats`, `waOffers`, `waOffersApi`; the real page with made-up data in Chromium (360 to 1440) and WebKit (360 / 390 / 430), light and dark. Not tested: a real login, a real phone, Meta.
+
 ## 2026-12-26 (afternoon) — WhatsApp offers for the sales team: built, sending locked
 
 Owner: an approved WhatsApp message for a festival or a new AI video goes from the company's number to the clients a salesperson already sold to; each salesperson has their own message, clients and answers; the client is brought to

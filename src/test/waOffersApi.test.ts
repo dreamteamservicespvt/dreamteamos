@@ -16,7 +16,7 @@ vi.mock("firebase-admin", () => {
     const r = mem.doc(null, path);
     const wrap = (d: any) => ({ id: d.id, exists: d.exists(), data: () => d.data(), ref: ref(path) });
     return {
-      get: async () => wrap(await mem.getDoc(r)), set: async (d: any) => mem.setDoc(r, d), update: async (d: any) => mem.updateDoc(r, d),
+      get: async () => wrap(await mem.getDoc(r)), set: async (d: any, o?: any) => mem.setDoc(r, d, o), update: async (d: any) => mem.updateDoc(r, d),
       create: async (d: any) => { if ((await mem.getDoc(r)).exists()) throw Object.assign(new Error("exists"), { code: 6 }); await mem.setDoc(r, d); },
     };
   };
@@ -169,6 +169,14 @@ describe("sending", () => {
   });
 });
 
+describe("the chat", () => {
+  it("shows her what the client was sent, word for word, and nobody else's", async () => {
+    await send("k", [A]);
+    expect((await hit({ as: "k", body: { action: "overview" } })).json.sent).toMatchObject([{ phone: A, template: "dts_fest_k", text: "Hi Shop, from Kusuma", status: "sent" }]);
+    expect((await hit({ as: "s", body: { action: "overview" } })).json.sent).toEqual([]);
+  });
+});
+
 describe("events", () => {
   beforeEach(async () => { await send("k", [A]); });
   const status = () => (__all("wa_messages")[0] as any).status;
@@ -199,6 +207,13 @@ describe("events", () => {
     expect(Object.keys(__all("notifications"))).toHaveLength(1);
     expect(posts()).toHaveLength(2);
     expect(posts()[1].body.interactive.action.parameters.url).toBe("https://wa.me/919111111111");
+  });
+  it("remembers which chat she opened, only for her", async () => {
+    expect((await hit({ as: "k", body: { action: "seen", phone: "12" } })).status).toBe(400);
+    await hit({ as: "k", body: { action: "seen", phone: A } });
+    await hit({ as: "k", body: { action: "seen", phone: B } });
+    expect(Object.keys((await hit({ as: "k", body: { action: "overview" } })).json.seen).sort()).toEqual([B, A].sort());
+    expect((await hit({ as: "s", body: { action: "overview" } })).json.seen).toEqual({});
   });
   it("stores nothing of the other products", async () => {
     const ts = String(Math.floor(Date.now() / 1000) + 5);

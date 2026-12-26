@@ -1,0 +1,71 @@
+/**
+ * The WhatsApp page as WhatsApp itself shows it (owner, 2026-12-26): one chat per client, the newest at the top.
+ *
+ * A chat is made of what we sent, what the client answered and when the salesperson last looked. Clients who never got a
+ * message are chats too, below the others, so the whole customer book is in one list. No React, no Firestore.
+ */
+import type { WaReply, WaSent } from "@/services/whatsappOffers";
+import { phoneMatchesQuery } from "./phone";
+import type { WaStatus } from "./waOffers";
+
+export interface WaBubbleData { id: string; out: boolean; text: string; atMs: number; template: string | null; status: WaStatus | null; error: string | null }
+export interface WaChat { phone: string; name: string; messages: WaBubbleData[]; last: WaBubbleData | null; unread: number; replied: boolean }
+export type WaFilter = "all" | "unread" | "replied";
+
+export function buildWaChats(o: { clients: { phone: string; name: string }[]; sent: WaSent[]; replies: WaReply[]; seen: Record<string, number> }): WaChat[] {
+  const chats = new Map<string, WaChat>();
+  const chat = (phone: string, name: string): WaChat => {
+    const c = chats.get(phone) ?? { phone, name, messages: [], last: null, unread: 0, replied: false };
+    chats.set(phone, c);
+    return c;
+  };
+  for (const c of o.clients) chat(c.phone, c.name);
+  for (const s of o.sent) {
+    chat(s.phone, s.name).messages.push({ id: `${s.template}__${s.phone}`, out: true, text: s.text, atMs: s.atMs, template: s.template, status: s.status, error: s.error });
+  }
+  for (const r of o.replies) {
+    const c = chat(r.phone, r.name);
+    c.messages.push({ id: r.id, out: false, text: r.text, atMs: r.atMs, template: null, status: null, error: null });
+    c.replied = true;
+    if (r.atMs > (o.seen[r.phone] ?? 0)) c.unread++;
+  }
+  const all = [...chats.values()];
+  for (const c of all) {
+    c.messages.sort((a, b) => a.atMs - b.atMs);
+    c.last = c.messages[c.messages.length - 1] ?? null;
+  }
+  // The sort is stable: clients without a message keep the customer book's order.
+  return all.sort((a, b) => (b.last?.atMs ?? 0) - (a.last?.atMs ?? 0));
+}
+
+export function filterWaChats(chats: WaChat[], filter: WaFilter, search: string): WaChat[] {
+  const q = search.trim().toLowerCase();
+  return chats.filter((c) => (filter === "all" || (filter === "unread" ? c.unread > 0 : c.replied)) && (!q || c.name.toLowerCase().includes(q) || phoneMatchesQuery(c.phone, q)));
+}
+
+/** True when this client has this message already. One that WhatsApp refused may be sent again. */
+export const waHasGot = (chat: WaChat, template: string): boolean => chat.messages.some((m) => m.out && m.template === template && m.status !== "failed");
+
+const dayStart = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0);
+const daysAgo = (ms: number, now: number): number => Math.round((dayStart(now) - dayStart(ms)) / 86_400_000);
+const fullDate = (ms: number): string => new Date(ms).toLocaleDateString("en-GB");
+
+export const waTime = (ms: number): string => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ").toLowerCase();
+
+/** "Today", "Yesterday", a weekday within the last week, else the date: the line between two days of a chat. */
+export function waDay(ms: number, now: number): string {
+  const ago = daysAgo(ms, now);
+  if (ago <= 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  return ago < 7 ? new Date(ms).toLocaleDateString("en-US", { weekday: "long" }) : fullDate(ms);
+}
+
+/** The time in the chat list: today's is a clock time. */
+export const waListTime = (ms: number, now: number): string => (daysAgo(ms, now) <= 0 ? waTime(ms) : waDay(ms, now));
+
+/** One line for the chat list: no stars, no line breaks. */
+export const waPlain = (text: string): string => waBold(text).map((p) => p.text).join("").replace(/\s+/g, " ").trim();
+
+/** WhatsApp's own *bold*: pieces of the text, each bold or not. */
+export const waBold = (text: string): { text: string; bold: boolean }[] =>
+  text.split(/(\*[^*\s](?:[^*\n]*[^*\s])?\*)/).filter(Boolean).map((p) => (/^\*[^*]+\*$/.test(p) ? { text: p.slice(1, -1), bold: true } : { text: p, bold: false }));

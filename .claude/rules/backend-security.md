@@ -90,7 +90,7 @@ keys are read here (env + `gemini_api_keys`, without `devos_health.deadKeys`) an
 the command in its head comment.
 
 ### `GET|POST /api/whatsapp` (`api/whatsapp.ts`, 2026-12-26, `maxDuration` 60)
-WhatsApp offers (`sales.md` §9.28). **POST with a staff ID token:** `sales_member` → `overview`, `sent` {template}, `send` {template, clients ≤ 40}; `sales_admin` → `team`, `save-member` (own team only); others 403.
+WhatsApp offers (`sales.md` §9.28). **POST with a staff ID token:** `sales_member` → `overview` (clients' messages, replies, what was seen), `seen` {phone}, `send` {template, clients ≤ 40}; `sales_admin` → `team`, `save-member` (own team only); others 403.
 **GET** = Meta's webhook check (`WHATSAPP_VERIFY_TOKEN`); **POST with `x-hub-signature-256`** = Meta's events (HMAC with `WHATSAPP_APP_SECRET`, else 401). While `WHATSAPP_LIVE` is not `on`: `send` answers 423 and events are dropped.
 An event is kept only when it is about our number AND a message we sent (the number is shared). Sending stops when the number's quality is not GREEN or at the day's limit; an answer of 5xx leaves the message "Sending" and never
 repeats it. The limit is counted in the transaction that claims a message (`wa_days`). Known gap: orders are written by browsers (G2–G4), so a staff member could forge a sale to reach a number; the limit bounds it. It only READS the account's settings. Tests: `waOffersApi`, `waOffers`. Parse after editing: `npx esbuild api/whatsapp.ts --bundle --platform=node --format=esm --external:firebase-admin --external:@vercel/node --log-level=error --outfile=/dev/null`.
