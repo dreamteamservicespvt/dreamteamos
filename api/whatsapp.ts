@@ -32,11 +32,18 @@ const TEXTS_A_DAY = 200;
 
 type Db = admin.firestore.Firestore;
 type Doc = Record<string, any> & { id: string };
-interface Person { uid: string; name: string; role: string }
+interface Person { uid: string; name: string; role: string; email: string }
 
 const env = (name: string): string => (process.env[name] ?? "").trim();
 const isLive = (): boolean => env("WHATSAPP_LIVE") === "on";
 const dailyCap = (): number => Math.max(0, Number(env("WHATSAPP_DAILY_CAP") || DAILY_CAP) || 0);
+/**
+ * The owner's own phones, to see a message as a client sees it (owner, 2026-12-26): `WHATSAPP_TEST_PHONES` = "login email:number", comma between two.
+ * Only that login gets the number, beside its sold clients; no sale is made up for it.
+ */
+const TEST_NAME = "Dream Team Test";
+const testPhones = (me: Person): string[] => env("WHATSAPP_TEST_PHONES").split(",").map((e) => e.split(":"))
+  .filter(([email]) => !!me.email && email.trim().toLowerCase() === me.email).map(([, phone]) => waPhone(phone ?? "")).filter((p): p is string => !!p);
 const list = (s: { docs: { id: string; data: () => unknown }[] }): Doc[] => s.docs.map((d) => ({ ...(d.data() as object), id: d.id }));
 
 function database(): Db {
@@ -126,7 +133,7 @@ async function overview(db: Db, me: Person) {
   ]);
   return {
     live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: mine.whatsapp,
-    mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {},
+    tests: testPhones(me).map((phone) => ({ phone, name: TEST_NAME })), mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {},
     replies: list(replies).map((r) => ({ id: r.id, phone: r.phone, name: r.name, text: r.text, atMs: r.atMs })).sort((a, b) => b.atMs - a.atMs).slice(0, 200),
   };
 }
@@ -143,9 +150,9 @@ async function markSeen(db: Db, me: Person, body: any) {
  * The member's own sold clients: number → the name on the sale. What the browser says is a wish, not a fact: neither a number nor a name is taken from it.
  * The orders themselves are written by the browser (a known gap of the Firestore rules, G2–G4); the daily limit and the claim bound what a forged one could do.
  */
-async function ownClients(db: Db, uid: string): Promise<Map<string, string>> {
-  const orders = list(await db.collection("orders").where("soldBy", "==", uid).select("clientPhone", "clientPhoneId", "clientName", "businessName", "status", "deleted").get());
-  const book = new Map<string, string>();
+async function ownClients(db: Db, me: Person): Promise<Map<string, string>> {
+  const orders = list(await db.collection("orders").where("soldBy", "==", me.uid).select("clientPhone", "clientPhoneId", "clientName", "businessName", "status", "deleted").get());
+  const book = new Map<string, string>(testPhones(me).map((phone) => [phone, TEST_NAME]));
   for (const o of orders) {
     if (o.deleted || o.status === "deleted" || o.status === "cancelled") continue;
     const phone = waPhone(o.clientPhoneId || o.clientPhone);
@@ -161,7 +168,7 @@ async function send(db: Db, me: Person, body: any) {
   if (picked.length > MAX_PER_CALL) throw new Refusal(400, `Send at most ${MAX_PER_CALL} at a time.`);
   if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
 
-  const [acc, clients, today] = await Promise.all([readAccount(), ownClients(db, me.uid), sentToday(db)]);
+  const [acc, clients, today] = await Promise.all([readAccount(), ownClients(db, me), sentToday(db)]);
   const own = await kit(db, me.uid, acc.templates);
   const template = templatesFor(acc.templates, own.names).find((t) => t.name === body.template && !t.sample);
   if (!template || !isOurTemplate(template.name)) throw new Refusal(400, "This message is not ready to be sent.");
@@ -222,7 +229,7 @@ async function typed(db: Db, me: Person, body: any) {
   if (!phone || !text || !/^[\w-]{8,40}$/.test(key)) throw new Refusal(400, "Nothing to send.");
   if (text.length > WA_TEXT_MAX) throw new Refusal(400, `Write at most ${WA_TEXT_MAX} letters.`);
   if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
-  const [acc, clients, replies] = await Promise.all([readAccount(), ownClients(db, me.uid), db.collection("wa_replies").where("ownerUid", "==", me.uid).get()]);
+  const [acc, clients, replies] = await Promise.all([readAccount(), ownClients(db, me), db.collection("wa_replies").where("ownerUid", "==", me.uid).get()]);
   if (!clients.has(phone)) throw new Refusal(403, "Not your client");
   const answers = list(replies).filter((r) => r.phone === phone);
   const last = answers.sort((a, b) => b.atMs - a.atMs)[0];
@@ -342,14 +349,14 @@ async function rawBody(req: VercelRequest): Promise<Buffer> {
 
 async function staff(db: Db, req: VercelRequest): Promise<Person> {
   const token = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""))?.[1];
-  let uid = "";
+  let uid = "", email = "";
   try {
-    uid = token ? (await admin.auth().verifyIdToken(token)).uid : "";
+    if (token) ({ uid, email = "" } = await admin.auth().verifyIdToken(token));
   } catch { /* refused below */ }
   if (!uid) throw new Refusal(401, "Sign in required");
   const user = (await db.collection("users").doc(uid).get()).data();
   if (!user || user.isActive === false) throw new Refusal(403, "Not allowed");
-  return { uid, name: String(user.name ?? ""), role: String(user.role ?? "") };
+  return { uid, name: String(user.name ?? ""), role: String(user.role ?? ""), email: email.toLowerCase() };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

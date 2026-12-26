@@ -7,6 +7,8 @@ export interface WaReply { id: string; phone: string; name: string; text: string
 export interface WaOverview {
   live: boolean; connected: boolean; quality: string; sentToday: number; dailyCap: number; whatsapp: string; mediaUrl: string;
   templates: WaTemplate[]; sent: WaSent[]; replies: WaReply[];
+  /** The owner's own phones, for this login only: they stand beside the clients. */
+  tests?: { phone: string; name: string }[];
   /** Client's number → when she last opened that chat. */
   seen: Record<string, number>;
 }

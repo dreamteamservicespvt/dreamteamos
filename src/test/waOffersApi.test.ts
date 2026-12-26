@@ -36,7 +36,7 @@ vi.mock("firebase-admin", () => {
   };
   return { default: {
     apps: [{}], initializeApp: () => undefined, credential: { cert: () => ({}) }, firestore: Object.assign(() => db, { FieldValue: { serverTimestamp: () => 0 } }),
-    auth: () => ({ verifyIdToken: async (t: string) => { if (!t.startsWith("t-")) throw new Error("bad"); return { uid: t.slice(2) }; } }),
+    auth: () => ({ verifyIdToken: async (t: string) => { if (!t.startsWith("t-")) throw new Error("bad"); return { uid: t.slice(2), email: `${t.slice(2)}@Dts.test` }; } }),
   } };
 });
 
@@ -132,6 +132,17 @@ describe("who may do what", () => {
     __seed("wa_members/s", { whatsapp: "", templates: ["dts_fest_k"], mediaUrl: "" });
     expect((await send("s", [B])).status).toBe(400);
     expect(posts()).toEqual([]);
+  });
+  it("a test phone belongs to one login only, needs no sale, and is written like any message", async () => {
+    const T = "919222222222";
+    vi.stubEnv("WHATSAPP_TEST_PHONES", "k@dts.test:92222 22222, x@dts.test:93333 33333");
+    __seed("wa_members/s", { whatsapp: "919000000009", templates: ["dts_fest_k"], mediaUrl: "" });
+    expect((await hit({ as: "s", body: { action: "overview" } })).json.tests).toEqual([]);
+    expect((await send("s", [T])).json.results).toEqual([{ phone: T, status: "skipped", error: "Not your client" }]);
+    expect((await hit({ as: "k", body: { action: "overview" } })).json.tests).toEqual([{ phone: T, name: "Dream Team Test" }]);
+    expect((await send("k", [T, "919333333333"])).json.results).toEqual(expect.arrayContaining([
+      { phone: T, status: "sent", error: null }, { phone: "919333333333", status: "skipped", error: "Not your client" }]));
+    expect(__read(`wa_messages/dts_fest_k__${T}`)).toMatchObject({ ownerUid: "k", status: "sent" });
   });
   it("sends nothing for a member with no number at all", async () => {
     expect((await send("s", [B])).status).toBe(400);

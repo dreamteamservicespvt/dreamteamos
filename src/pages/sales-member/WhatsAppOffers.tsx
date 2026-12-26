@@ -72,10 +72,10 @@ export default function WhatsAppOffers() {
 
   const clients = useMemo(() => {
     const seen = new Set<string>();
-    return buildSalesClients({ orders, clients: [] })
-      .map((c) => ({ phone: waPhone(c.phone) ?? waPhone(c.phoneId) ?? "", name: c.name }))
+    return [...(info?.tests ?? []), ...buildSalesClients({ orders, clients: [] })
+      .map((c) => ({ phone: waPhone(c.phone) ?? waPhone(c.phoneId) ?? "", name: c.name }))]
       .filter((c) => c.phone && !seen.has(c.phone) && !!seen.add(c.phone));
-  }, [orders]);
+  }, [orders, info?.tests]);
   const own = useMemo(() => new Set(clients.map((c) => c.phone)), [clients]);
   const chats = useMemo(() => buildWaChats({ clients, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, info]);
   const visible = useMemo(() => {
