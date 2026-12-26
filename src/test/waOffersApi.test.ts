@@ -113,7 +113,22 @@ describe("who may do what", () => {
   });
   it("shows a member only her own approved messages, never another product's", async () => {
     expect((await hit({ as: "k", body: { action: "overview" } })).json.templates.map((t: any) => t.name)).toEqual(["dts_fest_k"]);
+    __seed("wa_members/s", { whatsapp: "", templates: [], mediaUrl: "" });
     expect((await hit({ as: "s", body: { action: "overview" } })).json.templates.every((t: any) => t.sample)).toBe(true);
+    expect(posts()).toEqual([]);
+  });
+  it("lets a member start before the admin chose: her profile's number, our approved messages", async () => {
+    __seed("users/s", { role: "sales_member", name: "Sai Durga", createdBy: "admin", businessWhatsapp: "+91 90000 00009" });
+    const seen = (await hit({ as: "s", body: { action: "overview" } })).json;
+    expect(seen.whatsapp).toBe("919000000009");
+    expect(seen.templates.map((t: any) => t.name)).toEqual(["dts_fest_k"]);
+    const team = (await hit({ as: "admin", body: { action: "team" } })).json.members.find((m: any) => m.uid === "s");
+    expect(team).toMatchObject({ whatsapp: "919000000009", templates: expect.arrayContaining(["dts_fest_k"]) });
+    expect((await send("s", [B])).json.results).toEqual([{ phone: B, status: "sent", error: null }]);
+    expect(posts()).toHaveLength(1);
+  });
+  it("sends nothing for a member with no number at all", async () => {
+    expect((await send("s", [B])).status).toBe(400);
     expect(posts()).toEqual([]);
   });
   it("lets an admin set only her own team, with a right number", async () => {

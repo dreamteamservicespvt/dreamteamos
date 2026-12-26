@@ -92,27 +92,41 @@ const sentToday = async (db: Db): Promise<number> => Number((await dayRef(db).ge
 
 const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.template, text: String(m.text ?? ""), status: m.status, error: m.error ?? null, atMs: m.atMs });
 
-/** The templates a member may use: those the sales admin gave her; until then the samples. */
-function templatesFor(all: WaTemplate[], given: unknown): WaTemplate[] {
-  const names = new Set(Array.isArray(given) ? given.map(String) : []);
-  const mine = all.filter((t) => names.has(t.name) && t.status === "APPROVED");
+/**
+ * What a member sends with. The sales admin's choice wins. Where the admin has chosen nothing yet she can start at once (owner, 2026-12-26: "my team
+ * starts at 5"): the WhatsApp number of her own profile, and every message that needs no video link of its own.
+ */
+interface Kit { whatsapp: string; mediaUrl: string; names: string[] }
+function kitOf(own: admin.firestore.DocumentData | undefined, user: admin.firestore.DocumentData | undefined, all: WaTemplate[]): Kit {
+  const names = Array.isArray(own?.templates) ? own.templates.map(String) : all.filter((t) => t.header !== "VIDEO" && t.header !== "IMAGE").map((t) => t.name);
+  return { whatsapp: String(own?.whatsapp || waPhone(String(user?.businessWhatsapp ?? "")) || ""), mediaUrl: String(own?.mediaUrl ?? ""), names };
+}
+async function kit(db: Db, uid: string, all: WaTemplate[]): Promise<Kit> {
+  const [own, user] = await db.getAll(db.collection("wa_members").doc(uid), db.collection("users").doc(uid));
+  return kitOf(own.data(), user.data(), all);
+}
+
+/** The approved ones of her messages; none = the samples. */
+function templatesFor(all: WaTemplate[], names: string[]): WaTemplate[] {
+  const mine = all.filter((t) => names.includes(t.name) && t.status === "APPROVED");
   return mine.length ? mine : WA_SAMPLES;
 }
 
 /** What she sent with the messages she has now (at most 20, an `in` takes 30): a message taken away from her leaves the page, not the records. */
-async function sentBy(db: Db, uid: string, given: unknown) {
-  const names = ["", ...(Array.isArray(given) ? given.map(String) : []).slice(0, 29)]; // "" = her own typed words
+async function sentBy(db: Db, uid: string, given: string[]) {
+  const names = ["", ...given.slice(0, 29)]; // "" = her own typed words
   return list(await db.collection("wa_messages").where("ownerTemplate", "in", names.map((n) => `${uid}__${n}`)).get()).map(messageOut);
 }
 
 async function overview(db: Db, me: Person) {
-  const own = await db.collection("wa_members").doc(me.uid).get();
-  const [acc, sent, replies, seen, today] = await Promise.all([
-    seeAccount(), sentBy(db, me.uid, own.data()?.templates), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), db.collection("wa_seen").doc(me.uid).get(), sentToday(db),
+  const acc = await seeAccount();
+  const mine = await kit(db, me.uid, acc.templates);
+  const [sent, replies, seen, today] = await Promise.all([
+    sentBy(db, me.uid, mine.names), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), db.collection("wa_seen").doc(me.uid).get(), sentToday(db),
   ]);
   return {
-    live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: String(own.data()?.whatsapp ?? ""),
-    mediaUrl: String(own.data()?.mediaUrl ?? ""), templates: templatesFor(acc.templates, own.data()?.templates), sent, seen: seen.data() ?? {},
+    live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: mine.whatsapp,
+    mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {},
     replies: list(replies).map((r) => ({ id: r.id, phone: r.phone, name: r.name, text: r.text, atMs: r.atMs })).sort((a, b) => b.atMs - a.atMs).slice(0, 200),
   };
 }
@@ -147,12 +161,12 @@ async function send(db: Db, me: Person, body: any) {
   if (picked.length > MAX_PER_CALL) throw new Refusal(400, `Send at most ${MAX_PER_CALL} at a time.`);
   if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
 
-  const [acc, ownSnap, clients, today] = await Promise.all([readAccount(), db.collection("wa_members").doc(me.uid).get(), ownClients(db, me.uid), sentToday(db)]);
-  const own = ownSnap.data() ?? {};
-  const template = templatesFor(acc.templates, own.templates).find((t) => t.name === body.template && !t.sample);
+  const [acc, clients, today] = await Promise.all([readAccount(), ownClients(db, me.uid), sentToday(db)]);
+  const own = await kit(db, me.uid, acc.templates);
+  const template = templatesFor(acc.templates, own.names).find((t) => t.name === body.template && !t.sample);
   if (!template || !isOurTemplate(template.name)) throw new Refusal(400, "This message is not ready to be sent.");
-  if (!waChatLink(own.whatsapp)) throw new Refusal(400, "Your WhatsApp number is not set. Ask your sales admin.");
-  const media = /^https:\/\//.test(String(own.mediaUrl ?? "")) ? String(own.mediaUrl) : null;
+  if (!waChatLink(own.whatsapp)) throw new Refusal(400, "Your WhatsApp number is not set. Add it in My Profile.");
+  const media = /^https:\/\//.test(own.mediaUrl) ? own.mediaUrl : null;
   if ((template.header === "VIDEO" || template.header === "IMAGE") && !media) throw new Refusal(400, "The video for this message is not set. Ask your sales admin.");
   const stop = waStopReason({ quality: acc.quality, sentToday: today, dailyCap: dailyCap() });
   if (stop) throw new Refusal(409, stop);
@@ -169,7 +183,7 @@ async function send(db: Db, me: Person, body: any) {
 
   const one = async (r: WaRecipient) => {
     const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
-    const values = waValues(r.name, me.name, String(own.whatsapp));
+    const values = waValues(r.name, me.name, own.whatsapp);
     const now = Date.now();
     const day = dayRef(db);
     // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal
@@ -248,10 +262,10 @@ async function teamSettings(db: Db, me: Person) {
   return {
     live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: await sentToday(db), dailyCap: dailyCap(),
     templates: acc.templates.map((t) => ({ name: t.name, status: t.status })),
-    members: people.map((p, i) => ({
-      uid: p.id, name: String(p.name ?? ""), whatsapp: String(own[i].data()?.whatsapp ?? ""), mediaUrl: String(own[i].data()?.mediaUrl ?? ""),
-      templates: (own[i].data()?.templates ?? []) as string[],
-    })).sort((a, b) => a.name.localeCompare(b.name)),
+    members: people.map((p, i) => {
+      const { names, ...k } = kitOf(own[i].data(), p, acc.templates);
+      return { uid: p.id, name: String(p.name ?? ""), ...k, templates: names };
+    }).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 
@@ -307,7 +321,7 @@ async function takeEvents(db: Db, body: unknown): Promise<void> {
     });
     if (!isWaInterest(e.text)) continue;
     const [own, user] = await Promise.all([db.collection("wa_members").doc(owner).get(), db.collection("users").doc(owner).get()]);
-    const link = waChatLink(own.data()?.whatsapp);
+    const link = waChatLink(kitOf(own.data(), user.data(), []).whatsapp);
     if (link) await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waChatInvite(e.from, String(user.data()?.name ?? ""), link)).catch((err) => console.warn("[whatsapp] chat invite failed:", err instanceof Error ? err.message : err));
   }
 }
