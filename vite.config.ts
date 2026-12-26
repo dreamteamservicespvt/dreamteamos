@@ -44,6 +44,42 @@ function moneyAddress(): Plugin {
   };
 }
 
+/**
+ * `npm run dev` has no /api, so the WhatsApp page said "Something went wrong" on the owner's laptop (2026-12-26). Here its two READING
+ * questions go to the live server with the login of the person who asks. Nothing that sends or saves leaves this computer.
+ */
+function whatsappWhileDeveloping(): Plugin {
+  return {
+    name: "dts-whatsapp-dev",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use("/api/whatsapp", async (req, res) => {
+        const answer = (status: number, body: unknown) => {
+          res.statusCode = status;
+          res.setHeader("Content-Type", "application/json");
+          res.end(JSON.stringify(body));
+        };
+        try {
+          let raw = "";
+          for await (const part of req) raw += part;
+          const { action } = JSON.parse(raw || "{}");
+          if (action === "seen") return answer(200, { ok: true });
+          if (action !== "overview" && action !== "team") return answer(423, { error: "This is the copy on this laptop: nothing is sent or saved here." });
+          const live = await fetch("https://dreamteamos.vercel.app/api/whatsapp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: String(req.headers.authorization ?? "") },
+            body: JSON.stringify({ action }),
+            signal: AbortSignal.timeout(20_000),
+          });
+          answer(live.status, await live.json());
+        } catch {
+          answer(502, { error: "The live server did not answer. Please try again." });
+        }
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   envPrefix: ['VITE_', 'API_KEY_', 'GEMINI_'],
@@ -57,7 +93,7 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), buildVersionFile(), moneyAddress()].filter(Boolean),
+  plugins: [react(), buildVersionFile(), moneyAddress(), whatsappWhileDeveloping()].filter(Boolean),
   build: {
     /**
      * Split the big third-party libraries out of the app's own code.

@@ -11,6 +11,7 @@ Owner, with a screenshot of WhatsApp Web: "I want the same WhatsApp interface, d
 - `overview` brings all of the member's own messages (with their words) and what was seen; new action `seen`; the action `sent` is gone. New `wa_seen/{uid}`, `wa_messages.text`.
 - The open chat is kept in the history state, so a phone's Back closes it and no client's number stands in the address.
 - Files: `WhatsAppOffers`, `components/sales/whatsapp/*`, `utils/waChats`, `services/whatsappOffers`, `api/whatsapp.ts`; `WaMessagePreview` removed. The lock is unchanged.
+- `npm run dev`: the page said "Something went wrong" (no `/api` there); `vite.config.ts` now asks the live server for the reading part and refuses to send or save.
 - Tested: `waChats`, `waOffers`, `waOffersApi`; the real page with made-up data in Chromium (360 to 1440) and WebKit (360 / 390 / 430), light and dark. Not tested: a real login, a real phone, Meta.
 
 ## 2026-12-26 (afternoon) — WhatsApp offers for the sales team: built, sending locked
