@@ -5,8 +5,9 @@ paths:
   - "src/components/sales/**"
   - "src/pages/shared/{Clients,FeedbackUpsell,Leaderboard}.tsx"
   - "src/pages/*/Training*.tsx"
-  - "src/services/{numberLock,scheduleRelease,duplicateLeads,teamLeads,clients,saleFeedback,upsell,reviews,sales}.ts"
-  - "src/utils/{bulkDiscount,saleDiscount,salePayments,saleDecision,saleStatus,salesMessage,salesClients,salesScriptDocx,serviceCatalog,upsellLadder,clientValue,leadActivity,pricing,phone,promiseSla,saleIdentity,saleEdit}.ts"
+  - "src/services/{numberLock,scheduleRelease,duplicateLeads,teamLeads,clients,saleFeedback,upsell,reviews,sales,whatsappOffers}.ts"
+  - "api/whatsapp.ts"
+  - "src/utils/{bulkDiscount,saleDiscount,salePayments,saleDecision,saleStatus,salesMessage,salesClients,salesScriptDocx,serviceCatalog,upsellLadder,clientValue,leadActivity,pricing,phone,promiseSla,saleIdentity,saleEdit,waOffers}.ts"
   - "src/store/{salesLeadsStore,salesOrdersStore}.ts"
   - "src/hooks/{useMyLeads,useMyOrders}.ts"
 ---
@@ -163,6 +164,17 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 `pages/sales-member/SalesScripts.tsx` (≈2.2k lines, .docx export, active festival from
 `settings/salesConfig`). Collection `training_modules`.
 
+**9.28 WhatsApp offers** 🟡 (owner, 2026-12-26; built, sending LOCKED). `pages/sales-member/WhatsAppOffers.tsx` (`/sales/whatsapp`: choose a message, see it as the
+client will, pick clients, Send; Replies tab), `pages/sales-admin/WhatsAppSettings.tsx` (`/sales-admin/whatsapp`: each member's WhatsApp number, video link, messages),
+`components/sales/WaMessagePreview`, `services/whatsappOffers`, `utils/waOffers` (rules), server `api/whatsapp` (`backend-security.md` §12). Collections `wa_members`, `wa_messages`, `wa_replies` (`data-model.md`).
+- **Whose clients:** the list is the member's own sold clients (`buildSalesClients` over their orders); the server reads the orders again and skips everybody else's.
+- **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
+- **The lock:** nothing is sent and no event is kept unless the server variable `WHATSAPP_LIVE` is exactly `on`. Until then the page is "Practice mode" with sample messages. No button in the app opens it.
+- **"I'm interested":** the client gets a button that opens the salesperson's own WhatsApp (message or WhatsApp call); no phone-call button anywhere (the salespeople have no SIM).
+- **The number is shared** with Rebuild (live client) and School OS until the owner removes them: never change a setting of the number or the account, never connect our webhook or send before the owner says so.
+  Meta tells every app joined to the account about replies, so while it is shared our clients' answers could reach the other product.
+- **Our templates** are named `dts_…`; every other name on the account belongs to another product and is never shown or sent.
+
 ## 24. BUSINESS RULES (IMPLEMENTED; verified in code)
 
 - **Numbers:** a claim reserves for 24h; takeover is allowed after that and freezes the old lead;
@@ -204,6 +216,9 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 ## 25. CURRENT IMPLEMENTATION STATUS
 
 **PARTIALLY IMPLEMENTED 🟡:**
+- WhatsApp offers (2026-12-26): never sent a real message. Before live, in this order: Rebuild and School OS off the number; an access key and app secret of a DTS app in Vercel (the key the owner gave belongs to
+  Rebuild's app); the `wa_` rule published; the logo; real `dts_` templates approved by Meta; the three WhatsApp numbers entered by the sales admin; our webhook connected; `WHATSAPP_LIVE=on`; one message to the owner's
+  own phone; then small groups. To be discussed after that: a "Stop offers" button. Then section 2: a photo of the enquiry book → numbers → leads that did not buy.
 - My Leads speed (2026-10-19): the member's whole lead history still loads (one session listener, ~2,000 docs for a
   long-serving member; the persistent cache makes later opens fast). Duplicates added by an admin during the session
   show from the next session or Recheck. The resolver still freezes the lead of a member who ADDED the number

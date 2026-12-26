@@ -59,6 +59,7 @@ const SalesScripts = lazy(() => import("@/pages/sales-member/SalesScripts"));
 const MyReviews = lazy(() => import("@/pages/sales-member/MyReviews"));
 const SalesClientChats = lazy(() => import("@/pages/sales-member/ClientChats"));
 const SalesMyClients = lazy(() => import("@/pages/sales-member/MyClients"));
+const WhatsAppOffers = lazy(() => import("@/pages/sales-member/WhatsAppOffers"));
 const SalesMemberActivityHistory = lazy(() => import("@/pages/sales-member/ActivityHistory"));
 const SalesMemberSettlements = lazy(() => import("@/pages/sales-member/Settlements"));
 const SalesAdminDashboard = lazy(() => import("@/pages/sales-admin/Dashboard"));
@@ -66,6 +67,7 @@ const SalesAdminMyTeam = lazy(() => import("@/pages/sales-admin/MyTeam"));
 const LeadsManagement = lazy(() => import("@/pages/sales-admin/LeadsManagement"));
 const SalesApprovals = lazy(() => import("@/pages/sales-admin/SalesApprovals"));
 const ClientLookup = lazy(() => import("@/pages/sales-admin/ClientLookup"));
+const WhatsAppSettings = lazy(() => import("@/pages/sales-admin/WhatsAppSettings"));
 const Settlements = lazy(() => import("@/pages/sales-admin/Settlements"));
 const MemberSalesHistory = lazy(() => import("@/pages/sales-admin/MemberSalesHistory"));
 const MemberLeadsDetail = lazy(() => import("@/pages/sales-admin/MemberLeadsDetail"));
@@ -342,6 +344,7 @@ const App = () => (
             <Route path="/sales-admin/schedule-numbers" element={<ScheduleNumbers />} />
             <Route path="/sales-admin/approvals" element={<SalesApprovals />} />
             <Route path="/sales-admin/client-lookup" element={<ClientLookup />} />
+            <Route path="/sales-admin/whatsapp" element={<WhatsAppSettings />} />
             <Route path="/sales-admin/settlements" element={<Settlements />} />
             <Route path="/sales-admin/payroll" element={<SalesPayroll />} />
             <Route path="/sales-admin/pay-salary" element={<PaySalary />} />
@@ -402,6 +405,7 @@ const App = () => (
             {/* Their own customers — built from their SALES, not from what has shipped, so a
                 client bought this morning is callable this morning. See pages/sales-member/MyClients. */}
             <Route path="/sales/clients" element={<SalesMyClients />} />
+            <Route path="/sales/whatsapp" element={<WhatsAppOffers />} />
             <Route path="/sales/reviews" element={<MyReviews />} />
             <Route path="/sales/performance" element={<MyPerformance />} />
             <Route path="/sales/training" element={<SalesMemberTraining />} />

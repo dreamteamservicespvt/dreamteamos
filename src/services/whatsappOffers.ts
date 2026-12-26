@@ -1,0 +1,39 @@
+/** The app's side of `api/whatsapp`. The browser reads no WhatsApp record by itself: the server gives a member only their own. */
+import { auth } from "@/services/firebase";
+import { isNative } from "@/utils/platform";
+import type { WaRecipient, WaStatus, WaTemplate } from "@/utils/waOffers";
+
+export interface WaReply { id: string; phone: string; name: string; text: string; atMs: number }
+export interface WaOverview {
+  live: boolean; connected: boolean; quality: string; sentToday: number; dailyCap: number; whatsapp: string; mediaUrl: string;
+  templates: WaTemplate[]; replies: WaReply[];
+}
+export interface WaSent { phone: string; name: string; template: string; status: WaStatus; error: string | null; atMs: number }
+export interface WaResult { phone: string; status: WaStatus | "skipped"; error: string | null }
+export interface WaMember { uid: string; name: string; whatsapp: string; mediaUrl: string; templates: string[] }
+export interface WaTeam {
+  live: boolean; connected: boolean; quality: string; sentToday: number; dailyCap: number;
+  templates: { name: string; status: string }[]; members: WaMember[];
+}
+
+async function call<T>(action: string, body: object = {}): Promise<T> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Please sign in again.");
+  let res: Response;
+  try {
+    res = await fetch(`${isNative() ? "https://dreamteamos.vercel.app" : ""}/api/whatsapp`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...body, action }),
+    });
+  } catch {
+    throw new Error("No connection. Please try again.");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) throw new Error(data?.error || "Something went wrong. Please try again.");
+  return data as T;
+}
+
+export const loadWaOverview = () => call<WaOverview>("overview");
+export const loadWaSent = (template: string) => call<{ sent: WaSent[] }>("sent", { template }).then((r) => r.sent);
+export const sendWaOffer = (template: string, clients: WaRecipient[]) => call<{ results: WaResult[] }>("send", { template, clients }).then((r) => r.results);
+export const loadWaTeam = () => call<WaTeam>("team");
+export const saveWaMember = (m: WaMember) => call<{ ok: true }>("save-member", { memberUid: m.uid, whatsapp: m.whatsapp, mediaUrl: m.mediaUrl, templates: m.templates });

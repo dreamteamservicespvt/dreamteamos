@@ -31,8 +31,8 @@ cache recovery. `pages/auth/Login.tsx`, `hooks/useAuth.ts`, `store/authStore.ts`
 
 ## 12. BACKEND & API ARCHITECTURE
 
-The backend is Firestore (accessed directly from the client) plus **seven Vercel serverless
-functions** in `api/` (`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`). Each initialises `firebase-admin` from `FIREBASE_SERVICE_ACCOUNT_KEY` and
+The backend is Firestore (accessed directly from the client) plus **ten Vercel serverless
+functions** in `api/` (`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`, `gone`, `late-work`, `whatsapp`). Each initialises `firebase-admin` from `FIREBASE_SERVICE_ACCOUNT_KEY` and
 accepts `POST` only (`OPTIONS` → 204) — except `devos`, `money` and `late-work` (GET only, a cron) (GET = their crons, POST = actions with an ID token). There is no Express
 server, no middleware stack; the background jobs are the Development OS tick (2026-10-18) and the money book's two daily notices (2026-12-22), both
 below. (The SMM server checker `api/smm-monitor` was removed with SMM Delivery Control on 2026-12-19.)
@@ -88,6 +88,12 @@ it), which the device then uses directly; `{action: "answer", brief, turns, from
 shape and size (`nidhi.readBrief`, `nidhiBrain.readTurns`). It writes nothing, keeps nothing of a talk and logs only fingerprints of dead keys. The app's own Gemini
 keys are read here (env + `gemini_api_keys`, without `devos_health.deadKeys`) and never leave the server. 503 = every key is used up or resting. Parse after editing:
 the command in its head comment.
+
+### `GET|POST /api/whatsapp` (`api/whatsapp.ts`, 2026-12-26, `maxDuration` 60)
+WhatsApp offers (`sales.md` §9.28). **POST with a staff ID token:** `sales_member` → `overview`, `sent` {template}, `send` {template, clients ≤ 40}; `sales_admin` → `team`, `save-member` (own team only); others 403.
+**GET** = Meta's webhook check (`WHATSAPP_VERIFY_TOKEN`); **POST with `x-hub-signature-256`** = Meta's events (HMAC with `WHATSAPP_APP_SECRET`, else 401). While `WHATSAPP_LIVE` is not `on`: `send` answers 423 and events are dropped.
+An event is kept only when it is about our number AND a message we sent (the number is shared). Sending stops when the number's quality is not GREEN or at the day's limit; an answer of 5xx leaves the message "Sending" and never
+repeats it. It only READS the account's settings. Tests: `waOffersApi`, `waOffers`. Parse after editing: `npx esbuild api/whatsapp.ts --bundle --platform=node --format=esm --external:firebase-admin --external:@vercel/node --log-level=error --outfile=/dev/null`.
 
 ### `GET|POST /api/devos` (`api/devos.ts`, 2026-10-18, `maxDuration` 60)
 The **Development OS server** — the one module whose every write is server-side (answer keys, scores, XP and ranks
@@ -307,8 +313,9 @@ setupSaleMonth / applyMonthSetup`, `smmAssign.fetchMyMonthJobs`, `workDrive.mark
 | Firebase Cloud Messaging | Push | `services/fcm.ts`, sw, `api/send-notification.ts`, `api/order-chat.ts` | tokens, data payloads | VAPID key; service account | invalid tokens deleted |
 | Google Gemini | Scripts, prompts, extraction, vision reads; the Development OS's question writer, solver, rubric judges, embeddings, coach, reports, practicals (2026-10-18, server-side REST); Nidhi in the money book (2026-12-23: her voice over the Live API with a one-time key, writing over REST on the server) | `services/geminiService.ts`, `cinematicAdsService.ts`, `gemini.ts`, `src/devos/engine/geminiPort.ts` (via `api/devos`), `src/utils/nidhiBrain.ts` (via `api/money-ai`), `src/services/nidhi/live.ts` | business info, uploaded images/audio/text as base64, prompts; Dev OS: fictional scenarios, rubrics and answer text only — no names; Nidhi: what is said, typed or shown to her, the names of accounts and categories, never a client or payee out of the book | API keys in bundle; Dev OS: the same keys on the server | key/model rotation (§17.3); Dev OS: dead keys remembered a day, bounded calls, answers stay pending when it fails |
 | Cloudinary | File/image uploads (avatars, signatures, chat files, proofs, frames) | `services/cloudinary.ts` | files → `secure_url` | unsigned upload preset | rejects on non-2xx |
-| Vercel | Hosting (two addresses: `dreamteamos.vercel.app`, and since 2026-12-23 `dtsmoney.vercel.app` for the DTS Money app) + 9 functions + 12 daily crons (7 `devos`, 2 `money`, 3 `late-work`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
+| Vercel | Hosting (two addresses: `dreamteamos.vercel.app`, and since 2026-12-23 `dtsmoney.vercel.app` for the DTS Money app) + 10 functions + 12 daily crons (7 `devos`, 2 `money`, 3 `late-work`) | `vercel.json`, `api/` | — | env vars for the service account and `CRON_SECRET` | — |
 | Metered.ca TURN + Google STUN | WebRTC relay | `services/webrtcConfig.ts` | media | hard-coded TURN credentials | call UI states |
+| WhatsApp Cloud API (2026-12-26, locked) | Offers to sold clients | `api/whatsapp.ts` | client number and name, template | server access key | a refusal is shown on the client's row |
 | WhatsApp | Deep links only (`wa.me`) for requirements, attendance updates, reports, client messages | ≈11 files | prefilled text | none | — |
 | Google Flow / Gemini app / ChatGPT / Grok | External generation tools (links only); their logins and Flow credit use are kept in AI Accounts (§9.21), entered by hand — no API | `generation/mission.ts`, `PosterConceptsPanel.tsx`, `services/aiAccounts.ts` | none (user copies prompts) | stored logins | — |
 | Google Drive | Member folder URLs, check-out upload declaration (no API) | `DriveManagement`, `utils/driveUpload.ts` | URLs | — | — |
@@ -328,6 +335,7 @@ bundled into client JavaScript**.
 | `VITE_FIREBASE_VAPID_KEY` | `services/fcm.ts` | Web Push VAPID key for FCM `getToken`. **Not in local `.env`**; Vercel value [NOT CONFIRMED] |
 | `FIREBASE_SERVICE_ACCOUNT_KEY` | `api/*.ts` (server only) | JSON service account for firebase-admin (Vercel project env) |
 | `CRON_SECRET` (2026-10-15) | `api/devos.ts` GET and `api/money.ts` GET (server only; NOT `VITE_`-prefixed, never bundled) | OPTIONAL hardening of the two: unset → they are open but throttled (one run per slot / per day) and run by themselves on Vercel's crons. Vercel Cron sends it as `Authorization: Bearer`, another caller may use `x-cron-secret`. Not set as of 2026-12-22 |
+| `WHATSAPP_LIVE`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, optional `WHATSAPP_GRAPH_API_VERSION`, `WHATSAPP_DAILY_CAP` (200) | `api/whatsapp.ts` (server only) | WhatsApp offers. None is set as of 2026-12-26: the page shows samples and sends nothing |
 | `import.meta.env.DEV` | `onboardingGuest.ts`, `orderChatGuest.ts` | Enables in-browser fallbacks for `/api` flows during `vite dev` |
 | `__BUILD_ID__` (define, not env) | `services/appUpdate.ts` | Build identity compared with `/version.json` |
 

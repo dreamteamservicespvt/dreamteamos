@@ -5,7 +5,7 @@ import {
   Settings, BookOpen, FolderOpen, Target, User, BarChart3,
   ClipboardList, Briefcase, Wrench, FileCheck, MessageSquare, Video, Eye, Film, ScrollText, CalendarClock, Trophy, History,
   ShoppingBag, Contact, Star, GraduationCap, LayoutGrid, PiggyBank, Banknote, Wand2, Search,
-  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles, IndianRupee, Scale, TimerReset,
+  MessageSquarePlus, Megaphone, KeyRound, ReceiptIndianRupee, BrainCircuit, ListChecks, Sparkles, IndianRupee, Scale, TimerReset, MessageCircle,
 } from "lucide-react";
 
 export interface NavItem {
@@ -130,6 +130,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     // "Who has this number, and what have we sold them?" — asked several times a week and, until
     // this page, answerable only by hand across three other screens.
     { title: "Client Lookup", path: "/sales-admin/client-lookup", icon: Search },
+    { title: "WhatsApp Offers", path: "/sales-admin/whatsapp", icon: MessageCircle },
     { title: "Settlements", path: "/sales-admin/settlements", icon: Wallet },
     { title: "Attendance", path: "/sales-admin/attendance", icon: CalendarClock },
     { title: "Payroll", path: "/sales-admin/payroll", icon: Banknote },
@@ -231,6 +232,8 @@ const NAV: Record<UserRole, NavItem[]> = {
         { title: "Settlements", path: "/sales/settlements", icon: Wallet },
       ],
     },
+    // Offers to the clients they sold to (2026-12-26). After the agreed first six, which salesNav.test keeps.
+    { title: "WhatsApp", path: "/sales/whatsapp", icon: MessageCircle },
     // The Development OS (2026-10-18): a top-level link straight after the agreed first six
     // (salesNav.test), like Invoices, rather than pushing the work and the leaderboard down.
     DEV_OS_NAV,

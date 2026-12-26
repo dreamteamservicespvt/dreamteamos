@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import {
+  isOurTemplate, laterStatus, ownerOfReply, planWaSend, readWaWebhook, waChatLink, waMessageId, waPhone, waStopReason,
+  WA_REPLY_WINDOW_MS, type WaReplyEvent, type WaSentRow,
+  fillWaBody, isWaInterest, readWaTemplates, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES,
+} from "@/utils/waOffers";
+
+const OURS = "111";
+const hook = (phoneNumberId: string, value: object, field = "messages") =>
+  ({ entry: [{ changes: [{ field, value: { metadata: { phone_number_id: phoneNumberId }, ...value } }] }] });
+
+describe("numbers", () => {
+  it("writes every form of one number the same way", () => {
+    for (const raw of ["98765 43210", "+91 98765-43210", "09876543210", "919876543210"]) expect(waPhone(raw)).toBe("919876543210");
+  });
+  it("refuses what WhatsApp cannot reach", () => {
+    for (const raw of ["", null, undefined, "12345", "1234567890", "98498341"]) expect(waPhone(raw)).toBeNull();
+  });
+  it("keeps a number from abroad", () => expect(waPhone("+971 50 123 4567")).toBe("971501234567"));
+  it("links to the salesperson's chat, never to a phone call", () => {
+    expect(waChatLink("9876543210")).toBe("https://wa.me/919876543210");
+    expect(waChatLink("")).toBeNull();
+  });
+});
+
+describe("who gets the message", () => {
+  it("sends once to each client and says why the others are left out", () => {
+    const plan = planWaSend([
+      { phone: "9876543210", name: "A" }, { phone: "+919876543210", name: "A again" },
+      { phone: "9000000001", name: "B" }, { phone: "123", name: "C" },
+    ], new Set(["919000000001"]));
+    expect(plan.send).toEqual([{ phone: "919876543210", name: "A" }]);
+    expect(plan.skipped.map((s) => s.reason)).toEqual(["repeated", "already_sent", "bad_number"]);
+  });
+  it("gives a second press the same id", () => expect(waMessageId("dts_x", "91984")).toBe(waMessageId("dts_x", "91984")));
+  it("never offers another product's template", () => {
+    expect(isOurTemplate("dts_festival_kusuma")).toBe(true);
+    expect(isOurTemplate("fee_reminder_1510e8_v3")).toBe(false);
+  });
+  it("stops when the quality drops or the day is full", () => {
+    expect(waStopReason({ quality: "GREEN", sentToday: 5, dailyCap: 200 })).toBeNull();
+    expect(waStopReason({ quality: "YELLOW", sentToday: 0, dailyCap: 200 })).toMatch(/paused/);
+    expect(waStopReason({ quality: "GREEN", sentToday: 200, dailyCap: 200 })).toMatch(/200/);
+  });
+});
+
+describe("status", () => {
+  it("only moves forward", () => {
+    expect(laterStatus("read", "delivered")).toBe("read");
+    expect(laterStatus("sent", "delivered")).toBe("delivered");
+    expect(laterStatus("sent", "failed")).toBe("failed");
+    expect(laterStatus("delivered", "failed")).toBe("delivered");
+  });
+});
+
+describe("events from Meta", () => {
+  it("drops everything of another number in the account", () => {
+    const body = hook("222", { messages: [{ id: "w", from: "919", text: { body: "gym" } }], statuses: [{ id: "x", status: "read" }] });
+    expect(readWaWebhook(body, OURS)).toEqual([]);
+    expect(readWaWebhook(body, "")).toEqual([]);
+  });
+  it("reads replies, button presses and reports of ours", () => {
+    const events = readWaWebhook(hook(OURS, {
+      statuses: [{ id: "a", status: "failed", timestamp: "10", errors: [{ title: "Not on WhatsApp" }] }],
+      messages: [
+        { id: "b", from: "919", type: "text", timestamp: "11", text: { body: "Price?" } },
+        { id: "c", from: "919", type: "button", timestamp: "12", context: { id: "a" }, button: { text: "I'm interested" } },
+        { id: "d", from: "919", type: "image", timestamp: "13" },
+      ],
+    }), OURS);
+    expect(events[0]).toEqual({ kind: "status", wamid: "a", status: "failed", atMs: 10_000, error: "Not on WhatsApp" });
+    expect(events.slice(1).map((e) => e.kind === "reply" && e.text)).toEqual(["Price?", "I'm interested", "[image]"]);
+  });
+  it("survives anything malformed", () => {
+    for (const bad of [null, {}, { entry: "x" }, { entry: [{ changes: [null, {}] }] }]) expect(readWaWebhook(bad, OURS)).toEqual([]);
+  });
+});
+
+describe("whose reply it is", () => {
+  const T = 1_800_000_000_000;
+  const row = (wamid: string, ownerUid: string, sentMs: number, phone = "919"): WaSentRow => ({ wamid, ownerUid, sentMs, phone });
+  const reply = (o: Partial<WaReplyEvent>): WaReplyEvent => ({ kind: "reply", wamid: "r", replyTo: null, from: "919", text: "hi", atMs: T, ...o });
+  const rows = [row("k", "kusuma", T - 5000), row("s", "saidurga", T - 1000)];
+
+  it("goes to the one whose message is quoted, not to the latest sender", () => expect(ownerOfReply(reply({ replyTo: "k" }), rows)).toBe("kusuma"));
+  it("goes to the last sender when nothing is quoted", () => expect(ownerOfReply(reply({}), rows)).toBe("saidurga"));
+  it("is not ours when it quotes a message we did not send", () => expect(ownerOfReply(reply({ replyTo: "rebuild" }), rows)).toBeNull());
+  it("is not ours from a stranger, or long after our message", () => {
+    expect(ownerOfReply(reply({ from: "918" }), rows)).toBeNull();
+    expect(ownerOfReply(reply({ atMs: T + WA_REPLY_WINDOW_MS }), rows)).toBeNull();
+  });
+});
+
+describe("templates", () => {
+  const meta = [
+    { name: "dts_fest", status: "APPROVED", language: "te", components: [
+      { type: "HEADER", format: "VIDEO" }, { type: "BODY", text: "Hi {{1}}, {{2}} here" }, { type: "FOOTER", text: "DTS" }, { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "I'm interested" }] }] },
+    { name: "school_fee", status: "APPROVED", language: "en", components: [] },
+  ];
+  it("reads ours from Meta's list and leaves the other products' out", () => {
+    expect(readWaTemplates(meta)).toEqual([{ name: "dts_fest", status: "APPROVED", language: "te", header: "VIDEO", headerText: "", body: "Hi {{1}}, {{2}} here", footer: "DTS", buttons: ["I'm interested"], sample: false }]);
+    expect(readWaTemplates(undefined)).toEqual([]);
+  });
+  it("sends exactly the values the body asks for, and the video", () => {
+    const [t] = readWaTemplates(meta);
+    expect(waTemplatePayload(t, "919876543210", ["Shop", "Kusuma"], "https://x/v.mp4").template).toEqual({ name: "dts_fest", language: { code: "te" }, components: [
+      { type: "header", parameters: [{ type: "video", video: { link: "https://x/v.mp4" } }] },
+      { type: "body", parameters: [{ type: "text", text: "Shop" }, { type: "text", text: "Kusuma" }] }] });
+    expect(waTemplatePayload({ ...t, header: null, body: "Hi {{1}}" }, "9", ["Shop", "Kusuma"], null).template.components).toEqual([{ type: "body", parameters: [{ type: "text", text: "Shop" }] }]);
+    expect(waTemplatePayload({ ...t, header: null, body: "Hello" }, "9", ["Shop"], null).template.components).toEqual([]);
+  });
+  it("never sends an empty value or a line break", () => {
+    expect(waValues("  Sri\n Sai  Textiles ", "")).toEqual(["Sri Sai Textiles", "our team"]);
+    expect(waValues("", "Pavani")[0]).toBe("Sir/Madam");
+  });
+  it("shows the words filled in, and a readable name", () => {
+    for (const s of WA_SAMPLES) expect(fillWaBody(s.body, waValues("Shop", "Pavani"))).not.toContain("{{");
+    expect(waTemplateLabel("dts_new_year_offer")).toBe("New year offer");
+  });
+});
+
+describe("the chat button", () => {
+  it("opens her own WhatsApp, with a label Meta accepts", () => {
+    const { action } = waChatInvite("9", "Sai Durga Venkata Lakshmi", "https://wa.me/919000000009").interactive;
+    expect(action.parameters.url).toBe("https://wa.me/919000000009");
+    expect(action.parameters.display_text.length).toBeLessThanOrEqual(20);
+  });
+  it("answers only a yes", () => {
+    expect(isWaInterest("I'm interested")).toBe(true);
+    expect(isWaInterest("Not interested")).toBe(false);
+    expect(isWaInterest("ok")).toBe(false);
+  });
+});

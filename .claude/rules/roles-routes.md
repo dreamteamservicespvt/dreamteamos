@@ -287,7 +287,7 @@ ratings) · `tools` (shared/Tools: AI platform, script duration checker, generat
 `team` (MyTeam) · `team/:memberId/profile` · `team/:memberId` (MemberSalesHistory) · `leads`
 (LeadsManagement) · `leads/:memberId` (MemberLeadsDetail) · `schedule-numbers` · `approvals`
 (SalesApprovals: pending/verified/rejected, date filters, disputes, frozen numbers) ·
-`client-lookup` · `settlements` (`?member=<uid>` deep link) · `payroll` (sales-admin/Payroll) ·
+`client-lookup` · `whatsapp` (WhatsAppSettings, 2026-12-26) · `settlements` (`?member=<uid>` deep link) · `payroll` (sales-admin/Payroll) ·
 `attendance` · `profit` · `money` (shared/IncomeExpenses, 2026-12-21) · `analytics` · `training` · `scripts` (sales-member/SalesScripts) ·
 `sessions` · `settings` · `hr` and `agreements` · `history` (ActivityHistory) · `clients` ·
 `feedback-upsell` · `chat` · `meeting` · `chat-monitor` · `salary`.

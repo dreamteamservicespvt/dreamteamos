@@ -139,6 +139,9 @@ the escalation timings and limits, clientChaseDays[], and since phase 1 weeklyLo
 `money_details/{id}` and `money_detail_photos/{id}` (2026-12-25, "My details" of DTS Money, `money.md` §9.26): `{v: 1, iv, data, owner: "company" | uid, by, at}`, a photo also `of` (its detail's id). `data` is sealed on the device:
 nothing in it can be read or searched in the database. Written only by `services/moneyDetails`. `money_vault_keys/{company | uid}` `{key, at}`: server only (`api/money`), never changed and never deleted.
 
+WhatsApp offers (2026-12-26, `sales.md` §9.28), read and written ONLY by `api/whatsapp`: `wa_members/{uid}` {whatsapp, mediaUrl, templates[], byUid, atMs} · `wa_messages/{template}__{phone}` {ownerUid, ownerName,
+ownerTemplate (`uid__template`), template, phone, name, status `queued|sent|delivered|read|failed`, wamid, error, atMs, day (India)} · `wa_replies/{message id}` {ownerUid, phone, name, text, atMs}.
+
 ### Key relationships
 ```
 users(admin) 1─* users(member)            via member.createdBy

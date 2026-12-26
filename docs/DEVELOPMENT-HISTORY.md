@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (afternoon) — WhatsApp offers for the sales team: built, sending locked
+
+Owner: an approved WhatsApp message for a festival or a new AI video goes from the company's number to the clients a salesperson already sold to; each salesperson has their own message, clients and answers; the client is brought to
+the salesperson's own WhatsApp. The number is shared with Rebuild (a live client) and School OS until the owner removes them, so nothing of the account was changed and nothing can be sent yet.
+- **Sales login → WhatsApp:** message, preview, clients, Send, Replies. **Sales admin → WhatsApp Offers:** number, video link and messages of each member. **Server `api/whatsapp`:** the only door to the three `wa_` collections and to Meta.
+- **Lock:** `WHATSAPP_LIVE` must be exactly `on`; the page says "Practice mode" until then and shows three sample messages.
+- Files: `api/whatsapp.ts`, `utils/waOffers`, `services/whatsappOffers`, `WhatsAppOffers`, `WhatsAppSettings`, `WaMessagePreview`, `App`, `roleHelpers`, `docs/firestore-rules.md` (not published).
+- Tested: `waOffers`, `waOffersApi` (lock, own clients only, once, signature, other products' events dropped); the real pages with made-up data in Chromium (360 / 390 / 412 / 1440) and WebKit (390 / 430), light and dark.
+  Not tested: Meta itself (no message was ever sent), a real login, a real phone.
+
 ## 2026-12-26 (night, 17) — DTS Money: a pasted bank text brings its holder's name
 
 - **My details, pasted text:** people send "Dream Team Services / State Bank of India / A/c no …" with no word before the name, and "Account holder" stayed empty. The first line is taken as the name now when it is two to six plain words and

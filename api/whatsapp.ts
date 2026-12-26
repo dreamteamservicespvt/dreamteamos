@@ -1,0 +1,318 @@
+/**
+ * WhatsApp offers of the sales team (owner, 2026-12-26; rules in `src/utils/waOffers`).
+ *
+ * ── The number is shared ──────────────────────────────────────────────────────────────────────
+ * Other products of the company use the same WhatsApp account. This file never changes a setting of the number or the
+ * account; it reads templates and quality, sends OUR templates, and keeps only the events that answer our messages.
+ *
+ * ── The lock ──────────────────────────────────────────────────────────────────────────────────
+ * Nothing is sent, and no event is kept, unless `WHATSAPP_LIVE` is exactly "on". It is a server setting on purpose: no
+ * button in the app can open it. The owner says when.
+ *
+ * The browser never touches `wa_messages`, `wa_replies` or `wa_members`: it asks here, so a member can only get her own.
+ * GET = Meta's webhook check · POST signed by Meta = events · POST with a staff token = the app.
+ */
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import admin from "firebase-admin";
+import { istDayOf } from "../src/utils/lateWork.js";
+import {
+  isOurTemplate, isWaInterest, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waMessageId,
+  waPhone, waStopReason, waTemplatePayload, waValues, WA_SAMPLES, type WaRecipient, type WaStatus, type WaTemplate,
+} from "../src/utils/waOffers.js";
+
+export const config = { maxDuration: 60, api: { bodyParser: false } };
+
+/** One press of Send goes out in groups of this size, so one call always ends in time. */
+const MAX_PER_CALL = 40;
+const AT_ONCE = 5;
+const DAILY_CAP = 200;
+
+type Db = admin.firestore.Firestore;
+type Doc = Record<string, any> & { id: string };
+interface Person { uid: string; name: string; role: string }
+
+const env = (name: string): string => (process.env[name] ?? "").trim();
+const isLive = (): boolean => env("WHATSAPP_LIVE") === "on";
+const dailyCap = (): number => Math.max(0, Number(env("WHATSAPP_DAILY_CAP") || DAILY_CAP) || 0);
+const list = (s: { docs: { id: string; data: () => unknown }[] }): Doc[] => s.docs.map((d) => ({ ...(d.data() as object), id: d.id }));
+
+function database(): Db {
+  if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY || "{}")) });
+  return admin.firestore();
+}
+
+class Refusal extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+async function graph(path: string, body?: object): Promise<any> {
+  const res = await fetch(`https://graph.facebook.com/${env("WHATSAPP_GRAPH_API_VERSION") || "v23.0"}/${path}`, {
+    method: body ? "POST" : "GET", signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${env("WHATSAPP_ACCESS_TOKEN")}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (res.status >= 500) throw new Error(`WhatsApp answered ${res.status}`); // not a refusal: a message may have gone out
+  if (!res.ok) throw new Refusal(502, String(data?.error?.error_user_msg || data?.error?.message || `WhatsApp answered ${res.status}`).slice(0, 300));
+  return data;
+}
+
+interface Account { connected: boolean; quality: string; templates: WaTemplate[] }
+let account: { at: number; value: Account } | null = null;
+
+/** Quality and our templates, read at most every 2 minutes. Without keys the page still works, with the samples. */
+async function readAccount(): Promise<Account> {
+  if (account && Date.now() - account.at < 120_000) return account.value;
+  if (!env("WHATSAPP_ACCESS_TOKEN") || !env("WHATSAPP_PHONE_NUMBER_ID") || !env("WHATSAPP_BUSINESS_ACCOUNT_ID")) return { connected: false, quality: "", templates: [] };
+  const number = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}?fields=quality_rating`);
+  const templates: WaTemplate[] = [];
+  let after = "";
+  for (let page = 0; page < 10; page++) {
+    const r = await graph(`${env("WHATSAPP_BUSINESS_ACCOUNT_ID")}/message_templates?fields=name,status,language,components&limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`);
+    templates.push(...readWaTemplates(r.data));
+    after = r.paging?.next ? String(r.paging?.cursors?.after ?? "") : "";
+    if (!after) break;
+  }
+  account = { at: Date.now(), value: { connected: true, quality: String(number.quality_rating ?? ""), templates } };
+  return account.value;
+}
+
+/** For looking at the page: an expired key or Meta being down shows "not connected", never a broken page. Sending uses `readAccount`. */
+const seeAccount = (): Promise<Account> => readAccount().catch((e) => {
+  console.warn("[whatsapp] account not read:", e instanceof Error ? e.message : e);
+  return { connected: false, quality: "", templates: [] };
+});
+
+const sentToday = async (db: Db): Promise<number> => (await db.collection("wa_messages").where("day", "==", istDayOf(Date.now())).count().get()).data().count;
+
+const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.template, status: m.status, error: m.error ?? null, atMs: m.atMs });
+
+/** The templates a member may use: those the sales admin gave her; until then the samples. */
+function templatesFor(all: WaTemplate[], given: unknown): WaTemplate[] {
+  const names = new Set(Array.isArray(given) ? given.map(String) : []);
+  const mine = all.filter((t) => names.has(t.name) && t.status === "APPROVED");
+  return mine.length ? mine : WA_SAMPLES;
+}
+
+async function overview(db: Db, me: Person) {
+  const [acc, own, replies, today] = await Promise.all([
+    seeAccount(), db.collection("wa_members").doc(me.uid).get(), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), sentToday(db),
+  ]);
+  return {
+    live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: String(own.data()?.whatsapp ?? ""),
+    mediaUrl: String(own.data()?.mediaUrl ?? ""), templates: templatesFor(acc.templates, own.data()?.templates),
+    replies: list(replies).map((r) => ({ id: r.id, phone: r.phone, name: r.name, text: r.text, atMs: r.atMs })).sort((a, b) => b.atMs - a.atMs).slice(0, 200),
+  };
+}
+
+/** Only numbers she really sold to. What the browser says is a wish, not a fact. */
+async function ownClients(db: Db, uid: string): Promise<Set<string>> {
+  const orders = list(await db.collection("orders").where("soldBy", "==", uid).select("clientPhone", "clientPhoneId", "status", "deleted").get());
+  return new Set(orders.filter((o) => !o.deleted && o.status !== "deleted" && o.status !== "cancelled")
+    .map((o) => waPhone(o.clientPhoneId || o.clientPhone)).filter((p): p is string => !!p));
+}
+
+async function send(db: Db, me: Person, body: any) {
+  const picked: WaRecipient[] = (Array.isArray(body.clients) ? body.clients : []).slice(0, MAX_PER_CALL + 1)
+    .map((c: any) => ({ phone: String(c?.phone ?? ""), name: String(c?.name ?? "").slice(0, 80) }));
+  if (!picked.length) throw new Refusal(400, "Pick at least one client.");
+  if (picked.length > MAX_PER_CALL) throw new Refusal(400, `Send at most ${MAX_PER_CALL} at a time.`);
+  if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
+
+  const [acc, ownSnap, clients, today] = await Promise.all([readAccount(), db.collection("wa_members").doc(me.uid).get(), ownClients(db, me.uid), sentToday(db)]);
+  const own = ownSnap.data() ?? {};
+  const template = templatesFor(acc.templates, own.templates).find((t) => t.name === body.template && !t.sample);
+  if (!template || !isOurTemplate(template.name)) throw new Refusal(400, "This message is not ready to be sent.");
+  if (!waChatLink(own.whatsapp)) throw new Refusal(400, "Your WhatsApp number is not set. Ask your sales admin.");
+  const media = /^https:\/\//.test(String(own.mediaUrl ?? "")) ? String(own.mediaUrl) : null;
+  if ((template.header === "VIDEO" || template.header === "IMAGE") && !media) throw new Refusal(400, "The video for this message is not set. Ask your sales admin.");
+  const stop = waStopReason({ quality: acc.quality, sentToday: today, dailyCap: dailyCap() });
+  if (stop) throw new Refusal(409, stop);
+
+  const plan = planWaSend(picked, new Set());
+  const strangers = plan.send.filter((r) => !clients.has(r.phone));
+  const hers = plan.send.filter((r) => clients.has(r.phone));
+  const queue = hers.slice(0, dailyCap() - today);
+  const results: { phone: string; status: WaStatus | "skipped"; error: string | null }[] = [
+    ...plan.skipped.map((s) => ({ phone: s.phone, status: "skipped" as const, error: s.reason === "bad_number" ? "Wrong number" : "Picked twice" })),
+    ...strangers.map((s) => ({ phone: s.phone, status: "skipped" as const, error: "Not your client" })),
+    ...hers.slice(queue.length).map((s) => ({ phone: s.phone, status: "skipped" as const, error: "Daily limit reached" })),
+  ];
+
+  const one = async (r: WaRecipient) => {
+    const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
+    const now = Date.now();
+    // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal
+    // by WhatsApp may be tried again; when the answer never came it may have gone out, so it stays taken.
+    const claimed = await db.runTransaction(async (tx) => {
+      const before = await tx.get(ref);
+      if (before.exists && before.data()?.status !== "failed") return false;
+      tx.set(ref, {
+        ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__${template.name}`, template: template.name, phone: r.phone, name: r.name,
+        status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now),
+      });
+      return true;
+    });
+    if (!claimed) return results.push({ phone: r.phone, status: "skipped", error: "Already sent" });
+    try {
+      const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, waValues(r.name, me.name), media));
+      await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });
+      results.push({ phone: r.phone, status: "sent", error: null });
+    } catch (e) {
+      if (!(e instanceof Refusal)) return results.push({ phone: r.phone, status: "queued", error: "No answer from WhatsApp yet" });
+      await ref.update({ status: "failed", error: e.message });
+      results.push({ phone: r.phone, status: "failed", error: e.message });
+    }
+  };
+  for (let i = 0; i < queue.length; i += AT_ONCE) await Promise.all(queue.slice(i, i + AT_ONCE).map(one));
+  return { results };
+}
+
+async function teamSettings(db: Db, me: Person) {
+  const [acc, members] = await Promise.all([seeAccount(), db.collection("users").where("createdBy", "==", me.uid).where("role", "==", "sales_member").get()]);
+  const people = list(members).filter((m) => m.isActive !== false);
+  const own = people.length ? await db.getAll(...people.map((p) => db.collection("wa_members").doc(p.id))) : [];
+  return {
+    live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: await sentToday(db), dailyCap: dailyCap(),
+    templates: acc.templates.map((t) => ({ name: t.name, status: t.status })),
+    members: people.map((p, i) => ({
+      uid: p.id, name: String(p.name ?? ""), whatsapp: String(own[i].data()?.whatsapp ?? ""), mediaUrl: String(own[i].data()?.mediaUrl ?? ""),
+      templates: (own[i].data()?.templates ?? []) as string[],
+    })).sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+async function saveMember(db: Db, me: Person, body: any) {
+  const uid = String(body.memberUid ?? "");
+  const member = uid && !uid.includes("/") ? await db.collection("users").doc(uid).get() : null;
+  if (!member?.exists || member.data()?.createdBy !== me.uid || member.data()?.role !== "sales_member") throw new Refusal(404, "This member is not in your team.");
+  const typed = String(body.whatsapp ?? "").trim();
+  const whatsapp = typed ? waPhone(typed) : "";
+  if (whatsapp === null) throw new Refusal(400, "This WhatsApp number is not right.");
+  const mediaUrl = String(body.mediaUrl ?? "").trim();
+  if (mediaUrl && !/^https:\/\/\S+$/.test(mediaUrl)) throw new Refusal(400, "The video link must start with https://");
+  const templates = (Array.isArray(body.templates) ? body.templates : []).map(String).filter(isOurTemplate).slice(0, 20);
+  await db.collection("wa_members").doc(uid).set({ whatsapp, mediaUrl, templates, byUid: me.uid, atMs: Date.now() });
+  return { ok: true };
+}
+
+// ── Events from Meta ────────────────────────────────────────────────────────────────────────────────────────────
+
+function signedByMeta(raw: Buffer, header: unknown): boolean {
+  const secret = env("WHATSAPP_APP_SECRET");
+  if (!secret || typeof header !== "string") return false;
+  const want = Buffer.from(`sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`);
+  const got = Buffer.from(header);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+async function takeEvents(db: Db, body: unknown): Promise<void> {
+  for (const e of readWaWebhook(body, env("WHATSAPP_PHONE_NUMBER_ID"))) {
+    if (e.kind === "status") {
+      const found = (await db.collection("wa_messages").where("wamid", "==", e.wamid).limit(1).get()).docs[0];
+      if (!found) continue; // another product's message
+      await db.runTransaction(async (tx) => {
+        const now = (await tx.get(found.ref)).data()?.status as WaStatus;
+        const next = laterStatus(now, e.status);
+        if (next !== now) tx.update(found.ref, { status: next, error: next === "failed" ? e.error : null });
+      });
+      continue;
+    }
+    const sent = list(await db.collection("wa_messages").where("phone", "==", e.from).get());
+    const owner = ownerOfReply(e, sent.filter((s) => s.wamid).map((s) => ({ wamid: s.wamid, phone: s.phone, ownerUid: s.ownerUid, sentMs: s.atMs })));
+    if (!owner) continue; // not an answer to us: never stored
+    const name = String(sent.find((s) => s.ownerUid === owner)?.name ?? "") || `+${e.from}`;
+    try {
+      await db.collection("wa_replies").doc(e.wamid.replace(/[^\w-]/g, "_")).create({ ownerUid: owner, phone: e.from, name, text: e.text.slice(0, 1000), atMs: e.atMs || Date.now() });
+    } catch (err) {
+      if ((err as { code?: unknown }).code === 6) continue; // Meta told us twice
+      throw err;
+    }
+    await db.collection("notifications").add({
+      userId: owner, type: "wa_reply", title: `${name} replied on WhatsApp`, message: e.text.slice(0, 140), link: "/sales/whatsapp", read: false,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(), meta: { source: "whatsapp" },
+    });
+    if (!isWaInterest(e.text)) continue;
+    const [own, user] = await Promise.all([db.collection("wa_members").doc(owner).get(), db.collection("users").doc(owner).get()]);
+    const link = waChatLink(own.data()?.whatsapp);
+    if (link) await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waChatInvite(e.from, String(user.data()?.name ?? ""), link)).catch((err) => console.warn("[whatsapp] chat invite failed:", err instanceof Error ? err.message : err));
+  }
+}
+
+// ── The door ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+async function rawBody(req: VercelRequest): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const part of req) {
+    const b = Buffer.from(part);
+    size += b.length;
+    if (size > 1_000_000) throw new Refusal(413, "Too large");
+    parts.push(b);
+  }
+  return Buffer.concat(parts);
+}
+
+async function staff(db: Db, req: VercelRequest): Promise<Person> {
+  const token = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""))?.[1];
+  let uid = "";
+  try {
+    uid = token ? (await admin.auth().verifyIdToken(token)).uid : "";
+  } catch { /* refused below */ }
+  if (!uid) throw new Refusal(401, "Sign in required");
+  const user = (await db.collection("users").doc(uid).get()).data();
+  if (!user || user.isActive === false) throw new Refusal(403, "Not allowed");
+  return { uid, name: String(user.name ?? ""), role: String(user.role ?? "") };
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const origin = String(req.headers.origin ?? "");
+  if (["https://localhost", "https://dreamteamos.vercel.app"].includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method === "OPTIONS") return res.status(204).end();
+
+  if (req.method === "GET") {
+    const want = env("WHATSAPP_VERIFY_TOKEN");
+    if (want && req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === want) {
+      res.setHeader("Content-Type", "text/plain");
+      return res.status(200).send(String(req.query["hub.challenge"] ?? "").replace(/[^\w-]/g, ""));
+    }
+    return res.status(403).end();
+  }
+  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+
+  try {
+    const raw = await rawBody(req);
+    let body: any = {};
+    try { body = JSON.parse(raw.toString("utf8") || "{}"); } catch { throw new Refusal(400, "Not readable"); }
+
+    if (req.headers["x-hub-signature-256"]) {
+      if (!signedByMeta(raw, req.headers["x-hub-signature-256"])) return res.status(401).end();
+      if (isLive()) await takeEvents(database(), body);
+      return res.status(200).end();
+    }
+
+    const db = database();
+    const me = await staff(db, req);
+    if (me.role === "sales_member") {
+      if (body.action === "overview") return res.status(200).json(await overview(db, me));
+      if (body.action === "sent") {
+        const rows = await db.collection("wa_messages").where("ownerTemplate", "==", `${me.uid}__${String(body.template ?? "")}`).get();
+        return res.status(200).json({ sent: list(rows).map(messageOut) });
+      }
+      if (body.action === "send") return res.status(200).json(await send(db, me, body));
+    }
+    if (me.role === "sales_admin") {
+      if (body.action === "team") return res.status(200).json(await teamSettings(db, me));
+      if (body.action === "save-member") return res.status(200).json(await saveMember(db, me, body));
+    }
+    return res.status(403).json({ error: "Not allowed" });
+  } catch (e) {
+    if (e instanceof Refusal) return res.status(e.status).json({ error: e.message });
+    console.error("[whatsapp]", e instanceof Error ? e.message : e);
+    return res.status(500).json({ error: "Something went wrong. Please try again." });
+  }
+}

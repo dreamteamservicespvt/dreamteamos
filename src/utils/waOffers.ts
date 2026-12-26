@@ -1,0 +1,202 @@
+/**
+ * WhatsApp offers: who gets one, and which events from Meta are ours (owner, 2026-12-26).
+ *
+ * A salesperson sends an approved template to the clients SHE sold to. The rules live here, without React or Firestore,
+ * because the page (what will be sent) and the server (what is sent) must give the same answer.
+ *
+ * ── Why the webhook reader is so strict ───────────────────────────────────────────────────────
+ * The WhatsApp account is shared with other products of the company. Meta reports every event of the account, so
+ * anything that is not an answer to a message we sent belongs to somebody else: it is dropped here, before it can be stored.
+ *
+ * Imported by `api/`, so runtime relative imports end in `.js` (CLAUDE.md §28).
+ */
+import { phoneLockId } from "./phone.js";
+
+/** Templates of DTS-OS start with this. The account also holds other products' templates, which are never offered. */
+export const WA_TEMPLATE_PREFIX = "dts_";
+
+export const isOurTemplate = (name: string): boolean => name.startsWith(WA_TEMPLATE_PREFIX);
+
+/** Digits with the country code, or null when no WhatsApp message can reach it. A wrong number still costs quality. */
+export function waPhone(raw: string | null | undefined): string | null {
+  const digits = phoneLockId(raw || "");
+  if (digits.startsWith("91")) return /^91[6-9]\d{9}$/.test(digits) ? digits : null;
+  return /^[1-9]\d{10,14}$/.test(digits) ? digits : null;
+}
+
+/** One template reaches one client once: the id is the same on a second press, so the second write is refused. */
+export const waMessageId = (template: string, phone: string): string => `${template}__${phone}`;
+
+/** Opens the salesperson's own WhatsApp chat, where the client can write or call. Null when her number is not set. */
+export function waChatLink(raw: string | null | undefined): string | null {
+  const phone = waPhone(raw);
+  return phone ? `https://wa.me/${phone}` : null;
+}
+
+export interface WaRecipient { phone: string; name: string }
+export type WaSkipReason = "bad_number" | "repeated" | "already_sent";
+export interface WaPlan {
+  send: WaRecipient[];
+  skipped: { phone: string; name: string; reason: WaSkipReason }[];
+}
+
+/** Splits the picked clients into those who get the message and those who do not, each with its reason. */
+export function planWaSend(picked: WaRecipient[], alreadySent: ReadonlySet<string>): WaPlan {
+  const plan: WaPlan = { send: [], skipped: [] };
+  const seen = new Set<string>();
+  for (const { phone: raw, name } of picked) {
+    const phone = waPhone(raw);
+    const reason: WaSkipReason | null = !phone ? "bad_number" : seen.has(phone) ? "repeated" : alreadySent.has(phone) ? "already_sent" : null;
+    if (phone) seen.add(phone);
+    if (reason || !phone) plan.skipped.push({ phone: phone || raw, name, reason: reason || "bad_number" });
+    else plan.send.push({ phone, name });
+  }
+  return plan;
+}
+
+export type WaStatus = "queued" | "sent" | "delivered" | "read" | "failed";
+const RANK: Record<WaStatus, number> = { queued: 0, sent: 1, failed: 2, delivered: 3, read: 4 };
+
+/** Meta's reports arrive late, twice and out of order. A status only moves forward. */
+export function laterStatus(now: WaStatus, incoming: WaStatus): WaStatus {
+  return RANK[incoming] > RANK[now] ? incoming : now;
+}
+
+/** Why nothing may be sent now, or null. The number is shared, so sending stops at the first sign of blocks and reports. */
+export function waStopReason(o: { quality: string; sentToday: number; dailyCap: number }): string | null {
+  if (o.quality !== "GREEN") return "Sending is paused: WhatsApp no longer rates the number as good.";
+  if (o.sentToday >= o.dailyCap) return `Today's limit of ${o.dailyCap} messages is reached. Continue tomorrow.`;
+  return null;
+}
+
+export interface WaStatusEvent { kind: "status"; wamid: string; status: WaStatus; atMs: number; error: string | null }
+export interface WaReplyEvent { kind: "reply"; wamid: string; replyTo: string | null; from: string; text: string; atMs: number }
+export type WaEvent = WaStatusEvent | WaReplyEvent;
+
+type Json = Record<string, any>;
+const arr = (v: unknown): Json[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
+
+/** Events of OUR number in one webhook call. Those of any other number in the account are not even read. */
+export function readWaWebhook(body: unknown, ourPhoneNumberId: string): WaEvent[] {
+  const out: WaEvent[] = [];
+  if (!ourPhoneNumberId) return out;
+  for (const entry of arr((body as Json | null)?.entry)) {
+    for (const change of arr(entry.changes)) {
+      const v: Json = change.value || {};
+      if (change.field !== "messages" || String(v.metadata?.phone_number_id ?? "") !== ourPhoneNumberId) continue;
+      for (const s of arr(v.statuses)) {
+        if (!s.id || !["sent", "delivered", "read", "failed"].includes(s.status)) continue;
+        const e = arr(s.errors)[0];
+        out.push({ kind: "status", wamid: String(s.id), status: s.status, atMs: Number(s.timestamp) * 1000 || 0, error: e ? String(e.title || e.message || e.code) : null });
+      }
+      for (const m of arr(v.messages)) {
+        if (!m.id || !m.from) continue;
+        out.push({
+          kind: "reply", wamid: String(m.id), replyTo: m.context?.id ? String(m.context.id) : null, from: String(m.from),
+          text: String(m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? `[${m.type || "message"}]`), atMs: Number(m.timestamp) * 1000 || 0,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+export interface WaSentRow { wamid: string; phone: string; ownerUid: string; sentMs: number }
+
+/** A client who writes without pressing Reply is still answering us for this long after our last message. */
+export const WA_REPLY_WINDOW_MS = 7 * 86_400_000;
+
+/**
+ * The salesperson a reply belongs to, or null when it is not an answer to us (then it must not be stored).
+ * A reply that quotes a message is decided by that message alone: quoting one we did not send makes it another product's.
+ */
+export function ownerOfReply(reply: WaReplyEvent, sentToThisPhone: WaSentRow[]): string | null {
+  const mine = sentToThisPhone.filter((r) => r.phone === reply.from);
+  if (reply.replyTo) return mine.find((r) => r.wamid === reply.replyTo)?.ownerUid ?? null;
+  const last = mine
+    .filter((r) => r.sentMs <= reply.atMs && reply.atMs - r.sentMs <= WA_REPLY_WINDOW_MS)
+    .sort((a, b) => b.sentMs - a.sentMs)[0];
+  return last?.ownerUid ?? null;
+}
+
+// ── Templates ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface WaTemplate {
+  name: string;
+  language: string;
+  /** Meta's word: only an APPROVED one can be sent. */
+  status: string;
+  body: string;
+  header: "VIDEO" | "IMAGE" | "TEXT" | null;
+  headerText: string;
+  footer: string;
+  buttons: string[];
+  /** Our own placeholder, to try the page before the real words are approved. It can never be sent. */
+  sample: boolean;
+}
+
+/** Placeholders until the owner's words are approved by Meta (owner, 2026-12-26: "use anything for the test"). */
+const SAMPLE_BODIES: [string, string][] = [
+  ["dts_sample_festival", "Hi {{1}}, the festival season is coming! Get an AI video ad for your business and wish your customers in style.\n\nTo know more, message {{2}} from Dream Team Services."],
+  ["dts_sample_new_video", "Hi {{1}}, thank you for making your ad with us. A fresh AI video keeps customers looking at your business.\n\n{{2}} from Dream Team Services can show you new samples."],
+  ["dts_sample_offer", "Hi {{1}}, we are taking festival video orders now. Book early and get yours on time.\n\nReply here and {{2}} from Dream Team Services will message you."],
+];
+export const WA_SAMPLES: WaTemplate[] = SAMPLE_BODIES.map(([name, body]) => ({
+  name, language: "en", status: "SAMPLE", body, header: "VIDEO", headerText: "", footer: "Dream Team Services", buttons: ["I'm interested"], sample: true,
+}));
+
+/** Our templates out of Meta's list; those of the other products are left out. */
+export function readWaTemplates(data: unknown): WaTemplate[] {
+  return arr(data).filter((t) => isOurTemplate(String(t.name ?? ""))).map((t) => {
+    const parts = arr(t.components);
+    const part = (type: string): Json => parts.find((p) => p.type === type) || {};
+    const format = String(part("HEADER").format ?? "");
+    return {
+      name: String(t.name), language: String(t.language ?? "en"), status: String(t.status ?? ""), body: String(part("BODY").text ?? ""),
+      header: format === "VIDEO" || format === "IMAGE" || format === "TEXT" ? format : null,
+      headerText: format === "TEXT" ? String(part("HEADER").text ?? "") : "", footer: String(part("FOOTER").text ?? ""),
+      buttons: arr(part("BUTTONS").buttons).map((b) => String(b.text ?? "")), sample: false,
+    };
+  });
+}
+
+/** "fest_offer" for people: the name without our prefix. */
+export const waTemplateLabel = (name: string): string => {
+  const words = name.slice(name.startsWith(WA_TEMPLATE_PREFIX) ? WA_TEMPLATE_PREFIX.length : 0).replace(/_/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/** Meta refuses a value with a line break or a run of spaces, and an empty one. */
+const value = (s: string, or: string): string => s.replace(/\s+/g, " ").trim().slice(0, 60) || or;
+
+/** {{1}} is the client, {{2}} the salesperson. */
+export function waValues(clientName: string, salesName: string): string[] {
+  return [value(clientName, "Sir/Madam"), value(salesName, "our team")];
+}
+
+export const fillWaBody = (body: string, values: string[]): string => body.replace(/\{\{\s*(\d+)\s*\}\}/g, (all, n) => values[Number(n) - 1] ?? all);
+
+/** What Meta is sent for one client. The body gets exactly as many values as it asks for: one more and Meta refuses it. */
+export function waTemplatePayload(t: WaTemplate, to: string, values: string[], mediaUrl: string | null) {
+  const asked = Math.max(0, ...[...t.body.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])));
+  const components: object[] = [];
+  if ((t.header === "VIDEO" || t.header === "IMAGE") && mediaUrl) {
+    const type = t.header.toLowerCase();
+    components.push({ type: "header", parameters: [{ type, [type]: { link: mediaUrl } }] });
+  }
+  if (asked) components.push({ type: "body", parameters: values.slice(0, asked).map((text) => ({ type: "text", text })) });
+  return { messaging_product: "whatsapp", to, type: "template", template: { name: t.name, language: { code: t.language }, components } };
+}
+
+/** The answer to "I'm interested": a button that opens the salesperson's own WhatsApp, to write or to call. */
+export function waChatInvite(to: string, salesName: string, link: string) {
+  const name = value(salesName, "our team");
+  return {
+    messaging_product: "whatsapp", to, type: "interactive",
+    interactive: {
+      type: "cta_url", body: { text: `Thank you! ${name} from Dream Team Services will help you. Tap below to message or call on WhatsApp.` },
+      action: { name: "cta_url", parameters: { display_text: `Chat with ${name}`.slice(0, 20), url: link } },
+    },
+  };
+}
+export const isWaInterest = (text: string): boolean => /\binterested\b/i.test(text) && !/\bnot\b/i.test(text);

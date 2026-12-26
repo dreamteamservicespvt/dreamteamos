@@ -31,7 +31,7 @@
 | `.claude/rules/backend-security.md` | §9.1 auth, §9.19, §12 backend & API, §14 auth & security, §18 notifications, §20 integrations, §21 env vars, §26 confirmed issues, security risks | `api/**`, Firebase / notifications / FCM / upload services, login, `docs/firestore-rules*.md` |
 | `.claude/rules/data-model.md` | §13 database (every collection, field, relationship, status) | `src/types/**`, `src/services/**`, `src/hooks/**`, `docs/firestore-rules*.md` |
 | `.claude/rules/roles-routes.md` | §7 roles, §8 permissions, §9.2 team management module, §10 pages & routes, §15 team management | `App.tsx`, `roleHelpers`, layout, team / member pages, onboarding |
-| `.claude/rules/sales.md` | §9.3 leads, §9.4 sales, §9.11 clients / feedback / upsell, §9.18 training & scripts | sales pages, `components/sales`, leads / clients / upsell services |
+| `.claude/rules/sales.md` | §9.3 leads, §9.4 sales, §9.11 clients / feedback / upsell, §9.18 training & scripts, §9.28 WhatsApp offers | sales pages, `components/sales`, leads / clients / upsell services, `api/whatsapp.ts` |
 | `.claude/rules/orders-work.md` | §9.5 orders, §9.6 work assignment + Drive step, §16 task management | orders / work services, `components/work`, Orders, Work Assign, My Work, Recent Ads |
 | `.claude/rules/smm.md` | §9.9 Social Media Management | any file named `*smm*` / `*Smm*`, `components/smm`, the Social Media pages |
 | `.claude/rules/late-work.md` | §9.27 Late Work (counts, 3 warnings → penalty absent, waiting for client, service jobs; `api/late-work`) | the late-work / client-hold / service-job files, `api/late-work.ts` |
@@ -234,6 +234,9 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-26 — **WhatsApp offers** (`sales.md` §9.28): a salesperson sends an approved message to their own sold clients; the sales admin sets each one's number, video and messages. **Sending is locked** (practice mode)
+  until the owner says Rebuild is off the shared number; the steps to live are in `HANDOFF.md` and `sales.md` §25. Owner to try: Sales login → WhatsApp → pick a client → Practice.
+
 - 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,
   a calm Home (Today, one To do list, the tools), number pad with sums and earlier entries, Undo, calendar, an eye over the amounts, Budget, Coming up, Collect, Given and owed, one-page report,
   My details (sealed; a photo fills it in), a bank's message to an entry, notices that can be answered, "Hey Nidhi" (Android app 2.1). Nidhi answers with expressions, never a talking mouth (40 of 78 filmed).
@@ -295,7 +298,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-26, 34 s: `money` 121 KB, IncomeExpenses 352 KB (129 KB zipped), `geminiCall` 285 KB; geminiService 618 KB, no longer over Vite's 900 KB warning).
-- `npx vitest run` ✅ 397 files, all 6,376 tests (2026-12-26, in three shards). Under heavy parallel load a few can time out; they pass alone.
+- `npx vitest run` ✅ 399 files, all 6,412 tests (2026-12-26, in three shards). Under heavy parallel load a few can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-26).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a
@@ -341,8 +344,8 @@ the ads with Gemini-written prompts (visuals made in external tools). The app al
 attendance, payroll, commission and finance.
 
 **Stack.** React 18 + TS (non-strict) + Vite 5 + Tailwind/shadcn + zustand; Firebase
-Auth/Firestore/FCM called **directly from the browser**; 9 Vercel functions in `api/`
-(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`, `gone`, `late-work`); Gemini via `@google/genai` from the browser
+Auth/Firestore/FCM called **directly from the browser**; 10 Vercel functions in `api/`
+(`send-notification`, `order-chat`, `onboarding`, `devos`, `staff-account`, `money`, `money-ai`, `gone`, `late-work`, `whatsapp`); Gemini via `@google/genai` from the browser
 with key/model rotation (Nidhi, the money book's AI, through `api/money-ai`); Cloudinary uploads; WebRTC; Capacitor Android; PWA with self-update. One build, two addresses: `dreamteamos.vercel.app`
 and `dtsmoney.vercel.app` (`money.html`, the DTS Money phone app; `money.md`).
 
