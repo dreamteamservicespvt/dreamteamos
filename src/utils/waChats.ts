@@ -6,7 +6,7 @@
  */
 import type { WaReply, WaSent } from "@/services/whatsappOffers";
 import { phoneMatchesQuery } from "./phone";
-import type { WaStatus } from "./waOffers";
+import { waMayType, type WaStatus } from "./waOffers";
 
 export interface WaBubbleData { id: string; out: boolean; text: string; atMs: number; template: string | null; status: WaStatus | null; error: string | null }
 export interface WaChat { phone: string; name: string; messages: WaBubbleData[]; last: WaBubbleData | null; unread: number; replied: boolean }
@@ -21,7 +21,7 @@ export function buildWaChats(o: { clients: { phone: string; name: string }[]; se
   };
   for (const c of o.clients) chat(c.phone, c.name);
   for (const s of o.sent) {
-    chat(s.phone, s.name).messages.push({ id: `${s.template}__${s.phone}`, out: true, text: s.text, atMs: s.atMs, template: s.template, status: s.status, error: s.error });
+    chat(s.phone, s.name).messages.push({ id: `${s.template}__${s.phone}__${s.atMs}`, out: true, text: s.text, atMs: s.atMs, template: s.template, status: s.status, error: s.error });
   }
   for (const r of o.replies) {
     const c = chat(r.phone, r.name);
@@ -45,6 +45,9 @@ export function filterWaChats(chats: WaChat[], filter: WaFilter, search: string)
 
 /** True when this client has this message already. One that WhatsApp refused may be sent again. */
 export const waHasGot = (chat: WaChat, template: string): boolean => chat.messages.some((m) => m.out && m.template === template && m.status !== "failed");
+
+/** True while WhatsApp takes her own words to this client. */
+export const waCanType = (chat: WaChat, now: number): boolean => waMayType(Math.max(0, ...chat.messages.filter((m) => !m.out).map((m) => m.atMs)), now);
 
 const dayStart = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0);
 const daysAgo = (ms: number, now: number): number => Math.round((dayStart(now) - dayStart(ms)) / 86_400_000);

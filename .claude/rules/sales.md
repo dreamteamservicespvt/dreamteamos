@@ -165,10 +165,13 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 `settings/salesConfig`). Collection `training_modules`.
 
 **9.28 WhatsApp offers** 🟡 (owner, 2026-12-26; built, sending LOCKED). `pages/sales-member/WhatsAppOffers.tsx` (`/sales/whatsapp`, looks like WhatsApp Web), `pages/sales-admin/WhatsAppSettings.tsx` (`/sales-admin/whatsapp`: each member's WhatsApp number, video link, messages),
-`components/sales/whatsapp/` (`WaChatList`, `WaChatPane`, `WaParts`, `wa.css`), `services/whatsappOffers`, `utils/waOffers` (rules), `utils/waChats` (the chat list), server `api/whatsapp` (`backend-security.md` §12). Collections `wa_members`, `wa_messages`, `wa_replies`, `wa_seen` (`data-model.md`).
+`components/sales/whatsapp/` (`WaChatList`, `WaChatPane`, `WaComposer`, `WaParts`, `wa.css`), `services/whatsappOffers`, `utils/waOffers` (rules), `utils/waChats` (the chat list), server `api/whatsapp` (`backend-security.md` §12). Collections `wa_members`, `wa_messages`, `wa_replies`, `wa_seen` (`data-model.md`).
 - **The screen (owner, 2026-12-26: "same WhatsApp interface, ditto"):** the chat list (search, All / Unread / Replied), the chat with bubbles, ticks and wallpaper, light and dark from the app's switch; on a phone the list, then the chat, and
-  Back closes the chat. One client: the bar at the bottom picks the message, the arrow sends it. Many: the green + (New offer) ticks clients, shows the message, asks once. Styles only in `.wa` (`wa.css`). Not there on purpose: calls, status,
-  channels, media, free typing (WhatsApp takes only an approved message first; the talk goes on in the salesperson's own WhatsApp, "Open in my WhatsApp").
+  Back closes the chat. One client: + brings the ready messages, the rest of the bar is "Type a message". Many: the green + (New offer) ticks clients, shows the message, asks once. Styles only in `.wa` (`wa.css`). Not there on purpose: calls, status,
+  channels, media.
+- **Own words (owner, 2026-12-26):** WhatsApp takes them from the company's number only within 24 hours of the client's last answer (`waOffers.waMayType`, checked by the page and the server). Outside that time the typed words go with one tap to the
+  salesperson's own WhatsApp. Never to many clients at once.
+- **While sending is locked (owner, 2026-12-26):** the ready messages (New Year, Sankranti, promotional video: `waOffers.WA_SAMPLES`) go one client at a time from her own WhatsApp, words filled in; she adds the video there. The app does not know whether it was sent.
 - **Whose clients:** the list is the member's own sold clients (`buildSalesClients` over their orders); the server reads the orders again, skips everybody else's, and takes the client's name from the sale (a name with a link or a phone number becomes "Sir/Madam").
 - **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
 - **The lock:** nothing is sent and no event is kept unless the server variable `WHATSAPP_LIVE` is exactly `on`. Until then the page is "Practice mode" with sample messages. No button in the app opens it.

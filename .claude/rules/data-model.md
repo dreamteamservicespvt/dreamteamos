@@ -139,7 +139,7 @@ the escalation timings and limits, clientChaseDays[], and since phase 1 weeklyLo
 `money_details/{id}` and `money_detail_photos/{id}` (2026-12-25, "My details" of DTS Money, `money.md` §9.26): `{v: 1, iv, data, owner: "company" | uid, by, at}`, a photo also `of` (its detail's id). `data` is sealed on the device:
 nothing in it can be read or searched in the database. Written only by `services/moneyDetails`. `money_vault_keys/{company | uid}` `{key, at}`: server only (`api/money`), never changed and never deleted.
 
-WhatsApp offers (2026-12-26, `sales.md` §9.28), read and written ONLY by `api/whatsapp`: `wa_members/{uid}` {whatsapp, mediaUrl, templates[], byUid, atMs} · `wa_messages/{template}__{phone}` {ownerUid, ownerName,
+WhatsApp offers (2026-12-26, `sales.md` §9.28), read and written ONLY by `api/whatsapp`: `wa_members/{uid}` {whatsapp, mediaUrl, templates[], byUid, atMs} · `wa_messages/{template}__{phone}` (own words: `text__{uid}__{key}`, template "") {ownerUid, ownerName,
 ownerTemplate (`uid__template`), template, phone, name, text (the words as sent), status `queued|sent|delivered|read|failed`, wamid, error, atMs, day (India)} · `wa_days/{day}` {count} (the daily limit, raised in the claiming transaction) · `wa_replies/{message id}` {ownerUid, phone, name, text, atMs} · `wa_seen/{uid}` {[phone]: ms the chat was last opened}.
 
 ### Key relationships

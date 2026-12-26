@@ -18,7 +18,7 @@ import admin from "firebase-admin";
 import { istDayOf } from "../src/utils/lateWork.js";
 import {
   fillWaBody, isOurTemplate, isWaInterest, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waMessageId,
-  waPhone, waStopReason, waTemplatePayload, waValues, WA_SAMPLES, type WaRecipient, type WaStatus, type WaTemplate,
+  waPhone, waMayType, waStopReason, waTemplatePayload, WA_TEXT_MAX, waValues, WA_SAMPLES, type WaRecipient, type WaStatus, type WaTemplate,
 } from "../src/utils/waOffers.js";
 
 export const config = { maxDuration: 60, api: { bodyParser: false } };
@@ -99,8 +99,8 @@ function templatesFor(all: WaTemplate[], given: unknown): WaTemplate[] {
 
 /** What she sent with the messages she has now (at most 20, an `in` takes 30): a message taken away from her leaves the page, not the records. */
 async function sentBy(db: Db, uid: string, given: unknown) {
-  const names = (Array.isArray(given) ? given.map(String) : []).slice(0, 30);
-  return names.length ? list(await db.collection("wa_messages").where("ownerTemplate", "in", names.map((n) => `${uid}__${n}`)).get()).map(messageOut) : [];
+  const names = ["", ...(Array.isArray(given) ? given.map(String) : []).slice(0, 29)]; // "" = her own typed words
+  return list(await db.collection("wa_messages").where("ownerTemplate", "in", names.map((n) => `${uid}__${n}`)).get()).map(messageOut);
 }
 
 async function overview(db: Db, me: Person) {
@@ -196,6 +196,37 @@ async function send(db: Db, me: Person, body: any) {
   };
   for (let i = 0; i < queue.length; i += AT_ONCE) await Promise.all(queue.slice(i, i + AT_ONCE).map(one));
   return { results };
+}
+
+/** Her own words, to a client who wrote to her in the last 24 hours. `key` is made once per message by the page, so a second press is the same message. */
+async function typed(db: Db, me: Person, body: any) {
+  const phone = waPhone(String(body.phone ?? ""));
+  const text = String(body.text ?? "").trim();
+  const key = String(body.key ?? "");
+  if (!phone || !text || !/^[\w-]{8,40}$/.test(key)) throw new Refusal(400, "Nothing to send.");
+  if (text.length > WA_TEXT_MAX) throw new Refusal(400, `Write at most ${WA_TEXT_MAX} letters.`);
+  if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
+  const answers = list(await db.collection("wa_replies").where("ownerUid", "==", me.uid).get()).filter((r) => r.phone === phone);
+  const last = answers.sort((a, b) => b.atMs - a.atMs)[0];
+  const now = Date.now();
+  if (!last || !waMayType(Number(last.atMs), now)) throw new Refusal(409, "This client has not written in the last 24 hours. Send a ready message first.");
+
+  const ref = db.collection("wa_messages").doc(`text__${me.uid}__${key}`);
+  try {
+    await ref.create({ ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__`, template: "", phone, name: last.name, text, status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now) });
+  } catch (err) {
+    if ((err as { code?: unknown }).code === 6) return { status: "skipped", error: "Already sent" };
+    throw err;
+  }
+  try {
+    const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, { messaging_product: "whatsapp", to: phone, type: "text", text: { body: text } });
+    await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });
+    return { status: "sent", error: null };
+  } catch (e) {
+    if (!(e instanceof Refusal)) return { status: "queued", error: "No answer from WhatsApp yet" };
+    await ref.update({ status: "failed", error: e.message });
+    return { status: "failed", error: e.message };
+  }
 }
 
 async function teamSettings(db: Db, me: Person) {
@@ -329,6 +360,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (me.role === "sales_member") {
       if (body.action === "overview") return res.status(200).json(await overview(db, me));
       if (body.action === "seen") return res.status(200).json(await markSeen(db, me, body));
+      if (body.action === "text") return res.status(200).json(await typed(db, me, body));
       if (body.action === "send") return res.status(200).json(await send(db, me, body));
     }
     if (me.role === "sales_admin") {

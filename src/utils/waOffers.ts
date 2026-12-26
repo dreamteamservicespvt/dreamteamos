@@ -119,6 +119,11 @@ export function ownerOfReply(reply: WaReplyEvent, sentToThisPhone: WaSentRow[]):
   return last?.ownerUid ?? null;
 }
 
+/** WhatsApp takes the salesperson's own words only this long after the client last wrote. Before that, and after it, only an approved message. */
+export const WA_TYPE_WINDOW_MS = 86_400_000;
+export const WA_TEXT_MAX = 1000;
+export const waMayType = (lastReplyMs: number, now: number): boolean => lastReplyMs > 0 && now - lastReplyMs < WA_TYPE_WINDOW_MS;
+
 // ── Templates ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface WaTemplate {
@@ -135,11 +140,14 @@ export interface WaTemplate {
   sample: boolean;
 }
 
-/** Placeholders until the owner's words are approved by Meta (owner, 2026-12-26: "use anything for the test"). */
+/**
+ * The ready messages until Meta has approved ours (owner, 2026-12-26: New Year videos, promotional videos). From the company's number they
+ * cannot go; from the salesperson's own WhatsApp they can. So each reads right from both, and says nothing that is not on offer.
+ */
 const SAMPLE_BODIES: [string, string][] = [
-  ["dts_sample_festival", "Hi {{1}}, the festival season is coming! Get an AI video ad for your business and wish your customers in style.\n\nTo know more, message {{2}} from Dream Team Services."],
-  ["dts_sample_new_video", "Hi {{1}}, thank you for making your ad with us. A fresh AI video keeps customers looking at your business.\n\n{{2}} from Dream Team Services can show you new samples."],
-  ["dts_sample_offer", "Hi {{1}}, we are taking festival video orders now. Book early and get yours on time.\n\nReply here and {{2}} from Dream Team Services will message you."],
+  ["dts_new_year_video", "Hi {{1}}, New Year is near! Wish your customers with a New Year video made for your business, with your name and logo.\n\nReply here to order yours.\n\n{{2}}, Dream Team Services"],
+  ["dts_sankranti_video", "Hi {{1}}, Sankranti is coming! Wish your customers with a Sankranti video made for your business, with your name and logo.\n\nReply here to order yours.\n\n{{2}}, Dream Team Services"],
+  ["dts_promotional_video", "Hi {{1}}, it is a good time for a new promotional video. We make AI video ads for your shop, your products and your offers.\n\nReply here and I will send you samples.\n\n{{2}}, Dream Team Services"],
 ];
 export const WA_SAMPLES: WaTemplate[] = SAMPLE_BODIES.map(([name, body]) => ({
   name, language: "en", status: "SAMPLE", body, header: "VIDEO", headerText: "", footer: "Dream Team Services", buttons: ["I'm interested"], sample: true,

@@ -17,7 +17,8 @@ vi.mock("firebase-admin", () => {
     const wrap = (d: any) => ({ id: d.id, exists: d.exists(), data: () => d.data(), ref: ref(path) });
     return {
       get: async () => wrap(await mem.getDoc(r)), set: async (d: any, o?: any) => mem.setDoc(r, d, o), update: async (d: any) => mem.updateDoc(r, d),
-      create: async (d: any) => { if ((await mem.getDoc(r)).exists()) throw Object.assign(new Error("exists"), { code: 6 }); await mem.setDoc(r, d); },
+      // One at a time, as the real one.
+      create: (d: any) => (queue = queue.catch(() => undefined).then(async () => { if ((await mem.getDoc(r)).exists()) throw Object.assign(new Error("exists"), { code: 6 }); await mem.setDoc(r, d); })),
     };
   };
   const col = (path: string, filters: any[] = []): any => {
@@ -207,6 +208,25 @@ describe("events", () => {
     expect(Object.keys(__all("notifications"))).toHaveLength(1);
     expect(posts()).toHaveLength(2);
     expect(posts()[1].body.interactive.action.parameters.url).toBe("https://wa.me/919111111111");
+  });
+  it("takes her own words only while the client's answer is a day old, once, and shows them in the chat", async () => {
+    const say = (as: string, text: string, key = "key-000001") => hit({ as, body: { action: "text", phone: A, text, key } });
+    expect((await say("k", "Hello")).status).toBe(409);
+    __seed("wa_replies/old", { ownerUid: "k", phone: A, name: "Shop", text: "Hi", atMs: Date.now() - 86_400_001 });
+    expect((await say("k", "Hello")).status).toBe(409);
+    __seed("wa_replies/new", { ownerUid: "k", phone: A, name: "Shop", text: "Hi", atMs: Date.now() - 1000 });
+    expect((await say("s", "Hello")).status).toBe(409);
+    for (const bad of ["  ", "x".repeat(1001)]) expect((await say("k", bad)).status).toBe(400);
+    expect((await say("k", "Hello", "a/b")).status).toBe(400);
+    expect(posts()).toHaveLength(1);
+    const both = await Promise.all([say("k", " Hello "), say("k", " Hello ")]);
+    expect(both.map((r) => r.json.status).sort()).toEqual(["sent", "skipped"]);
+    expect(posts()).toHaveLength(2);
+    expect(posts()[1].body).toEqual({ messaging_product: "whatsapp", to: A, type: "text", text: { body: "Hello" } });
+    expect((await hit({ as: "k", body: { action: "overview" } })).json.sent.map((m: any) => m.text)).toContain("Hello");
+    vi.stubEnv("WHATSAPP_LIVE", "");
+    expect((await say("k", "Again", "key-000002")).status).toBe(423);
+    expect(posts()).toHaveLength(2);
   });
   it("remembers which chat she opened, only for her", async () => {
     expect((await hit({ as: "k", body: { action: "seen", phone: "12" } })).status).toBe(400);

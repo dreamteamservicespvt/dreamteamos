@@ -43,6 +43,10 @@ Section 1 is built and tested with made-up data; see `.claude/rules/sales.md` §
 Later the same day: the page looks like WhatsApp Web (owner's wish). The owner also asked to take the send lock off, on the condition that neither side's data reaches the other. On the shared number that cannot be promised (see the facts above),
 so the lock stays until Rebuild is off the number or a second number is there.
 
+Then the typing bar (owner's wish): + brings the ready messages, the rest is "Type a message" (`WaComposer`, server action `text`, only within 24 hours of the client's answer; `sales.md` §9.28). The ready messages (New Year, Sankranti, promotional video) go from her own WhatsApp while the number is locked.
+The owner wants the team to follow up from 5 pm on 2026-12-26, through the API as soon as it is connected. Asked on 2026-12-26: may messages go from the shared number although Rebuild's server can receive a copy of the clients' answers?
+The owner asked for a sample message to one client (LiveTeck). Not sent: the lock is on and the samples are not approved by Meta. It needs an approved template first.
+
 ## Remaining, in order (nothing before the owner says "Rebuild is off", or gives a new number)
 1. Rebuild and School OS off the number (the number and the account themselves are NOT deleted). Tell the owner: from that minute their WhatsApp messages stop.
 2. A DTS app's own access key and app secret; set the `WHATSAPP_*` variables in Vercel (names: `backend-security.md` §21). The keys pasted in the chat should be changed.

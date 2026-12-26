@@ -37,5 +37,7 @@ async function call<T>(action: string, body: object = {}): Promise<T> {
 export const loadWaOverview = () => call<WaOverview>("overview");
 export const markWaSeen = (phone: string) => call<{ ok: true }>("seen", { phone });
 export const sendWaOffer = (template: string, clients: WaRecipient[]) => call<{ results: WaResult[] }>("send", { template, clients }).then((r) => r.results);
+/** The salesperson's own words to one client. `key` stays the same when the same message is pressed twice. */
+export const sendWaText = (phone: string, text: string, key: string) => call<{ status: WaResult["status"]; error: string | null }>("text", { phone, text, key });
 export const loadWaTeam = () => call<WaTeam>("team");
 export const saveWaMember = (m: WaMember) => call<{ ok: true }>("save-member", { memberUid: m.uid, whatsapp: m.whatsapp, mediaUrl: m.mediaUrl, templates: m.templates });

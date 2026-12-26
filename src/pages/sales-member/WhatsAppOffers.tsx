@@ -1,10 +1,10 @@
 /**
  * WhatsApp for the sales team, with WhatsApp's own screen (owner, 2026-12-26: "same interface"): the clients this member sold to
- * are the chats, an approved message is what can be sent, the answers come into the chat.
+ * are the chats, + brings the ready messages, the answers come into the chat.
  *
- * ── Why there is no box to type in ──────────────────────────────────────────────────────────────
- * WhatsApp lets a company write first only with an approved message, and the owner wants the talk itself on the salesperson's own
- * WhatsApp. So the bar at the bottom picks a message, and "Open in my WhatsApp" opens her own chat.
+ * ── Why her own words do not always go ──────────────────────────────────────────────────────────
+ * WhatsApp lets a company write first only with an approved message. Her own words go for 24 hours after the client writes;
+ * at any other time, and for the ready messages while the company's number is locked, her own WhatsApp opens with the words.
  *
  * The list is the same customer book as My Clients (her own orders), so nobody else's client can appear. The server checks it
  * again before it sends. The open chat lives in the browser's history, so a phone's Back button closes the chat, not the page;
@@ -20,7 +20,7 @@ import { useConfirm } from "@/hooks/useConfirm";
 import { buildSalesClients } from "@/utils/salesClients";
 import { buildWaChats, filterWaChats, waHasGot, type WaFilter } from "@/utils/waChats";
 import { waPhone } from "@/utils/waOffers";
-import { loadWaOverview, markWaSeen, sendWaOffer, type WaOverview } from "@/services/whatsappOffers";
+import { loadWaOverview, markWaSeen, sendWaOffer, sendWaText, type WaOverview } from "@/services/whatsappOffers";
 import WaChatList from "@/components/sales/whatsapp/WaChatList";
 import WaChatPane from "@/components/sales/whatsapp/WaChatPane";
 import "@/components/sales/whatsapp/wa.css";
@@ -48,6 +48,8 @@ export default function WhatsAppOffers() {
   const [filter, setFilter] = useState<WaFilter>("all");
   const [search, setSearch] = useState("");
   const [progress, setProgress] = useState<{ done: number; all: number } | null>(null);
+  /** The number of the chat that has a ready message in its bar. */
+  const [attached, setAttached] = useState("");
   const readAt = useRef(0);
 
   const load = useCallback(async () => {
@@ -81,9 +83,10 @@ export default function WhatsAppOffers() {
     return selecting ? list.filter((c) => own.has(c.phone)) : list;
   }, [chats, filter, search, selecting, own]);
 
-  const template = info?.templates.find((t) => t.name === chosen) ?? null;
-  const locked = !info?.live || !!template?.sample;
   const chat = selecting ? null : chats.find((c) => c.phone === place?.chat) ?? null;
+  // In a chat a ready message is there only after + brought it; an offer for many always has one.
+  const template = chat && attached !== chat.phone ? null : info?.templates.find((t) => t.name === chosen) ?? null;
+  const locked = !info?.live || !info.templates.some((t) => !t.sample);
   const free = visible.filter((c) => !waHasGot(c, chosen));
   const allPicked = free.length > 0 && free.every((c) => picked.has(c.phone));
   const chosenChats = chats.filter((c) => picked.has(c.phone));
@@ -105,7 +108,26 @@ export default function WhatsAppOffers() {
   // Another message has other clients who already got it: they leave the selection.
   const choose = (name: string) => {
     setChosen(name);
+    setAttached(chat?.phone ?? "");
     setPicked((p) => new Set([...p].filter((phone) => { const c = chats.find((x) => x.phone === phone); return c && !waHasGot(c, name); })));
+  };
+
+  /** Her own words. True when they went, so the box is emptied; otherwise they stay to be sent again. */
+  const sendText = async (text: string, key: string): Promise<boolean> => {
+    if (!chat) return false;
+    if (locked) {
+      toast({ title: "Practice: 1 client would get this", description: "Sending is locked. Nothing was sent." });
+      return false;
+    }
+    try {
+      const r = await sendWaText(chat.phone, text, key);
+      await load();
+      if (r.error) toast({ title: r.status === "queued" ? "Not confirmed yet" : "Not sent", description: r.error, variant: "destructive" });
+      return r.status !== "failed";
+    } catch (e) {
+      toast({ title: "Not sent", description: e instanceof Error ? e.message : undefined, variant: "destructive" });
+      return false;
+    }
   };
 
   const send = async () => {
@@ -133,7 +155,7 @@ export default function WhatsAppOffers() {
     }
     await load();
     setProgress(null);
-    if (!chat) stop();
+    if (chat) setAttached(""); else stop();
     toast({ title: list.length === 1 && ok ? "Sent" : `Sent to ${ok} of ${list.length}`, description: stopped || undefined, variant: stopped ? "destructive" : undefined });
   };
 
@@ -182,7 +204,7 @@ export default function WhatsAppOffers() {
         {chat || selecting ? (
           <WaChatPane chat={chat} many={selecting ? { count: chosenChats.length, names: chosenChats.slice(0, 12).map((c) => c.name || "Client").join(", ") } : null}
             templates={info.templates} template={template} mediaUrl={info.mediaUrl} salesName={user?.name || ""} firstName={chosenChats[0]?.name ?? ""}
-            progress={progress} onBack={() => navigate(-1)} onTemplate={choose} onSend={send} />
+            progress={progress} locked={locked} onBack={() => navigate(-1)} onTemplate={choose} onDrop={() => setAttached("")} onSend={send} onText={sendText} />
         ) : (
           <div data-test="wa-start" className="flex h-full flex-col items-center justify-center gap-8 bg-[var(--wa-rail)] p-6">
             <div className="flex w-full max-w-[380px] flex-col items-center rounded-3xl bg-[var(--wa-card)] px-8 py-10 text-center">

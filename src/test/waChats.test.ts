@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWaChats, filterWaChats, waBold, waDay, waHasGot, waListTime, waPlain } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waPlain } from "@/utils/waChats";
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const sent = (phone: string, atMs: number, status: any = "read", template = "dts_a") => ({ phone, name: "Sale name", template, text: "Hi", status, error: null, atMs });
@@ -31,6 +31,10 @@ describe("the chat list", () => {
     expect(filterWaChats(chats, "replied", "").map((c) => c.phone)).toEqual([A, B]);
     expect(filterWaChats(chats, "replied", "silver").map((c) => c.phone)).toEqual([B]);
     expect(filterWaChats(chats, "all", "90000 00002").map((c) => c.phone)).toEqual([C]);
+  });
+  it("lets her type for 24 hours after the client's last answer", () => {
+    const [a, b] = buildWaChats({ clients, sent: [sent(B, at(20))], replies: [reply(A, at(25)), reply(A, at(24))], seen: {} });
+    expect([waCanType(a, at(26, 9)), waCanType(a, at(26, 10)), waCanType(b, at(20))]).toEqual([true, false, false]);
   });
   it("lets a refused message be sent again, any other not", () => {
     const [a] = buildWaChats({ clients, sent: [sent(A, at(26), "failed"), sent(A, at(26), "queued", "dts_b")], replies: [], seen: {} });
