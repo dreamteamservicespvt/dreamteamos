@@ -164,7 +164,7 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 `pages/sales-member/SalesScripts.tsx` (≈2.2k lines, .docx export, active festival from
 `settings/salesConfig`). Collection `training_modules`.
 
-**9.28 WhatsApp offers** 🟡 (owner, 2026-12-26; built, sending LOCKED). `pages/sales-member/WhatsAppOffers.tsx` (`/sales/whatsapp`, looks like WhatsApp Web), `pages/sales-admin/WhatsAppSettings.tsx` (`/sales-admin/whatsapp`: each member's WhatsApp number, video link, messages),
+**9.28 WhatsApp offers** 🟡 (owner, 2026-12-26; sending is ON since 16:19 that day). `pages/sales-member/WhatsAppOffers.tsx` (`/sales/whatsapp`, looks like WhatsApp Web), `pages/sales-admin/WhatsAppSettings.tsx` (`/sales-admin/whatsapp`: each member's WhatsApp number, video link, messages),
 `components/sales/whatsapp/` (`WaChatList`, `WaChatPane`, `WaComposer`, `WaParts`, `wa.css`), `services/whatsappOffers`, `utils/waOffers` (rules), `utils/waChats` (the chat list), server `api/whatsapp` (`backend-security.md` §12). Collections `wa_members`, `wa_messages`, `wa_replies`, `wa_seen` (`data-model.md`).
 - **The screen (owner, 2026-12-26: "same WhatsApp interface, ditto"):** the chat list (search, All / Unread / Replied), the chat with bubbles, ticks and wallpaper, light and dark from the app's switch; on a phone the list, then the chat, and
   Back closes the chat. One client: + brings the ready messages, the rest of the bar is "Type a message". Many: the green + (New offer) ticks clients, shows the message, asks once. Styles only in `.wa` (`wa.css`). Not there on purpose: calls, status,
@@ -174,10 +174,13 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 - **While sending is locked (owner, 2026-12-26):** the ready messages (New Year, Sankranti, promotional video: `waOffers.WA_SAMPLES`) go one client at a time from her own WhatsApp, words filled in; she adds the video there. The app does not know whether it was sent.
 - **Whose clients:** the list is the member's own sold clients (`buildSalesClients` over their orders); the server reads the orders again, skips everybody else's, and takes the client's name from the sale (a name with a link or a phone number becomes "Sir/Madam").
 - **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
-- **The lock:** nothing is sent and no event is kept unless the server variable `WHATSAPP_LIVE` is exactly `on`. Until then the page is "Practice mode" with sample messages. No button in the app opens it.
-- **"I'm interested":** the client gets a button that opens the salesperson's own WhatsApp (message or WhatsApp call); no phone-call button anywhere (the salespeople have no SIM).
-- **The number is shared** with Rebuild (live client) and School OS until the owner removes them: never change a setting of the number or the account, never connect our webhook or send before the owner says so.
-  Meta tells every app joined to the account about replies, so while it is shared our clients' answers could reach the other product.
+- **What a member sends with (owner, 2026-12-26: "my team starts at 5"):** until the sales admin has saved anything for her, the Business WhatsApp number of her own profile and every approved `dts_` message that needs no video link (`kitOf` in `api/whatsapp`).
+  Whatever the admin saves wins, an empty number or no message too: that stops her. At most 200 messages a day for the whole team (`WHATSAPP_DAILY_CAP`).
+- **The lock:** nothing is sent and no event is kept unless the server variable `WHATSAPP_LIVE` is exactly `on` (it is). Taking it away and deploying again brings back "Practice mode". No button in the app opens or closes it.
+- **Reaching her:** the approved messages (`dts_new_year_video`, `dts_sankranti_video`, `dts_promotional_video`) are words only and name the salesperson and her WhatsApp number ({{3}}), because answers do not come here yet.
+- **"I'm interested"** (built, in no message yet): the client gets a button that opens the salesperson's own WhatsApp (message or WhatsApp call); no phone-call button anywhere (the salespeople have no SIM).
+- **The number is shared** with Rebuild (live client) and School OS until the owner removes them: never change a setting of the number or the account, never change the webhook of the two apps joined to it ("Rebuild Fitness"; "Dream Team Posting", whose key we use and whose webhook goes to the Rebuild product).
+  Meta tells every joined app about replies, so our clients' answers and the delivery reports reach that product, not us: ticks stay at "sent" and own words cannot go from the company's number. The owner switched sending on knowing this (2026-12-26).
 - **Our templates** are named `dts_…`; every other name on the account belongs to another product and is never shown or sent.
 
 ## 24. BUSINESS RULES (IMPLEMENTED; verified in code)
@@ -221,9 +224,9 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 ## 25. CURRENT IMPLEMENTATION STATUS
 
 **PARTIALLY IMPLEMENTED 🟡:**
-- WhatsApp offers (2026-12-26): never sent a real message. Before live, in this order: Rebuild and School OS off the number; an access key and app secret of a DTS app in Vercel (the key the owner gave belongs to
-  Rebuild's app); the `wa_` rule published; the logo; real `dts_` templates approved by Meta; the three WhatsApp numbers entered by the sales admin; our webhook connected; `WHATSAPP_LIVE=on`; one message to the owner's
-  own phone; then small groups. To be discussed after that: a "Stop offers" button. Then section 2: a photo of the enquiry book → numbers → leads that did not buy.
+- WhatsApp offers (2026-12-26): sending works (first message to one client, accepted by WhatsApp). Still open: answers and delivery ticks (needs a Meta app of our own, joined to the account, with `https://dreamteamos.vercel.app/api/whatsapp` as its webhook,
+  `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`); the logo on the number; a video inside the message (a new template with a video header); a "Stop offers" button; then section 2: a photo of the enquiry book → numbers → leads that did not buy.
+  Known risk: a staff login can forge an order (rules gap G2–G4) and so reach any number, up to the daily limit.
 - My Leads speed (2026-10-19): the member's whole lead history still loads (one session listener, ~2,000 docs for a
   long-serving member; the persistent cache makes later opens fast). Duplicates added by an admin during the session
   show from the next session or Recheck. The resolver still freezes the lead of a member who ADDED the number

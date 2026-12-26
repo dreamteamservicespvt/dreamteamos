@@ -234,8 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
-- 2026-12-26 — **WhatsApp offers** (`sales.md` §9.28), a page that looks like WhatsApp Web: a salesperson sends an approved message to their own sold clients; the sales admin sets each one's number, video and messages. **Sending is locked** (practice mode)
-  until the owner says Rebuild is off the shared number; the steps to live are in `HANDOFF.md` and `sales.md` §25. Until then the ready messages (New Year, Sankranti, promotional video) go from the salesperson's own WhatsApp. Owner to try: Sales login → WhatsApp → a client → + → New Year video → Send from my WhatsApp.
+- 2026-12-26 — **WhatsApp offers** (`sales.md` §9.28), a page that looks like WhatsApp Web: a salesperson sends an approved message to their own sold clients; the sales admin sets each one's number, video and messages. **Sending is ON** since 16:19
+  (company number, three approved messages: New Year, Sankranti, promotional video; 200 a day for the team). Clients' answers do not come into the app yet (`HANDOFF.md`, `sales.md` §25). Owner to try: Sales login → WhatsApp → green + → New year video → tick clients → Send.
 
 - 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,
   a calm Home (Today, one To do list, the tools), number pad with sums and earlier entries, Undo, calendar, an eye over the amounts, Budget, Coming up, Collect, Given and owed, one-page report,
@@ -298,7 +298,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   one source, comp-off, Gemini keys on the Flow accounts, the Gemini model list · 8: the ad's cast kept to the last prompt, Invoice Builder,
   one permanent `saleId`, Real Owner Face.
 - `npm run build` ✅ (2026-12-26, 34 s: `money` 121 KB, IncomeExpenses 352 KB (129 KB zipped), `geminiCall` 285 KB; geminiService 618 KB, no longer over Vite's 900 KB warning).
-- `npx vitest run` ✅ 400 files, all 6,426 tests (2026-12-26, in three shards). Under heavy parallel load a few can time out; they pass alone.
+- `npx vitest run` ✅ 400 files, all 6,429 tests (2026-12-26, in three shards). Under heavy parallel load a few can time out; they pass alone.
 - `npx tsc -p tsconfig.check.json --noEmit` → 0 errors (2026-12-26).
 - `npx eslint .` → 599 problems (measured 2026-09-22, pre-existing).
 - Open follow-ups the owner must act on: **AI ads six fixes (2026-10-22)** — make one real Telugu festival ad with a

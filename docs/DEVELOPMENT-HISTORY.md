@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-26 (16:19) — WhatsApp offers: sending from the company's number is ON
+
+Owner: "do the repair, turn the API on and make messages send; you have all permissions" (told before: on the shared number the clients' answers also reach the Rebuild product).
+- Three messages written and approved by Meta (`dts_new_year_video`, `dts_sankranti_video`, `dts_promotional_video`; words only; {{3}} = the salesperson's own WhatsApp number, because answers do not come into the app). `wa_` rule published. `WHATSAPP_*` settings in Vercel, `WHATSAPP_LIVE=on`.
+- A member can start without the sales admin: `kitOf` (profile number, every approved message without a video). The admin's saved choice wins; a security review added that a number saved empty stops her.
+- Nothing of the shared number, its account or the other products' apps was changed.
+- Tested: 6,428 tests, then 22 of `waOffersApi` after the last repair; the live site in a real sales login: one New Year message to one client, accepted by WhatsApp ("Sent"). Not seen: the message on the client's phone; the other salespeople's logins.
+
 ## 2026-12-26 (later) — WhatsApp offers: the page looks like WhatsApp Web
 
 Owner, with a screenshot of WhatsApp Web: "I want the same WhatsApp interface, ditto."
