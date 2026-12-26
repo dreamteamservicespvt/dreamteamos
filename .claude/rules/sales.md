@@ -225,7 +225,7 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 
 **PARTIALLY IMPLEMENTED 🟡:**
 - WhatsApp offers (2026-12-26): sending works (first message to one client, accepted by WhatsApp). Still open: answers and delivery ticks (needs a Meta app of our own, joined to the account, with `https://dreamteamos.vercel.app/api/whatsapp` as its webhook,
-  `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`); the logo on the number; a video inside the message (a new template with a video header); a "Stop offers" button; then section 2: a photo of the enquiry book → numbers → leads that did not buy.
+  `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`); a video inside the message (a new template with a video header); a "Stop offers" button; then section 2: a photo of the enquiry book → numbers → leads that did not buy.
   Known risk: a staff login can forge an order (rules gap G2–G4) and so reach any number, up to the daily limit.
 - My Leads speed (2026-10-19): the member's whole lead history still loads (one session listener, ~2,000 docs for a
   long-serving member; the persistent cache makes later opens fast). Duplicates added by an admin during the session
