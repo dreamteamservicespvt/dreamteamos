@@ -93,13 +93,13 @@ const sentToday = async (db: Db): Promise<number> => Number((await dayRef(db).ge
 const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.template, text: String(m.text ?? ""), status: m.status, error: m.error ?? null, atMs: m.atMs });
 
 /**
- * What a member sends with. The sales admin's choice wins. Where the admin has chosen nothing yet she can start at once (owner, 2026-12-26: "my team
+ * What a member sends with. The sales admin's choice wins, a number saved empty too: that stops her. Where the admin has saved nothing yet she can start at once (owner, 2026-12-26: "my team
  * starts at 5"): the WhatsApp number of her own profile, and every message that needs no video link of its own.
  */
 interface Kit { whatsapp: string; mediaUrl: string; names: string[] }
 function kitOf(own: admin.firestore.DocumentData | undefined, user: admin.firestore.DocumentData | undefined, all: WaTemplate[]): Kit {
   const names = Array.isArray(own?.templates) ? own.templates.map(String) : all.filter((t) => t.header !== "VIDEO" && t.header !== "IMAGE").map((t) => t.name);
-  return { whatsapp: String(own?.whatsapp || waPhone(String(user?.businessWhatsapp ?? "")) || ""), mediaUrl: String(own?.mediaUrl ?? ""), names };
+  return { whatsapp: own ? String(own.whatsapp ?? "") : waPhone(String(user?.businessWhatsapp ?? "")) ?? "", mediaUrl: String(own?.mediaUrl ?? ""), names };
 }
 async function kit(db: Db, uid: string, all: WaTemplate[]): Promise<Kit> {
   const [own, user] = await db.getAll(db.collection("wa_members").doc(uid), db.collection("users").doc(uid));

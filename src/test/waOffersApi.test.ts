@@ -127,6 +127,12 @@ describe("who may do what", () => {
     expect((await send("s", [B])).json.results).toEqual([{ phone: B, status: "sent", error: null }]);
     expect(posts()).toHaveLength(1);
   });
+  it("a number the admin saved empty stops her: the profile's number does not come back", async () => {
+    __seed("users/s", { role: "sales_member", name: "Sai Durga", createdBy: "admin", businessWhatsapp: "+91 90000 00009" });
+    __seed("wa_members/s", { whatsapp: "", templates: ["dts_fest_k"], mediaUrl: "" });
+    expect((await send("s", [B])).status).toBe(400);
+    expect(posts()).toEqual([]);
+  });
   it("sends nothing for a member with no number at all", async () => {
     expect((await send("s", [B])).status).toBe(400);
     expect(posts()).toEqual([]);
