@@ -203,7 +203,7 @@ async function markStop(db: Db, me: Person, body: any) {
   const theirs = await db.runTransaction(async (tx) => {
     const now = (await tx.get(stopRef(db, phone))).data();
     // A number may be with two members over time: only the one who holds the stop takes it back, and a second stop does not change hands.
-    if (now?.on && now.byUid !== me.uid) return true;
+    if (now?.on && (body.on || now.byUid !== me.uid)) return now.byUid !== me.uid;
     tx.set(stopRef(db, phone), { on: body.on, byUid: me.uid, byName: me.name, atMs: Date.now() });
     return false;
   });
@@ -361,8 +361,9 @@ async function takeStop(db: Db, e: { from: string; replyTo?: string | null; atMs
   await db.runTransaction(async (tx) => {
     const now = (await tx.get(stopRef(db, e.from))).data();
     const at = e.atMs || Date.now();
-    if (now && (now.on || Number(now.atMs) >= at)) return;
-    tx.set(stopRef(db, e.from), { on: true, byUid: owner ?? String(last.ownerUid), byName: "Client", atMs: at });
+    // The client's own word replaces a member's stop, so that the member cannot lift it unknowingly.
+    if (now && (now.on ? now.byClient === true : Number(now.atMs) >= at)) return;
+    tx.set(stopRef(db, e.from), { on: true, byUid: owner ?? String(last.ownerUid), byName: "Client", byClient: true, atMs: at });
   });
 }
 

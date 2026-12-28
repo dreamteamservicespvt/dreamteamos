@@ -351,6 +351,14 @@ describe("no more offers", () => {
     expect((await stop("s", true)).status).toBe(200);
     expect(await stopped("s")).toEqual([A]);
   });
+  it("from the client replaces a member's stop", async () => {
+    __seed("orders/o3", { soldBy: "s", clientPhone: "+" + A, clientName: "Shop", status: "verified" });
+    __seed("wa_messages/m", { wamid: "w9", phone: A, ownerUid: "k", ownerTemplate: "k__dts_fest_k", template: "dts_fest_k", name: "Shop", text: "", atMs: Date.now() - 1000, status: "sent" });
+    await stop("s", true);
+    await hit(event({ messages: [{ id: "z2", from: A, timestamp: String(Math.floor(Date.now() / 1000)), text: { body: "STOP" } }] }));
+    expect((await stop("s", false)).status).toBe(403);
+    expect(await stopped()).toEqual([A]);
+  });
   it("from the client counts months later and when told twice, but not for another product, and never undoes a later yes", async () => {
     const old = Date.now() - 90 * 86_400_000, said = Math.floor(Date.now() / 1000) - 60;
     __seed("wa_messages/m", { wamid: "w9", phone: A, ownerUid: "k", ownerTemplate: "k__dts_fest_k", template: "dts_fest_k", name: "Shop", text: "", atMs: old, status: "sent" });

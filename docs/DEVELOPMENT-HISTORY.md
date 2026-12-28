@@ -14,7 +14,7 @@
 
 ## 2026-12-28 (night, after the push) — WhatsApp offers: a client's "stop" cannot be lost
 
-The security review of the push found three gaps, all closed in `api/whatsapp.ts`: a colleague could clear or take over another member's stop (`markStop` is a transaction now); a client's STOP long after our message was dropped, and one could be lost when the answer was already stored (`takeStop` runs first, and an old event told again does not undo a later "allow again"). A STOP that quotes another product's message is not ours. Tested: two new tests in `waOffersApi.test.ts`; not seen with a real client's answer, because answers do not reach the app yet.
+The security review of the push found three gaps, all closed in `api/whatsapp.ts`: a colleague could clear or take over another member's stop (`markStop` is a transaction now); a client's STOP long after our message was dropped, and one could be lost when the answer was already stored (`takeStop` runs first, and an old event told again does not undo a later "allow again"). A STOP that quotes another product's message is not ours. A client's STOP also replaces a member's own stop (`byClient`). Tested: three new tests in `waOffersApi.test.ts`; not seen with a real client's answer, because answers do not reach the app yet.
 
 ## 2026-12-28 (night) — WhatsApp offers: leads, a photo of the enquiry book, "No more offers"
 
