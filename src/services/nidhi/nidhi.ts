@@ -9,12 +9,14 @@ import type { NidhiBrief } from "@/utils/nidhi";
 import type { Part, Said, TalkKey, Turn } from "@/utils/nidhiBrain";
 import { looksLikeBankMessage } from "@/utils/bankMessage";
 import { asksDetails, draftOfWords, lookupOfWords } from "@/utils/nidhiAtHand";
+import { asksMove, feelingsOfHeard } from "@/utils/nidhiFeelings";
 import { LOAN_NAME } from "@/utils/moneyLent";
 import { agrees, claimsSaved, draftProblem, keptDrafts, loanOfDraft, lookedUp, matchDrafts, missingIn, namesDropping, namesSaving, onlyEveryday, plainNo, readDrafts, sameDraft, saysSave, soundsSaved, yesOrNo, type Draft, type DraftBook } from "@/utils/nidhiDrafts";
 import { findEntries, lookUp, type AnswerCard, type LookBook } from "@/utils/nidhiLookup";
 import { askedToSave, numbersOf, saidAlone, saidDeaf, saidDrafts, saidDropped, saidReminder, saidSaved, saidTrouble, saidUndone, saidUnheard, saysNew, strangeFigures, type SavedLine } from "@/utils/nidhiWords";
 import { EchoGate, MIC_RATE, PIECE, loudness, toBase64 } from "@/utils/pcm";
 import type { Levels } from "@/services/nidhi/sound";
+import { saysBye, saysStop } from "@/utils/nidhiStop";
 import { hasTelugu, tenglish } from "@/utils/tenglish";
 
 /**
@@ -40,6 +42,8 @@ import { hasTelugu, tenglish } from "@/utils/tenglish";
  */
 
 export type { Picture } from "@/services/nidhi/source";
+/** "Stop" was heard: so long it waits whether it was only the beginning of a sentence. */
+const STOP_MS = 700;
 /** Called by her name: so long she waits whether more is said. */
 const DETAILS_OPEN = "Mee details open chesa.";
 const CALLED_MS = 700;
@@ -55,7 +59,7 @@ export type Item = { id: number } & (
   | { who: "saved"; lines: SavedLine[]; refs: EntryRef[]; /** No internet: on this phone so far. */ kept?: boolean; undone?: boolean; /** What the one account it touched holds now. */ now?: { account: string; balance: number } }
   /** Taken off the screen unsaved; one tap brings it back. */
   | { who: "dropped"; drafts: Draft[] }
-  | { who: "note"; text: string; /** It can be tried again as it was. */ again?: boolean; /** The mic is not allowed: how to allow it. */ mic?: boolean; /** The form still works. */ form?: boolean; /** The same trouble came again: only its button is left here. */ brief?: boolean }
+  | { who: "note"; text: string; /** It can be tried again as it was. */ again?: boolean; /** The mic is not allowed: how to allow it. */ mic?: boolean; /** The form still works. */ form?: boolean; /** The same trouble came again: only its button is left here. */ brief?: boolean; /** The mic went off as it should: nothing is wrong. */ calm?: boolean }
 );
 type NewItem = Item extends infer I ? (I extends { id: number } ? Omit<I, "id"> : never) : never;
 
@@ -259,6 +263,12 @@ export class Nidhi {
   private leftAt = 0;
   private duckedAt = 0;
   private ending = false;
+  /** They said "stop": the mic goes off in a moment, and nothing more of hers is heard (`nidhiStop`). */
+  private stopping: ReturnType<typeof setTimeout> | undefined;
+  /** They said goodbye: after her answer it is over, whether she thinks of `end_talk` or not. */
+  private leaves = false;
+  /** So much of `heardNow` had been said before she began to speak: "stop" in the middle of her answer comes behind the question she is answering. */
+  private heardBefore: number | null = null;
   private greeting = false;
   private waitsForHer = false;
   private nowMe = 0;
@@ -400,6 +410,8 @@ export class Nidhi {
   private typedInTalk(said: string): void {
     this.heardAt = this.now();
     this.ending = false;
+    if (saysStop(said, this.deps.book().brief.her)) return this.stopsNow();
+    this.leaves = saysBye(said, this.deps.book().brief.her);
     const plainly = this.s.busy ? null : this.plainly(said);
     if (plainly) { void this.carryOut(plainly, said); return; }
     if (this.nowHer) this.typedNext = `${this.typedNext} ${said}`.trim(); else this.spoken.words = `${this.spoken.words} ${said}`.trim();
@@ -550,6 +562,8 @@ export class Nidhi {
       return words;
     }
     if (!d && !m.own && book.openDetails && asksDetails(m.words)) { setTimeout(() => this.deps.book().openDetails?.(), 0); return saidAlone(DETAILS_OPEN, offline); }
+    // "Dance cheyyi" needs nobody at Google: her films are on the phone.
+    if (!m.own && !ask && /danc|\bche[yis]|\bve[yis]|iv+[uv]|ch(?:u|oo)pi|\bshow|\bdo\b/i.test(m.words) && !/\?|\bent?ha\b|eppudu/i.test(m.words) && asksMove(feelingsOfHeard(m.words))) return saidAlone("Sare, chudandi!", offline);
     const card = ask && lookUp(ask, book).card;
     if (!card) return "";
     this.show(card);
@@ -1035,8 +1049,11 @@ export class Nidhi {
         this.rec.said(words);
         if (!words) return;
         if (more) this.unheard = false;
+        const last = tenglish(text.slice(this.heardBefore ?? 0).trim()), her = this.deps.book().brief.her;
+        this.stopsSoon(saysStop(last, her));
+        this.leaves = saysBye(last, her);
         // She had said goodbye, and there is something more.
-        if (this.ending && !this.spoken.tools.includes("end_talk")) this.ending = false;
+        if (this.ending && !this.leaves && !this.spoken.tools.includes("end_talk")) this.ending = false;
         if (this.nowMe) this.change(this.nowMe, { text: words } as Partial<Item>);
         else {
           this.nowMe = ++this.ids;
@@ -1047,10 +1064,14 @@ export class Nidhi {
       },
       spoke: (on) => { this.heardAt = this.now(); this.waitsForHer = !on; this.set({}); },
       voice: (pcm) => {
+        this.heardBefore ??= this.heardNow.length;
+        if (this.stopping) return;
         this.waitsForHer = false; this.aliveAt = this.now(); this.rec.answers();
         if (this.deps.quiet?.()) { this.herAt = this.now(); this.set({}); } else this.voice?.push(pcm);
       },
       said: (text) => {
+        this.heardBefore ??= this.heardNow.length;
+        if (this.stopping) return;
         this.rec.answers();
         // "300 … 350": an amount is written once she has said all of it.
         const words = tenglish(text, true);
@@ -1073,7 +1094,8 @@ export class Nidhi {
 
   private async turn(done: TurnDone): Promise<void> {
     const x = this.spoken;
-    x.words = `${x.words} ${done.heard}`.trim(); this.heardNow = "";
+    x.words = `${x.words} ${done.heard}`.trim(); this.heardNow = ""; this.heardBefore = null;
+    if (this.leaves && !done.cut) { this.leaves = false; this.ending = true; }
     this.nowMe = 0;
     this.waitsForHer = false;
     if (!done.said) {
@@ -1171,6 +1193,20 @@ export class Nidhi {
   /** Her voice was just switched off: also in the middle of a word. */
   quieted(): void { if (this.deps.quiet?.()) this.voice?.stop(); }
 
+  /** "Stop", "aapey", "shut down": her voice is silent at once, and the mic goes off unless it was only the beginning of a sentence. */
+  private stopsSoon(on: boolean): void {
+    clearTimeout(this.stopping);
+    this.stopping = undefined;
+    if (!on) return;
+    this.voice?.stop();
+    this.stopping = setTimeout(() => this.stopsNow(), STOP_MS);
+  }
+  /** What waits to be saved stays on the screen; that the mic is off is written there, nobody says it. */
+  private stopsNow(): void {
+    this.stop();
+    this.push({ who: "note", text: "Mic is off. Tap it to talk again.", calm: true });
+  }
+
   /** Every second: is there still a talk? */
   private tick(): void {
     const now = this.now();
@@ -1187,7 +1223,7 @@ export class Nidhi {
     }
     if (this.s.busy || this.s.saving) return;
     if (this.waitsForHer && quiet > 12_000) { this.waitsForHer = false; this.set({}); }
-    if (now - this.aliveAt > ALONE_MS) { this.stop(); this.push({ who: "note", text: "Nobody was talking to me, so I turned the mic off. Tap it to talk again." }); return; }
+    if (now - this.aliveAt > ALONE_MS) { this.stop(); this.push({ who: "note", text: "Nobody was talking to me, so I turned the mic off. Tap it to talk again.", calm: true }); return; }
     const done = this.savedAt > 0 && now - this.savedAt < 60_000 && this.s.drafts.length === 0;
     if (quiet > (this.s.mic === "muted" ? MUTED_MS : done ? DONE_MS : QUIET_MS)) { const over = allDone(this.s) && !this.unsent; this.stop(); if (over) this.deps.onOver?.(); }
   }
@@ -1203,6 +1239,8 @@ export class Nidhi {
   stop(): void {
     if (this.s.line === "off" && this.s.mic === "off") return;
     clearInterval(this.clock);
+    clearTimeout(this.stopping);
+    this.stopping = undefined; this.leaves = false; this.heardBefore = null;
     const { live, mic, voice } = this;
     this.live = null; this.mic = null; this.voice = null;
     live?.close(); mic?.close(); voice?.close();

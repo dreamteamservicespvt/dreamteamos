@@ -20,7 +20,7 @@ const HURRY = 1.5;
  * Two films are enough: one is seen, the other is made ready and melts in over it. All of them begin and end in the same pose, so there is no jump. Until the
  * first one is here, and where none is wanted, the photo is there.
  */
-export default function Face({ mood, seen, soon }: { mood: Mood; /** The talk, for what happens in it. */ seen?: NidhiState; /** Films that are needed next: fetched before the others. */ soon?: readonly Feeling[] }) {
+export default function Face({ mood, seen, soon, onWhole }: { /** She does what she was asked to do ("dance cheyyi"): the room gives her its height, and takes it back after it. */ onWhole?: (on: boolean) => void; mood: Mood; /** The talk, for what happens in it. */ seen?: NidhiState; /** Films that are needed next: fetched before the others. */ soon?: readonly Feeling[] }) {
   const [still] = useState(wantsStill);
   const [moves, setMoves] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -34,6 +34,9 @@ export default function Face({ mood, seen, soon }: { mood: Mood; /** The talk, f
     if (seen && was.current && seen !== was.current) director.current!.tell(cuesOf(was.current, seen), performance.now());
     was.current = seen;
   }, [seen]);
+
+  const whole = useRef(onWhole);
+  whole.current = onWhole;
 
   useEffect(() => (still ? undefined : fetchFilms(soon ?? [])), [still, soon]);
 
@@ -71,7 +74,10 @@ export default function Face({ mood, seen, soon }: { mood: Mood; /** The talk, f
         const pressed = d.presses(film, t), other = now !== forDoing && t - since > HOLDS_MS;
         if (!pressed && !(other && film && isQuietFilm(film))) { if ((other || d.waits(t)) && v.playbackRate === 1 && film !== "hello") v.playbackRate = HURRY; return; }
       }
-      const small = (el.parentElement?.clientHeight ?? 0) < el.clientWidth * 0.6, f = d.next(now, t, small);
+      // In a low room she is a small round picture, and nobody saw her dance: the room opens first. Only one as low as a phone held sideways cannot.
+      const opens = !!whole.current && (el.closest(".nd-room")?.clientHeight ?? 0) > 330 && d.shows(t);
+      const small = !opens && (el.parentElement?.clientHeight ?? 0) < el.clientWidth * 0.6, f = d.next(now, t, small);
+      whole.current?.(d.asked);
       if (f) void show(f);
     };
     const timer = setInterval(look, 80), unwatch = watchFilms(look);

@@ -97,6 +97,12 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
   const [typing, setTyping] = useState(false);
   const levels = useCallback(() => nidhi.levels(), [nidhi]);
   const usual = useOneTap(onHabit);
+  /** She dances, because somebody asked for it: the room is hers meanwhile, and the empty keyboard goes down. */
+  const [shows, setShows] = useState(false);
+  const onWhole = useCallback((on: boolean) => {
+    setShows(on);
+    if (on && field.current && !field.current.value && document.activeElement === field.current && matchMedia("(pointer: coarse)").matches) field.current.blur();
+  }, []);
 
   useKeyboardRoom();
   useBackCloses(onClose, present && !menu);
@@ -151,7 +157,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
   const empty = s.items.length === 0 && s.drafts.length === 0, waits = s.drafts.length > 0 || !!receipt;
   /** Saved, and nothing more was asked for: the way back to the page lies under the thumb. */
   const over = allDone(s);
-  useWallAbove(box, empty ? 540 : 700, present && !desktop);
+  useWallAbove(box, shows && !menu ? 330 : empty || !waits ? 540 : 700, present && !desktop);
   const waiting = live && !waits && s.items.every((i) => i.who === "her");
   const first = name.trim().split(/\s+/)[0];
   const camera = (
@@ -174,14 +180,14 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
               onPaste={(e) => { const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/")); if (file) { e.preventDefault(); void show(file); } }}
               onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void show([...e.dataTransfer.files].find((f) => f.type.startsWith("image/"))); }}>
               <motion.div ref={stand} className="nd-room" tabIndex={-1} style={{ outline: "none" }} data-test="nidhi-room"
-                data-said={!empty || undefined} data-waits={waits || undefined} data-live={live || undefined} data-tells={!!status || undefined} data-speaks={(s.speaking && !broken) || undefined} data-menu={menu || undefined}
+                data-said={!empty || undefined} data-waits={waits || undefined} data-live={live || undefined} data-tells={!!status || undefined} data-speaks={(s.speaking && !broken) || undefined} data-menu={menu || undefined} data-shows={(shows && !menu) || undefined}
                 initial={desktop ? { opacity: 0, scale: 0.95, y: 10 } : { y: "100%" }}
                 animate={desktop ? { opacity: 1, scale: 1, y: 0 } : { y: 0 }}
                 exit={desktop ? { opacity: 0, scale: 0.97, y: 4, transition: { duration: 0.16, ease: "easeIn" } } : { y: "100%", transition: { type: "spring", bounce: 0, duration: 0.34 } }}
                 transition={{ type: "spring", bounce: 0, duration: desktop ? 0.34 : 0.44 }} {...pull.sheet}>
                 <Dialog.Title className="mn-sr">{her}</Dialog.Title>
                 {/* Her hello is made with both hands: it needs her whole picture. */}
-                <div className="nd-stage"><Face mood={trying ? "talk" : s.mood === "hello" && !empty ? "lively" : s.mood} seen={s} /></div>
+                <div className="nd-stage"><Face mood={trying ? "talk" : s.mood === "hello" && !empty ? "lively" : s.mood} seen={s} onWhole={onWhole} /></div>
                 <div className="nd-in">
                   <div className="nd-gap" {...pull.hold} />
 

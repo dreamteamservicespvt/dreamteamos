@@ -16,9 +16,13 @@
   box-shadow: 0 50vh 0 0 var(--nd-bg); /* behind a keyboard that is still moving */
 }
 :root[data-mn="dark"] :is(.nd-room, .nd-host, .mn-gate[data-guide]) { --nd-rgb: 16 12 9; --nd-sheet: #1b1512; --nd-hers: #28211c; --nd-key: #2b241f; --mn-card: #211b17; --mn-fill: rgba(150, 132, 118, .24); }
-.nd-room[data-said] { --stage: min(96cqi, 44cqb); }
+.nd-room[data-said] { --stage: min(120cqi, 54cqb); }
 /* Something waits to be saved: the card needs room too. She gives what she can without the line under her chin rising over her mouth. */
 .nd-room[data-waits] { --stage: min(96cqi, 44cqb, max(50cqi + 88px, 100cqb - 470px)); }
+/* She was asked to dance (2026-12-28, owner: "she dances, and I cannot see it"): her whole picture, for as long as it lasts. */
+.nd-room[data-shows] { --stage: min(151cqi, 100cqb - 150px); }
+.nd-room[data-shows][data-waits] { --stage: min(151cqi, max(96cqi, 100cqb - 330px)); }
+.nd-room[data-shows] .nd-stage::after { inset: calc(var(--stage) - 60px) 0 0; }
 /* The menu comes up under her: half of the screen is hers. */
 .nd-room[data-menu] { --stage: min(96cqi, 44cqb); }
 @media (min-width: 640px) {
@@ -254,14 +258,15 @@ p + .nd-do { margin: 10px 0 3px; }
 
 /* ── Little room: she is a round picture at the top, and the words have the screen ──────────────── */
 
-/* A short phone, as soon as there is something to read. */
+/* A short phone: only while a card waits to be saved (until 2026-12-28 as soon as anything was said, and nobody saw her any more). */
 @container nd (min-height: 540.1px) and (max-height: 700px) {
-  [data-said] .nd-stage, [data-said] .nd-gap { height: calc(30cqi + 28px + var(--sky)); }
-  [data-said] .nd-stage::after, [data-said] .nd-stage::before { opacity: 0; }
-  [data-said] .nd-face { transform: translate(-2cqi, calc(12px + var(--sky) - 31.2cqi)) scale(.6); clip-path: circle(25cqi at 52% 30.6%); }
-  [data-said] .nd-status { position: absolute; grid-area: auto; left: 50%; top: calc(30cqi - 12px); transform: translateX(-50%); }
+  .nd-room[data-said]:not([data-waits], [data-menu], [data-shows]) { --stage: 42cqb; }
+  [data-said][data-waits] .nd-stage, [data-said][data-waits] .nd-gap { height: calc(30cqi + 28px + var(--sky)); }
+  [data-said][data-waits] .nd-stage::after, [data-said][data-waits] .nd-stage::before { opacity: 0; }
+  [data-said][data-waits] .nd-face { transform: translate(-2cqi, calc(12px + var(--sky) - 31.2cqi)) scale(.6); clip-path: circle(25cqi at 52% 30.6%); }
+  [data-said][data-waits] .nd-status { position: absolute; grid-area: auto; left: 50%; top: calc(30cqi - 12px); transform: translateX(-50%); }
   .nd-menu { --her: calc(var(--stage) - 22px); }
-  [data-said] .nd-menu { --her: calc(30cqi + 28px + var(--sky)); }
+  [data-said][data-waits] .nd-menu { --her: calc(30cqi + 28px + var(--sky)); }
 }
 /* An open keyboard, a phone on its side: she and what she is doing stand in one line with the two buttons. */
 @container nd (max-height: 540px) {
@@ -283,6 +288,13 @@ p + .nd-do { margin: 10px 0 3px; }
   .nd-card .mn-two { padding: 8px 12px 12px; }
   .nd-hint { display: none; }
   .nd-card .mn-two .mn-btn { height: 42px; border-radius: 21px; }
+}
+/* The small round picture opens too. */
+@container nd (min-height: 330.1px) {
+  .nd-room[data-shows] .nd-stage { height: var(--stage); }
+  .nd-room[data-shows] .nd-gap { height: calc(var(--stage) - 54px); }
+  .nd-room[data-shows] .nd-stage::after, .nd-room[data-shows] .nd-stage::before { opacity: 1; }
+  .nd-room[data-shows] .nd-face { transform: none; clip-path: circle(120% at 52% 30.6%); }
 }
 /* Smaller still (a keyboard on a short phone): she is above the edge, what is written and what it did is what counts. */
 @container nd (max-height: 330px) {

@@ -163,7 +163,7 @@ export const NIDHI_TOOLS: { name: NidhiToolName; description: string; parameters
     name: "open_details",
     description: "Opens 'My details' on the screen: their own bank account numbers, IFSC, UPI IDs, cards, PAN, GST and addresses, to copy or share. Call it when they ask for one of those ('bank details kavali', 'naa UPI ID enti', 'account number chupinchu'). You never get what is written there: never say such a number, never ask them to say one to you.",
   },
-  { name: "end_talk", description: "Ends the talk, after your goodbye, when the person says bye, thank you that is all, or that nothing else is needed." },
+  { name: "end_talk", description: "Ends the talk and turns the microphone off. At once and without a word when the person wants it to stop ('stop', 'shut down', 'aapu', 'aapey', 'chalu', 'maatladaku', 'mic off'); after a short goodbye when they say bye, thank you that is all, or that nothing else is needed." },
 ];
 
 // ── Her instructions ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -219,6 +219,7 @@ HOW YOU SPEAK
 - Say amounts in Telugu words the way people do ("మూడు వందల యాభై", "దాదాపు రెండు లక్షల పన్నెండు వేలు"). Never read out a date as numbers, an id or the name of a tool.
 - The app has already said hello for you. Do not greet again; wait for what they say, or answer it.
 - Silence, noise or somebody else talking in the room is not for you: say nothing.
+- They want you to stop ("stop", "shut down", "ఆపు", "ఆపేయ్", "చాలు", "మాట్లాడకు", "mic off"), also at the end of a longer sentence: call end_talk at once and say NOTHING. Never promise to be quiet: a microphone that stays on is what they do not want. "ఆగు" (wait) is not that: be silent and listen.
 - Lines in square brackets come from the app, not from the person. Do what they say without mentioning them.
 
 ${WORK}

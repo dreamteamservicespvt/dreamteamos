@@ -137,9 +137,9 @@ export interface Seen {
   drafts: readonly { id?: number; kind: string; amount?: number | null; twin?: unknown }[];
   busy: boolean;
 }
-export interface SeenItem { id: number; who: string; text?: string; picture?: string; undone?: boolean; card?: { type: string }; lines?: readonly { kind: string; amount: number }[] }
+export interface SeenItem { id: number; who: string; text?: string; calm?: boolean; picture?: string; undone?: boolean; card?: { type: string }; lines?: readonly { kind: string; amount: number }[] }
 /** `weight`: 3 has happened (saved, trouble), 2 was said, 1 goes along with it. */
-export interface Cue { suits: Feeling[]; weight: 1 | 2 | 3; /** Somebody asked her to do it: it may still have to be fetched, and is waited for. */ asked?: boolean }
+export interface Cue { suits: Feeling[]; weight: 1 | 2 | 3; /** Somebody asked her to do it: it may still have to be fetched, and is waited for. */ asked?: boolean; /** Nobody answers, a line is gone: it is written there, and takes away nothing she was asked for. */ trouble?: boolean }
 
 /** The words that are new since the last look; one word further on is read again, because it was half of a word then. */
 const fresh = (was: string, now: string): string => {
@@ -149,6 +149,13 @@ const fresh = (was: string, now: string): string => {
   return now.slice(Math.max(0, now.lastIndexOf(" ", Math.max(0, i - 1))));
 };
 
+/** "High" and then "five": what she is asked to do may come in two pieces, so all of it is read as well. */
+export const asksMove = (of: Feeling[]): boolean => of.length > 0 && familyOf(of[0]) === "move";
+function heardIn(was: string, now: string): Feeling[] {
+  const whole = feelingsOfHeard(now);
+  return asksMove(whole) && !asksMove(feelingsOfHeard(was)) ? whole : feelingsOfHeard(fresh(was, now));
+}
+
 export function cuesOf(was: Seen, now: Seen): Cue[] {
   const cues: Cue[] = [], before = new Map(was.items.map((i) => [i.id, i]));
   const add = (suits: Feeling[], weight: Cue["weight"]) => { if (suits.length > 0) cues.push({ suits, weight, ...(familyOf(suits[0]) === "move" && { asked: true }) }); };
@@ -157,7 +164,7 @@ export function cuesOf(was: Seen, now: Seen): Cue[] {
     if (old === i) continue;
     if (i.who === "me") {
       if (i.picture && !old) add(["read-close", "read-down"], 2);
-      if (i.text && i.text !== old?.text) add(feelingsOfHeard(fresh(old?.text ?? "", i.text)), 2);
+      if (i.text && i.text !== old?.text) add(heardIn(old?.text ?? "", i.text), 2);
     } else if (i.who === "her") {
       if (i.text && i.text !== old?.text) add(feelingsOfSaid(fresh(old?.text ?? "", i.text)), 1);
     } else if (i.who === "saved") {
@@ -165,7 +172,8 @@ export function cuesOf(was: Seen, now: Seen): Cue[] {
       const lines = i.lines ?? [], came = Math.max(0, ...lines.filter((l) => l.kind === "income").map((l) => l.amount)), spent = Math.max(0, ...lines.filter((l) => l.kind === "expense").map((l) => l.amount));
       add(came > 0 ? overAmount(came, true) : spent >= LARGE ? ["sigh", "wince", "promise"] : ["thumbs-up", "ok-sign", "dust-hands", "wink", "proud"], 3);
     } else if (old) continue;
-    else if (i.who === "note") add(["worried", "sorry", "shrug", "caring"], 3);
+    else if (i.who === "note" && i.calm) add(["got-it", "promise", "smile-big"], 3);
+    else if (i.who === "note") cues.push({ suits: ["worried", "sorry", "shrug", "caring"], weight: 3, trouble: true });
     else if (i.who === "dropped") add(["promise", "got-it"], 3);
     else if (i.who === "card") add(i.card?.type === "notes" ? ["idea", "write-down"] : ["tell-below", "tell-palm", "got-it"], 1);
   }
@@ -205,6 +213,10 @@ export class Director {
   private seen: Feeling[] = [];
   private rested = 0;
   private met = false;
+  /** One dance is over in four seconds: she adds a second one. */
+  private encore: Feeling[] = [];
+  /** What is on now was asked for: she is to be seen whole (`Face`, `onWhole`). */
+  asked = false;
   /** `has`: this film is on the phone. */
   constructor(private readonly has: (f: Feeling) => boolean, private readonly random: () => number = Math.random) {}
 
@@ -213,8 +225,8 @@ export class Director {
     const best = cues[0];
     if (!best) return;
     const held = this.fresh(at);
-    // She was asked to dance, and says "sare" meanwhile, or hears one more word: she dances all the same.
-    if (held?.asked && !best.asked && best.weight < 3) return;
+    // She was asked to dance, and says "sare" meanwhile, or hears one more word, or nobody at Google answers: she dances all the same.
+    if (held?.asked && !best.asked && (best.weight < 3 || best.trouble)) return;
     if (best.weight >= (held?.weight ?? 0)) this.cue = { cue: best, at };
   }
   /** It cannot wait for the end of what is on. */
@@ -226,12 +238,21 @@ export class Director {
     const cue = this.fresh(at);
     return !!cue && cue.weight > 1 && (!cue.asked || cue.suits.some(this.has));
   }
+  /** She was asked for something that is done with the whole body, and the film is here. */
+  shows(at: number): boolean {
+    const cue = this.fresh(at);
+    return (!!cue?.asked && cue.suits.some(this.has)) || (!cue && this.encore.some(this.has));
+  }
   private fresh(at: number): Cue | null { return this.cue && at - this.cue.at < lasts(this.cue.cue) ? this.cue.cue : null; }
   /** The next film; null as long as none that suits is here. `small`: she is the little round picture. */
   next(doing: Doing, at: number, small = false): Feeling | null {
     const may = (f: Feeling) => this.has(f) && !(small && WITH_HANDS.has(f));
     const cue = this.fresh(at);
     let pick = cue ? this.of((cue.asked ? cue.suits : widened(cue.suits)).filter(may)) : null;
+    this.asked = !!pick && !!cue?.asked;
+    if (this.asked) this.encore = pick!.startsWith("dance") ? cue!.suits.filter((f) => f.startsWith("dance") && f !== pick) : [];
+    else if (!cue && !small && this.encore.length > 0) { pick = this.of(this.encore.filter(may)); this.asked = !!pick; this.encore = []; }
+    else this.encore = [];
     if (pick || !cue?.asked || small) this.cue = null;
     if (doing !== "hello") this.met = false;
     else if (!this.met && may("hello") && (!cue || cue.weight < 2)) { this.met = true; pick = "hello"; }
