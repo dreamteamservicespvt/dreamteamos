@@ -157,7 +157,7 @@ export default function NidhiRoom({ nidhi, start, book, name, habits, reminders,
   const empty = s.items.length === 0 && s.drafts.length === 0, waits = s.drafts.length > 0 || !!receipt;
   /** Saved, and nothing more was asked for: the way back to the page lies under the thumb. */
   const over = allDone(s);
-  useWallAbove(box, shows && !menu ? 330 : empty || !waits ? 540 : 700, present && !desktop);
+  useWallAbove(box, shows && !menu ? (waits ? 540 : 330) : empty || !waits ? 540 : 700, present && !desktop);
   const waiting = live && !waits && s.items.every((i) => i.who === "her");
   const first = name.trim().split(/\s+/)[0];
   const camera = (

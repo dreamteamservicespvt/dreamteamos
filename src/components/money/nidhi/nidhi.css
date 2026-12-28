@@ -289,12 +289,18 @@ p + .nd-do { margin: 10px 0 3px; }
   .nd-hint { display: none; }
   .nd-card .mn-two .mn-btn { height: 42px; border-radius: 21px; }
 }
-/* The small round picture opens too. */
+/* The small round picture opens too; with a card that waits only when the keyboard is down, or its buttons would be pushed off the screen. */
 @container nd (min-height: 330.1px) {
-  .nd-room[data-shows] .nd-stage { height: var(--stage); }
-  .nd-room[data-shows] .nd-gap { height: calc(var(--stage) - 54px); }
-  .nd-room[data-shows] .nd-stage::after, .nd-room[data-shows] .nd-stage::before { opacity: 1; }
-  .nd-room[data-shows] .nd-face { transform: none; clip-path: circle(120% at 52% 30.6%); }
+  .nd-room[data-shows]:not([data-waits]) .nd-stage { height: var(--stage); }
+  .nd-room[data-shows]:not([data-waits]) .nd-gap { height: calc(var(--stage) - 54px); }
+  .nd-room[data-shows]:not([data-waits]) .nd-stage::after, .nd-room[data-shows]:not([data-waits]) .nd-stage::before { opacity: 1; }
+  .nd-room[data-shows]:not([data-waits]) .nd-face { transform: none; clip-path: circle(120% at 52% 30.6%); }
+}
+@container nd (min-height: 540.1px) {
+  .nd-room[data-shows][data-waits] .nd-stage { height: var(--stage); }
+  .nd-room[data-shows][data-waits] .nd-gap { height: calc(var(--stage) - 54px); }
+  .nd-room[data-shows][data-waits] .nd-stage::after, .nd-room[data-shows][data-waits] .nd-stage::before { opacity: 1; }
+  .nd-room[data-shows][data-waits] .nd-face { transform: none; clip-path: circle(120% at 52% 30.6%); }
 }
 /* Smaller still (a keyboard on a short phone): she is above the edge, what is written and what it did is what counts. */
 @container nd (max-height: 330px) {

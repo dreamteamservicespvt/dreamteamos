@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-28 (18:00) — Nidhi: "stop" stops the microphone, and her dance is seen
+
+**Owner (voice):** after a talk, "stop" or "shut down" must switch the mic off at once, she only says that she will be quiet; and "I told her to dance and I cannot see any dance; she is only half visible".
+**Causes.** (1) Only Google's `end_talk` could end a talk, and its description named only goodbye. (2) The dance never started: Google writes what is said in Telugu script, and `tenglish` made "Daans" of it, which no rule knew; about half of 80 spoken wishes failed the same way.
+(3) With Google busy, the trouble note pushed the dance away (found in the browser, also with typed words). (4) After the first words her picture was cut to 44 % of the screen, on phones under 700 px and with the keyboard to a small circle in which moves with the hands were left out.
+**Done.** `utils/nidhiStop` (new), `nidhi.stopsSoon / stopsNow`, her instructions; 60 loan words in `tenglish`, wider `ASKED`, hug / kiss / jump / clap; `Director.shows / asked / encore`, `Cue.trouble`, `Face.onWhole`, `data-shows`, larger stage; the app does "dance cheyyi" by itself when nobody at Google answers.
+**Tested.** `nidhiStopDec28` (162 tests: spoken forms, a made-up talk with the clock, the Director); Chromium and WebKit at 360×640, 360×740, 390×844, 412×480, 412×915, light and dark, with and without a card that waits. **Not tried:** a real phone, a real voice, Google's own line.
+
 ## 2026-12-28 (night, after the push) — WhatsApp offers: a client's "stop" cannot be lost
 
 The security review of the push found three gaps, all closed in `api/whatsapp.ts`: a colleague could clear or take over another member's stop (`markStop` is a transaction now); a client's STOP long after our message was dropped, and one could be lost when the answer was already stored (`takeStop` runs first, and an old event told again does not undo a later "allow again"). A STOP that quotes another product's message is not ours. Tested: two new tests in `waOffersApi.test.ts`; not seen with a real client's answer, because answers do not reach the app yet.

@@ -234,7 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
-- 2026-12-28 (evening) — **Nidhi moves** (`money.md` §9.26, rule 15): she dances, walks, gestures and plays when asked ("dance cheyyi", "hi-fi ivvu") and by herself in between; which films exist is `films.ts`. Owner to try: Nidhi's room → type or say "dance cheyyi".
+- 2026-12-28 (evening) — **Nidhi moves** (`money.md` §9.26, rule 15): she dances, walks, gestures and plays when asked ("dance cheyyi", "hi-fi ivvu") and by herself in between; which films exist is `films.ts`. "Stop" / "aapu" switches the mic off by itself, and when she dances
+  she has the whole room. Owner to try: Nidhi's room → mic → say "dance cheyyi", then "stop".
 
 - 2026-12-28 — **"Hey Nidhi" with the app closed** (`money.md` §9.26, Android app 2.2): she comes back after the phone closed the app, and answers aloud at once. Owner to try on a real phone: Nidhi's menu → Update the Android app → install over the old one →
   "When the app is closed too" → Turn on → allow both → close the app → "Hey Nidhi".
