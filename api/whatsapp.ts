@@ -200,7 +200,14 @@ async function markStop(db: Db, me: Person, body: any) {
   const phone = waPhone(String(body.phone ?? ""));
   if (!phone || typeof body.on !== "boolean") throw new Refusal(400, "Wrong number");
   if (!(await reachable(db, me, [phone])).has(phone)) throw new Refusal(403, "Not your client");
-  await stopRef(db, phone).set({ on: body.on, byUid: me.uid, byName: me.name, atMs: Date.now() });
+  const theirs = await db.runTransaction(async (tx) => {
+    const now = (await tx.get(stopRef(db, phone))).data();
+    // A number may be with two members over time: only the one who holds the stop takes it back, and a second stop does not change hands.
+    if (now?.on && now.byUid !== me.uid) return true;
+    tx.set(stopRef(db, phone), { on: body.on, byUid: me.uid, byName: me.name, atMs: Date.now() });
+    return false;
+  });
+  if (theirs && !body.on) throw new Refusal(403, "Another member set this. Only they can allow offers again.");
   return { ok: true };
 }
 
@@ -344,6 +351,21 @@ function signedByMeta(raw: Buffer, header: unknown): boolean {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+/**
+ * The client's own "stop". Kept before anything else is done with the answer, so that a failure further on, or Meta telling us twice, cannot lose it; an old
+ * event told again does not undo a later "allow again". It counts however long ago our message was; only an answer that quotes another product's message is not for us.
+ */
+async function takeStop(db: Db, e: { from: string; replyTo?: string | null; atMs: number }, sent: object[], owner: string | null): Promise<void> {
+  const last = [...(sent as { ownerUid?: unknown; atMs?: unknown }[])].sort((a, b) => Number(b.atMs) - Number(a.atMs))[0];
+  if (!last || (e.replyTo && !owner)) return;
+  await db.runTransaction(async (tx) => {
+    const now = (await tx.get(stopRef(db, e.from))).data();
+    const at = e.atMs || Date.now();
+    if (now && (now.on || Number(now.atMs) >= at)) return;
+    tx.set(stopRef(db, e.from), { on: true, byUid: owner ?? String(last.ownerUid), byName: "Client", atMs: at });
+  });
+}
+
 async function takeEvents(db: Db, body: unknown): Promise<void> {
   for (const e of readWaWebhook(body, env("WHATSAPP_PHONE_NUMBER_ID"))) {
     if (e.kind === "status") {
@@ -358,6 +380,7 @@ async function takeEvents(db: Db, body: unknown): Promise<void> {
     }
     const sent = list(await db.collection("wa_messages").where("phone", "==", e.from).get());
     const owner = ownerOfReply(e, sent.filter((s) => s.wamid).map((s) => ({ wamid: s.wamid, phone: s.phone, ownerUid: s.ownerUid, sentMs: s.atMs })));
+    if (isWaStop(e.text)) await takeStop(db, e, sent, owner);
     if (!owner) continue; // not an answer to us: never stored
     const name = String(sent.find((s) => s.ownerUid === owner)?.name ?? "") || `+${e.from}`;
     try {
@@ -370,7 +393,6 @@ async function takeEvents(db: Db, body: unknown): Promise<void> {
       userId: owner, type: "wa_reply", title: `${name} replied on WhatsApp`, message: e.text.slice(0, 140), link: "/sales/whatsapp", read: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp(), meta: { source: "whatsapp" },
     });
-    if (isWaStop(e.text)) await stopRef(db, e.from).set({ on: true, byUid: owner, byName: "Client", atMs: Date.now() });
     if (!isWaInterest(e.text)) continue;
     const [own, user] = await Promise.all([db.collection("wa_members").doc(owner).get(), db.collection("users").doc(owner).get()]);
     const link = waChatLink(kitOf(own.data(), user.data(), []).whatsapp);

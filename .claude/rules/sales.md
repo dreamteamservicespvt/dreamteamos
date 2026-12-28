@@ -177,7 +177,7 @@ verifies (10% loyalty discount) → member uploads a feedback video.
   Leads handed out as "C12" are greeted "Sir/Madam" (`waLeadName`). Ticks stay while she changes tab.
 - **Photo of the enquiry book:** Gemini reads the numbers (`readBookPhoto`; the photo is kept nowhere), she compares each with the photo, then they become her leads through `claimNumber`. A number that is not a whole mobile number cannot be ticked, a doubted one starts unticked,
   and a colleague's number is never taken over from here, not even after 24 hours.
-- **No more offers:** ⋮ in a chat, or the client's whole answer "stop" (`isWaStop`; works once answers come here). It holds for the whole team until the one who set it allows offers again.
+- **No more offers:** ⋮ in a chat, or the client's whole answer "stop" (`isWaStop`; works once answers come here). It holds for the whole team until the one who holds it (for a client's own stop: their salesperson) allows offers again; `takeStop` keeps a client's stop first of all, however old our message is.
 - **Select all** ticks at most what may still go out today and says so.
 - **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
 - **What a member sends with (owner, 2026-12-26: "my team starts at 5"):** until the sales admin has saved anything for her, the Business WhatsApp number of her own profile and every approved `dts_` message that needs no video link (`kitOf` in `api/whatsapp`).

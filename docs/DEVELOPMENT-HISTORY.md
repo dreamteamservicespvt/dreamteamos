@@ -4,6 +4,10 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-28 (night, after the push) — WhatsApp offers: a client's "stop" cannot be lost
+
+The security review of the push found three gaps, all closed in `api/whatsapp.ts`: a colleague could clear or take over another member's stop (`markStop` is a transaction now); a client's STOP long after our message was dropped, and one could be lost when the answer was already stored (`takeStop` runs first, and an old event told again does not undo a later "allow again"). A STOP that quotes another product's message is not ours. Tested: two new tests in `waOffersApi.test.ts`; not seen with a real client's answer, because answers do not reach the app yet.
+
 ## 2026-12-28 (night) — WhatsApp offers: leads, a photo of the enquiry book, "No more offers"
 
 Owner: "complete everything, make it usable, put it live"; section 2 as asked on 2026-12-26 (people who asked but did not buy, in a section of their own, also from a photo of the book).

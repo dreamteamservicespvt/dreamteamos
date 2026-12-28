@@ -341,6 +341,29 @@ describe("no more offers", () => {
     expect((await stop("k", true, "12")).status).toBe(400);
     expect(Object.keys(__all("wa_stops"))).toEqual([]);
   });
+  it("is taken back only by the one who holds it", async () => {
+    __seed("orders/o3", { soldBy: "s", clientPhone: "+" + A, clientName: "Shop", status: "verified" });
+    await stop("k", true);
+    expect((await stop("s", false)).status).toBe(403);
+    expect((await stop("s", true)).status).toBe(200);
+    expect(await stopped()).toEqual([A]);
+    expect((await stop("k", false)).status).toBe(200);
+    expect((await stop("s", true)).status).toBe(200);
+    expect(await stopped("s")).toEqual([A]);
+  });
+  it("from the client counts months later and when told twice, but not for another product, and never undoes a later yes", async () => {
+    const old = Date.now() - 90 * 86_400_000, said = Math.floor(Date.now() / 1000) - 60;
+    __seed("wa_messages/m", { wamid: "w9", phone: A, ownerUid: "k", ownerTemplate: "k__dts_fest_k", template: "dts_fest_k", name: "Shop", text: "", atMs: old, status: "sent" });
+    const say = (more: object = {}) => hit(event({ messages: [{ id: "z1", from: A, timestamp: String(said), text: { body: "STOP" }, ...more }] }));
+    await say({ context: { id: "rebuild" } });
+    expect(await stopped()).toEqual([]);
+    __seed("wa_replies/z1", { ownerUid: "k", phone: A, name: "Shop", text: "STOP", atMs: 1 }); // kept the first time, the rest failed
+    expect((await say()).status).toBe(200);
+    expect(await stopped()).toEqual([A]);
+    await stop("k", false);
+    await say();
+    expect(await stopped()).toEqual([]);
+  });
   it("is set by the client's own STOP, not by a sentence with the word in it", async () => {
     await send("k", [A]);
     const ts = String(Math.floor(Date.now() / 1000) + 1);
