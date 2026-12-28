@@ -11,6 +11,7 @@ Owner: "hand gestures, body language, walking, dance, fun, many things; I want h
 - "Dance cheyyi", "nadavandi", "selfie", "magic", "hi-fi ivvu" are answered by doing it; her instructions say that she is seen with her whole body (`utils/nidhi` `manner`).
 - Loading had to change with so many: 40 moves a visit, wishes first, 12 wishes over the phone's own internet (`films.visitOrder`, `fetchFilms`).
 - Tested: `nidhiMovesDec28`, `nidhiFeelingsDec25`, the whole suite; her room in Chromium and WebKit with made-up data: "dance cheyyi" shown after about 1 s, "petrol 500" still nods. Each film looked at in 20 pictures, not played on a phone.
+- The same evening a second lot: more dances, walks, signs (minus, equal, big, small, half), festivals and games, and new words she answers to ("cricket", "pooja", "pilli", "popcorn", "rocket" …; a word whose film is missing does nothing).
 
 ## 2026-12-28 — "Hey Nidhi" with the app closed: she comes back by herself and answers at once (Android app 2.2)
 

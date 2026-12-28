@@ -13,6 +13,7 @@ export const MOVES = [
   // walking and dancing
   "walk-back-in", "walk-think", "walk-phone", "walk-up", "walk-wave", "walk-catwalk", "walk-tiptoe",
   "dance-sway", "dance-hands", "dance-bounce", "dance-classic", "dance-side", "dance-finger", "dance-shoulder", "dance-folk", "dance-free", "dance-robot-fun", "dance-win", "clap-dance", "spin-point", "twirl-saree",
+  "dance-kolatam", "dance-peacock", "dance-clap-turn", "dance-slow", "walk-dance-in", "walk-spin-back",
   // to you
   "namaste-bow", "namaste-side", "blow-kiss-air", "high-five", "hand-shake", "fist-bump", "wave-both", "point-you", "come-here", "bow-thanks", "gift-give", "head-pat-you", "shoulder-support", "there-there",
   // glad and proud
@@ -20,6 +21,8 @@ export const MOVES = [
   // fun and games
   "peekaboo", "catch-throw", "balloon", "pop", "butterfly", "flower-smell", "star-pick", "magic-snap", "magic-wand", "abracadabra", "robot", "mime-wall", "freeze", "rock-hand", "coin-flip", "dice",
   "photo-frame", "selfie", "photo-click", "drive-wheel", "train-pull", "fly-arms", "sing-mic", "guitar", "violin", "kite", "sparkler", "colours-throw", "rangoli", "lamp-light", "gift-open", "cake-blow",
+  "aarti-turn", "flower-offer", "bell-ring", "cricket-bat", "ball-bowl", "sixer", "badminton", "skip-rope", "yo-yo", "cat-paws", "bunny-ears", "bird-flap", "elephant", "lion-claws", "fish-swim",
+  "paint-wall", "draw-heart", "sign-name", "rocket", "telescope", "world-hold", "snow-catch", "umbrella-open", "seed-grow",
   // feelings
   "facepalm", "hands-cheeks", "tongue-oops", "shy-face-hide", "hair-twirl", "look-away", "pout", "fake-cry", "sulk", "eye-roll", "side-eye", "squint", "shiver-fear", "jump-scare", "phew", "tear-wipe", "strong-you", "rise-up", "mind-blown", "fingers-crossed", "pray-hope", "please",
   // money and counting
@@ -29,6 +32,8 @@ export const MOVES = [
   "phone-call", "type-air", "write-palm", "clock-wrist", "hurry", "slow-down", "brain-point", "bulb-on", "maybe-hand", "so-so", "weigh-think", "look-around", "search-far", "tiptoe", "arms-crossed-smile", "hands-hips",
   // every day
   "stretch", "neck-roll", "shake-off", "tea-sip", "cook-stir", "taste-good", "rain-hand", "cold-shiver", "hot-fan", "yawn-cover", "wake-up", "eyes-rub", "saree-fix", "ring-look", "deep-breath", "calm-hands", "meditate", "warm-up",
+  "mirror-look", "bindi-fix", "lipstick", "jhumka-touch", "necklace-touch", "hair-back", "perfume", "mehendi-show", "bangles-show", "coffee-hold", "popcorn", "ice-cream", "spicy", "sour", "water-drink",
+  "plant-water", "sun-shade", "wind-hair", "file-stack", "stamp", "calculator", "bag-carry", "box-lift", "door-open", "broom-sweep", "wipe-glass", "fold-cloth",
 ] as const;
 export type Move = (typeof MOVES)[number];
 
@@ -39,28 +44,43 @@ export const FACE_ONLY: readonly Move[] = ["look-away", "pout", "eye-roll", "sid
 export const MORE: Readonly<Record<string, readonly Move[]>> = {
   "listen-lean": ["lean-in"],
   "think-chin": ["walk-think"], "think-side": ["weigh-think"], "think-up": ["maybe-hand", "so-so"], "think-temple": ["brain-point"],
-  "count-fingers": ["one-two-three", "coins-count"], "count-eyes": ["coins-count"], "count-air": ["list-tick"],
+  "count-fingers": ["one-two-three", "coins-count"], "count-eyes": ["coins-count", "calculator"], "count-air": ["list-tick"],
   "read-close": ["zoom-air", "squint"], "read-down": ["page-turn"], "write-down": ["type-air", "write-palm", "list-tick"], idea: ["bulb-on"], "got-it": ["tap-air", "book-close"],
   "doubt-brow": ["side-eye"], "doubt-lips": ["maybe-hand"], confused: ["look-around", "so-so"], suspicious: ["side-eye", "hands-hips"], shrug: ["maybe-hand"], "cannot-hear": ["ear-cup"], "which-one": ["this-way", "that-way", "balance"], "wait-palm": ["stop-hand"],
   "tell-below": ["look-here"], "tell-palm": ["next-swipe"], no: ["no-finger", "cross-arms-no"],
-  "thumbs-up": ["both-thumbs", "salute", "list-tick"], "ok-sign": ["lock-safe", "equal-sign"], "dust-hands": ["book-close"], "heart-hand": ["heart-fingers", "bow-thanks", "namaste-bow"], promise: ["hand-on-heart", "lock-safe"],
+  "thumbs-up": ["both-thumbs", "salute", "list-tick", "stamp", "sign-name"], "ok-sign": ["lock-safe", "equal-sign"], "dust-hands": ["book-close", "file-stack"], "heart-hand": ["draw-heart", "heart-fingers", "bow-thanks", "namaste-bow"], promise: ["hand-on-heart", "lock-safe"],
   happy: ["dance-sway", "hug-self"], "smile-big": ["victory", "both-thumbs"], laugh: ["peekaboo"], giggle: ["shy-face-hide", "tongue-oops"], clap: ["applause-high", "clap-dance", "jump-joy"],
-  "fist-pump": ["dance-win", "fist-both", "high-arms", "money-rub"], wow: ["hands-cheeks", "mind-blown", "jump-joy"], proud: ["pat-back", "nails-look", "crown"], shy: ["shy-face-hide", "hair-twirl"], wink: ["point-you"],
-  relief: ["phew", "deep-breath"], yummy: ["tea-sip", "taste-good"], tease: ["hands-hips", "no-finger"],
+  "fist-pump": ["dance-win", "fist-both", "high-arms", "money-rub"], wow: ["rocket", "hands-cheeks", "mind-blown", "jump-joy"], proud: ["pat-back", "nails-look", "crown"], shy: ["shy-face-hide", "hair-twirl"], wink: ["point-you"],
+  relief: ["phew", "deep-breath"], yummy: ["tea-sip", "taste-good"], tease: ["hands-hips", "no-finger", "cat-paws"],
   "big-eyes": ["big-size", "hands-cheeks"], shock: ["jump-scare", "hands-cheeks", "mind-blown"], whistle: ["purse-tight"],
   ayyo: ["facepalm"], sad: ["tear-wipe"], comfort: ["there-there", "shoulder-support", "calm-hands"], courage: ["strong-you", "rise-up"], sigh: ["purse-tight", "down-down"], sorry: ["please", "tongue-oops"], caring: ["shoulder-support"],
   sleepy: ["yawn-cover", "eyes-rub"], secret: ["zip-lips", "shh", "whisper"],
-  hello: ["namaste-bow", "namaste-side"], wave: ["walk-wave", "wave-both", "blow-kiss-air"], welcome: ["wave-both", "come-here", "namaste-side", "walk-up"],
+  hello: ["namaste-bow", "namaste-side"], wave: ["walk-wave", "wave-both", "blow-kiss-air"], welcome: ["door-open", "wave-both", "come-here", "namaste-side", "walk-up"],
 };
 
 const w = (words: string): RegExp => new RegExp(`(?:^|[^a-z])(?:${words})`, "i");
 /** Somebody asks for it, or speaks of it. Read after what is sad and before what is only money (`nidhiFeelings.feelingsOfHeard`). */
 export const ASKED: readonly (readonly [test: RegExp, suits: readonly Move[]])[] = [
-  [w("dance|dans\\b|naatyam|natyam|naatu naatu|step(s|lu)? (vey|vesi)|bore\\b|boring"), ["dance-side", "dance-folk", "dance-bounce", "dance-hands", "dance-sway", "dance-shoulder", "dance-classic", "dance-finger", "dance-free", "dance-robot-fun", "clap-dance", "twirl-saree"]],
-  [w("walk(ing)?\\b|naduvu|nadavandi|nadichi"), ["walk-catwalk", "walk-up", "walk-back-in", "walk-think", "walk-tiptoe", "walk-phone"]],
+  [w("dance|dans\\b|naatyam|natyam|naatu naatu|step(s|lu)? (vey|vesi)|bore\\b|boring"), ["dance-side", "dance-folk", "dance-bounce", "dance-hands", "dance-sway", "dance-shoulder", "dance-classic", "dance-finger", "dance-free", "dance-robot-fun", "clap-dance", "twirl-saree", "dance-kolatam", "dance-peacock", "dance-clap-turn", "dance-slow", "walk-dance-in"]],
+  [w("walk(ing)?\\b|naduvu|nadavandi|nadichi"), ["walk-catwalk", "walk-up", "walk-back-in", "walk-think", "walk-tiptoe", "walk-phone", "walk-spin-back", "walk-dance-in"]],
   [w("sing\\b|song\\b|singer|paata paad|paatalu|music"), ["sing-mic", "guitar", "violin", "dance-sway"]],
   [w("magic|indrajal"), ["magic-snap", "magic-wand", "abracadabra", "star-pick"]],
-  [w("games?\\b|aata\\b|aatalu|aadu(dam|kund)|cricket|fun\\b"), ["rock-hand", "coin-flip", "dice", "catch-throw", "balloon", "peekaboo"]],
+  [w("games?\\b|aata\\b|aatalu|aadu(dam|kund)|fun\\b"), ["rock-hand", "coin-flip", "dice", "catch-throw", "balloon", "peekaboo"]],
+  [w("cricket|bat(ting)?\\b|sixer"), ["cricket-bat", "sixer", "ball-bowl"]],
+  [w("badminton|shuttle"), ["badminton"]],
+  [w("pooja|puja\\b|aarti|harathi|harati|devudu|gudi (ki|ke)|temple"), ["aarti-turn", "bell-ring", "flower-offer", "pray-hope"]],
+  [w("pilli\\b|cat\\b"), ["cat-paws"]],
+  [w("kundelu|rabbit|bunny"), ["bunny-ears"]],
+  [w("enugu|elephant"), ["elephant"]],
+  [w("simham|lion\\b|tiger|puli\\b"), ["lion-claws"]],
+  [w("nemali|peacock"), ["dance-peacock"]],
+  [w("kolatam|kolaatam|dandiya"), ["dance-kolatam"]],
+  [w("mehendi|mehandi|gorintaku"), ["mehendi-show"]],
+  [w("make ?up|lipstick|andam ga"), ["mirror-look", "lipstick", "hair-back", "bindi-fix"]],
+  [w("popcorn|cinema|movie"), ["popcorn"]],
+  [w("ice ?cream"), ["ice-cream"]],
+  [w("kaaram|kaaranga|spicy"), ["spicy"]],
+  [w("rocket"), ["rocket"]],
   [w("robot"), ["robot", "dance-robot-fun"]],
   [w("selfie"), ["selfie", "photo-frame", "photo-click"]],
   [w("high ?five|hi-?fi"), ["high-five", "fist-bump"]],
@@ -72,9 +92,9 @@ export const ASKED: readonly (readonly [test: RegExp, suits: readonly Move[]])[]
   [w("holi\\b"), ["colours-throw"]],
   [w("yoga|meditat|dhyanam"), ["meditate", "deep-breath", "calm-hands"]],
   [w("gym\\b|exercise|vyayam"), ["muscles", "warm-up", "boxing"]],
-  [w("varsham|vaana\\b|raining"), ["rain-hand"]],
-  [w("chaliga|chali ga|chali\\b"), ["cold-shiver"]],
-  [w("endalu|enda ga|veediga|vedi ga|ukka"), ["hot-fan"]],
+  [w("varsham|vaana\\b|raining"), ["rain-hand", "umbrella-open"]],
+  [w("chaliga|chali ga|chali\\b"), ["cold-shiver", "snow-catch"]],
+  [w("endalu|enda ga|veediga|vedi ga|ukka"), ["hot-fan", "sun-shade", "water-drink"]],
   [w("flight|vimanam"), ["fly-arms"]],
   [w("train\\b"), ["train-pull"]],
   [w("(time|taim) ent?ha|ent?ha (time|taim)|what time"), ["clock-wrist"]],
@@ -83,9 +103,10 @@ export const ASKED: readonly (readonly [test: RegExp, suits: readonly Move[]])[]
 
 /** By herself, among the expressions of the same moment. While she listens or tells there are none: her hands would speak over the person. */
 export const BETWEEN: Readonly<Record<string, readonly Move[]>> = {
-  idle: ["saree-fix", "walk-phone", "hair-twirl", "stretch", "butterfly", "ring-look", "flower-smell", "walk-think", "neck-roll", "look-around", "sing-mic", "dance-sway", "tea-sip", "deep-breath"],
+  idle: ["saree-fix", "walk-phone", "hair-twirl", "stretch", "butterfly", "ring-look", "flower-smell", "walk-think", "neck-roll", "look-around", "sing-mic", "dance-sway", "tea-sip", "deep-breath",
+    "jhumka-touch", "necklace-touch", "hair-back", "bangles-show", "mirror-look", "bindi-fix", "wind-hair", "coffee-hold", "plant-water", "telescope", "fold-cloth", "yo-yo"],
   think: ["walk-think", "weigh-think", "brain-point"],
-  happy: ["dance-bounce", "clap-dance", "victory", "high-arms", "dance-hands", "ta-da"],
+  happy: ["dance-bounce", "clap-dance", "victory", "high-arms", "dance-hands", "ta-da", "walk-dance-in", "dance-clap-turn", "bird-flap"],
   caring: ["there-there", "shoulder-support"],
 };
 
