@@ -14,5 +14,11 @@ final class Kept {
   static void word(Context c, String word) { all(c).edit().putString("word", word).apply(); }
   static boolean on(Context c) { return all(c).getBoolean("on", false); }
   static void on(Context c, boolean on) { all(c).edit().putBoolean("on", on).apply(); }
+  /** Which of her voices says "yes" (`Reply`). */
+  static String voice(Context c) { return all(c).getString("voice", ""); }
+  static void voice(Context c, String voice) { all(c).edit().putString("voice", voice).apply(); }
+  /** When her name was heard last; 0 = never. */
+  static long heard(Context c) { return all(c).getLong("heard", 0); }
+  static void heard(Context c, long at) { all(c).edit().putLong("heard", at).apply(); }
   static void teach(Context c, String name, String numbers, String word) { all(c).edit().putString("word", word).putString("name", name).putString("numbers", numbers).apply(); }
 }

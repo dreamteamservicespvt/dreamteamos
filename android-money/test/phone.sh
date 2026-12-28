@@ -28,6 +28,8 @@ adb shell am start -W -n $APP/.HeyActivity; sleep 3; shot 1-not-taught
 adb shell "am start -W -n $APP/.HeyActivity --es name Nidhi --es numbers '$(cat test/taught.json)' --es word 0123456789abcdef0123456789abcdef"; sleep 2; shot 2-ready
 adb shell pm grant $APP android.permission.RECORD_AUDIO
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS || true
+adb shell appops set $APP SYSTEM_ALERT_WINDOW allow
+adb shell dumpsys deviceidle whitelist +$APP >/dev/null
 tap "Turn on"; sleep 6; shot 3-on
 adb logcat -d -s DtsEar | tee "$OUT/ear.txt" | grep -q "listens"
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"

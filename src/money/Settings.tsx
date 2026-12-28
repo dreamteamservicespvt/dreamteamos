@@ -20,7 +20,7 @@ import { MONEY_APP_NAME, moneyRouteOf } from "@/utils/moneyApp";
 import { whyNoLimit } from "@/utils/moneyLimits";
 import { QUIET, wantsNews, type MoneyNotify } from "@/utils/moneyNews";
 import type { AppUser } from "@/types";
-import { ANDROID_APP, canHaveApp, homeScreen, HOW_TO_INSTALL, inAndroidApp, isInstalled, isPhone, ownCheck } from "@/money/device";
+import { ANDROID_APP, canHaveApp, homeScreen, HOW_TO_INSTALL, inAndroidApp, isInstalled, oldAndroidApp, isPhone, ownCheck } from "@/money/device";
 import { forgetFace, hasCamera, knowsFace, learnFace, type FaceEnd } from "@/money/face";
 import FaceRun, { FACE_SAID } from "@/money/FaceRun";
 import { useInstall } from "@/money/Install";
@@ -82,7 +82,7 @@ function SettingsSheet({ user, lock, onLock, onAgain, onShut, onSignOut, onWelco
           {canInstall && !isInstalled() && <Row icon={<Download size={18} />} onClick={() => void install().catch(() => undefined)} test="settings-install">Install {MONEY_APP_NAME}</Row>}
           {!isPhone && <Row icon={<Smartphone size={18} />} onClick={onPhone} test="settings-phone">Get it on the phone</Row>}
           {inAndroidApp() && <a className="mn-acct is-row" href={homeScreen()} data-test="settings-nidhi-home"><Mic size={18} aria-hidden="true" /><span>{her} on your home screen</span><ChevronRight size={17} strokeWidth={2.6} className="mn-go" aria-hidden="true" /></a>}
-          {canHaveApp() && <a className="mn-acct is-row" href={ANDROID_APP} download="DTS-Money.apk" onClick={() => setFetched(true)} data-test="settings-android"><Mic size={18} aria-hidden="true" /><span>{her} on your home screen</span><Download size={17} strokeWidth={2.4} className="mn-go" aria-hidden="true" /></a>}
+          {(canHaveApp() || oldAndroidApp()) && <a className="mn-acct is-row" href={ANDROID_APP} download="DTS-Money.apk" onClick={() => setFetched(true)} data-test="settings-android"><Mic size={18} aria-hidden="true" /><span>{oldAndroidApp() ? "Update the Android app" : `${her} on your home screen`}</span><Download size={17} strokeWidth={2.4} className="mn-go" aria-hidden="true" /></a>}
           <Row icon={<Sparkles size={18} />} onClick={() => { onClose(); onWelcome(); }} test="settings-welcome">Nidhi's welcome, once more</Row>
           <a className="mn-acct is-row" href={`https://dreamteamos.vercel.app${moneyRouteOf(user.role)}`} target="_blank" rel="noopener"><ExternalLink size={18} aria-hidden="true" /><span>Open DTS Manager</span><ChevronRight size={17} strokeWidth={2.3} aria-hidden="true" /></a>
           <Version />

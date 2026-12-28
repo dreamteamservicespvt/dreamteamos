@@ -16,14 +16,14 @@ import com.google.androidbrowserhelper.trusted.LauncherActivity;
  * (or the form of an expense, or her camera: `WHAT`).
  */
 public final class CalledActivity extends Activity {
-  static final String WHAT = "what", TALK = "talk", EXPENSE = "expense", BILL = "bill";
+  static final String WHAT = "what", TALK = "talk", EXPENSE = "expense", BILL = "bill", SAID = "said";
   private boolean gone;
   static Intent to(Context c, String what) { return new Intent(c, CalledActivity.class).putExtra(WHAT, what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
   private String asks(String what) {
     if (EXPENSE.equals(what)) return "&add=expense";
     if (BILL.equals(what)) return "&ask=picture";
     // Without the page's word the microphone does not go on by itself: she points at it.
-    return Kept.word(this).isEmpty() ? "&ask=talk" : "&ask=call&word=" + Kept.word(this);
+    return Kept.word(this).isEmpty() ? "&ask=talk" : "&ask=call&word=" + Kept.word(this) + (getIntent().getBooleanExtra(SAID, false) ? "&said=1" : "");
   }
   @Override protected void onCreate(Bundle saved) {
     super.onCreate(saved);
@@ -42,7 +42,7 @@ public final class CalledActivity extends Activity {
     if (gone) return;
     gone = true;
     // The time makes each call an address of its own: the page follows a link once.
-    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android" + asks(getIntent().getStringExtra(WHAT)) + "&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android&app=4" + asks(getIntent().getStringExtra(WHAT)) + "&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     finish();
   }
 }

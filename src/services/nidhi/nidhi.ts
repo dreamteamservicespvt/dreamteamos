@@ -43,6 +43,8 @@ export type { Picture } from "@/services/nidhi/source";
 /** Called by her name: so long she waits whether more is said. */
 const DETAILS_OPEN = "Mee details open chesa.";
 const CALLED_MS = 700;
+/** By her name; `answered`: the Android app has said "yes" already, in her voice. */
+export type Called = boolean | "answered";
 
 export type Mood = "idle" | "hello" | "listen" | "think" | "talk" | "lively" | "happy" | "caring";
 
@@ -942,7 +944,7 @@ export class Nidhi {
   }
 
   /** The microphone, by a tap: call it inside the tap itself, or a phone gives no sound. `called`: by her name; what follows it may be on its way already. */
-  talk(called = false): void {
+  talk(called: Called = false): void {
     if (this.s.line !== "off" || this.s.mic !== "off") return;
     if (!this.deps.book().online) { this.trouble({ text: saidDeaf, form: true }); return; }
     const ctx = this.deps.wake();
@@ -981,8 +983,9 @@ export class Nidhi {
     });
   }
 
-  private async hello(called: boolean): Promise<void> {
+  private async hello(called: Called): Promise<void> {
     const voice = this.voice;
+    if (called === "answered") return;
     // "Hey Nidhi, petrol ki 500": she does not say hello over it.
     if (called) { await new Promise((r) => setTimeout(r, CALLED_MS)); if (this.voice !== voice || this.rec.spoke) return; }
     // In the middle of a conversation nobody says hello again.

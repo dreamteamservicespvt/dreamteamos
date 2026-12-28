@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import "@/components/money/nidhi/hey.css";
 import { heyOffered, letEar, quietEar, setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
+import { voiceNow } from "@/components/money/nidhi/clips";
 import { hush } from "@/components/money/nidhi/say";
 import { buzz } from "@/components/money/screen";
-import { ANDROID_APP, canHaveApp, heyScreen, homeScreen, HOW_TO_INSTALL, inAndroidApp } from "@/money/device";
+import { ANDROID_APP, canHaveApp, heyScreen, homeScreen, HOW_TO_INSTALL, inAndroidApp, oldAndroidApp } from "@/money/device";
 import { canListen, wakeSound } from "@/services/nidhi/sound";
 import { HER_NAME, cleanHerName } from "@/utils/nidhi";
 import type { Taught } from "@/utils/wakeWord";
@@ -69,7 +70,7 @@ function Teach({ her, onDone, onStop }: { her: string; onDone: (numbers: string)
 /** Her name, and whether she wakes up when it is called (`herName`). In the menu of her room. */
 export default function HeyRows({ open, show, onSilence }: { /** The menu was opened for this. */ show?: boolean; /** The menu is there and not on its way out: the microphone goes with it. */ open: boolean; /** One microphone at a time: she stops listening and speaking herself. */ onSilence: () => void }) {
   const her = useHerName(), taught = useTaught(), on = !!taught;
-  const [outside] = useState(inAndroidApp), [offered] = useState(canHaveApp);
+  const [outside] = useState(inAndroidApp), [old] = useState(oldAndroidApp), [offered] = useState(canHaveApp);
   const [typed, setTyped] = useState(her);
   const [teaching, setTeaching] = useState(false);
   const [note, setNote] = useState("");
@@ -104,9 +105,13 @@ export default function HeyRows({ open, show, onSilence }: { /** The menu was op
         <label className="nd-row" ref={row}><span>“Hey {her}”<small>Call the name while the app is open. Your voice stays on this phone.</small></span>
           <input type="checkbox" role="switch" className="mn-switch" checked={on || teaching} onChange={turn} data-test="nidhi-hey" /></label>
       )}
-      {teaching && open && <Teach her={her} onStop={(why) => { setTeaching(false); setNote(why); }} onDone={(numbers) => { setTeaching(false); setTaught(numbers); setNote(`Ready! Now say it in one go: “Hey ${her}, 500 cash for petrol”.`); }} />}
-      {outside && on && !teaching && (
-        <a className="nd-row" href={heyScreen(her, taught)} data-test="nidhi-hey-outside"><span>When the app is closed too<small>“Hey {her}” works anywhere on the phone. After changing the name or your voice, tap here again.</small></span><b>Open</b></a>
+      {teaching && open && <Teach her={her} onStop={(why) => { setTeaching(false); setNote(why); }} onDone={(numbers) => { setTeaching(false); setTaught(numbers); setNote(outside && !old ? `Ready! One more step, so that ${her} also comes when the app is closed: tap Open below.` : `Ready! It works while this app is open: “Hey ${her}, 500 cash for petrol”.${old || offered ? " For when it is closed, install the app below." : ""}`); }} />}
+      {old && !teaching && (
+        <a className="nd-row" href={ANDROID_APP} download="DTS-Money.apk" data-test="nidhi-app-new" onClick={() => setNote(HOW_TO_INSTALL)}>
+          <span>Update the Android app<small>In the old one {her} stops hearing you after a while. Install this once over it; nothing is lost.</small></span><b>Download</b></a>
+      )}
+      {outside && !old && on && !teaching && (
+        <a className="nd-row" href={heyScreen(her, taught, voiceNow())} data-test="nidhi-hey-outside"><span>When the app is closed too<small>“Hey {her}” works anywhere on the phone. After changing the name or your voice, tap here again.</small></span><b>Open</b></a>
       )}
       {outside && !teaching && (
         <a className="nd-row" href={homeScreen()} data-test="nidhi-home"><span>{her} on your home screen<small>One tap on the phone’s home screen, and you talk to her.</small></span><b>Add</b></a>

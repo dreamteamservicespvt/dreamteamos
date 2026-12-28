@@ -42,14 +42,24 @@ export const inAndroidApp = (): boolean => {
   if (/[?&]in=android\b/.test(window.location.search) || document.referrer.startsWith("android-app://app.vercel.dtsmoney")) passing.set(IN_APP, "1");
   return passing.get(IN_APP) === "1";
 };
+/**
+ * Version 4 (2.2, 2026-12-28) says its number in the address. An older one goes deaf once the phone has closed it, with "ON" still standing there: it is given the new file.
+ */
+const APP_OLD = "dts.money.androidAppOld", APP_LEAST = 4;
+export const oldAndroidApp = (): boolean => {
+  if (!inAndroidApp()) return false;
+  const at = new URLSearchParams(window.location.search);
+  if (at.get("in") === "android") passing.set(APP_OLD, Number(at.get("app") ?? 0) < APP_LEAST ? "1" : "0");
+  return passing.get(APP_OLD) === "1";
+};
 /** That app's file, signed (`android-money/tools/sign.py`). It is in no store. */
 export const ANDROID_APP = "/dts-money/app/DTS-Money.apk";
 export const HOW_TO_INSTALL = "When it has downloaded, open the file and tap Install. If it asks about “Unknown apps”, tap Allow. Then come back to this place in the new DTS Money app.";
 /** A phone that can have that app and was not opened by it. */
 export const canHaveApp = (): boolean => isAndroid && !isInsideApp && !inAndroidApp();
 /** Its own screen for that switch, with her name and the numbers that were taught. Call it in a tap: a browser leads out of a page for a finger only. */
-export const heyScreen = (name: string, numbers: string): string =>
-  `intent://hey#Intent;scheme=dtsmoney;package=app.vercel.dtsmoney;S.name=${encodeURIComponent(name)};S.numbers=${encodeURIComponent(numbers)};S.word=${secretWord()};end`;
+export const heyScreen = (name: string, numbers: string, voice = ""): string =>
+  `intent://hey#Intent;scheme=dtsmoney;package=app.vercel.dtsmoney;S.name=${encodeURIComponent(name)};S.numbers=${encodeURIComponent(numbers)};S.word=${secretWord()}${voice ? `;S.voice=${encodeURIComponent(voice)}` : ""};end`;
 /**
  * Its own screen that puts Nidhi on the phone's home screen and beside its quick switches (version 2 of that app, 2026-12-25). A phone that still has version 1
  * knows no such screen: it is given the new file instead of nothing at all.

@@ -22,6 +22,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -33,7 +34,7 @@ import java.util.List;
  * One microphone: whoever else records (a call, a voice note, the page's own talk with her) gets it at once, and she listens again afterwards.
  */
 public final class EarService extends Service {
-  static final String TAG = "DtsEar", OFF = "off";
+  static final String TAG = "DtsEar", OFF = "off", DEAF = "deaf";
   private static final String LISTENS = "listens", CALLED = "called";
   private static final int ID = 1, ID_CALLED = 2, ID_AGAIN = 3;
   /** Android's own "OK Google" may hold the microphone day and night; it takes it from nobody. */
@@ -45,6 +46,12 @@ public final class EarService extends Service {
   private volatile boolean over;
   private volatile int mine = -1;
   private volatile boolean others;
+  /** Somebody records without end though no call is on (some phones' own assistant): then she listens beside it. Android gives the sound to whoever is in front, so she takes it from nobody. */
+  private static final long ENDLESS_MS = 4 * 60_000L;
+  private volatile long since;
+  /** So many pieces of nothing at all, not even the noise of a quiet room (10 s): Android gives her silence only. */
+  private static final int NOTHING = 250;
+  private long renewed = -1_000_000_000L;
   private AudioManager audio;
   private final AudioManager.AudioRecordingCallback watch = new AudioManager.AudioRecordingCallback() {
     @Override public void onRecordingConfigChanged(List<AudioRecordingConfiguration> all) { look(all); }
@@ -53,8 +60,10 @@ public final class EarService extends Service {
   @SuppressLint("WrongConstant")
   private void look(List<AudioRecordingConfiguration> all) {
     boolean any = false;
-    for (AudioRecordingConfiguration c : all) if (c.getClientAudioSessionId() != mine && c.getClientAudioSource() != HOTWORD) any = true;
-    others = any;
+    for (AudioRecordingConfiguration c : all) if (c.getClientAudioSessionId() != mine && c.getClientAudioSource() != HOTWORD && !(Build.VERSION.SDK_INT >= 29 && c.isClientSilenced())) any = true;
+    long now = SystemClock.elapsedRealtime();
+    if (!any) since = 0; else if (since == 0) since = now;
+    others = any && now - since < ENDLESS_MS;
   }
 
   static boolean mayListen(Context c) { return c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
@@ -69,7 +78,9 @@ public final class EarService extends Service {
   }
 
   @Override public int onStartCommand(Intent intent, int flags, int id) {
-    if (intent != null && OFF.equals(intent.getAction())) { Kept.on(this, false); stopSelf(); return START_NOT_STICKY; }
+    if (intent != null && OFF.equals(intent.getAction())) { Kept.on(this, false); Back.lookNoMore(this); stopSelf(); return START_NOT_STICKY; }
+    // Android itself starts her again after it needed the memory. That way she would stand there "ON" and hear nothing (Android 11 and later).
+    if (intent == null && Build.VERSION.SDK_INT >= 30) { state = ""; Back.bring(this); stopSelf(); return START_NOT_STICKY; }
     Ear.Taught taught = Ear.Taught.read(Kept.numbers(this));
     try {
       if (Build.VERSION.SDK_INT >= 30) startForeground(ID, listening(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -83,8 +94,10 @@ public final class EarService extends Service {
     }
     if (!Kept.on(this) || taught == null || !mayListen(this)) { stopSelf(); return START_NOT_STICKY; }
     getSystemService(NotificationManager.class).cancel(ID_AGAIN);
+    Back.look(this);
     end();
     over = false;
+    state = "waits";
     thread = new Thread(() -> listen(taught), "ear");
     thread.start();
     return START_STICKY;
@@ -140,13 +153,23 @@ public final class EarService extends Service {
       state = "listens";
       Log.i(TAG, "listens");
       short[] piece = new short[Ear.PIECE];
-      for (int count = 0; !done() && !others; count++) {
+      for (int count = 0, nothing = 0; !done() && !others; count++) {
         for (int at = 0; at < piece.length; ) {
           int n = mic.read(piece, at, piece.length - at);
           if (n <= 0) throw new IllegalStateException("read " + n);
           at += n;
         }
         if (count % 25 == 0 && audio.getMode() != AudioManager.MODE_NORMAL) return false;
+        boolean sound = false;
+        for (short s : piece) if (s != 0) { sound = true; break; }
+        nothing = sound ? 0 : nothing + 1;
+        if (sound && DEAF.equals(state)) state = "listens";
+        if (nothing >= NOTHING && since == 0 && !DEAF.equals(state)) {
+          Log.w(TAG, "only silence");
+          state = DEAF;
+          // The phone's own microphone switch gives silence too: a screen helps nothing there, so not again and again.
+          if (SystemClock.elapsedRealtime() - renewed > 10 * 60_000L) { renewed = SystemClock.elapsedRealtime(); Back.bring(this); }
+        }
         if (ear.push(piece)) return true;
       }
       return false;
@@ -156,7 +179,9 @@ public final class EarService extends Service {
   private void called() {
     Vibrator v = getSystemService(Vibrator.class);
     if (v != null) v.vibrate(VibrationEffect.createWaveform(new long[] {0, 45, 70, 45}, -1));
-    Intent open = new Intent(this, CalledActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+    Kept.heard(this, System.currentTimeMillis());
+    boolean said = Reply.say(this);
+    Intent open = new Intent(this, CalledActivity.class).putExtra(CalledActivity.SAID, said).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
     if (Settings.canDrawOverlays(this)) { try { startActivity(open); return; } catch (RuntimeException e) { Log.w(TAG, "not opened", e); } }
     // Without "display over other apps" only the notification may show itself.
     PendingIntent tap = PendingIntent.getActivity(this, 2, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

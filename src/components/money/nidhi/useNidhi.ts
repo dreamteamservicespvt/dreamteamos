@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { Engine } from "@/components/money/nidhi/engine";
 import { letEar, quietEar } from "@/components/money/nidhi/herName";
 import { hush } from "@/components/money/nidhi/say";
-import type { Nidhi, NidhiBook, NidhiState } from "@/services/nidhi/nidhi";
+import type { Called, Nidhi, NidhiBook, NidhiState } from "@/services/nidhi/nidhi";
 import { startKept } from "@/services/nidhi/kept";
 import { dropMic, wakeSound } from "@/services/nidhi/sound";
 import { holdUpdates } from "@/services/appUpdate";
@@ -105,7 +105,7 @@ export function useNidhi(given: {
 
   const enter = useCallback((more: Omit<NidhiRoomState, "id">) => setRoom((r) => (r && !more.photo ? r : { id: ++openings.current, ...more })), []);
   /** Call it in the tap itself: a phone gives sound only to a finger. False: her part of the app could not be fetched; for a photo from another app (`now`) the page has another way. */
-  const start = useCallback((how: "look" | "talk", more: Omit<NidhiRoomState, "id"> = {}, called = false): Promise<boolean> => {
+  const start = useCallback((how: "look" | "talk", more: Omit<NidhiRoomState, "id"> = {}, called: Called = false): Promise<boolean> => {
     hush(); // what she says from a recording and what she says herself are never heard together
     quietEar(); // one microphone at a time: hers opens in a moment
     if (how === "talk") wakeSound();

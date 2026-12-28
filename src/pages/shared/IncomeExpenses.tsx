@@ -755,7 +755,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const followed = () => {
     taken.current = params.toString();
     const rest = new URLSearchParams(params);
-    ["entry", "add", "shared", "do", "ask", "at", "word"].forEach((k) => rest.delete(k));
+    ["entry", "add", "shared", "do", "ask", "at", "word", "said"].forEach((k) => rest.delete(k));
     setParams(rest, { replace: true });
     setDetail(null); setPerson(null); setCalendar(null);
     leaveCheck();
@@ -802,12 +802,12 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     if (link.run === "details") { followed(); coach?.end(); shell?.onDetails?.(); return; }
     if (loading) return;
     const paid = link.run === "paid" ? shell?.takeBills?.() ?? Promise.resolve([]) : null;
-    const called = link.ask === "call" && isCall(params.get("word"));
+    const called = link.ask === "call" && isCall(params.get("word")), answered = params.get("said") === "1";
     followed();
     if (link.ask) coach?.end();
     // Her name was called outside the app (`android-money/`): she talks by herself where the phone lets a page sound without a finger, else she points at the mic. Only the app itself may ask for it (`isCall`):
     // no other link turns a microphone on.
-    if (called && hers) void soundAllowed().then((may) => nidhi.start(may ? "talk" : "look", may ? {} : { nudge: "mic" }));
+    if (called && hers) void soundAllowed().then((may) => nidhi.start(may ? "talk" : "look", may ? {} : { nudge: "mic" }, answered ? "answered" : false));
     else if (link.ask && hers) void nidhi.start("look", { nudge: link.ask === "picture" ? "camera" : "mic" });
     if (link.run === "check" && canCheck) startCheck(due.accounts.length === 1 ? due.accounts[0].id : "");
     if (link.run === "bills" && canCheck) showBills();
