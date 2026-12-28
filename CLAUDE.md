@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-28 (evening) — **Nidhi moves** (`money.md` §9.26, rule 15): she dances, walks, gestures and plays when asked ("dance cheyyi", "hi-fi ivvu") and by herself in between; which films exist is `films.ts`. Owner to try: Nidhi's room → type or say "dance cheyyi".
+
 - 2026-12-28 — **"Hey Nidhi" with the app closed** (`money.md` §9.26, Android app 2.2): she comes back after the phone closed the app, and answers aloud at once. Owner to try on a real phone: Nidhi's menu → Update the Android app → install over the old one →
   "When the app is closed too" → Turn on → allow both → close the app → "Hey Nidhi".
 
@@ -242,7 +244,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 
 - 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,
   a calm Home (Today, one To do list, the tools), number pad with sums and earlier entries, Undo, calendar, an eye over the amounts, Budget, Coming up, Collect, Given and owed, one-page report,
-  My details (sealed; a photo fills it in), a bank's message to an entry, notices that can be answered, "Hey Nidhi" (Android app 2.1). Nidhi answers with expressions, never a talking mouth (40 of 78 filmed).
+  My details (sealed; a photo fills it in), a bank's message to an entry, notices that can be answered, "Hey Nidhi" (Android app 2.1). Nidhi answers with expressions, never a talking mouth.
   Six read-throughs repaired 55 faults (Profit & Loss too: a deleted member's paid salary stays a cost). Owner's rule: only features that are really used. **Not yet tried on a real phone:** passbook and card photos, a bank's own message, the notices' buttons.
 
 - 2026-12-24 (afternoon) — **Late Work** (`late-work.md` §9.27): every late day is one count, 3 warnings, then a Penalty Absent; "Waiting for client" stops the clock and gives the Team Lead

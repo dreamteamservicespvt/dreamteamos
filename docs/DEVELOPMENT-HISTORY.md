@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-28 (evening) — Nidhi moves: dance, walk, gestures, games
+
+Owner: "hand gestures, body language, walking, dance, fun, many things; I want her interactive."
+- The open expressions were filmed (all but "suspicious", which could not be seen), and a new family beside them: `utils/nidhiMoves` (names, `ASKED`, `MORE`, `BETWEEN`), filmed in Flow with the start picture of the others, cut to the same rest pose. The count is in `films.ts`.
+- "Dance cheyyi", "nadavandi", "selfie", "magic", "hi-fi ivvu" are answered by doing it; her instructions say that she is seen with her whole body (`utils/nidhi` `manner`).
+- Loading had to change with so many: 40 moves a visit, wishes first, 12 wishes over the phone's own internet (`films.visitOrder`, `fetchFilms`).
+- Tested: `nidhiMovesDec28`, `nidhiFeelingsDec25`, the whole suite; her room in Chromium and WebKit with made-up data: "dance cheyyi" shown after about 1 s, "petrol 500" still nods. Each film looked at in 20 pictures, not played on a phone.
+
 ## 2026-12-28 — "Hey Nidhi" with the app closed: she comes back by herself and answers at once (Android app 2.2)
 
 Owner: "with the app completely closed, Hey Nidhi or the given name gets no answer; it needs to respond and to speak to us." iPhones: not needed.

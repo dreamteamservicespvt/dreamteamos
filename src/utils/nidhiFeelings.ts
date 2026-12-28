@@ -8,6 +8,8 @@
  *   `Director` what is seen next: a cue while it is fresh, else what goes with what she is doing; never the same one twice in a short while.
  */
 
+import { ASKED, BETWEEN, FACE_ONLY, MORE, MOVES, SOON, type Move } from "./nidhiMoves.js";
+
 /** Every film there is: its name is its file. `hands`: made with the hands too, so it is not for the small round picture. */
 export const FEELINGS = {
   listen: ["listen", "listen-nod", "listen-tilt", "listen-goon", "listen-lean", "listen-smile", "listen-serious"],
@@ -20,6 +22,7 @@ export const FEELINGS = {
   caring: ["caring", "ayyo", "sad", "worried", "wince", "sorry", "comfort", "courage", "sigh"],
   idle: ["idle", "idle-breath", "idle-hair", "idle-bangles", "idle-window", "sleepy", "secret"],
   greet: ["hello", "wave", "welcome"],
+  move: MOVES,
 } as const;
 export type Family = keyof typeof FEELINGS;
 export type Feeling = (typeof FEELINGS)[Family][number];
@@ -28,7 +31,7 @@ const FAMILY = new Map<Feeling, Family>((Object.keys(FEELINGS) as Family[]).flat
 export const familyOf = (f: Feeling): Family => FAMILY.get(f)!;
 
 /** Below her chin: in the small round picture nothing of the gesture would be seen, only an arm. */
-export const WITH_HANDS: ReadonlySet<Feeling> = new Set<Feeling>(["hello", "count-fingers", "ask-palm", "shrug", "wait-palm", "dust-hands", "heart-hand", "clap", "fist-pump", "relief", "shock", "sorry", "courage", "tell-palm", "tell-below", "idle-bangles", "wave"]);
+export const WITH_HANDS: ReadonlySet<Feeling> = new Set<Feeling>(["hello", "count-fingers", "ask-palm", "shrug", "wait-palm", "dust-hands", "heart-hand", "clap", "fist-pump", "relief", "shock", "sorry", "courage", "tell-palm", "tell-below", "idle-bangles", "wave", ...MOVES.filter((m) => !FACE_ONLY.includes(m))]);
 /** Quiet ones: something that matters may come in over them. The others are seen to their end. */
 const QUIET: ReadonlySet<Family> = new Set<Family>(["idle", "listen", "tell"]);
 export const isQuietFilm = (f: Feeling): boolean => QUIET.has(familyOf(f)) && !WITH_HANDS.has(f);
@@ -55,6 +58,8 @@ const HEARD: Rule[] = [
   [w("hello|hai\\b|hey\\b|hi\\b|namast|good morning|good evening"), ["welcome", "smile-big"]],
   [w("order vach|sale ayy|deal|new client|kotha client|kottha client|profit|laabham|labham|target"), ["fist-pump", "clap", "proud"]],
 ];
+/** So many of them, from the first on, go before what she is asked to do: a joke that was told, and everything sad. */
+const SAD_ONES = 5;
 /** What the money was for, when it is a small everyday thing. */
 const FOR: Rule[] = [
   [w("tea\\b|chai\\b|chay\\b|coffee|kaafi|kapi|biryani|biriyani|lunch|dinner|tiffin|food|snack|sweet|juice|ice ?cream|bhojan|swiggy|zomato"), ["yummy", "listen-smile"]],
@@ -82,8 +87,14 @@ export function overAmount(amount: number, came: boolean): Feeling[] {
 
 /** What suits the words a person has just said. Empty: she goes on listening. */
 export function feelingsOfHeard(text: string): Feeling[] {
-  for (const [test, suits] of HEARD) if (test.test(text)) return suits;
-  const amounts = amountsIn(text), came = CAME.test(text), most = Math.max(0, ...amounts);
+  const amounts = amountsIn(text), heard = HEARD.findIndex(([test]) => test.test(text));
+  // "Dance cheyyi" is for her body; "train ticket 500" is money. And whoever is ill or has lost something sees no dance.
+  if (amounts.length === 0 && (heard < 0 || heard >= SAD_ONES)) {
+    const asked = ASKED.find(([test]) => test.test(text));
+    if (asked) return [...asked[1], ...(heard < 0 ? [] : HEARD[heard][1])];
+  }
+  if (heard >= 0) return HEARD[heard][1];
+  const came = CAME.test(text), most = Math.max(0, ...amounts);
   if (amounts.length > 0) {
     const big = overAmount(most, came);
     if (big.length > 0) return big;
@@ -128,7 +139,7 @@ export interface Seen {
 }
 export interface SeenItem { id: number; who: string; text?: string; picture?: string; undone?: boolean; card?: { type: string }; lines?: readonly { kind: string; amount: number }[] }
 /** `weight`: 3 has happened (saved, trouble), 2 was said, 1 goes along with it. */
-export interface Cue { suits: Feeling[]; weight: 1 | 2 | 3 }
+export interface Cue { suits: Feeling[]; weight: 1 | 2 | 3; /** Somebody asked her to do it: it may still have to be fetched, and is waited for. */ asked?: boolean }
 
 /** The words that are new since the last look; one word further on is read again, because it was half of a word then. */
 const fresh = (was: string, now: string): string => {
@@ -140,7 +151,7 @@ const fresh = (was: string, now: string): string => {
 
 export function cuesOf(was: Seen, now: Seen): Cue[] {
   const cues: Cue[] = [], before = new Map(was.items.map((i) => [i.id, i]));
-  const add = (suits: Feeling[], weight: Cue["weight"]) => { if (suits.length > 0) cues.push({ suits, weight }); };
+  const add = (suits: Feeling[], weight: Cue["weight"]) => { if (suits.length > 0) cues.push({ suits, weight, ...(familyOf(suits[0]) === "move" && { asked: true }) }); };
   for (const i of now.items) {
     const old = before.get(i.id);
     if (old === i) continue;
@@ -181,6 +192,11 @@ const BASE: Record<Doing, { rest: Feeling; between: Feeling[]; /** So many films
 };
 /** A cue is for the moment it belongs to: later her face would answer something long past. */
 export const FRESH_MS = 3_000;
+/** What she was asked to do is no reaction: it is still right after the words "yes, look". */
+export const ASKED_MS = 12_000;
+const lasts = (c: Cue): number => (c.asked ? ASKED_MS : FRESH_MS);
+/** Each one, and behind it the moves that say the same. */
+const widened = (suits: readonly Feeling[]): Feeling[] => [...new Set(suits.flatMap((f): Feeling[] => [f, ...(MORE[f] ?? [])]))];
 /** So many films back nothing is shown again, if there is a choice. */
 const BACK = 5;
 
@@ -196,25 +212,31 @@ export class Director {
   tell(cues: Cue[], at: number): void {
     const best = cues[0];
     if (!best) return;
-    const held = this.cue && at - this.cue.at < FRESH_MS ? this.cue.cue.weight : 0;
-    if (best.weight >= held) this.cue = { cue: best, at };
+    const held = this.fresh(at);
+    // She was asked to dance, and says "sare" meanwhile, or hears one more word: she dances all the same.
+    if (held?.asked && !best.asked && best.weight < 3) return;
+    if (best.weight >= (held?.weight ?? 0)) this.cue = { cue: best, at };
   }
   /** It cannot wait for the end of what is on. */
   presses(on: Feeling | null, at: number): boolean {
     return this.waits(at) && (!on || isQuietFilm(on));
   }
   /** Something wants to be answered, and what is on goes on. */
-  waits(at: number): boolean { return !!this.cue && at - this.cue.at < FRESH_MS && this.cue.cue.weight > 1; }
+  waits(at: number): boolean {
+    const cue = this.fresh(at);
+    return !!cue && cue.weight > 1 && (!cue.asked || cue.suits.some(this.has));
+  }
+  private fresh(at: number): Cue | null { return this.cue && at - this.cue.at < lasts(this.cue.cue) ? this.cue.cue : null; }
   /** The next film; null as long as none that suits is here. `small`: she is the little round picture. */
   next(doing: Doing, at: number, small = false): Feeling | null {
     const may = (f: Feeling) => this.has(f) && !(small && WITH_HANDS.has(f));
-    const cue = this.cue && at - this.cue.at < FRESH_MS ? this.cue.cue : null;
-    this.cue = null;
-    let pick = cue ? this.of(cue.suits.filter(may)) : null;
+    const cue = this.fresh(at);
+    let pick = cue ? this.of((cue.asked ? cue.suits : widened(cue.suits)).filter(may)) : null;
+    if (pick || !cue?.asked || small) this.cue = null;
     if (doing !== "hello") this.met = false;
     else if (!this.met && may("hello") && (!cue || cue.weight < 2)) { this.met = true; pick = "hello"; }
     if (!pick) {
-      const base = BASE[doing], between = base.between.filter(may);
+      const base = BASE[doing], between = [...base.between, ...(BETWEEN[doing] ?? [])].filter(may);
       if (between.length > 0 && (this.rested >= base.rests || !may(base.rest)) && !(base.rests === 0 && may(base.rest) && this.seen.at(-1) !== base.rest && this.random() < 0.25)) { pick = this.of(between, false); this.rested = 0; }
       else if (may(base.rest)) { pick = base.rest; this.rested++; }
       else pick = (["listen", "idle"] as Feeling[]).find(may) ?? null;
@@ -234,5 +256,8 @@ export class Director {
 /** Fetched in this order: with the first few she is a person already, the rest come while nothing else goes on. */
 export const FETCH_ORDER: Feeling[] = [...new Set<Feeling>([
   "idle", "listen", "hello", "tell-soft", "think", "listen-nod", "smile-big", "thumbs-up", "count-fingers", "think-chin", "tell-bright", "doubt-brow", "big-eyes", "ayyo", "worried",
-  "listen-goon", "tell-calm", "got-it", "write-down", "ask-palm", "tell-below", "count-eyes", "happy", "caring", "ok-sign", "laugh", "yes", "no", "comfort", "clap", ...EVERY_FEELING,
+  "listen-goon", "tell-calm", "got-it", "write-down", "ask-palm", "tell-below", "count-eyes", "happy", "caring", "ok-sign", "laugh", "yes", "no", "comfort", "clap", ...SOON,
+  ...EVERY_FEELING.filter((f) => familyOf(f) !== "move"), ...MOVES,
 ])];
+/** The last part of it: so many that a visit fetches only some of them (`films.ts`), each time others. */
+export const LATER: readonly Move[] = MOVES.filter((m) => !SOON.includes(m));

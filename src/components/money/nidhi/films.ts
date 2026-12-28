@@ -1,4 +1,4 @@
-import { FETCH_ORDER, type Feeling } from "@/utils/nidhiFeelings";
+import { FETCH_ORDER, LATER, type Feeling } from "@/utils/nidhiFeelings";
 
 /**
  * Her expressions (2026-12-25): one short silent film each, every one of them made from the same photo and ending in it again, so that any one can follow any
@@ -11,10 +11,13 @@ const HOME = "/dts-money/feel/1";
  * with its file (`nidhiFeelingsDec25.test` compares the two), and is chosen from then on.
  */
 export const FILMED: ReadonlySet<Feeling> = new Set<Feeling>([
-  "ayyo", "big-eyes", "caring", "confused", "count-eyes", "count-fingers", "courage", "doubt-brow", "doubt-lips", "dust-hands", "fist-pump",
-  "giggle", "got-it", "happy", "hello", "idea", "idle", "idle-hair", "laugh", "listen", "listen-lean", "listen-nod", "listen-smile", "listen-tilt",
-  "no", "ok-sign", "proud", "really", "shrug", "sigh", "smile-big", "sorry", "tell-below", "tell-bright", "tell-soft", "think", "think-chin",
-  "think-side", "think-temple", "think-up", "thumbs-up", "wave", "welcome", "whistle", "wince", "worried", "wow", "yes",
+  "ask-palm", "ayyo", "big-eyes", "blow-kiss-air", "cannot-hear", "caring", "clap", "confused", "count-air", "count-eyes", "count-fingers", "courage",
+  "dance-sway", "doubt-brow", "doubt-lips", "dust-hands", "fist-pump", "giggle", "got-it", "happy", "heart-hand", "hello", "high-five", "idea", "idle",
+  "idle-bangles", "idle-breath", "idle-hair", "idle-window", "laugh", "listen", "listen-goon", "listen-lean", "listen-nod", "listen-smile", "listen-tilt",
+  "namaste-bow", "no", "ok-sign", "peekaboo", "proud", "read-close", "read-down", "really", "relief", "sad", "secret", "shock", "shrug", "shy", "sigh",
+  "sleepy", "smile-big", "sorry", "tease", "tell-below", "tell-bright", "tell-calm", "tell-palm", "tell-point", "tell-soft", "think", "think-chin",
+  "think-side", "think-temple", "think-up", "thumbs-up", "twirl-saree", "wait-palm", "walk-back-in", "wave", "welcome", "which-one", "whistle", "wince", "wink",
+  "worried", "wow", "write-down", "yes", "yummy",
 ]);
 const loading = new Map<Feeling, Promise<string>>();
 const ready = new Map<Feeling, string>();
@@ -56,21 +59,33 @@ const net = (): Net | undefined => (navigator as unknown as { connection?: Net }
 export const wantsStill = (): boolean => !!net()?.saveData || /2g/.test(net()?.effectiveType ?? "") || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 /** Over the phone's own internet she comes with those that are needed most; at the next Wi-Fi the others follow. */
 export const FIRST = 32;
+/** Of her moves (`nidhiMoves`) a visit brings so many, each time others, and besides them what was wanted; over the phone's own internet only what was wanted, up to this. */
+export const MOVES_A_VISIT = 40, WISHES_OUTSIDE = 12;
+/** What a visit fetches, in this order. */
+export function visitOrder(cellular: boolean, random: () => number = Math.random): Feeling[] {
+  const later = new Set<Feeling>(LATER), core = FETCH_ORDER.filter((f) => FILMED.has(f) && !later.has(f));
+  if (cellular) return core.slice(0, FIRST);
+  const moves = LATER.filter((f) => FILMED.has(f)).map((f) => [random(), f] as const).sort((a, b) => a[0] - b[0]).map(([, f]) => f);
+  return [...core, ...moves.slice(0, MOVES_A_VISIT)];
+}
 
-let wished: Feeling | null = null;
-/** This one was wanted and is not here: it comes before the others. */
-export const wish = (f: Feeling): void => { if (FILMED.has(f) && !loading.has(f)) wished = f; };
+let wished: Feeling | null = null, wake: (() => void) | null = null;
+/** This one was wanted and is not here: it comes before the others. Of several the first, which suits best. */
+export const wish = (f: Feeling): void => { if (!FILMED.has(f) || loading.has(f) || wished) return; wished = f; wake?.(); };
 /** One by one while the room is open. One that does not come is left out until the room is opened again. */
 export function fetchFilms(first: readonly Feeling[]): () => void {
   let gone = false;
   void (async () => {
-    const order = [...first, ...FETCH_ORDER].filter((f) => FILMED.has(f)).slice(0, net()?.type === "cellular" ? FIRST : undefined), missed = new Set<Feeling>();
+    const outside = net()?.type === "cellular", order = [...first.filter((f) => FILMED.has(f)), ...visitOrder(outside)], missed = new Set<Feeling>();
+    let wishes = 0;
     while (!gone) {
-      const next = wished && !missed.has(wished) ? wished : order.find((f) => !ready.has(f) && !missed.has(f));
+      const want: Feeling | null = wished && !missed.has(wished) && !(outside && wishes >= WISHES_OUTSIDE) ? wished : null;
+      if (want) wishes++;
+      const next = want ?? order.find((f) => !ready.has(f) && !missed.has(f));
       wished = null;
-      if (!next) return;
+      if (!next) { await new Promise<void>((done) => { wake = done; }); wake = null; continue; } // all here: she may still be asked for a move
       try { await filmOf(next); } catch { missed.add(next); }
     }
   })();
-  return () => { gone = true; };
+  return () => { gone = true; wake?.(); };
 }

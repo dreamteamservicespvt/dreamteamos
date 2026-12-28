@@ -147,7 +147,7 @@ it("every expression has a family, is fetched once, and the quiet ones have no h
   expect(new Set(EVERY_FEELING).size).toBe(EVERY_FEELING.length);
   expect([...FETCH_ORDER].sort()).toEqual([...EVERY_FEELING].sort());
   for (const f of EVERY_FEELING) if (isQuietFilm(f)) expect(WITH_HANDS.has(f)).toBe(false);
-  expect(Object.keys(FEELINGS)).toHaveLength(10);
+  expect(Object.keys(FEELINGS)).toHaveLength(11); // ten of her face, and her moves
 });
 
 it("what is written down as filmed is there, and nothing else: a phone would keep a missing one as missing for a year", () => {
