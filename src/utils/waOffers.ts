@@ -213,4 +213,12 @@ export function waChatInvite(to: string, salesName: string, link: string) {
     },
   };
 }
+/** The client's whole answer is "stop": no more offers. A sentence that only contains the word is for the salesperson to read. */
+export const isWaStop = (text: string): boolean => /^\W*(?:please )?(?:stop|unsubscribe|stop (?:offers|messages|this)|no more (?:offers|messages))\W*$/i.test(text);
+
+/** The name to greet a lead with. The numbers a sales admin hands out are called "C1", "C2" … and many leads are called by their number: that is no name. */
+export function waLeadName(lead: { realName?: string | null; displayName?: string | null }): string {
+  const name = String(lead.realName || lead.displayName || "").trim();
+  return /^c\s*-?\d+$/i.test(name) || !/\p{L}/u.test(name) ? "" : name;
+}
 export const isWaInterest = (text: string): boolean => /\binterested\b/i.test(text) && !/\bnot\b/i.test(text);

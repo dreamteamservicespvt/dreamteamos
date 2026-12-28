@@ -5,9 +5,9 @@ paths:
   - "src/components/sales/**"
   - "src/pages/shared/{Clients,FeedbackUpsell,Leaderboard}.tsx"
   - "src/pages/*/Training*.tsx"
-  - "src/services/{numberLock,scheduleRelease,duplicateLeads,teamLeads,clients,saleFeedback,upsell,reviews,sales,whatsappOffers}.ts"
+  - "src/services/{numberLock,scheduleRelease,duplicateLeads,teamLeads,clients,saleFeedback,upsell,reviews,sales,whatsappOffers,enquiryBook}.ts"
   - "api/whatsapp.ts"
-  - "src/utils/{bulkDiscount,saleDiscount,salePayments,saleDecision,saleStatus,salesMessage,salesClients,salesScriptDocx,serviceCatalog,upsellLadder,clientValue,leadActivity,pricing,phone,promiseSla,saleIdentity,saleEdit,waOffers}.ts"
+  - "src/utils/{bulkDiscount,saleDiscount,salePayments,saleDecision,saleStatus,salesMessage,salesClients,salesScriptDocx,serviceCatalog,upsellLadder,clientValue,leadActivity,pricing,phone,promiseSla,saleIdentity,saleEdit,waOffers,waChats,waLeads}.ts"
   - "src/store/{salesLeadsStore,salesOrdersStore}.ts"
   - "src/hooks/{useMyLeads,useMyOrders}.ts"
 ---
@@ -165,7 +165,7 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 `settings/salesConfig`). Collection `training_modules`.
 
 **9.28 WhatsApp offers** 🟡 (owner, 2026-12-26; sending is ON since 16:19 that day). `pages/sales-member/WhatsAppOffers.tsx` (`/sales/whatsapp`, looks like WhatsApp Web), `pages/sales-admin/WhatsAppSettings.tsx` (`/sales-admin/whatsapp`: each member's WhatsApp number, video link, messages),
-`components/sales/whatsapp/` (`WaChatList`, `WaChatPane`, `WaComposer`, `WaParts`, `wa.css`), `services/whatsappOffers`, `utils/waOffers` (rules), `utils/waChats` (the chat list), server `api/whatsapp` (`backend-security.md` §12). Collections `wa_members`, `wa_messages`, `wa_replies`, `wa_seen` (`data-model.md`).
+`components/sales/whatsapp/` (`WaChatList`, `WaChatPane`, `WaComposer`, `WaBookPhoto`, `WaParts`, `wa.css`), `services/whatsappOffers`, `utils/waOffers` (rules), `utils/waChats` (the chat list), `utils/waLeads` + `services/enquiryBook` (leads, the photo of the book), server `api/whatsapp` (`backend-security.md` §12). Collections `wa_members`, `wa_messages`, `wa_replies`, `wa_seen`, `wa_stops` (`data-model.md`).
 - **The screen (owner, 2026-12-26: "same WhatsApp interface, ditto"):** the chat list (search, All / Unread / Replied), the chat with bubbles, ticks and wallpaper, light and dark from the app's switch; on a phone the list, then the chat, and
   Back closes the chat. One client: + brings the ready messages, the rest of the bar is "Type a message". Many: the green + (New offer) ticks clients, shows the message, asks once. Styles only in `.wa` (`wa.css`). Not there on purpose: calls, status,
   channels, media.
@@ -173,6 +173,12 @@ verifies (10% loyalty discount) → member uploads a feedback video.
   salesperson's own WhatsApp. Never to many clients at once.
 - **While sending is locked (owner, 2026-12-26):** the ready messages (New Year, Sankranti, promotional video: `waOffers.WA_SAMPLES`) go one client at a time from her own WhatsApp, words filled in; she adds the video there. The app does not know whether it was sent.
 - **Whose clients:** the list is the member's own sold clients (`buildSalesClients` over their orders); the server reads the orders again, skips everybody else's, and takes the client's name from the sale (a name with a link or a phone number becomes "Sir/Madam").
+- **Clients | Leads (owner, 2026-12-26; built 2026-12-28):** the second tab is her own leads without a sale (`waLeadPeople`: not frozen, not sold, not a client). The server looks up only the picked numbers (`ownLeads`: `assignedTo` her, not frozen, the number's lock not a colleague's).
+  Leads handed out as "C12" are greeted "Sir/Madam" (`waLeadName`). Ticks stay while she changes tab.
+- **Photo of the enquiry book:** Gemini reads the numbers (`readBookPhoto`; the photo is kept nowhere), she compares each with the photo, then they become her leads through `claimNumber`. A number that is not a whole mobile number cannot be ticked, a doubted one starts unticked,
+  and a colleague's number is never taken over from here, not even after 24 hours.
+- **No more offers:** ⋮ in a chat, or the client's whole answer "stop" (`isWaStop`; works once answers come here). It holds for the whole team until the one who set it allows offers again.
+- **Select all** ticks at most what may still go out today and says so.
 - **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
 - **What a member sends with (owner, 2026-12-26: "my team starts at 5"):** until the sales admin has saved anything for her, the Business WhatsApp number of her own profile and every approved `dts_` message that needs no video link (`kitOf` in `api/whatsapp`).
   Whatever the admin saves wins, an empty number or no message too: that stops her. At most 200 messages a day for the whole team (`WHATSAPP_DAILY_CAP`).
@@ -226,8 +232,8 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 
 **PARTIALLY IMPLEMENTED 🟡:**
 - WhatsApp offers (2026-12-26): sending works (first message to one client, accepted by WhatsApp). Still open: answers and delivery ticks (needs a Meta app of our own, joined to the account, with `https://dreamteamos.vercel.app/api/whatsapp` as its webhook,
-  `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`); a video inside the message (a new template with a video header); a "Stop offers" button; then section 2: a photo of the enquiry book → numbers → leads that did not buy.
-  Known risk: a staff login can forge an order (rules gap G2–G4) and so reach any number, up to the daily limit.
+  `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`); a video inside the message (a new template with a video header).
+  Known: a member may add any number as a lead and write to it (that is what the enquiry book is for); bounded by the number's lock, once per message, "No more offers" and the daily limit. Not tried: a real handwritten page.
 - My Leads speed (2026-10-19): the member's whole lead history still loads (one session listener, ~2,000 docs for a
   long-serving member; the persistent cache makes later opens fast). Duplicates added by an admin during the session
   show from the next session or Recheck. The resolver still freezes the lead of a member who ADDED the number

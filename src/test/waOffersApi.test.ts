@@ -294,3 +294,59 @@ describe("events", () => {
     expect(posts()).toHaveLength(1);
   });
 });
+
+describe("leads that did not buy", () => {
+  const L = "919000000005", X = "919000000006", F = "919000000007";
+  beforeEach(() => {
+    __seed("leads/l1", { assignedTo: "k", phone: "+" + L, displayName: "C12" });
+    __seed("leads/l2", { assignedTo: "k", phone: X.slice(-10), realName: "Ravi", displayName: "C3" });
+    __seed("leads/l3", { assignedTo: "k", phone: "+" + F, realName: "Old", frozen: true });
+  });
+  it("get the offer too, by their name, and never by the list's C12", async () => {
+    expect((await send("k", [L, X])).json.results.map((r: any) => r.status)).toEqual(["sent", "sent"]);
+    const texts = posts().map((c) => JSON.stringify(c.body)).join();
+    expect(texts).toContain("Ravi");
+    expect(texts).toContain("Sir/Madam");
+    expect(texts).not.toContain("C12");
+  });
+  it("go only to the one who has them: not frozen, not locked by a colleague, not a colleague's", async () => {
+    __seed("numberLocks/" + X, { ownerId: "s", ownerName: "Sai Durga" });
+    expect((await send("k", [F, X])).json.results.every((r: any) => r.error === "Not your client")).toBe(true);
+    __seed("wa_members/s", { whatsapp: "919222222222", templates: ["dts_fest_k"], mediaUrl: "" });
+    expect((await send("s", [L])).json.results[0].error).toBe("Not your client");
+    expect(posts()).toEqual([]);
+  });
+  it("are found when more than ten are picked", async () => {
+    const many = Array.from({ length: 13 }, (_, i) => "9180000000" + String(10 + i));
+    many.forEach((p, i) => __seed("leads/m" + i, { assignedTo: "k", phone: "+" + p, realName: "Many" }));
+    expect((await send("k", many)).json.results.filter((r: any) => r.status === "sent")).toHaveLength(13);
+  });
+});
+
+describe("no more offers", () => {
+  const stop = (as: string, on: boolean, phone = A) => hit({ as, body: { action: "stop", phone, on } });
+  const stopped = async (as = "k") => (await hit({ as, body: { action: "overview" } })).json.stopped;
+  it("holds until it is taken back", async () => {
+    expect((await stop("k", true)).status).toBe(200);
+    expect(await stopped()).toEqual([A]);
+    expect((await send("k", [A])).json.results).toEqual([{ phone: A, status: "skipped", error: "Asked for no more offers" }]);
+    expect(posts()).toEqual([]);
+    await stop("k", false);
+    expect(await stopped()).toEqual([]);
+    expect((await send("k", [A])).json.results[0].status).toBe("sent");
+  });
+  it("is only for her own people", async () => {
+    expect((await stop("k", true, B)).status).toBe(403);
+    expect((await stop("t", true)).status).toBe(403);
+    expect((await stop("k", true, "12")).status).toBe(400);
+    expect(Object.keys(__all("wa_stops"))).toEqual([]);
+  });
+  it("is set by the client's own STOP, not by a sentence with the word in it", async () => {
+    await send("k", [A]);
+    const ts = String(Math.floor(Date.now() / 1000) + 1);
+    await hit(event({ messages: [{ id: "q1", from: A, timestamp: ts, text: { body: "Is it at the bus stop?" } }] }));
+    expect(await stopped()).toEqual([]);
+    await hit(event({ messages: [{ id: "q2", from: A, timestamp: ts, text: { body: "STOP" } }] }));
+    expect(await stopped()).toEqual([A]);
+  });
+});

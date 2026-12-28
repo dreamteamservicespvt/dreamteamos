@@ -17,7 +17,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import admin from "firebase-admin";
 import { istDayOf } from "../src/utils/lateWork.js";
 import {
-  fillWaBody, isOurTemplate, isWaInterest, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waMessageId,
+  fillWaBody, isOurTemplate, isWaInterest, isWaStop, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waLeadName, waMessageId,
   waPhone, waMayType, waStopReason, waTemplatePayload, WA_TEXT_MAX, waValues, WA_SAMPLES, type WaRecipient, type WaStatus, type WaTemplate,
 } from "../src/utils/waOffers.js";
 
@@ -125,15 +125,20 @@ async function sentBy(db: Db, uid: string, given: string[]) {
   return list(await db.collection("wa_messages").where("ownerTemplate", "in", names.map((n) => `${uid}__${n}`)).get()).map(messageOut);
 }
 
+/** "No more offers": one record per number, for the whole team. The one who made it can take it back. */
+const stopRef = (db: Db, phone: string) => db.collection("wa_stops").doc(phone);
+
 async function overview(db: Db, me: Person) {
   const acc = await seeAccount();
   const mine = await kit(db, me.uid, acc.templates);
-  const [sent, replies, seen, today] = await Promise.all([
+  const [sent, replies, seen, today, stops] = await Promise.all([
     sentBy(db, me.uid, mine.names), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), db.collection("wa_seen").doc(me.uid).get(), sentToday(db),
+    db.collection("wa_stops").where("byUid", "==", me.uid).get(),
   ]);
   return {
     live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: mine.whatsapp,
     tests: testPhones(me).map((phone) => ({ phone, name: TEST_NAME })), mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {},
+    stopped: list(stops).filter((s) => s.on).map((s) => s.id),
     replies: list(replies).map((r) => ({ id: r.id, phone: r.phone, name: r.name, text: r.text, atMs: r.atMs })).sort((a, b) => b.atMs - a.atMs).slice(0, 200),
   };
 }
@@ -161,6 +166,44 @@ async function ownClients(db: Db, me: Person): Promise<Map<string, string>> {
   return book;
 }
 
+/**
+ * Her enquiries that did not buy (owner, 2026-12-26), looked up for the picked numbers only: her whole list can be thousands of reads. A lead another member
+ * took over is frozen, and a number whose lock names somebody else is theirs: evari clients vallake.
+ */
+async function ownLeads(db: Db, me: Person, phones: string[]): Promise<Map<string, string>> {
+  const book = new Map<string, string>();
+  const groups: string[][] = [];
+  for (let i = 0; i < phones.length; i += 10) groups.push(phones.slice(i, i + 10));
+  const found = (await Promise.all(groups.map((g) => db.collection("leads").where("assignedTo", "==", me.uid)
+    .where("phone", "in", g.flatMap((p) => ["+" + p, p, p.slice(-10)])).get()))).flatMap(list).filter((l) => !l.frozen);
+  if (!found.length) return book;
+  const numbers = [...new Set(found.map((l) => waPhone(l.phone)).filter((p): p is string => !!p))];
+  const locks = await db.getAll(...numbers.map((p) => db.collection("numberLocks").doc(p)));
+  const theirs = new Set(numbers.filter((_, i) => { const owner = locks[i].data()?.ownerId; return owner && owner !== me.uid; }));
+  for (const l of found) {
+    const phone = waPhone(l.phone);
+    if (phone && !theirs.has(phone) && !book.get(phone)) book.set(phone, waLeadName(l as { realName?: string; displayName?: string }));
+  }
+  return book;
+}
+
+/** Everybody she may write to among these numbers: her clients first, then her leads. */
+async function reachable(db: Db, me: Person, phones: string[]): Promise<Map<string, string>> {
+  const clients = await ownClients(db, me);
+  const rest = [...new Set(phones.filter((p) => !clients.has(p)))];
+  if (rest.length) (await ownLeads(db, me, rest)).forEach((name, phone) => clients.set(phone, name));
+  return clients;
+}
+
+/** The client asked for no more offers, or changed their mind. */
+async function markStop(db: Db, me: Person, body: any) {
+  const phone = waPhone(String(body.phone ?? ""));
+  if (!phone || typeof body.on !== "boolean") throw new Refusal(400, "Wrong number");
+  if (!(await reachable(db, me, [phone])).has(phone)) throw new Refusal(403, "Not your client");
+  await stopRef(db, phone).set({ on: body.on, byUid: me.uid, byName: me.name, atMs: Date.now() });
+  return { ok: true };
+}
+
 async function send(db: Db, me: Person, body: any) {
   const picked: WaRecipient[] = (Array.isArray(body.clients) ? body.clients : []).slice(0, MAX_PER_CALL + 1)
     .map((c: any) => ({ phone: String(c?.phone ?? ""), name: "" }));
@@ -168,7 +211,8 @@ async function send(db: Db, me: Person, body: any) {
   if (picked.length > MAX_PER_CALL) throw new Refusal(400, `Send at most ${MAX_PER_CALL} at a time.`);
   if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
 
-  const [acc, clients, today] = await Promise.all([readAccount(), ownClients(db, me), sentToday(db)]);
+  const plan = planWaSend(picked, new Set());
+  const [acc, clients, today] = await Promise.all([readAccount(), reachable(db, me, plan.send.map((r) => r.phone)), sentToday(db)]);
   const own = await kit(db, me.uid, acc.templates);
   const template = templatesFor(acc.templates, own.names).find((t) => t.name === body.template && !t.sample);
   if (!template || !isOurTemplate(template.name)) throw new Refusal(400, "This message is not ready to be sent.");
@@ -178,7 +222,6 @@ async function send(db: Db, me: Person, body: any) {
   const stop = waStopReason({ quality: acc.quality, sentToday: today, dailyCap: dailyCap() });
   if (stop) throw new Refusal(409, stop);
 
-  const plan = planWaSend(picked, new Set());
   const strangers = plan.send.filter((r) => !clients.has(r.phone));
   const hers = plan.send.filter((r) => clients.has(r.phone)).map((r) => ({ ...r, name: clients.get(r.phone) || "" }));
   const queue = hers.slice(0, dailyCap() - today);
@@ -196,7 +239,8 @@ async function send(db: Db, me: Person, body: any) {
     // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal
     // by WhatsApp may be tried again; when the answer never came it may have gone out, so it stays taken.
     const refused = await db.runTransaction(async (tx) => {
-      const [before, count] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0)];
+      const [before, count, asked] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0), (await tx.get(stopRef(db, r.phone))).data()];
+      if (asked?.on) return "Asked for no more offers";
       if (before.exists && before.data()?.status !== "failed") return "Already sent";
       if (count >= dailyCap()) return "Daily limit reached";
       tx.set(day, { count: count + 1 });
@@ -229,7 +273,7 @@ async function typed(db: Db, me: Person, body: any) {
   if (!phone || !text || !/^[\w-]{8,40}$/.test(key)) throw new Refusal(400, "Nothing to send.");
   if (text.length > WA_TEXT_MAX) throw new Refusal(400, `Write at most ${WA_TEXT_MAX} letters.`);
   if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
-  const [acc, clients, replies] = await Promise.all([readAccount(), ownClients(db, me), db.collection("wa_replies").where("ownerUid", "==", me.uid).get()]);
+  const [acc, clients, replies] = await Promise.all([readAccount(), reachable(db, me, [phone]), db.collection("wa_replies").where("ownerUid", "==", me.uid).get()]);
   if (!clients.has(phone)) throw new Refusal(403, "Not your client");
   const answers = list(replies).filter((r) => r.phone === phone);
   const last = answers.sort((a, b) => b.atMs - a.atMs)[0];
@@ -326,6 +370,7 @@ async function takeEvents(db: Db, body: unknown): Promise<void> {
       userId: owner, type: "wa_reply", title: `${name} replied on WhatsApp`, message: e.text.slice(0, 140), link: "/sales/whatsapp", read: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp(), meta: { source: "whatsapp" },
     });
+    if (isWaStop(e.text)) await stopRef(db, e.from).set({ on: true, byUid: owner, byName: "Client", atMs: Date.now() });
     if (!isWaInterest(e.text)) continue;
     const [own, user] = await Promise.all([db.collection("wa_members").doc(owner).get(), db.collection("users").doc(owner).get()]);
     const link = waChatLink(kitOf(own.data(), user.data(), []).whatsapp);
@@ -393,6 +438,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (me.role === "sales_member") {
       if (body.action === "overview") return res.status(200).json(await overview(db, me));
       if (body.action === "seen") return res.status(200).json(await markSeen(db, me, body));
+      if (body.action === "stop") return res.status(200).json(await markStop(db, me, body));
       if (body.action === "text") return res.status(200).json(await typed(db, me, body));
       if (body.action === "send") return res.status(200).json(await send(db, me, body));
     }

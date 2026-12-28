@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-28 (night) — WhatsApp offers: leads, a photo of the enquiry book, "No more offers"
+
+Owner: "complete everything, make it usable, put it live"; section 2 as asked on 2026-12-26 (people who asked but did not buy, in a section of their own, also from a photo of the book).
+- Two tabs, Clients and Leads; `WaBookPhoto` (photo → numbers checked by her → her leads → the offer, already ticked); "No more offers" (`wa_stops`); Select all stops at today's limit; the reason is shown when some were not sent.
+- Server: `ownLeads` / `reachable` / `markStop` in `api/whatsapp`. No new Firestore rule (`wa_.*` is closed to browsers).
+- Found on the way: "C12" as a greeting; an office line "0884 2345678" read as a mobile number; a doubted number ticked by itself.
+- Tested: `waLeads`, `waOffersApi`, the whole suite; the page in Chromium and WebKit (360 to 430, 1440, light and dark) with made-up data; one made-up page read by the real Gemini, 5 of 5 numbers. Not tried: a real handwritten page.
+
 ## 2026-12-28 (evening) — Nidhi moves: dance, walk, gestures, games
 
 Owner: "hand gestures, body language, walking, dance, fun, many things; I want her interactive."

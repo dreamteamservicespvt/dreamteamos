@@ -239,7 +239,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 - 2026-12-28 — **"Hey Nidhi" with the app closed** (`money.md` §9.26, Android app 2.2): she comes back after the phone closed the app, and answers aloud at once. Owner to try on a real phone: Nidhi's menu → Update the Android app → install over the old one →
   "When the app is closed too" → Turn on → allow both → close the app → "Hey Nidhi".
 
-- 2026-12-26 — **WhatsApp offers** (`sales.md` §9.28), a page that looks like WhatsApp Web: a salesperson sends an approved message to their own sold clients; the sales admin sets each one's number, video and messages. **Sending is ON** since 16:19
+- 2026-12-26 — **WhatsApp offers** (`sales.md` §9.28), a page that looks like WhatsApp Web: a salesperson sends an approved message to their own sold clients and, since 2026-12-28, to their leads (also from a photo of the enquiry book); "No more offers" per person; the sales admin sets each one's number, video and messages. **Sending is ON** since 16:19
   (company number, three approved messages: New Year, Sankranti, promotional video; 200 a day for the team). Clients' answers do not come into the app yet (`HANDOFF.md`, `sales.md` §25). Owner to try: Sales login → WhatsApp → green + → New year video → tick clients → Send.
 
 - 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,

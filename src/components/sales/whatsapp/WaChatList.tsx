@@ -1,9 +1,9 @@
 /** The left side of WhatsApp: title, search, filters, the chats. In "New offer" the same list is ticked. */
-import { ArrowLeft, ArrowRight, Check, Lock, Megaphone, MoreVertical, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatPhoneDisplay } from "@/utils/phone";
-import { waHasGot, waListTime, waPlain, type WaChat, type WaFilter } from "@/utils/waChats";
+import { waListTime, waWhyNot, waPlain, type WaChat, type WaFilter } from "@/utils/waChats";
 import { WaAvatar, WaTicks, WA_ICON_BUTTON } from "./WaParts";
 
 /** Rows drawn at a time; the next ones come while scrolling. A book of 1,000 clients would freeze a phone otherwise. */
@@ -11,6 +11,11 @@ const PAGE = 60;
 
 interface Props {
   chats: WaChat[]; total: number; unread: number; replied: number; open: string | null; notice: { bad: boolean; title: string; text: string } | null;
+  section: "clients" | "leads"; setSection: (s: "clients" | "leads") => void; counts: { clients: number; leads: number };
+  /** New answers in the list that is not open. */
+  unreadThere: number; loading: boolean;
+  /** As many are ticked as may still go out today. */
+  full: boolean; onPhoto: () => void;
   filter: WaFilter; setFilter: (f: WaFilter) => void; search: string; setSearch: (s: string) => void;
   selecting: boolean; picked: ReadonlySet<string>; template: string; busy: boolean;
   onOpen: (phone: string) => void; onToggle: (phone: string) => void; onAll: () => void; allPicked: boolean; canPick: number;
@@ -19,7 +24,7 @@ interface Props {
 
 export default function WaChatList(p: Props) {
   const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [p.filter, p.search]);
+  useEffect(() => setShown(PAGE), [p.filter, p.search, p.section]);
   const now = Date.now();
   const chips: [WaFilter, string, number][] = [["all", "All", 0], ["unread", "Unread", p.unread], ["replied", "Replied", p.replied]];
   return (
@@ -29,7 +34,7 @@ export default function WaChatList(p: Props) {
           <button type="button" data-test="wa-cancel" aria-label="Close" disabled={p.busy} onClick={p.onCancel} className={WA_ICON_BUTTON}><X className="h-6 w-6" /></button>
           <div className="min-w-0 flex-1">
             <h1 className="text-base font-medium">New offer</h1>
-            <p data-test="wa-picked" className="text-[13px] text-[var(--wa-sub)]">{p.picked.size ? `${p.picked.size} selected` : "Select clients"}</p>
+            <p data-test="wa-picked" className="text-[13px] text-[var(--wa-sub)]">{p.picked.size ? `${p.picked.size} selected${p.full ? ". That is today's limit" : ""}` : "Select people"}</p>
           </div>
           {p.canPick > 0 && <button type="button" data-test="wa-all" disabled={p.busy} onClick={p.onAll} className="h-10 shrink-0 rounded-full px-3 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">{p.allPicked ? "Clear" : `Select all ${p.canPick}`}</button>}
         </header>
@@ -49,6 +54,15 @@ export default function WaChatList(p: Props) {
         </header>
       )}
 
+      <div role="tablist" aria-label="Whose chats" className="flex shrink-0 px-4">
+        {(["clients", "leads"] as const).map((key) => (
+          <button key={key} type="button" role="tab" data-test={`wa-section-${key}`} aria-selected={p.section === key} disabled={p.busy} onClick={() => p.setSection(key)}
+            className={`mb-2.5 flex h-10 flex-1 items-center justify-center gap-1.5 border-b-2 text-[15px] font-medium ${p.section === key ? "border-[var(--wa-green)] text-[var(--wa-fresh)]" : "border-[var(--wa-line)] text-[var(--wa-sub)]"}`}>
+            {key === "clients" ? "Clients" : "Leads"}<span className="text-[13px] font-normal">{p.counts[key]}</span>
+            {p.section !== key && p.unreadThere > 0 && <span aria-label="New answers" className="h-2 w-2 rounded-full bg-[var(--wa-green)]" />}
+          </button>
+        ))}
+      </div>
       <div className="shrink-0 px-4">
         <label className="flex h-10 items-center gap-3 rounded-full bg-[var(--wa-field)] px-4 text-[var(--wa-sub)] focus-within:ring-2 focus-within:ring-[var(--wa-green)]">
           {p.search ? <button type="button" aria-label="Clear search" onClick={() => p.setSearch("")} className="-ml-1 flex h-7 w-7 shrink-0 items-center justify-center"><ArrowLeft className="h-5 w-5 text-[var(--wa-fresh)]" /></button> : <Search className="h-[18px] w-[18px] shrink-0" />}
@@ -71,31 +85,38 @@ export default function WaChatList(p: Props) {
             <div className="min-w-0"><p className="text-base">{p.notice.title}</p><p className="text-sm text-[var(--wa-sub)]">{p.notice.text}</p></div>
           </div>
         )}
-        {p.chats.length === 0 && (
+        {p.section === "leads" && !p.selecting && !p.search && (
+          <button type="button" data-test="wa-photo" onClick={p.onPhoto} className="flex h-[72px] w-full items-center gap-3.5 rounded-xl px-2.5 text-left hover:bg-[var(--wa-hover)]">
+            <span className="flex h-[49px] w-[49px] shrink-0 items-center justify-center rounded-full bg-[var(--wa-green)] text-[var(--wa-on-green)]"><Camera className="h-6 w-6" /></span>
+            <span className="min-w-0"><span className="block text-base">Add leads from a photo</span><span className="block truncate text-sm text-[var(--wa-sub)]">A page of your enquiry book</span></span>
+          </button>
+        )}
+        {p.loading && <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-[var(--wa-sub)]" />}
+        {p.chats.length === 0 && !p.loading && (
           <p className="px-6 py-14 text-center text-sm text-[var(--wa-sub)]">
-            {p.total === 0 ? "Clients you sell to will show here." : p.search ? "No chats found." : p.filter === "unread" ? "No unread chats." : "No replies yet."}
+            {p.total === 0 ? (p.section === "leads" ? "Leads who have not bought yet will show here." : "Clients you sell to will show here.") : p.search ? "No chats found." : p.filter === "unread" ? "No unread chats." : "No replies yet."}
           </p>
         )}
         <ul>
           {p.chats.slice(0, shown).map((c) => {
-            const got = p.selecting && waHasGot(c, p.template);
+            const got = p.selecting ? waWhyNot(c, p.template) : null;
             const on = p.picked.has(c.phone);
             const last = c.last;
             return (
               <li key={c.phone}>
-                <button type="button" data-test="wa-client" {...(p.selecting ? { role: "checkbox", "aria-checked": on } : { "aria-current": p.open === c.phone })} disabled={p.selecting && (got || p.busy)}
+                <button type="button" data-test="wa-client" {...(p.selecting ? { role: "checkbox", "aria-checked": on } : { "aria-current": p.open === c.phone })} disabled={p.selecting && (!!got || p.busy)}
                   onClick={() => (p.selecting ? p.onToggle(c.phone) : p.onOpen(c.phone))}
                   className={`flex h-[72px] w-full items-center gap-3.5 rounded-xl px-2.5 text-left disabled:cursor-default ${got ? "opacity-60" : ""} ${!p.selecting && p.open === c.phone ? "bg-[var(--wa-on)]" : "enabled:hover:bg-[var(--wa-hover)]"}`}>
                   {p.selecting && <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border-2 ${on ? "border-[var(--wa-green)] bg-[var(--wa-green)] text-[var(--wa-on-green)]" : "border-[var(--wa-sub)]"}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>}
                   <WaAvatar phone={c.phone} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                      <span className="min-w-0 flex-1 truncate text-base">{c.name || "Client"}</span>
+                      <span className="min-w-0 flex-1 truncate text-base">{c.name || (c.lead ? formatPhoneDisplay(c.phone) : "Client")}</span>
                       {last && <span className={`shrink-0 text-xs ${c.unread ? "font-medium text-[var(--wa-fresh)]" : "text-[var(--wa-sub)]"}`}>{waListTime(last.atMs, now)}</span>}
                     </span>
                     <span className="mt-0.5 flex h-5 items-center gap-1 text-sm text-[var(--wa-sub)]">
                       {last?.status && <WaTicks status={last.status} />}
-                      <span className="min-w-0 flex-1 truncate">{got ? "Already sent" : last?.status === "failed" ? "Not sent" : last ? waPlain(last.text) : formatPhoneDisplay(c.phone)}</span>
+                      <span className="min-w-0 flex-1 truncate">{got ? got : last?.status === "failed" ? "Not sent" : last ? waPlain(last.text) : c.lead && !c.name ? "No message yet" : formatPhoneDisplay(c.phone)}</span>
                       {c.unread > 0 && <span data-test="wa-unread" className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--wa-green)] px-1.5 text-xs font-semibold text-[var(--wa-on-green)]">{c.unread}</span>}
                     </span>
                   </span>

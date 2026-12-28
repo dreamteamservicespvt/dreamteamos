@@ -1,8 +1,9 @@
 /** The right side of WhatsApp: the chat with one client, or the new offer for many. */
-import { ArrowLeft, Megaphone, MessageCircle } from "lucide-react";
+import { ArrowLeft, BellOff, Megaphone, MessageCircle, MoreVertical } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatPhoneDisplay, getWhatsAppUrl } from "@/utils/phone";
-import { waCanType, waDay, waHasGot, waTime, type WaChat } from "@/utils/waChats";
+import { waCanType, waDay, waTime, waWhyNot, type WaChat } from "@/utils/waChats";
 import { fillWaBody, waValues, type WaTemplate } from "@/utils/waOffers";
 import WaComposer from "./WaComposer";
 import { WaAvatar, WaBubble, WaChip, WA_ICON_BUTTON } from "./WaParts";
@@ -17,12 +18,13 @@ interface Props {
   locked: boolean;
   onBack: () => void; onTemplate: (name: string) => void; onDrop: () => void; onSend: () => void;
   onText: (text: string, key: string) => Promise<boolean>;
+  onStop: (phone: string, on: boolean) => void;
 }
 
-export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, whatsapp, firstName, progress, locked, onBack, onTemplate, onDrop, onSend, onText }: Props) {
+export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, whatsapp, firstName, progress, locked, onBack, onTemplate, onDrop, onSend, onText, onStop }: Props) {
   const now = Date.now();
   const messages = chat?.messages ?? [];
-  const got = !!chat && !!template && waHasGot(chat, template.name);
+  const got = chat && template ? waWhyNot(chat, template.name) : null;
   const count = chat ? 1 : many?.count ?? 0;
   const canSend = !!template && !got && count > 0 && !progress;
 
@@ -36,13 +38,21 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
         <button type="button" data-test="wa-back" aria-label="Back" onClick={onBack} disabled={!!progress} className={`${WA_ICON_BUTTON} lg:hidden`}><ArrowLeft className="h-6 w-6" /></button>
         {chat ? <WaAvatar phone={chat.phone} size={40} /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--wa-chip)] text-[var(--wa-chip-text)]"><Megaphone className="h-5 w-5" /></span>}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-medium">{chat ? chat.name || "Client" : count === 0 ? "New offer" : `${count} ${count === 1 ? "client" : "clients"}`}</h2>
-          <p className="truncate text-[13px] text-[var(--wa-sub)]">{chat ? formatPhoneDisplay(chat.phone) : many?.names || "Select clients from the list"}</p>
+          <h2 className="truncate text-base font-medium">{chat ? chat.name || (chat.lead ? "Lead" : "Client") : count === 0 ? "New offer" : `${count} ${count === 1 ? "person" : "people"}`}</h2>
+          <p className="truncate text-[13px] text-[var(--wa-sub)]">{chat ? formatPhoneDisplay(chat.phone) : many?.names || "Select people from the list"}</p>
         </div>
         {chat && (
           <a data-test="wa-own" href={getWhatsAppUrl(chat.phone)} target="_blank" rel="noreferrer" aria-label="Open in my WhatsApp" title="Open in my WhatsApp" className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-full px-2.5 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">
             <MessageCircle className="h-5 w-5" /><span className="hidden sm:inline">Open in my WhatsApp</span>
           </a>
+        )}
+        {chat && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><button type="button" data-test="wa-chat-menu" aria-label="More" className={WA_ICON_BUTTON}><MoreVertical className="h-6 w-6" /></button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="wa min-w-52 rounded-2xl border-[var(--wa-line)] bg-[var(--wa-pop)] p-2">
+              <DropdownMenuItem data-test="wa-stop" onSelect={() => onStop(chat.phone, !chat.stopped)} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><BellOff className="h-5 w-5" />{chat.stopped ? "Allow offers again" : "No more offers"}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </header>
 
@@ -54,6 +64,7 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
               <div className="mt-2"><WaBubble test={m.out ? "wa-out" : "wa-in"} out={m.out} text={m.text} time={waTime(m.atMs)} status={m.status} error={m.error} template={templates.find((t) => t.name === m.template)} mediaUrl={mediaUrl} /></div>
             </Fragment>
           ))}
+          {chat?.stopped && <div data-test="wa-stopped"><WaChip>No more offers go to this person.</WaChip></div>}
           {template && !got && (
             <>
               <WaChip>Preview. Not sent yet.</WaChip>

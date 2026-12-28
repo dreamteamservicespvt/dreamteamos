@@ -9,6 +9,8 @@ export interface WaOverview {
   templates: WaTemplate[]; sent: WaSent[]; replies: WaReply[];
   /** The owner's own phones, for this login only: they stand beside the clients. */
   tests?: { phone: string; name: string }[];
+  /** Numbers that asked for no more offers. */
+  stopped?: string[];
   /** Client's number → when she last opened that chat. */
   seen: Record<string, number>;
 }
@@ -38,6 +40,7 @@ async function call<T>(action: string, body: object = {}): Promise<T> {
 
 export const loadWaOverview = () => call<WaOverview>("overview");
 export const markWaSeen = (phone: string) => call<{ ok: true }>("seen", { phone });
+export const markWaStop = (phone: string, on: boolean) => call<{ ok: true }>("stop", { phone, on });
 export const sendWaOffer = (template: string, clients: WaRecipient[]) => call<{ results: WaResult[] }>("send", { template, clients }).then((r) => r.results);
 /** The salesperson's own words to one client. `key` stays the same when the same message is pressed twice. */
 export const sendWaText = (phone: string, text: string, key: string) => call<{ status: WaResult["status"]; error: string | null }>("text", { phone, text, key });

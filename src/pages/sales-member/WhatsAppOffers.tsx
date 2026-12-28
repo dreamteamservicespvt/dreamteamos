@@ -1,12 +1,12 @@
 /**
  * WhatsApp for the sales team, with WhatsApp's own screen (owner, 2026-12-26: "same interface"): the clients this member sold to
- * are the chats, + brings the ready messages, the answers come into the chat.
+ * are the chats, her leads that did not buy are a second list (by hand or from a photo of the enquiry book), + brings the ready messages, the answers come into the chat.
  *
  * ── Why her own words do not always go ──────────────────────────────────────────────────────────
  * WhatsApp lets a company write first only with an approved message. Her own words go for 24 hours after the client writes;
  * at any other time, and for the ready messages while the company's number is locked, her own WhatsApp opens with the words.
  *
- * The list is the same customer book as My Clients (her own orders), so nobody else's client can appear. The server checks it
+ * The lists are the same as My Clients (her own orders) and My Leads, so nobody else's client can appear. The server checks it
  * again before it sends. The open chat lives in the browser's history, so a phone's Back button closes the chat, not the page;
  * a number never stands in the address.
  */
@@ -14,13 +14,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Inbox, Loader2, Megaphone, MessageSquareReply, RefreshCw } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
+import { useMyLeads } from "@/hooks/useMyLeads";
 import { useMyOrders } from "@/hooks/useMyOrders";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 import { buildSalesClients } from "@/utils/salesClients";
-import { buildWaChats, filterWaChats, waHasGot, type WaFilter } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, waWhyNot, type WaFilter } from "@/utils/waChats";
+import { formatPhoneDisplay } from "@/utils/phone";
+import { waLeadPeople } from "@/utils/waLeads";
 import { waPhone } from "@/utils/waOffers";
-import { loadWaOverview, markWaSeen, sendWaOffer, sendWaText, type WaOverview } from "@/services/whatsappOffers";
+import { loadWaOverview, markWaSeen, markWaStop, sendWaOffer, sendWaText, type WaOverview } from "@/services/whatsappOffers";
+import WaBookPhoto from "@/components/sales/whatsapp/WaBookPhoto";
 import WaChatList from "@/components/sales/whatsapp/WaChatList";
 import WaChatPane from "@/components/sales/whatsapp/WaChatPane";
 import "@/components/sales/whatsapp/wa.css";
@@ -30,11 +34,12 @@ const GROUP = 40;
 /** Coming back to the page reads again, but not at every glance: each reading costs database reads. */
 const REREAD_MS = 60_000;
 type Place = { chat?: string; review?: boolean } | null;
-const clientsWord = (n: number) => `${n} ${n === 1 ? "client" : "clients"}`;
+const peopleWord = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 export default function WhatsAppOffers() {
   const user = useAuthStore((s) => s.user);
   const { orders, loading } = useMyOrders();
+  const { leads, loading: leadsLoading } = useMyLeads();
   const { toast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
   const navigate = useNavigate();
@@ -46,6 +51,9 @@ export default function WhatsAppOffers() {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<WaFilter>("all");
+  /** Clients she sold to, or people who asked and did not buy. */
+  const [section, setSection] = useState<"clients" | "leads">("clients");
+  const [book, setBook] = useState(false);
   const [search, setSearch] = useState("");
   const [progress, setProgress] = useState<{ done: number; all: number } | null>(null);
   /** The number of the chat that has a ready message in its bar. */
@@ -76,19 +84,23 @@ export default function WhatsAppOffers() {
       .map((c) => ({ phone: waPhone(c.phone) ?? waPhone(c.phoneId) ?? "", name: c.name }))]
       .filter((c) => c.phone && !seen.has(c.phone) && !!seen.add(c.phone));
   }, [orders, info?.tests]);
-  const own = useMemo(() => new Set(clients.map((c) => c.phone)), [clients]);
-  const chats = useMemo(() => buildWaChats({ clients, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, info]);
+  const people = useMemo(() => waLeadPeople(leads, new Set(clients.map((c) => c.phone))), [leads, clients]);
+  const own = useMemo(() => new Set([...clients, ...people].map((c) => c.phone)), [clients, people]);
+  const chats = useMemo(() => buildWaChats({ clients, leads: people, stopped: info?.stopped, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, people, info]);
+  const inSection = useMemo(() => chats.filter((c) => c.lead === (section === "leads")), [chats, section]);
   const visible = useMemo(() => {
-    const list = filterWaChats(chats, filter, search);
+    const list = filterWaChats(inSection, filter, search);
     return selecting ? list.filter((c) => own.has(c.phone)) : list;
-  }, [chats, filter, search, selecting, own]);
+  }, [inSection, filter, search, selecting, own]);
 
   const chat = selecting ? null : chats.find((c) => c.phone === place?.chat) ?? null;
   // In a chat a ready message is there only after + brought it; an offer for many always has one.
   const template = chat && attached !== chat.phone ? null : info?.templates.find((t) => t.name === chosen) ?? null;
   const locked = !info?.live || !info.templates.some((t) => !t.sample);
-  const free = visible.filter((c) => !waHasGot(c, chosen));
-  const allPicked = free.length > 0 && free.every((c) => picked.has(c.phone));
+  // "Select all" stops at what may still go out today: 1,500 ticked leads of which 1,300 are refused would only confuse.
+  const room = locked || !info ? Infinity : Math.max(0, info.dailyCap - info.sentToday);
+  const free = visible.filter((c) => !waWhyNot(c, chosen));
+  const allPicked = free.length > 0 && (picked.size >= room || free.every((c) => picked.has(c.phone)));
   const chosenChats = chats.filter((c) => picked.has(c.phone));
 
   // An opened chat has no new answers any more: here at once, on her other devices through the server.
@@ -104,12 +116,34 @@ export default function WhatsAppOffers() {
   const start = () => { if (place) go(null, true); setSelecting(true); };
   const stop = () => { if (place) go(null, true); setSelecting(false); setPicked(new Set()); };
   const toggle = (phone: string) => setPicked((p) => { const n = new Set(p); if (!n.delete(phone)) n.add(phone); return n; });
-  const toggleAll = () => setPicked((p) => { const n = new Set(p); free.forEach((c) => (allPicked ? n.delete(c.phone) : n.add(c.phone))); return n; });
+  const toggleAll = () => setPicked((p) => { const n = new Set(p); free.forEach((c) => { if (allPicked) n.delete(c.phone); else if (n.size < room) n.add(c.phone); }); return n; });
   // Another message has other clients who already got it: they leave the selection.
   const choose = (name: string) => {
     setChosen(name);
     setAttached(chat?.phone ?? "");
-    setPicked((p) => new Set([...p].filter((phone) => { const c = chats.find((x) => x.phone === phone); return c && !waHasGot(c, name); })));
+    setPicked((p) => new Set([...p].filter((phone) => { const c = chats.find((x) => x.phone === phone); return c && !waWhyNot(c, name); })));
+  };
+  /** The numbers of a book's photo are leads now: the offer starts with them ticked. */
+  const offerTo = (phones: string[]) => {
+    setBook(false);
+    setSection("leads");
+    setFilter("all");
+    setSearch("");
+    start();
+    setPicked(new Set(phones));
+  };
+
+  const changeStop = async (phone: string, on: boolean) => {
+    if (on) {
+      const { confirmed } = await confirm({ title: "No more offers to this person?", description: "Nobody in the team can send them an offer until you allow it again.", confirmText: "No more offers" });
+      if (!confirmed) return;
+    }
+    try {
+      await markWaStop(phone, on);
+      setInfo((i) => i && { ...i, stopped: on ? [...(i.stopped ?? []), phone] : (i.stopped ?? []).filter((p) => p !== phone) });
+    } catch (e) {
+      toast({ title: "Not saved", description: e instanceof Error ? e.message : undefined, variant: "destructive" });
+    }
   };
 
   /** Her own words. True when they went, so the box is emptied; otherwise they stay to be sent again. */
@@ -135,19 +169,20 @@ export default function WhatsAppOffers() {
     const list = (chat ? [chat] : chosenChats).map((c) => ({ phone: c.phone, name: c.name }));
     if (!list.length) return;
     if (locked) {
-      toast({ title: `Practice: ${clientsWord(list.length)} would get this`, description: "Sending is locked. Nothing was sent." });
+      toast({ title: `Practice: ${peopleWord(list.length)} would get this`, description: "Sending is locked. Nothing was sent." });
       return;
     }
-    const { confirmed } = await confirm({ title: `Send to ${chat ? chat.name || "this client" : clientsWord(list.length)}?`, description: "The message goes out at once and cannot be taken back.", confirmText: "Send" });
+    const { confirmed } = await confirm({ title: `Send to ${chat ? chat.name || "this client" : peopleWord(list.length)}?`, description: "The message goes out at once and cannot be taken back.", confirmText: "Send" });
     if (!confirmed) return;
     let ok = 0;
     let stopped = "";
+    let why = "";
     setProgress({ done: 0, all: list.length });
     for (let i = 0; i < list.length && !stopped; i += GROUP) {
       try {
         const results = await sendWaOffer(template.name, list.slice(i, i + GROUP));
         ok += results.filter((r) => r.status === "sent").length;
-        if (list.length === 1 && results[0]?.error) stopped = results[0].error;
+        why ||= results.find((r) => r.error)?.error ?? "";
         setProgress({ done: Math.min(i + GROUP, list.length), all: list.length });
       } catch (e) {
         stopped = e instanceof Error ? e.message : "Sending stopped.";
@@ -156,7 +191,7 @@ export default function WhatsAppOffers() {
     await load();
     setProgress(null);
     if (chat) setAttached(""); else stop();
-    toast({ title: list.length === 1 && ok ? "Sent" : `Sent to ${ok} of ${list.length}`, description: stopped || undefined, variant: stopped ? "destructive" : undefined });
+    toast({ title: list.length === 1 && ok ? "Sent" : `Sent to ${ok} of ${list.length}`, description: stopped || why || undefined, variant: stopped || !ok ? "destructive" : undefined });
   };
 
   if (problem && !info) {
@@ -170,7 +205,8 @@ export default function WhatsAppOffers() {
   if (!info || loading) return <div className="flex h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
 
   const unread = chats.filter((c) => c.unread).length;
-  const replied = chats.filter((c) => c.replied).length;
+  const unreadHere = inSection.filter((c) => c.unread).length;
+  const replied = inSection.filter((c) => c.replied).length;
   const paneOnPhone = !!chat || (selecting && !!place?.review);
   const notice = locked ? { bad: false, title: "Practice mode", text: "No message goes to any client." }
     : info.quality !== "GREEN" ? { bad: true, title: "Sending is paused", text: "WhatsApp no longer rates the number as good." }
@@ -192,7 +228,9 @@ export default function WhatsAppOffers() {
 
       <div className={`${paneOnPhone ? "hidden lg:block" : ""} h-full w-full min-w-0 border-[var(--wa-line)] lg:w-[38%] lg:min-w-[320px] lg:max-w-[470px] lg:shrink-0 lg:border-r`}>
         <WaChatList
-          chats={visible} total={chats.length} unread={unread} replied={replied} open={chat?.phone ?? null} notice={notice}
+          chats={visible} total={inSection.length} unread={unreadHere} replied={replied} open={chat?.phone ?? null} notice={notice}
+          section={section} setSection={setSection} counts={{ clients: chats.length - chats.filter((c) => c.lead).length, leads: people.length }} unreadThere={unread - unreadHere} loading={section === "leads" && leadsLoading}
+          full={selecting && picked.size >= room} onPhoto={() => setBook(true)}
           filter={filter} setFilter={setFilter} search={search} setSearch={setSearch}
           selecting={selecting} picked={picked} template={chosen} busy={!!progress}
           onOpen={openChat} onToggle={toggle} onAll={toggleAll} allPicked={allPicked} canPick={free.length}
@@ -202,9 +240,9 @@ export default function WhatsAppOffers() {
 
       <div className={`${paneOnPhone ? "" : "hidden lg:block"} h-full min-w-0 flex-1`}>
         {chat || selecting ? (
-          <WaChatPane chat={chat} many={selecting ? { count: chosenChats.length, names: chosenChats.slice(0, 12).map((c) => c.name || "Client").join(", ") } : null}
+          <WaChatPane chat={chat} many={selecting ? { count: chosenChats.length, names: chosenChats.slice(0, 12).map((c) => c.name || formatPhoneDisplay(c.phone)).join(", ") } : null}
             templates={info.templates} template={template} mediaUrl={info.mediaUrl} salesName={user?.name || ""} whatsapp={info.whatsapp} firstName={chosenChats[0]?.name ?? ""}
-            progress={progress} locked={locked} onBack={() => navigate(-1)} onTemplate={choose} onDrop={() => setAttached("")} onSend={send} onText={sendText} />
+            progress={progress} locked={locked} onBack={() => navigate(-1)} onTemplate={choose} onDrop={() => setAttached("")} onSend={send} onText={sendText} onStop={changeStop} />
         ) : (
           <div data-test="wa-start" className="flex h-full flex-col items-center justify-center gap-8 bg-[var(--wa-rail)] p-6">
             <div className="flex w-full max-w-[380px] flex-col items-center rounded-3xl bg-[var(--wa-card)] px-8 py-10 text-center">
@@ -214,7 +252,7 @@ export default function WhatsAppOffers() {
                 <path d="M8 84h144l-6 8H14z" fill="#d9fdd3" stroke="#0b1f17" strokeWidth="1.5" />
               </svg>
               <h2 className="mt-7 text-2xl">Send a festival offer</h2>
-              <p className="mt-2 text-sm text-[var(--wa-sub)]">One message to the clients you sold to. It gives them your WhatsApp number.</p>
+              <p className="mt-2 text-sm text-[var(--wa-sub)]">One message to many clients or leads. It gives them your WhatsApp number.</p>
               <button type="button" data-test="wa-start-offer" onClick={start} className="mt-6 h-10 rounded-full bg-[var(--wa-chip)] px-5 text-[15px] font-medium text-[var(--wa-chip-text)]">New offer</button>
             </div>
             <div className="flex gap-8 text-[13px]">
@@ -225,6 +263,7 @@ export default function WhatsAppOffers() {
           </div>
         )}
       </div>
+      {book && user && <WaBookPhoto user={{ uid: user.uid, name: user.name }} mine={own} onClose={() => setBook(false)} onOffer={offerTo} />}
       {ConfirmDialog}
     </div>
   );

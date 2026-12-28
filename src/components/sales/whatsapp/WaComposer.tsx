@@ -16,7 +16,7 @@ import { WA_ICON_BUTTON } from "./WaParts";
 interface Props {
   /** The client's number, or null for an offer to many: then nothing can be typed. */
   phone: string | null; mayType: boolean;
-  templates: WaTemplate[]; template: WaTemplate | null; got: boolean; salesName: string; count: number; canSend: boolean;
+  templates: WaTemplate[]; template: WaTemplate | null; got: string | null; salesName: string; count: number; canSend: boolean;
   progress: { done: number; all: number } | null;
   /** The ready message in words for this client, while the company's number does not send yet: it can go from her own WhatsApp. */
   ownWords: string | null;
@@ -89,12 +89,12 @@ export default function WaComposer({ phone, mayType, templates, template, got, s
             className="wa-scroll min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-2 text-base leading-6 outline-none placeholder:text-[var(--wa-sub)] lg:text-[15px]" />
         ) : (
           <div className="flex h-10 min-w-0 flex-1 items-center gap-1 pl-1">
-            <span data-test="wa-chosen" className="min-w-0 truncate text-[15px]">{template ? waTemplateLabel(template.name) : "Choose a message"}{got && <span className="text-[var(--wa-sub)]"> · Already sent</span>}</span>
+            <span data-test="wa-chosen" className="min-w-0 truncate text-[15px]">{template ? waTemplateLabel(template.name) : "Choose a message"}{got && <span className="text-[var(--wa-sub)]"> · {got}</span>}</span>
             {phone && <button type="button" data-test="wa-drop" aria-label="Remove this message" title="Remove" disabled={!!progress} onClick={onDrop} className={WA_ICON_BUTTON}><X className="h-5 w-5" /></button>}
           </div>
         )}
         {progress && <span data-test="wa-progress" className="shrink-0 self-center px-2 text-sm text-[var(--wa-sub)]">{progress.done} of {progress.all}</span>}
-        <button type="button" data-test="wa-send" aria-label={count > 1 ? `Send to ${count} clients` : "Send"} onClick={() => void go()} disabled={!ready}
+        <button type="button" data-test="wa-send" aria-label={count > 1 ? `Send to ${count} people` : "Send"} onClick={() => void go()} disabled={!ready}
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${ready || progress || busy ? "bg-[var(--wa-green)] text-[var(--wa-on-green)]" : "text-[var(--wa-sub)]"}`}>
           {progress || busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <SendHorizontal className="h-5 w-5" />}
         </button>
