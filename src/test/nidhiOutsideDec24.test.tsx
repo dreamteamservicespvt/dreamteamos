@@ -35,7 +35,7 @@ describe("the app for Android", () => {
   it("the row stands in her menu only there, and only once her name was taught", async () => {
     vi.doMock("@/services/nidhi/sound", () => ({ canListen: () => true, wakeSound: () => null }));
     const show = async () => { const { default: HeyRows } = await import("@/components/money/nidhi/HeyRows"); render(<HeyRows open onSilence={() => {}} />); };
-    agent(ANDROID); window.history.replaceState(null, "", "/money?in=android");
+    agent(ANDROID); window.history.replaceState(null, "", "/money?in=android&app=4");
     await show(); expect(screen.queryByTestId("nidhi-hey-outside") ?? document.querySelector("[data-test=nidhi-hey-outside]")).toBeNull();
     const { setTaught } = await import("@/components/money/nidhi/herName"); act(() => setTaught(NUMBERS));
     const row = document.querySelector("[data-test=nidhi-hey-outside]") as HTMLAnchorElement;
@@ -53,6 +53,7 @@ describe("the app for Android", () => {
     vi.doMock("@/services/nidhi/sound", () => ({ canListen: () => true, wakeSound: () => null }));
     agent(ANDROID); window.history.replaceState(null, "", "/money?in=android");
     const { default: HeyRows } = await import("@/components/money/nidhi/HeyRows"); render(<HeyRows open onSilence={() => {}} />);
+    expect(document.querySelector("[data-test=nidhi-app-new]")!.getAttribute("href")).toBe("/dts-money/app/DTS-Money.apk"); // before 2.2
     const link = document.querySelector("[data-test=nidhi-home]")!.getAttribute("href")!;
     expect(link).toMatch(/^intent:\/\/home#Intent;scheme=dtsmoney;package=app\.vercel\.dtsmoney;S\.word=[0-9a-f]{32};S\.browser_fallback_url=[^;]+;end$/);
     expect(decodeURIComponent(link.match(/fallback_url=([^;]+)/)![1])).toBe("https://dtsmoney.vercel.app/dts-money/app/DTS-Money.apk");

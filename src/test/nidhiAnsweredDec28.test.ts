@@ -8,9 +8,9 @@ beforeEach(() => { vi.resetModules(); sessionStorage.clear(); localStorage.clear
 
 describe("called while the app was closed", () => {
   it("the app has said yes already: she listens and says no second hello", async () => {
-    const hello = vi.fn(async () => null);
+    vi.useFakeTimers(); const hello = vi.fn(async () => null);
     const a = world({ hello }); a.nidhi.talk("answered"); await settle();
-    expect(a.nidhi.get().mic).toBe("on"); expect(hello).not.toHaveBeenCalled(); a.nidhi.stop();
+    expect(a.nidhi.get().mic).toBe("on"); expect(hello).not.toHaveBeenCalled(); a.nidhi.stop(); vi.useRealTimers();
   });
   it("an app from before 2.2 is known, also after the address has changed; the new one and a browser are not it", async () => {
     vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15; Pixel 8) Chrome/140 Mobile Safari/537.36");
