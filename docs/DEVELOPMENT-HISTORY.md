@@ -4,6 +4,15 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-28 — "Hey Nidhi" with the app closed: she comes back by herself and answers at once (Android app 2.2)
+
+Owner: "with the app completely closed, Hey Nidhi or the given name gets no answer; it needs to respond and to speak to us." iPhones: not needed.
+- **Cause, shown on the made phone:** the app killed as a phone does it → the version before never listened again (run 52275409747: refused by Android; "she did not come back"). On Android 11 to 13 it is worse to see: "ON" stands there and she gets silence only (read from Android's rules, not tried on such a phone).
+- **Now** (`android-money`, versionCode 4): `Back` starts her again from an invisible screen, an alarm looks every 15 minutes, silence is noticed; `Reply` says her recorded hello the moment the name is heard; "Turn on" leads through both permissions; cards for the phone makers' autostart lists; "She last heard you …".
+- Page: `oldAndroidApp` → "Update the Android app" in her menu and in Settings; her voice goes with the link; `&said=1` → no second hello.
+- Tested: run 52276921530 (Android 14 made phone, every step, pictures looked at): killed, back after 5 s. **Not tested:** a real phone, a real voice calling a closed app, a maker's own battery rules, how loud the reply is.
+- More of her expressions filmed in Flow (the count is in `films.ts`).
+
 ## 2026-12-26 (16:19) — WhatsApp offers: sending from the company's number is ON
 
 Owner: "do the repair, turn the API on and make messages send; you have all permissions" (told before: on the shared number the clients' answers also reach the Rebuild product).

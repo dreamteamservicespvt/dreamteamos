@@ -11,10 +11,10 @@ const HOME = "/dts-money/feel/1";
  * with its file (`nidhiFeelingsDec25.test` compares the two), and is chosen from then on.
  */
 export const FILMED: ReadonlySet<Feeling> = new Set<Feeling>([
-  "ayyo", "caring", "confused", "count-eyes", "count-fingers", "courage", "doubt-lips", "dust-hands", "fist-pump", "giggle", "happy", "hello",
-  "idea", "idle", "idle-hair", "laugh", "listen", "listen-lean", "listen-nod", "listen-tilt", "ok-sign", "proud", "really", "shrug", "sigh",
-  "smile-big", "sorry", "tell-below", "tell-bright", "tell-soft", "think", "think-chin", "think-side", "think-temple", "think-up", "thumbs-up",
-  "wave", "worried", "wow", "yes",
+  "ayyo", "big-eyes", "caring", "confused", "count-eyes", "count-fingers", "courage", "doubt-brow", "doubt-lips", "dust-hands", "fist-pump",
+  "giggle", "got-it", "happy", "hello", "idea", "idle", "idle-hair", "laugh", "listen", "listen-lean", "listen-nod", "listen-smile", "listen-tilt",
+  "no", "ok-sign", "proud", "really", "shrug", "sigh", "smile-big", "sorry", "tell-below", "tell-bright", "tell-soft", "think", "think-chin",
+  "think-side", "think-temple", "think-up", "thumbs-up", "wave", "welcome", "whistle", "wince", "worried", "wow", "yes",
 ]);
 const loading = new Map<Feeling, Promise<string>>();
 const ready = new Map<Feeling, string>();

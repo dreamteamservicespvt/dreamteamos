@@ -230,9 +230,12 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-26)
+## 32. CURRENT PROJECT STATE (as of 2026-12-28)
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
+
+- 2026-12-28 — **"Hey Nidhi" with the app closed** (`money.md` §9.26, Android app 2.2): she comes back after the phone closed the app, and answers aloud at once. Owner to try on a real phone: Nidhi's menu → Update the Android app → install over the old one →
+  "When the app is closed too" → Turn on → allow both → close the app → "Hey Nidhi".
 
 - 2026-12-26 — **WhatsApp offers** (`sales.md` §9.28), a page that looks like WhatsApp Web: a salesperson sends an approved message to their own sold clients; the sales admin sets each one's number, video and messages. **Sending is ON** since 16:19
   (company number, three approved messages: New Year, Sankranti, promotional video; 200 a day for the team). Clients' answers do not come into the app yet (`HANDOFF.md`, `sales.md` §25). Owner to try: Sales login → WhatsApp → green + → New year video → tick clients → Send.
