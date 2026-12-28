@@ -33,6 +33,14 @@ adb logcat -d -s DtsEar | tee "$OUT/ear.txt" | grep -q "listens"
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"
 adb shell input keyevent HOME; sleep 4
 adb shell dumpsys activity services $APP | grep -q "isForeground=true"
+# The phone takes the memory back while the app is closed: she has to come back by herself, or nobody answers any more.
+stands "she stays on"
+adb shell appops set $APP SYSTEM_ALERT_WINDOW allow
+adb logcat -c
+WAS=$(adb shell pidof $APP | tr -d '\r'); echo "closed by the phone: $WAS"; [ -n "$WAS" ]; adb shell kill -9 $WAS
+BACK=; for i in $(seq 1 24); do sleep 5; if adb logcat -d -s DtsEar | grep -q "listens"; then BACK=$((i * 5)); break; fi; done
+adb logcat -d -s DtsEar ActivityTaskManager | tail -15; shot 3b-back
+[ -n "$BACK" ] || { echo "she did not come back"; exit 1; }; echo "she listens again after $BACK s"
 adb shell am start -W -n $APP/.HeyActivity; sleep 2; adb shell input swipe 500 1700 500 500 300; sleep 1; shot 4-on-below; 
 # The phone's "I have started" may come late: she listens already, and nobody is told that she stopped.
 adb shell am broadcast -a android.intent.action.BOOT_COMPLETED -p $APP >/dev/null; sleep 3
