@@ -12,6 +12,7 @@ Owner: "hand gestures, body language, walking, dance, fun, many things; I want h
 - Loading had to change with so many: 40 moves a visit, wishes first, 12 wishes over the phone's own internet (`films.visitOrder`, `fetchFilms`).
 - Tested: `nidhiMovesDec28`, `nidhiFeelingsDec25`, the whole suite; her room in Chromium and WebKit with made-up data: "dance cheyyi" shown after about 1 s, "petrol 500" still nods. Each film looked at in 20 pictures, not played on a phone.
 - The same evening a second lot: more dances, walks, signs (minus, equal, big, small, half), festivals and games, and new words she answers to ("cricket", "pooja", "pilli", "popcorn", "rocket" …; a word whose film is missing does nothing).
+- **Filming stopped at 17:16:** Google Flow refused a clip with "We noticed some unusual activity" while three accounts worked at once from this computer. All of them were stopped, nothing was tried again. The moves still without a film stand in `utils/nidhiMoves` and are not chosen; the prompts are in `D:/all/nidhi-assets/expressions/prompts`.
 
 ## 2026-12-28 — "Hey Nidhi" with the app closed: she comes back by herself and answers at once (Android app 2.2)
 

@@ -11,18 +11,20 @@ const HOME = "/dts-money/feel/1";
  * with its file (`nidhiFeelingsDec25.test` compares the two), and is chosen from then on.
  */
 export const FILMED: ReadonlySet<Feeling> = new Set<Feeling>([
-  "applause-high", "arms-crossed-smile", "ask-palm", "ayyo", "big-eyes", "big-size", "blow-kiss-air", "both-thumbs", "bow-thanks", "boxing", "cake-blow",
-  "calm-hands", "cannot-hear", "caring", "clap", "clap-dance", "coins-count", "colours-throw", "come-here", "confused", "count-air", "count-eyes",
-  "count-fingers", "courage", "dance-bounce", "dance-folk", "dance-free", "dance-hands", "dance-robot-fun", "dance-sway", "dance-win", "deep-breath",
-  "doubt-brow", "doubt-lips", "dust-hands", "equal-sign", "eye-roll", "fake-cry", "fist-pump", "gift-give", "giggle", "got-it", "hair-twirl", "half-size",
-  "hands-hips", "happy", "head-pat-you", "heart-hand", "hello", "high-five", "idea", "idle", "idle-bangles", "idle-breath", "idle-hair", "idle-window", "kite",
-  "lamp-light", "laugh", "lean-in", "listen", "listen-goon", "listen-lean", "listen-nod", "listen-smile", "listen-tilt", "meditate", "minus-sign", "money-rub",
-  "muscles", "namaste-bow", "neck-roll", "no", "ok-sign", "peekaboo", "pout", "proud", "purse-tight", "rangoli", "read-close", "read-down", "really", "relief",
-  "rise-up", "sad", "salute", "secret", "shake-off", "shock", "shoulder-support", "shrug", "shy", "shy-face-hide", "side-eye", "sigh", "sleepy", "small-size",
-  "smile-big", "sorry", "sparkler", "spin-point", "squint", "stretch", "strong-you", "sulk", "tear-wipe", "tease", "tell-below", "tell-bright", "tell-calm",
-  "tell-palm", "tell-point", "tell-soft", "think", "think-chin", "think-side", "think-temple", "think-up", "thumbs-up", "twirl-saree", "victory", "wait-palm",
-  "walk-back-in", "walk-catwalk", "walk-phone", "walk-think", "wave", "wave-both", "welcome", "which-one", "whistle", "wince", "wink", "worried", "wow",
-  "write-down", "yes", "yummy",
+  "abracadabra", "applause-high", "arms-crossed-smile", "ask-palm", "ayyo", "big-eyes", "big-size", "blow-kiss-air", "both-thumbs", "bow-thanks", "boxing",
+  "cake-blow", "calm-hands", "cannot-hear", "caring", "catch-throw", "clap", "clap-dance", "coins-count", "colours-throw", "come-here", "confused", "count-air",
+  "count-eyes", "count-fingers", "courage", "cross-arms-no", "dance-bounce", "dance-folk", "dance-free", "dance-hands", "dance-robot-fun", "dance-sway",
+  "dance-win", "deep-breath", "doubt-brow", "doubt-lips", "dust-hands", "equal-sign", "eye-roll", "facepalm", "fake-cry", "fist-pump", "gift-give", "giggle",
+  "got-it", "hair-twirl", "half-size", "hand-on-heart", "hands-cheeks", "hands-hips", "happy", "head-pat-you", "heart-fingers", "heart-hand", "hello",
+  "high-five", "hug-self", "idea", "idle", "idle-bangles", "idle-breath", "idle-hair", "idle-window", "jump-scare", "kite", "lamp-light", "laugh", "lean-in",
+  "listen", "listen-goon", "listen-lean", "listen-nod", "listen-smile", "listen-tilt", "magic-snap", "magic-wand", "maybe-hand", "meditate", "minus-sign",
+  "money-rub", "muscles", "namaste-bow", "neck-roll", "no", "no-finger", "ok-sign", "peekaboo", "phew", "pop", "pout", "proud", "purse-tight", "rangoli",
+  "read-close", "read-down", "really", "relief", "rise-up", "sad", "salute", "secret", "shake-off", "shiver-fear", "shock", "shoulder-support", "shrug", "shy",
+  "shy-face-hide", "side-eye", "sigh", "sleepy", "small-size", "smile-big", "so-so", "sorry", "sparkler", "spin-point", "squint", "stop-hand", "stretch",
+  "strong-you", "sulk", "tear-wipe", "tease", "tell-below", "tell-bright", "tell-calm", "tell-palm", "tell-point", "tell-soft", "think", "think-chin",
+  "think-side", "think-temple", "think-up", "thumbs-up", "tongue-oops", "twirl-saree", "victory", "wait-palm", "walk-back-in", "walk-catwalk", "walk-phone",
+  "walk-think", "walk-up", "walk-wave", "wave", "wave-both", "weigh-think", "welcome", "which-one", "whistle", "wince", "wink", "worried", "wow", "write-down",
+  "yes", "yummy",
 ]);
 const loading = new Map<Feeling, Promise<string>>();
 const ready = new Map<Feeling, string>();
