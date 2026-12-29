@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waPlain, waSentWhen, waWhyNot } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waOfferOrder, waPlain, waSentWhen, waWhyNot } from "@/utils/waChats";
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const sent = (phone: string, atMs: number, status: any = "read", template = "dts_a") => ({ phone, name: "Sale name", template, text: "Hi", status, error: null, atMs });
@@ -39,6 +39,12 @@ describe("the chat list", () => {
   it("lets a refused message be sent again, any other not", () => {
     const [a] = buildWaChats({ clients, sent: [sent(A, at(26), "failed"), sent(A, at(26), "queued", "dts_b")], replies: [], seen: {} });
     expect([waHasGot(a, "dts_a"), waHasGot(a, "dts_b"), waHasGot(a, "dts_c")]).toEqual([false, true, false]);
+  });
+  it("puts an offer in the customer book's order, not the last message's, and who already got it last", () => {
+    const chats = buildWaChats({ clients, sent: [sent(A, at(26)), sent(C, at(28), "read", "dts_b")], replies: [], seen: {} });
+    expect(chats.map((c) => c.phone)).toEqual([C, A, B]);
+    expect(waOfferOrder(chats, [A, B, C], "dts_a").map((c) => c.phone)).toEqual([B, C, A]);
+    expect(waOfferOrder(chats, [C, B], "dts_x").map((c) => c.phone)).toEqual([C, B]);
   });
   it("says when the client got it, so yesterday's hundred stand out from today's", () => {
     const [a] = buildWaChats({ clients, sent: [sent(A, at(26, 18))], replies: [], seen: {} });

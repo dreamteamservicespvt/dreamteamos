@@ -48,6 +48,13 @@ export function buildWaChats(o: { tests?: string[]; clients: { phone: string; na
   return all.sort((a, b) => (b.last?.atMs ?? 0) - (a.last?.atMs ?? 0));
 }
 
+/** The order of a new offer: as `phones` stand, whatever was written lately; who may still get the message before who may not. */
+export function waOfferOrder(chats: WaChat[], phones: string[], template: string): WaChat[] {
+  const place = new Map(phones.map((p, i) => [p, i]));
+  const mine = chats.filter((c) => place.has(c.phone)).sort((a, b) => place.get(a.phone)! - place.get(b.phone)!);
+  return [...mine.filter((c) => !waWhyNot(c, template)), ...mine.filter((c) => waWhyNot(c, template))];
+}
+
 export function filterWaChats(chats: WaChat[], filter: WaFilter, search: string): WaChat[] {
   const q = search.trim().toLowerCase();
   return chats.filter((c) => (filter === "all" || (filter === "unread" ? c.unread > 0 : c.replied)) && (!q || c.name.toLowerCase().includes(q) || phoneMatchesQuery(c.phone, q)));

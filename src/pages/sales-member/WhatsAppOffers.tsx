@@ -19,7 +19,7 @@ import { useMyOrders } from "@/hooks/useMyOrders";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 import { buildSalesClients } from "@/utils/salesClients";
-import { buildWaChats, filterWaChats, waWhyNot, type WaFilter } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, waOfferOrder, waWhyNot, type WaFilter } from "@/utils/waChats";
 import { formatPhoneDisplay } from "@/utils/phone";
 import { waLeadPeople } from "@/utils/waLeads";
 import { waLimitText, waPhone, waRenewsIn } from "@/utils/waOffers";
@@ -97,21 +97,21 @@ export default function WhatsAppOffers() {
 
   const clients = useMemo(() => {
     const seen = new Set<string>();
-    return [...(info?.tests ?? []), ...buildSalesClients({ orders, clients: [] })
+    // The oldest client first, the one who bought last at the end (owner, 2026-12-29); chats with messages still stand above, as on WhatsApp.
+    return [...(info?.tests ?? []), ...buildSalesClients({ orders, clients: [] }).reverse()
       .map((c) => ({ phone: waPhone(c.phone) ?? waPhone(c.phoneId) ?? "", name: c.name }))]
       .filter((c) => c.phone && !seen.has(c.phone) && !!seen.add(c.phone));
   }, [orders, info?.tests]);
   const people = useMemo(() => waLeadPeople(leads, new Set(clients.map((c) => c.phone))), [leads, clients]);
-  const own = useMemo(() => new Set([...clients, ...people].map((c) => c.phone)), [clients, people]);
+  /** Everybody she may write to, in the order an offer goes out: old clients, new clients, old leads, new leads. */
+  const order = useMemo(() => [...clients, ...[...people].reverse()].map((c) => c.phone), [clients, people]);
+  const own = useMemo(() => new Set(order), [order]);
   const chats = useMemo(() => buildWaChats({ tests: (info?.tests ?? []).map((t) => t.phone), clients, leads: people, stopped: info?.stopped, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, people, info]);
   const inSection = useMemo(() => chats.filter((c) => c.lead === (section === "leads")), [chats, section]);
   const visible = useMemo(() => {
     const list = filterWaChats(inSection, filter, search);
-    if (!selecting) return list;
-    // Who may still get it stands first: the hundred of yesterday would otherwise fill the top of the list.
-    const mine = list.filter((c) => own.has(c.phone));
-    return [...mine.filter((c) => !waWhyNot(c, chosen)), ...mine.filter((c) => waWhyNot(c, chosen))];
-  }, [inSection, filter, search, selecting, own, chosen]);
+    return selecting ? waOfferOrder(list, order, chosen) : list;
+  }, [inSection, filter, search, selecting, order, chosen]);
 
   const chat = selecting ? null : chats.find((c) => c.phone === place?.chat) ?? null;
   // In a chat a ready message is there only after + brought it; an offer for many always has one.
@@ -121,13 +121,13 @@ export default function WhatsAppOffers() {
   const room = locked || !info ? Infinity : Math.max(0, info.dailyCap - info.sentToday);
   const free = visible.filter((c) => !waWhyNot(c, chosen));
   const allPicked = free.length > 0 && (picked.size >= room || free.every((c) => picked.has(c.phone)));
-  const chosenChats = chats.filter((c) => picked.has(c.phone));
+  const chosenChats = waOfferOrder(chats.filter((c) => picked.has(c.phone)), order, chosen);
   const limit = room <= 0 && info ? waLimitText(info.dailyCap, Date.now()) : null;
   /**
    * "50", "75" or her own number (owner, 2026-12-29): that many who may get it are ticked, those of the open list first. When it has too few,
    * the other list fills up, unless she is searching or filtering: then she means these people only.
    */
-  const pool = !selecting ? [] : [...visible, ...(filter === "all" && !search.trim() ? chats.filter((c) => !inSection.includes(c) && own.has(c.phone)) : [])]
+  const pool = !selecting ? [] : [...visible, ...(filter === "all" && !search.trim() ? waOfferOrder(chats.filter((c) => c.lead !== (section === "leads")), order, chosen) : [])]
     .filter((c) => !c.test && !waWhyNot(c, chosen)).slice(0, room).map((c) => c.phone);
 
   // An opened chat has no new answers any more: here at once, on her other devices through the server.
