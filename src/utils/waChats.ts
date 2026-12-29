@@ -6,6 +6,7 @@
  */
 import type { WaReply, WaSent } from "@/services/whatsappOffers";
 import { phoneMatchesQuery } from "./phone";
+import { waSameMessage } from "./waOffers";
 import { waMayType, type WaStatus } from "./waOffers";
 
 export interface WaBubbleData { id: string; out: boolean; text: string; atMs: number; template: string | null; status: WaStatus | null; error: string | null }
@@ -53,7 +54,10 @@ export function filterWaChats(chats: WaChat[], filter: WaFilter, search: string)
 }
 
 /** True when this client has this message already. One that WhatsApp refused may be sent again. */
-export const waHasGot = (chat: WaChat, template: string): boolean => chat.messages.some((m) => m.out && m.template === template && m.status !== "failed");
+export const waHasGot = (chat: WaChat, template: string): boolean => {
+  const same = waSameMessage(template);
+  return chat.messages.some((m) => m.out && same.includes(m.template) && m.status !== "failed");
+};
 
 /** Why this message cannot go to this person, or null. */
 export const waWhyNot = (chat: WaChat, template: string): string | null => (chat.stopped ? "No more offers" : !chat.test && waHasGot(chat, template) ? "Already sent" : null);

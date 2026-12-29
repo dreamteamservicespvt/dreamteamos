@@ -40,6 +40,10 @@ describe("the chat list", () => {
     const [a] = buildWaChats({ clients, sent: [sent(A, at(26), "failed"), sent(A, at(26), "queued", "dts_b")], replies: [], seen: {} });
     expect([waHasGot(a, "dts_a"), waHasGot(a, "dts_b"), waHasGot(a, "dts_c")]).toEqual([false, true, false]);
   });
+  it("counts the older New Year message as the new one, so nobody gets the offer twice", () => {
+    const [a] = buildWaChats({ clients, sent: [sent(A, at(29), "read", "dts_new_year_2027")], replies: [], seen: {} });
+    expect([waHasGot(a, "dts_new_year_offer_2027"), waWhyNot(a, "dts_new_year_offer_2027")]).toEqual([true, "Already sent"]);
+  });
 });
 
 describe("words of the page", () => {

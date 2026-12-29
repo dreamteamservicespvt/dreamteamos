@@ -17,7 +17,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import admin from "firebase-admin";
 import { istDayOf } from "../src/utils/lateWork.js";
 import {
-  fillWaBody, isOurTemplate, WA_TEMPLATE_IMAGES, waMediaFor, isWaInterest, isWaStop, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waLeadName, waMessageId,
+  fillWaBody, isOurTemplate, WA_TEMPLATE_IMAGES, waMediaFor, waSameMessage, waWithNewer, waHideReplaced, isWaInterest, isWaStop, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waLeadName, waMessageId,
   waPhone, waMayType, waStopReason, waTemplatePayload, WA_TEXT_MAX, waValues, WA_SAMPLES, type WaRecipient, type WaStatus, type WaTemplate,
 } from "../src/utils/waOffers.js";
 
@@ -105,7 +105,7 @@ const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.temp
  */
 interface Kit { whatsapp: string; mediaUrl: string; names: string[] }
 function kitOf(own: admin.firestore.DocumentData | undefined, user: admin.firestore.DocumentData | undefined, all: WaTemplate[]): Kit {
-  const names = Array.isArray(own?.templates) ? own.templates.map(String) : all.filter((t) => (t.header !== "VIDEO" && t.header !== "IMAGE") || !!WA_TEMPLATE_IMAGES[t.name]).map((t) => t.name);
+  const names = waWithNewer(Array.isArray(own?.templates) ? own.templates.map(String) : all.filter((t) => (t.header !== "VIDEO" && t.header !== "IMAGE") || !!WA_TEMPLATE_IMAGES[t.name]).map((t) => t.name));
   return { whatsapp: own ? String(own.whatsapp ?? "") : waPhone(String(user?.businessWhatsapp ?? "")) ?? "", mediaUrl: String(own?.mediaUrl ?? ""), names };
 }
 async function kit(db: Db, uid: string, all: WaTemplate[]): Promise<Kit> {
@@ -115,7 +115,7 @@ async function kit(db: Db, uid: string, all: WaTemplate[]): Promise<Kit> {
 
 /** The approved ones of her messages; none = the samples. */
 function templatesFor(all: WaTemplate[], names: string[]): WaTemplate[] {
-  const mine = all.filter((t) => names.includes(t.name) && t.status === "APPROVED");
+  const mine = waHideReplaced(all.filter((t) => names.includes(t.name) && t.status === "APPROVED"));
   return mine.length ? mine : WA_SAMPLES;
 }
 
@@ -241,6 +241,7 @@ async function send(db: Db, me: Person, body: any) {
   const tests = new Set(testPhones(me));
   const one = async (r: WaRecipient) => {
     const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
+    const older = waSameMessage(template.name).slice(1).map((n) => db.collection("wa_messages").doc(waMessageId(n, r.phone)));
     const values = waValues(r.name, me.name, own.whatsapp);
     const now = Date.now();
     const day = dayRef(db);
@@ -248,9 +249,10 @@ async function send(db: Db, me: Person, body: any) {
     // by WhatsApp may be tried again; when the answer never came it may have gone out, so it stays taken.
     const refused = await db.runTransaction(async (tx) => {
       const [before, count, asked] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0), (await tx.get(stopRef(db, r.phone))).data()];
+      const got = [before, ...(await Promise.all(older.map((o) => tx.get(o))))].some((d) => d.exists && d.data()?.status !== "failed");
       if (asked?.on) return "Asked for no more offers";
       // The owner's own test phone may get the same message again, to see a changed message as a client will (owner, 2026-12-29).
-      if (before.exists && before.data()?.status !== "failed" && !tests.has(r.phone)) return "Already sent";
+      if (got && !tests.has(r.phone)) return "Already sent"; // the older message it replaces counts too
       if (count >= dailyCap()) return "Daily limit reached";
       tx.set(day, { count: count + 1 });
       tx.set(ref, {

@@ -23,7 +23,28 @@ export const isOurTemplate = (name: string): boolean => name.startsWith(WA_TEMPL
  */
 export const WA_TEMPLATE_IMAGES: Readonly<Record<string, string>> = {
   dts_new_year_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
+  dts_new_year_offer_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
 };
+
+/**
+ * A message that takes the place of an older one (owner, 2026-12-29: the New Year text shorter and bold the same day; Meta lets an
+ * approved message change only once a day). New name -> the older one. Once the new one is approved the older one leaves the
+ * picker, and a client who got either one has the message, so nobody gets the offer twice.
+ */
+export const WA_TEMPLATE_REPLACES: Readonly<Record<string, string>> = { dts_new_year_offer_2027: "dts_new_year_2027" };
+
+/** The message and the older one it replaces. */
+export const waSameMessage = (template: string): string[] => (WA_TEMPLATE_REPLACES[template] ? [template, WA_TEMPLATE_REPLACES[template]] : [template]);
+
+/** Her list with the newer messages of the ones on it: a sales admin's saved list may name only the older one. */
+export const waWithNewer = (names: string[]): string[] =>
+  [...new Set(names.flatMap((n) => [n, ...Object.keys(WA_TEMPLATE_REPLACES).filter((k) => WA_TEMPLATE_REPLACES[k] === n)]))];
+
+/** Without an older message whose newer one is in the same list. */
+export function waHideReplaced<T extends { name: string }>(ts: T[]): T[] {
+  const have = new Set(ts.map((t) => t.name));
+  return ts.filter((t) => !Object.entries(WA_TEMPLATE_REPLACES).some(([newer, older]) => older === t.name && have.has(newer)));
+}
 
 /** The picture or video link one message goes out with: the message's own picture first, else the member's link. */
 export const waMediaFor = (template: string, memberUrl: string): string | null =>

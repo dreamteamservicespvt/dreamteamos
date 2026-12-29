@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isOurTemplate, laterStatus, ownerOfReply, planWaSend, readWaWebhook, waChatLink, waMessageId, waPhone, waStopReason,
   WA_REPLY_WINDOW_MS, type WaReplyEvent, type WaSentRow,
-  fillWaBody, isWaInterest, readWaTemplates, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES, waMediaFor, WA_TEMPLATE_IMAGES,
+  fillWaBody, isWaInterest, readWaTemplates, waWithNewer, waHideReplaced, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES, waMediaFor, WA_TEMPLATE_IMAGES,
 } from "@/utils/waOffers";
 
 const OURS = "111";
@@ -153,6 +153,16 @@ describe("a message with the team's own picture", () => {
     const t = { name: "dts_new_year_2027", language: "en", status: "APPROVED", body: "Hi {{1}}, from {{2}} {{3}}", header: "IMAGE" as const, headerText: "", footer: "", buttons: [], linkButton: null, sample: false };
     const p = waTemplatePayload(t as never, "919121055512", ["A", "B", "C"], waMediaFor(t.name, "")) as { template: { components: { type: string; parameters: unknown[] }[] } };
     expect(p.template.components[0]).toEqual({ type: "header", parameters: [{ type: "image", image: { link: WA_TEMPLATE_IMAGES.dts_new_year_2027 } }] });
+  });
+});
+
+describe("a message that replaces an older one", () => {
+  it("joins her list when the older one is on it, and the older one leaves the picker", () => {
+    expect(waWithNewer(["dts_new_year_2027", "dts_x"])).toEqual(["dts_new_year_2027", "dts_new_year_offer_2027", "dts_x"]);
+    expect(waHideReplaced([{ name: "dts_new_year_2027" }, { name: "dts_new_year_offer_2027" }, { name: "dts_x" }]).map((t) => t.name)).toEqual(["dts_new_year_offer_2027", "dts_x"]);
+  });
+  it("keeps the older one while the new one is not approved yet", () => {
+    expect(waHideReplaced([{ name: "dts_new_year_2027" }]).map((t) => t.name)).toEqual(["dts_new_year_2027"]);
   });
 });
 
