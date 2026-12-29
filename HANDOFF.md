@@ -16,7 +16,7 @@ GitHub invitations of Satyanarayana2417, govardhan9692 and Srinu-01 are still no
 What is left, in order:
 
 1. **Answers and delivery ticks in the app.** Needs a new Meta app of Dream Team Services (create it in the owner's Meta account), joined to the WhatsApp account, webhook `https://dreamteamos.vercel.app/api/whatsapp`; then `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` in Vercel and a deployment.
-   Never change the webhook of "Rebuild Fitness" or "Dream Team Posting": both serve the Rebuild product (a live client). Our server keeps only events of messages we sent.
+   **Changed 2026-12-29:** Rebuild was our own product, taken back from the client; the team said to remove Rebuild's webhook and point it to us. So the "Rebuild Fitness" app's webhook may now be set to `https://dreamteamos.vercel.app/api/whatsapp` (no new Meta app needed); `WHATSAPP_APP_SECRET` = that app's secret. School OS still untouched. Our server keeps only events of messages we sent.
 2. Rebuild and School OS off the number: the owner says when. The number and the account themselves are NOT deleted. After that change the keys that were pasted in the chat.
 3. Logo on the number: DONE 2026-12-26 17:05 on the owner's word (`public/dts-logo.png`; it also shows to Rebuild's clients while the number is shared).
 4. A video inside the message: a new `dts_` template with a video header (MP4, H.264 + AAC, 16 MB) and the video link in Sales admin → WhatsApp Offers. The owner's own words for the messages.
