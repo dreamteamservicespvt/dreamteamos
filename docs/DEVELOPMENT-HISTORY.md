@@ -4,6 +4,12 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-29 (night) — Nidhi: the last 36 films (279 in all)
+
+- The last 16 clips, filmed in Flow in one account, one at a time; `films.ts` lists them. No code changed. Every planned clip is made now.
+- Left out after looking (the thing was not there, or odd lines): `plant-water`, `wind-hair`, `umbrella-open`, `paint-wall`, `draw-heart`, `sign-name`, `bag-carry`, `box-lift`, `broom-sweep`, `flower-smell`.
+- Tested: each film looked at in pictures, the Nidhi tests, and the whole suite, typecheck and build on GitHub.
+
 ## 2026-12-29 (evening) — Nidhi: 60 more films (243 in all)
 
 - Filmed in Flow, one account and one clip at a time (24 clips); `films.ts` lists them. No code changed. Five that ended a little off the rest pose were laid back on it.
