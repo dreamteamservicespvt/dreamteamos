@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { formatPhoneDisplay } from "@/utils/phone";
-import { fillWaBody, waTemplateLabel, waValues } from "@/utils/waOffers";
+import { fillWaBody, waLimitText, waTemplateLabel, waValues } from "@/utils/waOffers";
 import { WaBubble } from "@/components/sales/whatsapp/WaParts";
 import "@/components/sales/whatsapp/wa.css";
 import { loadWaTeam, saveWaMember, type WaMember, type WaTeam } from "@/services/whatsappOffers";
@@ -89,7 +89,7 @@ export default function WhatsAppSettings() {
       </div>
       {!team.live && <p className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm text-foreground"><Lock className="h-4 w-4 shrink-0" />Practice mode. No message goes to any client.</p>}
       <p className="text-sm text-muted-foreground">
-        {team.connected ? `WhatsApp is connected. Number quality: ${team.quality === "GREEN" ? "good" : team.quality.toLowerCase() || "not known"}. Sent today: ${team.sentToday} of ${team.dailyCap}.` : "WhatsApp is not connected yet."}
+        {team.connected ? `WhatsApp is connected. Number quality: ${team.quality === "GREEN" ? "good" : team.quality.toLowerCase() || "not known"}. ${team.sentToday >= team.dailyCap ? waLimitText(team.dailyCap, Date.now()) : `Sent today: ${team.sentToday} of ${team.dailyCap}. The count starts again at 12:00 am.`}` : "WhatsApp is not connected yet."}
       </p>
       {team.members.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">No sales members in your team.</p> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{team.members.map((m) => <MemberCard key={m.uid} member={m} templates={team.templates} onSaved={load} />)}</div>

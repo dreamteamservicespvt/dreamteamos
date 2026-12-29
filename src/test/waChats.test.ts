@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waPlain, waWhyNot } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waPlain, waSentWhen, waWhyNot } from "@/utils/waChats";
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const sent = (phone: string, atMs: number, status: any = "read", template = "dts_a") => ({ phone, name: "Sale name", template, text: "Hi", status, error: null, atMs });
@@ -40,9 +40,13 @@ describe("the chat list", () => {
     const [a] = buildWaChats({ clients, sent: [sent(A, at(26), "failed"), sent(A, at(26), "queued", "dts_b")], replies: [], seen: {} });
     expect([waHasGot(a, "dts_a"), waHasGot(a, "dts_b"), waHasGot(a, "dts_c")]).toEqual([false, true, false]);
   });
+  it("says when the client got it, so yesterday's hundred stand out from today's", () => {
+    const [a] = buildWaChats({ clients, sent: [sent(A, at(26, 18))], replies: [], seen: {} });
+    expect([at(26, 20), at(27, 9), at(29, 9)].map((now) => waSentWhen(a, "dts_a", now))).toEqual(["Already sent today", "Already sent yesterday", "Already sent on 26/12/2026"]);
+  });
   it("counts the older New Year message as the new one, so nobody gets the offer twice", () => {
     const [a] = buildWaChats({ clients, sent: [sent(A, at(29), "read", "dts_new_year_2027")], replies: [], seen: {} });
-    expect([waHasGot(a, "dts_new_year_offer_2027"), waWhyNot(a, "dts_new_year_offer_2027")]).toEqual([true, "Already sent"]);
+    expect([waHasGot(a, "dts_new_year_offer_2027"), waWhyNot(a, "dts_new_year_offer_2027")]).toEqual([true, expect.stringMatching(/^Already sent /)]);
     expect([waHasGot(a, "dts_new_year_video_offer_2027"), waHasGot(a, "dts_new_year_2027_video_offer")]).toEqual([true, true]);
   });
 });
@@ -66,6 +70,6 @@ describe("the owner's test phone", () => {
   const chats = buildWaChats({ tests: ["919121055512"], clients: [{ phone: "919121055512", name: "T" }, { phone: "919000000001", name: "C" }], sent: sent as never, replies: [], seen: {} });
   it("may get the same message again; a client may not", () => {
     expect(waWhyNot(chats.find((c) => c.phone === "919121055512")!, "dts_x")).toBeNull();
-    expect(waWhyNot(chats.find((c) => c.phone === "919000000001")!, "dts_x")).toBe("Already sent");
+    expect(waWhyNot(chats.find((c) => c.phone === "919000000001")!, "dts_x")).toMatch(/^Already sent on /);
   });
 });

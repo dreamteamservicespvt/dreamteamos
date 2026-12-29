@@ -144,6 +144,9 @@ async function overview(db: Db, me: Person) {
   };
 }
 
+/** Only the team's count: an open page asks every minute, so a member sees at once that colleagues used up the day. */
+const dayCount = async (db: Db) => ({ sentToday: await sentToday(db), dailyCap: dailyCap() });
+
 /** The chat was opened: its replies are no longer new, on every device of hers. */
 async function markSeen(db: Db, me: Person, body: any) {
   const phone = waPhone(String(body.phone ?? ""));
@@ -465,6 +468,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const me = await staff(db, req);
     if (me.role === "sales_member") {
       if (body.action === "overview") return res.status(200).json(await overview(db, me));
+      if (body.action === "today") return res.status(200).json(await dayCount(db));
       if (body.action === "seen") return res.status(200).json(await markSeen(db, me, body));
       if (body.action === "stop") return res.status(200).json(await markStop(db, me, body));
       if (body.action === "text") return res.status(200).json(await typed(db, me, body));

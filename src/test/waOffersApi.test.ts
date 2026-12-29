@@ -186,6 +186,21 @@ describe("sending", () => {
     expect((await send("k", ["919000000003"])).status).toBe(409);
     expect(posts()).toHaveLength(1);
   });
+  it("one limit for the whole team: what A and B sent stops C too, and C can see it", async () => {
+    vi.stubEnv("WHATSAPP_DAILY_CAP", "2");
+    __seed("users/c", { role: "sales_member", name: "Third", createdBy: "admin", businessWhatsapp: "9222222222" });
+    __seed("wa_members/s", { whatsapp: "919333333333", templates: ["dts_fest_k"], mediaUrl: "" });
+    __seed("orders/o4", { soldBy: "c", clientPhone: "9000000004" });
+    const today = async () => (await hit({ as: "c", body: { action: "today" } })).json;
+    expect(await today()).toEqual({ sentToday: 0, dailyCap: 2 });
+    await send("k", [A]); await send("s", [B]);
+    expect(await today()).toEqual({ sentToday: 2, dailyCap: 2 });
+    const third = await send("c", ["919000000004"]);
+    expect(third.status).toBe(409);
+    expect(third.json.error).toMatch(/limit reached.*12:00 am/);
+    expect(posts()).toHaveLength(2);
+    expect((await hit({ as: "t", body: { action: "today" } })).status).toBe(403);
+  });
   it("holds the day's limit when many are sent at the same moment", async () => {
     vi.stubEnv("WHATSAPP_DAILY_CAP", "2");
     const phones = [1, 2, 3, 4].map((n) => `91900000010${n}`);

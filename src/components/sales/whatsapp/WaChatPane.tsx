@@ -16,17 +16,19 @@ interface Props {
   progress: { done: number; all: number } | null;
   /** The company's number does not send yet. */
   locked: boolean;
+  /** Why no ready message goes out any more today, or null. Her own words still go. */
+  limit: string | null;
   onBack: () => void; onTemplate: (name: string) => void; onDrop: () => void; onSend: () => void;
   onText: (text: string, key: string) => Promise<boolean>;
   onStop: (phone: string, on: boolean) => void;
 }
 
-export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, whatsapp, firstName, progress, locked, onBack, onTemplate, onDrop, onSend, onText, onStop }: Props) {
+export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, whatsapp, firstName, progress, locked, limit, onBack, onTemplate, onDrop, onSend, onText, onStop }: Props) {
   const now = Date.now();
   const messages = chat?.messages ?? [];
   const got = chat && template ? waWhyNot(chat, template.name) : null;
   const count = chat ? 1 : many?.count ?? 0;
-  const canSend = !!template && !got && count > 0 && !progress;
+  const canSend = !!template && !got && count > 0 && !progress && !limit;
 
   // A chat opens at its newest message, as WhatsApp does.
   const box = useRef<HTMLDivElement>(null);
@@ -75,7 +77,7 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
       </div>
 
       <WaComposer key={chat?.phone ?? "many"} phone={chat?.phone ?? null} mayType={!!chat && waCanType(chat, now)} templates={templates} template={template} got={got} salesName={salesName}
-        count={count} canSend={canSend} progress={progress}
+        count={count} canSend={canSend} limit={template && !got && !progress ? limit : null} progress={progress}
         ownWords={locked && chat && template ? fillWaBody(template.body, waValues(chat.name, salesName, whatsapp)) : null} onTemplate={onTemplate} onDrop={onDrop} onSend={onSend} onText={onText} />
     </section>
   );

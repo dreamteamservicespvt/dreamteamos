@@ -45,7 +45,7 @@ function moneyAddress(): Plugin {
 }
 
 /**
- * `npm run dev` has no /api, so the WhatsApp page said "Something went wrong" on the owner's laptop (2026-12-26). Here its two READING
+ * `npm run dev` has no /api, so the WhatsApp page said "Something went wrong" on the owner's laptop (2026-12-26). Here its READING
  * questions go to the live server with the login of the person who asks. Nothing that sends or saves leaves this computer.
  */
 function whatsappWhileDeveloping(): Plugin {
@@ -64,7 +64,7 @@ function whatsappWhileDeveloping(): Plugin {
           for await (const part of req) raw += part;
           const { action } = JSON.parse(raw || "{}");
           if (action === "seen") return answer(200, { ok: true });
-          if (action !== "overview" && action !== "team") return answer(423, { error: "This is the copy on this laptop: nothing is sent or saved here." });
+          if (!["overview", "team", "today"].includes(action)) return answer(423, { error: "This is the copy on this laptop: nothing is sent or saved here." });
           const live = await fetch("https://dreamteamos.vercel.app/api/whatsapp", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: String(req.headers.authorization ?? "") },

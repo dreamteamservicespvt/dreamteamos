@@ -16,7 +16,7 @@ import { WA_ICON_BUTTON } from "./WaParts";
 interface Props {
   /** The client's number, or null for an offer to many: then nothing can be typed. */
   phone: string | null; mayType: boolean;
-  templates: WaTemplate[]; template: WaTemplate | null; got: string | null; salesName: string; count: number; canSend: boolean;
+  templates: WaTemplate[]; template: WaTemplate | null; got: string | null; salesName: string; count: number; canSend: boolean; limit: string | null;
   progress: { done: number; all: number } | null;
   /** The ready message in words for this client, while the company's number does not send yet: it can go from her own WhatsApp. */
   ownWords: string | null;
@@ -25,7 +25,7 @@ interface Props {
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12).padEnd(10, "0")}`;
 
-export default function WaComposer({ phone, mayType, templates, template, got, salesName, count, canSend, progress, ownWords, onTemplate, onDrop, onSend, onText }: Props) {
+export default function WaComposer({ phone, mayType, templates, template, got, salesName, count, canSend, limit, progress, ownWords, onTemplate, onDrop, onSend, onText }: Props) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   /** One per message: it changes only when the words change, so pressing twice is the same message. */
@@ -55,6 +55,7 @@ export default function WaComposer({ phone, mayType, templates, template, got, s
           <a data-test="wa-own-text" href={getWhatsAppUrl(phone!, words)} target="_blank" rel="noreferrer" className="flex h-10 shrink-0 items-center rounded-full bg-[var(--wa-chip)] px-4 font-medium text-[var(--wa-chip-text)]">Send from my WhatsApp</a>
         </div>
       )}
+      {limit && <p data-test="wa-limit" role="status" className="mb-2 rounded-2xl bg-[var(--wa-pop)] px-4 py-3 text-sm text-[var(--wa-bad)]">{limit}</p>}
       {phone && ownWords && (
         <div data-test="wa-own-ready" role="status" className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-[var(--wa-pop)] px-4 py-3 text-sm">
           <p className="min-w-[200px] flex-1 text-[var(--wa-sub)]">The company number does not send yet. This opens your WhatsApp with the words ready. Add the video there, then press Send.</p>

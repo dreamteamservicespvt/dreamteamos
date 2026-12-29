@@ -1,6 +1,7 @@
 /** The left side of WhatsApp: title, search, filters, the chats. In "New offer" the same list is ticked. */
 import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { waTemplateLabel, type WaTemplate } from "@/utils/waOffers";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatPhoneDisplay } from "@/utils/phone";
 import { waListTime, waWhyNot, waPlain, type WaChat, type WaFilter } from "@/utils/waChats";
@@ -8,6 +9,8 @@ import { WaAvatar, WaTicks, WA_ICON_BUTTON } from "./WaParts";
 
 /** Rows drawn at a time; the next ones come while scrolling. A book of 1,000 clients would freeze a phone otherwise. */
 const PAGE = 60;
+/** Groups offered with one tap in a new offer; what is left for today comes after them. */
+const COUNTS = [50, 75, 100];
 
 /** A chat bubble with a plus, as on WhatsApp's own "new chat" button. */
 const NewOfferIcon = () => (
@@ -21,6 +24,11 @@ interface Props {
   unreadThere: number; loading: boolean;
   /** As many are ticked as may still go out today. */
   full: boolean; onPhoto: () => void;
+  /** What the whole team may still send today, or null while nothing is sent for real. */
+  left: number | null; cap: number;
+  /** She says how many; `most` is how many may still get it today. */
+  most: number; onCount: (n: number) => void; pickedLeads: number;
+  templates: WaTemplate[]; onTemplate: (name: string) => void;
   filter: WaFilter; setFilter: (f: WaFilter) => void; search: string; setSearch: (s: string) => void;
   selecting: boolean; picked: ReadonlySet<string>; template: string; busy: boolean;
   onOpen: (phone: string) => void; onToggle: (phone: string) => void; onAll: () => void; allPicked: boolean; canPick: number;
@@ -30,6 +38,9 @@ interface Props {
 export default function WaChatList(p: Props) {
   const [shown, setShown] = useState(PAGE);
   useEffect(() => setShown(PAGE), [p.filter, p.search, p.section]);
+  /** Her own number stands in the box only while that many are ticked. */
+  const [typed, setTyped] = useState("");
+  const counts = [...COUNTS.filter((n) => n < p.most), p.most];
   const now = Date.now();
   const chips: [WaFilter, string, number][] = [["all", "All", 0], ["unread", "Unread", p.unread], ["replied", "Replied", p.replied]];
   return (
@@ -39,9 +50,9 @@ export default function WaChatList(p: Props) {
           <button type="button" data-test="wa-cancel" aria-label="Close" disabled={p.busy} onClick={p.onCancel} className={WA_ICON_BUTTON}><X className="h-6 w-6" /></button>
           <div className="min-w-0 flex-1">
             <h1 className="text-base font-medium">New offer</h1>
-            <p data-test="wa-picked" className="text-[13px] text-[var(--wa-sub)]">{p.picked.size ? `${p.picked.size} selected${p.full ? ". That is today's limit" : ""}` : "Select people"}</p>
+            <p data-test="wa-picked" className="text-[13px] text-[var(--wa-sub)]">{p.picked.size ? `${p.picked.size} selected${p.full ? ". That is today's limit" : p.pickedLeads && p.pickedLeads < p.picked.size ? `: ${p.picked.size - p.pickedLeads} clients, ${p.pickedLeads} leads` : ""}` : p.left ? `${p.left} of ${p.cap} left today for the team` : "Select people"}</p>
           </div>
-          {p.canPick > 0 && <button type="button" data-test="wa-all" disabled={p.busy} onClick={p.onAll} className="h-10 shrink-0 rounded-full px-3 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">{p.allPicked ? "Clear" : `Select all ${p.canPick}`}</button>}
+          {p.canPick > 0 && p.left !== 0 && <button type="button" data-test="wa-all" disabled={p.busy} onClick={p.onAll} className="h-10 shrink-0 rounded-full px-3 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">{p.allPicked ? "Clear" : p.left !== null && p.canPick > p.left ? `Select ${p.left}` : `Select all ${p.canPick}`}</button>}
         </header>
       ) : (
         <header className="flex h-16 shrink-0 items-center gap-1 pl-5 pr-4">
@@ -57,6 +68,16 @@ export default function WaChatList(p: Props) {
             <NewOfferIcon />
           </button>
         </header>
+      )}
+
+      {/* A phone shows the message on the next screen only, and who may be ticked depends on it: it is chosen here first. */}
+      {p.selecting && (
+        <label className="mx-4 mb-2 flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[var(--wa-field)] pl-4 pr-2 text-sm text-[var(--wa-sub)] focus-within:ring-2 focus-within:ring-[var(--wa-green)] lg:hidden">
+          Message
+          <select data-test="wa-message" value={p.template} disabled={p.busy} onChange={(e) => p.onTemplate(e.target.value)} className="h-full min-w-0 flex-1 truncate bg-[var(--wa-field)] text-base text-[var(--wa-text)] outline-none">
+            {p.templates.map((t) => <option key={t.name} value={t.name}>{waTemplateLabel(t.name)}</option>)}
+          </select>
+        </label>
       )}
 
       <div role="tablist" aria-label="Whose chats" className="flex shrink-0 px-4">
@@ -82,6 +103,18 @@ export default function WaChatList(p: Props) {
           ))}
         </div>
       </div>
+
+      {p.selecting && p.most > 0 && (
+        <div role="group" aria-label="How many people" className="flex shrink-0 flex-wrap gap-1.5 px-4 pb-2.5">
+          <input data-test="wa-count" inputMode="numeric" value={typed !== "" && Number(typed) === p.picked.size ? typed : ""} disabled={p.busy} placeholder="How many?" aria-label="How many people to select"
+            onChange={(e) => { const digits = e.target.value.replace(/\D/g, ""); const n = Math.min(Number(digits), p.most); setTyped(digits && String(n)); p.onCount(n); }}
+            className="h-10 w-[104px] rounded-full bg-[var(--wa-field)] px-4 text-base outline-none placeholder:text-sm placeholder:text-[var(--wa-sub)] focus:ring-2 focus:ring-[var(--wa-green)]" />
+          {counts.map((n) => (
+            <button key={n} type="button" data-test={`wa-count-${n}`} aria-pressed={p.picked.size === n} disabled={p.busy} onClick={() => { setTyped(""); p.onCount(n); }}
+              className={`h-10 min-w-11 rounded-full border px-3 text-sm font-medium ${p.picked.size === n ? "border-transparent bg-[var(--wa-chip)] text-[var(--wa-chip-text)]" : "border-[var(--wa-line)] text-[var(--wa-sub)] hover:bg-[var(--wa-hover)]"}`}>{n}</button>
+          ))}
+        </div>
+      )}
 
       <div data-test="wa-list" className="wa-scroll min-h-0 flex-1 overflow-y-auto px-2.5 pb-24 lg:pb-3" onScroll={(e) => { const t = e.currentTarget; if (t.scrollHeight - t.scrollTop - t.clientHeight < 600 && shown < p.chats.length) setShown((n) => n + PAGE); }}>
         {p.notice && (
@@ -109,7 +142,7 @@ export default function WaChatList(p: Props) {
             const last = c.last;
             return (
               <li key={c.phone}>
-                <button type="button" data-test="wa-client" {...(p.selecting ? { role: "checkbox", "aria-checked": on } : { "aria-current": p.open === c.phone })} disabled={p.selecting && (!!got || p.busy)}
+                <button type="button" data-test="wa-client" {...(p.selecting ? { role: "checkbox", "aria-checked": on } : { "aria-current": p.open === c.phone })} disabled={p.selecting && (!!got || p.busy || (p.full && !on))}
                   onClick={() => (p.selecting ? p.onToggle(c.phone) : p.onOpen(c.phone))}
                   className={`flex h-[72px] w-full items-center gap-3.5 rounded-xl px-2.5 text-left disabled:cursor-default ${got ? "opacity-60" : ""} ${!p.selecting && p.open === c.phone ? "bg-[var(--wa-on)]" : "enabled:hover:bg-[var(--wa-hover)]"}`}>
                   {p.selecting && <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border-2 ${on ? "border-[var(--wa-green)] bg-[var(--wa-green)] text-[var(--wa-on-green)]" : "border-[var(--wa-sub)]"}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>}

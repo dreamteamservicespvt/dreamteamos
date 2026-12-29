@@ -23,6 +23,8 @@ What is left, in order:
 4. A video inside the message: a new `dts_` template with a video header (MP4, H.264 + AAC, 16 MB) and the video link in Sales admin → WhatsApp Offers. The owner's own words for the messages.
 5. Try the page in the logins of Kusuma, Sai Durga and Pavani, and one real handwritten page (Leads → Add leads from a photo).
 
+Done 2026-12-29 (evening): New offer takes a number of people (box, 50/75/100/all left; open list first, then the other), the message is chosen above the list on a phone, who already got it is faded at the bottom with "Already sent today/yesterday/on date", and the team's one daily limit (`DAILY_CAP` 200, env `WHATSAPP_DAILY_CAP`) shows to everybody with the time it starts again (12:00 am India); open pages ask the count every minute (`today` action). Checked with sample data only, no real bulk send yet.
+
 Done 2026-12-28: Clients | Leads, the photo of the enquiry book, "No more offers", Select all within the day's limit (`sales.md` §9.28).
 
 Rules that stay: evari clients vallake (own clients only); no phone-call button; WhatsApp calling on the number stays off; screens in simple English; salespeople's numbers and keys never in the repository (Claude's own memory, whatsapp-offers-task).

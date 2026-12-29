@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  isOurTemplate, laterStatus, ownerOfReply, planWaSend, readWaWebhook, waChatLink, waMessageId, waPhone, waStopReason,
+  waRenewsIn, isOurTemplate, laterStatus, ownerOfReply, planWaSend, readWaWebhook, waChatLink, waMessageId, waPhone, waStopReason,
   WA_REPLY_WINDOW_MS, type WaReplyEvent, type WaSentRow,
   fillWaBody, isWaInterest, readWaTemplates, waWithNewer, waHideReplaced, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES, waMediaFor, WA_TEMPLATE_IMAGES,
 } from "@/utils/waOffers";
@@ -40,7 +40,7 @@ describe("who gets the message", () => {
   it("stops when the quality drops or the day is full", () => {
     expect(waStopReason({ quality: "GREEN", sentToday: 5, dailyCap: 200 })).toBeNull();
     expect(waStopReason({ quality: "YELLOW", sentToday: 0, dailyCap: 200 })).toMatch(/paused/);
-    expect(waStopReason({ quality: "GREEN", sentToday: 200, dailyCap: 200 })).toMatch(/200/);
+    expect(waStopReason({ quality: "GREEN", sentToday: 200, dailyCap: 200 })).toMatch(/limit reached.*200.*12:00 am/);
   });
 });
 
@@ -197,5 +197,13 @@ describe("the Chat on WhatsApp button inside the message", () => {
     expect(t.linkButton).toBeNull();
     const p = waTemplatePayload(t, "9", ["A"], null, "919876543210") as { template: { components: { type: string }[] } };
     expect(p.template.components.some((c) => c.type === "button")).toBe(false);
+  });
+});
+
+describe("when the day's count starts again", () => {
+  it("counts to midnight in India", () => {
+    expect(waRenewsIn(Date.parse("2026-12-29T18:20:00+05:30"))).toBe("5 h 40 min");
+    expect(waRenewsIn(Date.parse("2026-12-29T23:59:30+05:30"))).toBe("1 min");
+    expect(waRenewsIn(Date.parse("2026-12-30T00:00:00+05:30"))).toBe("24 h");
   });
 });

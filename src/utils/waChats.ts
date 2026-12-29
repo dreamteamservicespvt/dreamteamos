@@ -60,7 +60,15 @@ export const waHasGot = (chat: WaChat, template: string): boolean => {
 };
 
 /** Why this message cannot go to this person, or null. */
-export const waWhyNot = (chat: WaChat, template: string): string | null => (chat.stopped ? "No more offers" : !chat.test && waHasGot(chat, template) ? "Already sent" : null);
+export const waWhyNot = (chat: WaChat, template: string): string | null => (chat.stopped ? "No more offers" : !chat.test && waHasGot(chat, template) ? waSentWhen(chat, template, Date.now()) : null);
+
+/** "Already sent yesterday": with 300 clients and 100 a day she sees which hundred went when (owner, 2026-12-29). */
+export function waSentWhen(chat: WaChat, template: string, now: number): string {
+  const same = waSameMessage(template);
+  const at = Math.max(...chat.messages.filter((m) => m.out && same.includes(m.template ?? "") && m.status !== "failed").map((m) => m.atMs));
+  const ago = daysAgo(at, now);
+  return `Already sent ${ago <= 0 ? "today" : ago === 1 ? "yesterday" : `on ${fullDate(at)}`}`;
+}
 
 /** True while WhatsApp takes her own words to this client. */
 export const waCanType = (chat: WaChat, now: number): boolean => waMayType(Math.max(0, ...chat.messages.filter((m) => !m.out).map((m) => m.atMs)), now);

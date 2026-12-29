@@ -104,9 +104,21 @@ export function laterStatus(now: WaStatus, incoming: WaStatus): WaStatus {
 /** Why nothing may be sent now, or null. The number is shared, so sending stops at the first sign of blocks and reports. */
 export function waStopReason(o: { quality: string; sentToday: number; dailyCap: number }): string | null {
   if (o.quality !== "GREEN") return "Sending is paused: WhatsApp no longer rates the number as good.";
-  if (o.sentToday >= o.dailyCap) return `Today's limit of ${o.dailyCap} messages is reached. Continue tomorrow.`;
+  if (o.sentToday >= o.dailyCap) return waLimitText(o.dailyCap, Date.now());
   return null;
 }
+
+/** Hours and minutes until the team's count starts again: midnight in India, where `wa_days` changes its day. */
+export function waRenewsIn(now: number): string {
+  const DAY = 1440;
+  const left = DAY - (Math.floor(now / 60_000) + 330) % DAY;
+  const h = Math.floor(left / 60), m = left % 60;
+  return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(" ");
+}
+
+/** The limit is one for the whole team (owner, 2026-12-29): when A and B used it up, C reads the same words. */
+export const waLimitText = (cap: number, now: number): string =>
+  `Today's limit reached. The team sent all ${cap} messages for today. Sending starts again at 12:00 am, in ${waRenewsIn(now)}.`;
 
 export interface WaStatusEvent { kind: "status"; wamid: string; status: WaStatus; atMs: number; error: string | null }
 export interface WaReplyEvent { kind: "reply"; wamid: string; replyTo: string | null; from: string; text: string; atMs: number }

@@ -39,6 +39,8 @@ async function call<T>(action: string, body: object = {}): Promise<T> {
 }
 
 export const loadWaOverview = () => call<WaOverview>("overview");
+/** The whole team's messages of today, and how many may go. */
+export const loadWaToday = () => call<{ sentToday: number; dailyCap: number }>("today");
 export const markWaSeen = (phone: string) => call<{ ok: true }>("seen", { phone });
 export const markWaStop = (phone: string, on: boolean) => call<{ ok: true }>("stop", { phone, on });
 export const sendWaOffer = (template: string, clients: WaRecipient[]) => call<{ results: WaResult[] }>("send", { template, clients }).then((r) => r.results);
