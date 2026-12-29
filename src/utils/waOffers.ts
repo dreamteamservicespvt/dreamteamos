@@ -25,6 +25,7 @@ export const WA_TEMPLATE_IMAGES: Readonly<Record<string, string>> = {
   dts_new_year_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
   dts_new_year_offer_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
   dts_new_year_video_offer_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
+  dts_new_year_2027_video_offer: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
 };
 
 /**
@@ -35,6 +36,7 @@ export const WA_TEMPLATE_IMAGES: Readonly<Record<string, string>> = {
 export const WA_TEMPLATE_REPLACES: Readonly<Record<string, readonly string[]>> = {
   dts_new_year_offer_2027: ["dts_new_year_2027"],
   dts_new_year_video_offer_2027: ["dts_new_year_offer_2027", "dts_new_year_2027"], // owner, 2026-12-29 17:10: only the question, English + Telugu
+  dts_new_year_2027_video_offer: ["dts_new_year_video_offer_2027", "dts_new_year_offer_2027", "dts_new_year_2027"], // owner's final words, 17:50
 };
 
 /** The message and the older one it replaces. */

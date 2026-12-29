@@ -43,7 +43,7 @@ describe("the chat list", () => {
   it("counts the older New Year message as the new one, so nobody gets the offer twice", () => {
     const [a] = buildWaChats({ clients, sent: [sent(A, at(29), "read", "dts_new_year_2027")], replies: [], seen: {} });
     expect([waHasGot(a, "dts_new_year_offer_2027"), waWhyNot(a, "dts_new_year_offer_2027")]).toEqual([true, "Already sent"]);
-    expect(waHasGot(a, "dts_new_year_video_offer_2027")).toBe(true);
+    expect([waHasGot(a, "dts_new_year_video_offer_2027"), waHasGot(a, "dts_new_year_2027_video_offer")]).toEqual([true, true]);
   });
 });
 
