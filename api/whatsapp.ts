@@ -323,7 +323,7 @@ async function teamSettings(db: Db, me: Person) {
   const own = people.length ? await db.getAll(...people.map((p) => db.collection("wa_members").doc(p.id))) : [];
   return {
     live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: await sentToday(db), dailyCap: dailyCap(),
-    templates: acc.templates.map((t) => ({ name: t.name, status: t.status })),
+    templates: acc.templates, // whole, so the sales admin sees each message as the client will
     members: people.map((p, i) => {
       const { names, ...k } = kitOf(own[i].data(), p, acc.templates);
       return { uid: p.id, name: String(p.name ?? ""), ...k, templates: names };

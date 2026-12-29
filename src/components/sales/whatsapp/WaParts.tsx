@@ -1,7 +1,7 @@
 /** Small pieces of the WhatsApp page: the client's picture, the ticks, a message as WhatsApp draws it. */
-import { AlertCircle, Check, CheckCheck, Clock3, ImageIcon, Play, Reply } from "lucide-react";
+import { AlertCircle, Check, CheckCheck, Clock3, ExternalLink, ImageIcon, Play, Reply } from "lucide-react";
 import { waBold } from "@/utils/waChats";
-import type { WaStatus, WaTemplate } from "@/utils/waOffers";
+import { waMediaFor, type WaStatus, type WaTemplate } from "@/utils/waOffers";
 
 export const WA_ICON_BUTTON = "flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--wa-on)]";
 
@@ -28,6 +28,8 @@ export function WaBubble({ out, text, time, status, error, template, mediaUrl, t
   const media = template?.header === "VIDEO" || template?.header === "IMAGE";
   const Icon = template?.header === "IMAGE" ? ImageIcon : Play;
   const back = out ? "bg-[var(--wa-out)]" : "bg-[var(--wa-in)]";
+  // The picture or video the client gets: the message's own picture first, else the member's link (as the send does).
+  const link = media && template ? waMediaFor(template.name, mediaUrl ?? "") : null;
   return (
     <div data-test={test} className={`flex ${out ? "justify-end" : "justify-start"}`}>
       <div className={`relative max-w-[85%] sm:max-w-[340px] ${media ? "w-[340px]" : ""}`}>
@@ -35,8 +37,10 @@ export function WaBubble({ out, text, time, status, error, template, mediaUrl, t
         <div className={`overflow-hidden rounded-lg shadow-[0_1px_.5px_rgba(11,20,26,.13)] ${back} ${out ? "rounded-tr-none" : "rounded-tl-none"}`}>
           {media && (
             <div className="p-[3px] pb-0">
-              {template?.header === "VIDEO" && mediaUrl
-                ? <video src={mediaUrl} controls playsInline preload="metadata" className="aspect-video w-full rounded-md bg-black" />
+              {template?.header === "IMAGE" && link
+                ? <img data-test="wa-picture" src={link} alt="" loading="lazy" className="block w-full rounded-md bg-black/10" />
+                : template?.header === "VIDEO" && link
+                ? <video src={link} controls playsInline preload="metadata" className="aspect-video w-full rounded-md bg-black" />
                 : <div className="flex aspect-video w-full items-center justify-center rounded-md bg-black/20"><span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/50 text-white"><Icon className="h-6 w-6" /></span></div>}
             </div>
           )}
@@ -46,7 +50,10 @@ export function WaBubble({ out, text, time, status, error, template, mediaUrl, t
             {template?.footer && <p className="mt-1 text-[13px] text-[var(--wa-meta)]">{template.footer}</p>}
             {(time || status) && <p className="-mb-0.5 mt-0.5 flex items-center justify-end gap-1 text-[11px] leading-[15px] text-[var(--wa-meta)]">{time}{status && <WaTicks status={status} className="h-[15px] w-[15px]" />}</p>}
           </div>
-          {out && template?.buttons.map((b) => <p key={b} className="flex items-center justify-center gap-1.5 border-t border-[var(--wa-line)] py-2.5 text-[14.2px] text-[var(--wa-link)]"><Reply className="h-4 w-4" />{b}</p>)}
+          {out && template?.buttons.map((b, i) => {
+            const Mark = i === template.linkButton ? ExternalLink : Reply;
+            return <p key={b} className="flex items-center justify-center gap-1.5 border-t border-[var(--wa-line)] py-2.5 text-[14.2px] text-[var(--wa-link)]"><Mark className="h-4 w-4" />{b}</p>;
+          })}
         </div>
         {status === "failed" && error && <p className="mt-1 break-words text-right text-xs text-[var(--wa-bad)]">{error}</p>}
       </div>

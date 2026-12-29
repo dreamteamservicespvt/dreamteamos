@@ -19,7 +19,7 @@ export interface WaResult { phone: string; status: WaStatus | "skipped"; error: 
 export interface WaMember { uid: string; name: string; whatsapp: string; mediaUrl: string; templates: string[] }
 export interface WaTeam {
   live: boolean; connected: boolean; quality: string; sentToday: number; dailyCap: number;
-  templates: { name: string; status: string }[]; members: WaMember[];
+  templates: WaTemplate[]; members: WaMember[];
 }
 
 async function call<T>(action: string, body: object = {}): Promise<T> {

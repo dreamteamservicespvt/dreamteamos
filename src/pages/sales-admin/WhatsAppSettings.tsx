@@ -1,9 +1,11 @@
 /** The sales admin gives each member a WhatsApp number, messages and a video (owner, 2026-12-26). */
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Lock } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { formatPhoneDisplay } from "@/utils/phone";
-import { waTemplateLabel } from "@/utils/waOffers";
+import { fillWaBody, waTemplateLabel, waValues } from "@/utils/waOffers";
+import { WaBubble } from "@/components/sales/whatsapp/WaParts";
+import "@/components/sales/whatsapp/wa.css";
 import { loadWaTeam, saveWaMember, type WaMember, type WaTeam } from "@/services/whatsappOffers";
 
 const field = "mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-base font-normal text-foreground";
@@ -12,6 +14,7 @@ function MemberCard({ member, templates, onSaved }: { member: WaMember; template
   const { toast } = useToast();
   const [draft, setDraft] = useState(member);
   const [busy, setBusy] = useState(false);
+  const [seeing, setSeeing] = useState<string | null>(null);
   useEffect(() => setDraft(member), [member]);
   const changed = JSON.stringify(draft) !== JSON.stringify(member);
   const save = async () => {
@@ -40,12 +43,25 @@ function MemberCard({ member, templates, onSaved }: { member: WaMember; template
         <legend className="text-sm font-medium text-foreground">Messages</legend>
         {templates.length === 0 && <p className="mt-1 text-sm text-muted-foreground">No approved message yet. Samples are shown until then.</p>}
         {templates.map((t) => (
-          <label key={t.name} className="flex min-h-11 items-center gap-2.5 text-sm text-foreground">
-            <input type="checkbox" className="h-5 w-5 shrink-0" checked={draft.templates.includes(t.name)}
-              onChange={(e) => setDraft({ ...draft, templates: e.target.checked ? [...draft.templates, t.name] : draft.templates.filter((n) => n !== t.name) })} />
-            <span className="min-w-0 flex-1 break-words">{waTemplateLabel(t.name)}</span>
-            {t.status !== "APPROVED" && <span className="text-xs text-muted-foreground">{t.status === "REJECTED" ? "Refused by WhatsApp" : "Waiting for WhatsApp"}</span>}
-          </label>
+          <div key={t.name}>
+            <div className="flex min-h-11 items-center gap-2.5 text-sm text-foreground">
+              <label className="flex min-w-0 flex-1 items-center gap-2.5">
+                <input type="checkbox" className="h-5 w-5 shrink-0" checked={draft.templates.includes(t.name)}
+                  onChange={(e) => setDraft({ ...draft, templates: e.target.checked ? [...draft.templates, t.name] : draft.templates.filter((n) => n !== t.name) })} />
+                <span className="min-w-0 flex-1 break-words">{waTemplateLabel(t.name)}</span>
+              </label>
+              {t.status !== "APPROVED" && <span className="text-xs text-muted-foreground">{t.status === "REJECTED" ? "Refused by WhatsApp" : "Waiting for WhatsApp"}</span>}
+              <button type="button" data-test="wa-see" aria-expanded={seeing === t.name} onClick={() => setSeeing(seeing === t.name ? null : t.name)}
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-primary hover:bg-muted">
+                {seeing === t.name ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}{seeing === t.name ? "Hide" : "Preview"}
+              </button>
+            </div>
+            {seeing === t.name && (
+              <div data-test="wa-admin-preview" className="wa wa-wall mb-2 rounded-xl px-4 py-3">
+                <WaBubble out text={fillWaBody(t.body, waValues("Client name", member.name, draft.whatsapp))} template={t} mediaUrl={draft.mediaUrl} />
+              </div>
+            )}
+          </div>
         ))}
       </fieldset>
       <button type="button" data-test="wa-save" disabled={!changed || busy} onClick={save} className="h-11 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-40">{busy ? "Saving…" : "Save"}</button>
