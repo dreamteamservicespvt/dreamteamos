@@ -24,6 +24,7 @@ export const isOurTemplate = (name: string): boolean => name.startsWith(WA_TEMPL
 export const WA_TEMPLATE_IMAGES: Readonly<Record<string, string>> = {
   dts_new_year_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
   dts_new_year_offer_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
+  dts_new_year_video_offer_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
 };
 
 /**
@@ -31,7 +32,10 @@ export const WA_TEMPLATE_IMAGES: Readonly<Record<string, string>> = {
  * approved message change only once a day). New name -> the older one. Once the new one is approved the older one leaves the
  * picker, and a client who got either one has the message, so nobody gets the offer twice.
  */
-export const WA_TEMPLATE_REPLACES: Readonly<Record<string, readonly string[]>> = { dts_new_year_offer_2027: ["dts_new_year_2027"] };
+export const WA_TEMPLATE_REPLACES: Readonly<Record<string, readonly string[]>> = {
+  dts_new_year_offer_2027: ["dts_new_year_2027"],
+  dts_new_year_video_offer_2027: ["dts_new_year_offer_2027", "dts_new_year_2027"], // owner, 2026-12-29 17:10: only the question, English + Telugu
+};
 
 /** The message and the older one it replaces. */
 export const waSameMessage = (template: string): string[] => [template, ...(WA_TEMPLATE_REPLACES[template] ?? [])];

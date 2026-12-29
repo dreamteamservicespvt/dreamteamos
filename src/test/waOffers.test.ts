@@ -158,8 +158,13 @@ describe("a message with the team's own picture", () => {
 
 describe("a message that replaces an older one", () => {
   it("joins her list when the older one is on it, and the older one leaves the picker", () => {
-    expect(waWithNewer(["dts_new_year_2027", "dts_x"])).toEqual(["dts_new_year_2027", "dts_new_year_offer_2027", "dts_x"]);
+    expect(waWithNewer(["dts_new_year_2027", "dts_x"])).toEqual(["dts_new_year_2027", "dts_new_year_offer_2027", "dts_new_year_video_offer_2027", "dts_x"]);
     expect(waHideReplaced([{ name: "dts_new_year_2027" }, { name: "dts_new_year_offer_2027" }, { name: "dts_x" }]).map((t) => t.name)).toEqual(["dts_new_year_offer_2027", "dts_x"]);
+  });
+  it("the newest New Year message hides both older ones", () => {
+    const all = [{ name: "dts_new_year_2027" }, { name: "dts_new_year_offer_2027" }, { name: "dts_new_year_video_offer_2027" }];
+    expect(waHideReplaced(all).map((t) => t.name)).toEqual(["dts_new_year_video_offer_2027"]);
+    expect(waWithNewer(["dts_new_year_2027"])).toEqual(["dts_new_year_2027", "dts_new_year_offer_2027", "dts_new_year_video_offer_2027"]);
   });
   it("keeps the older one while the new one is not approved yet", () => {
     expect(waHideReplaced([{ name: "dts_new_year_2027" }]).map((t) => t.name)).toEqual(["dts_new_year_2027"]);
