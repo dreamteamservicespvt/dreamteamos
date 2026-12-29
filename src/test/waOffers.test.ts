@@ -98,7 +98,7 @@ describe("templates", () => {
     { name: "school_fee", status: "APPROVED", language: "en", components: [] },
   ];
   it("reads ours from Meta's list and leaves the other products' out", () => {
-    expect(readWaTemplates(meta)).toEqual([{ name: "dts_fest", status: "APPROVED", language: "te", header: "VIDEO", headerText: "", body: "Hi {{1}}, {{2}} here", footer: "DTS", buttons: ["I'm interested"], sample: false }]);
+    expect(readWaTemplates(meta)).toEqual([{ name: "dts_fest", status: "APPROVED", language: "te", header: "VIDEO", headerText: "", body: "Hi {{1}}, {{2}} here", footer: "DTS", buttons: ["I'm interested"], linkButton: null, sample: false }]);
     expect(readWaTemplates(undefined)).toEqual([]);
   });
   it("sends exactly the values the body asks for, and the video", () => {
@@ -110,12 +110,12 @@ describe("templates", () => {
     expect(waTemplatePayload({ ...t, header: null, body: "Hello" }, "9", ["Shop"], null).template.components).toEqual([]);
   });
   it("never sends an empty value or a line break", () => {
-    expect(waValues("  Sri\n Sai  Textiles ", "", "9876543210")).toEqual(["Sri Sai Textiles", "our team", "+91 98765 43210"]);
+    expect(waValues("  Sri\n Sai  Textiles ", "", "9876543210")).toEqual(["Sri Sai Textiles", "Dream Team Services", "+91 98765 43210"]);
     expect(waValues("Shop", "Pavani", "12")[2]).toBe("her number");
     expect(waValues("", "Pavani", "")[0]).toBe("Sir/Madam");
   });
   it("never says a link, an address or a phone number in place of a name", () => {
-    for (const bad of ["win at bit.ly/x", "https://x.example", "www.x", "call 98765 43210", "9876543210", "a@b", "98.76.54.32.10", "(987) 654_3210", "\u{FF19}\u{FF18}\u{FF17}\u{FF16}\u{FF15}\u{FF14}", "bit\u{FF0E}ly/x", "bit.\u{200B}ly"]) expect(waValues(bad, bad, "")).toEqual(["Sir/Madam", "our team", "her number"]);
+    for (const bad of ["win at bit.ly/x", "https://x.example", "www.x", "call 98765 43210", "9876543210", "a@b", "98.76.54.32.10", "(987) 654_3210", "\u{FF19}\u{FF18}\u{FF17}\u{FF16}\u{FF15}\u{FF14}", "bit\u{FF0E}ly/x", "bit.\u{200B}ly"]) expect(waValues(bad, bad, "")).toEqual(["Sir/Madam", "Dream Team Services", "her number"]);
     for (const good of ["K.V.R. Silks", "Hotel 24 7", "7 Hills Studio", "M/S Lakshmi Traders", "Dr. Rao Clinic", "Sri Sai Jewellers 916", "శ్రీ సాయి"]) expect(waValues(good, "", "")[0]).toBe(good);
     // Any other ending: the space after the dot leaves nothing to tap.
     for (const [raw, said] of [["Dr.Rao Clinic", "Dr. Rao Clinic"], ["K.V.R.Silks", "K.V.R. Silks"], ["win.xyz/a", "win. xyz/a"], ["x.top", "x. top"], ["win.x\u{200D}yz", "win. x\u{200D}yz"]]) expect(waValues(raw, "", "")[0]).toBe(said);
@@ -150,8 +150,36 @@ describe("a message with the team's own picture", () => {
     expect(waMediaFor("dts_promotional_video", "")).toBeNull();
   });
   it("sends the picture as an image header", () => {
-    const t = { name: "dts_new_year_2027", language: "en", status: "APPROVED", body: "Hi {{1}}, from {{2}} {{3}}", header: "IMAGE" as const, headerText: "", footer: "", buttons: [], sample: false };
+    const t = { name: "dts_new_year_2027", language: "en", status: "APPROVED", body: "Hi {{1}}, from {{2}} {{3}}", header: "IMAGE" as const, headerText: "", footer: "", buttons: [], linkButton: null, sample: false };
     const p = waTemplatePayload(t as never, "919121055512", ["A", "B", "C"], waMediaFor(t.name, "")) as { template: { components: { type: string; parameters: unknown[] }[] } };
     expect(p.template.components[0]).toEqual({ type: "header", parameters: [{ type: "image", image: { link: WA_TEMPLATE_IMAGES.dts_new_year_2027 } }] });
+  });
+});
+
+describe("no salesperson's name reaches a client (owner, 2026-12-29)", () => {
+  it("the message and the chat answer name the company", () => {
+    expect(waValues("Shop", "Govardhan", "9876543210")[1]).toBe("Dream Team Services");
+    const invite = waChatInvite("9", "Kusuma", "https://wa.me/919000000009").interactive;
+    expect(JSON.stringify(invite)).not.toContain("Kusuma");
+    expect(invite.action.parameters.display_text).toBe("Chat with us");
+  });
+});
+
+describe("the Chat on WhatsApp button inside the message", () => {
+  const meta = { data: [{ name: "dts_new_year_2027", status: "APPROVED", language: "en", components: [
+    { type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Hi {{1}}, happy new year" },
+    { type: "BUTTONS", buttons: [{ type: "URL", text: "Chat on WhatsApp", url: "https://wa.me/{{1}}" }] }] }] }.data;
+  it("is found, and filled with the sender's own number", () => {
+    const [t] = readWaTemplates(meta);
+    expect(t.linkButton).toBe(0);
+    const p = waTemplatePayload(t, "919121055512", ["A", "B", "C"], "https://x.test/a.jpg", "919876543210") as { template: { components: object[] } };
+    expect(p.template.components).toContainEqual({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: "919876543210" }] });
+    expect(p.template.components).toContainEqual({ type: "body", parameters: [{ type: "text", text: "A" }] });
+  });
+  it("a fixed link or a reply button needs no value", () => {
+    const [t] = readWaTemplates([{ ...meta[0], components: [{ type: "BODY", text: "Hi {{1}}" }, { type: "BUTTONS", buttons: [{ type: "URL", text: "Site", url: "https://x.test" }, { type: "QUICK_REPLY", text: "I'm interested" }] }] }]);
+    expect(t.linkButton).toBeNull();
+    const p = waTemplatePayload(t, "9", ["A"], null, "919876543210") as { template: { components: { type: string }[] } };
+    expect(p.template.components.some((c) => c.type === "button")).toBe(false);
   });
 });

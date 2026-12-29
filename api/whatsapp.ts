@@ -259,7 +259,7 @@ async function send(db: Db, me: Person, body: any) {
     });
     if (refused) return results.push({ phone: r.phone, status: "skipped", error: refused });
     try {
-      const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, values, media));
+      const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, values, media, waPhone(own.whatsapp)));
       await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });
       results.push({ phone: r.phone, status: "sent", error: null });
     } catch (e) {

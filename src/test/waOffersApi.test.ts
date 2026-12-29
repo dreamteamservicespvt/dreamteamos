@@ -163,7 +163,7 @@ describe("sending", () => {
       { phone: A, status: "sent", error: null }, { phone: B, status: "skipped", error: "Not your client" }]));
     expect(posts()).toHaveLength(1);
     expect(posts()[0].url).toContain("/111/messages");
-    expect(posts()[0].body).toMatchObject({ to: A, template: { name: "dts_fest_k", components: [{ type: "body", parameters: [{ text: "Shop" }, { text: "Kusuma" }, { text: "+91 91111 11111" }] }] } });
+    expect(posts()[0].body).toMatchObject({ to: A, template: { name: "dts_fest_k", components: [{ type: "body", parameters: [{ text: "Shop" }, { text: "Dream Team Services" }, { text: "+91 91111 11111" }] }] } });
     expect((await send("k", [A])).json.results[0]).toMatchObject({ status: "skipped", error: "Already sent" });
     expect(posts()).toHaveLength(1);
   });
@@ -205,7 +205,7 @@ describe("sending", () => {
 describe("the chat", () => {
   it("shows her what the client was sent, word for word, and nobody else's", async () => {
     await send("k", [A]);
-    expect((await hit({ as: "k", body: { action: "overview" } })).json.sent).toMatchObject([{ phone: A, template: "dts_fest_k", text: "Hi Shop, from Kusuma +91 91111 11111", status: "sent" }]);
+    expect((await hit({ as: "k", body: { action: "overview" } })).json.sent).toMatchObject([{ phone: A, template: "dts_fest_k", text: "Hi Shop, from Dream Team Services +91 91111 11111", status: "sent" }]);
     expect((await hit({ as: "s", body: { action: "overview" } })).json.sent).toEqual([]);
   });
 });

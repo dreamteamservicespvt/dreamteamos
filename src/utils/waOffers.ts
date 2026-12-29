@@ -148,6 +148,8 @@ export interface WaTemplate {
   headerText: string;
   footer: string;
   buttons: string[];
+  /** The button that opens the sender's own WhatsApp (`https://wa.me/{{1}}`), filled with her number when it goes out; null when there is none. */
+  linkButton: number | null;
   /** Our own placeholder, to try the page before the real words are approved. It can never be sent. */
   sample: boolean;
 }
@@ -157,12 +159,12 @@ export interface WaTemplate {
  * cannot go; from the salesperson's own WhatsApp they can. So each reads right from both, and says nothing that is not on offer.
  */
 const SAMPLE_BODIES: [string, string][] = [
-  ["dts_new_year_video", "Hi {{1}}, New Year is near! Wish your customers with a New Year video made for your business, with your name and logo.\n\nReply here to order yours.\n\n{{2}}, Dream Team Services"],
-  ["dts_sankranti_video", "Hi {{1}}, Sankranti is coming! Wish your customers with a Sankranti video made for your business, with your name and logo.\n\nReply here to order yours.\n\n{{2}}, Dream Team Services"],
-  ["dts_promotional_video", "Hi {{1}}, it is a good time for a new promotional video. We make AI video ads for your shop, your products and your offers.\n\nReply here and I will send you samples.\n\n{{2}}, Dream Team Services"],
+  ["dts_new_year_video", "Hi {{1}}, New Year is near! Wish your customers with a New Year video made for your business, with your name and logo.\n\nReply here to order yours."],
+  ["dts_sankranti_video", "Hi {{1}}, Sankranti is coming! Wish your customers with a Sankranti video made for your business, with your name and logo.\n\nReply here to order yours."],
+  ["dts_promotional_video", "Hi {{1}}, it is a good time for a new promotional video. We make AI video ads for your shop, your products and your offers.\n\nReply here and we will send you samples."],
 ];
 export const WA_SAMPLES: WaTemplate[] = SAMPLE_BODIES.map(([name, body]) => ({
-  name, language: "en", status: "SAMPLE", body, header: "VIDEO", headerText: "", footer: "Dream Team Services", buttons: ["I'm interested"], sample: true,
+  name, language: "en", status: "SAMPLE", body, header: "VIDEO", headerText: "", footer: "Dream Team Services", buttons: ["I'm interested"], linkButton: null, sample: true,
 }));
 
 /** Our templates out of Meta's list; those of the other products are left out. */
@@ -171,11 +173,13 @@ export function readWaTemplates(data: unknown): WaTemplate[] {
     const parts = arr(t.components);
     const part = (type: string): Json => parts.find((p) => p.type === type) || {};
     const format = String(part("HEADER").format ?? "");
+    const buttons = arr(part("BUTTONS").buttons);
+    const link = buttons.findIndex((b) => String(b.type ?? "") === "URL" && /\{\{\s*1\s*\}\}/.test(String(b.url ?? "")));
     return {
       name: String(t.name), language: String(t.language ?? "en"), status: String(t.status ?? ""), body: String(part("BODY").text ?? ""),
       header: format === "VIDEO" || format === "IMAGE" || format === "TEXT" ? format : null,
       headerText: format === "TEXT" ? String(part("HEADER").text ?? "") : "", footer: String(part("FOOTER").text ?? ""),
-      buttons: arr(part("BUTTONS").buttons).map((b) => String(b.text ?? "")), sample: false,
+      buttons: buttons.map((b) => String(b.text ?? "")), linkButton: link < 0 ? null : link, sample: false,
     };
   });
 }
@@ -194,16 +198,19 @@ const value = (s: string, or: string): string => {
   return !name || /https?:|www\.|\/\/|@|\w\. ?(?:com|net|org|io|ly|me)\b/i.test(name) || /\p{Nd}(?:[^\p{L}\p{Nd}]*\p{Nd}){5}/u.test(name) ? or : name;
 };
 
-/** {{1}} is the client, {{2}} the salesperson, {{3}} her own WhatsApp number: the client writes to her, not to the company's number. */
-export function waValues(clientName: string, salesName: string, whatsapp: string): string[] {
+/** What clients are told the sender is: the company, never a salesperson's own name (owner, 2026-12-29). */
+export const WA_SENDER = "Dream Team Services";
+
+/** {{1}} is the client, {{2}} who writes (the company, not her name), {{3}} her own WhatsApp number: the client writes to her, not to the company's number. */
+export function waValues(clientName: string, _salesName: string, whatsapp: string): string[] {
   const own = waPhone(whatsapp);
-  return [value(clientName, "Sir/Madam"), value(salesName, "our team"), own ? formatPhoneDisplay(own) : "her number"];
+  return [value(clientName, "Sir/Madam"), WA_SENDER, own ? formatPhoneDisplay(own) : "her number"];
 }
 
 export const fillWaBody = (body: string, values: string[]): string => body.replace(/\{\{\s*(\d+)\s*\}\}/g, (all, n) => values[Number(n) - 1] ?? all);
 
 /** What Meta is sent for one client. The body gets exactly as many values as it asks for: one more and Meta refuses it. */
-export function waTemplatePayload(t: WaTemplate, to: string, values: string[], mediaUrl: string | null) {
+export function waTemplatePayload(t: WaTemplate, to: string, values: string[], mediaUrl: string | null, chatPhone: string | null = null) {
   const asked = Math.max(0, ...[...t.body.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])));
   const components: object[] = [];
   if ((t.header === "VIDEO" || t.header === "IMAGE") && mediaUrl) {
@@ -211,17 +218,17 @@ export function waTemplatePayload(t: WaTemplate, to: string, values: string[], m
     components.push({ type: "header", parameters: [{ type, [type]: { link: mediaUrl } }] });
   }
   if (asked) components.push({ type: "body", parameters: values.slice(0, asked).map((text) => ({ type: "text", text })) });
+  if (t.linkButton !== null && chatPhone) components.push({ type: "button", sub_type: "url", index: String(t.linkButton), parameters: [{ type: "text", text: chatPhone }] });
   return { messaging_product: "whatsapp", to, type: "template", template: { name: t.name, language: { code: t.language }, components } };
 }
 
-/** The answer to "I'm interested": a button that opens the salesperson's own WhatsApp, to write or to call. */
-export function waChatInvite(to: string, salesName: string, link: string) {
-  const name = value(salesName, "our team");
+/** The answer to "I'm interested": a button that opens the salesperson's own WhatsApp, to write or to call. It names the company, not her. */
+export function waChatInvite(to: string, _salesName: string, link: string) {
   return {
     messaging_product: "whatsapp", to, type: "interactive",
     interactive: {
-      type: "cta_url", body: { text: `Thank you! ${name} from Dream Team Services will help you. Tap below to message or call on WhatsApp.` },
-      action: { name: "cta_url", parameters: { display_text: `Chat with ${name}`.slice(0, 20), url: link } },
+      type: "cta_url", body: { text: `Thank you! ${WA_SENDER} will help you. Tap below to message or call us on WhatsApp.` },
+      action: { name: "cta_url", parameters: { display_text: "Chat with us", url: link } },
     },
   };
 }
