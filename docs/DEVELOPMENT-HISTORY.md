@@ -4,6 +4,12 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-29 (evening) — Nidhi: 60 more films (243 in all)
+
+- Filmed in Flow, one account and one clip at a time (24 clips); `films.ts` lists them. No code changed. Five that ended a little off the rest pose were laid back on it.
+- Left out after looking (wrong hands or things): `drive-wheel`, `train-pull`, `page-turn`, `bell-ring`, `bunny-ears`, `bangles-show`, `dice`, `violin`, `coffee-hold`.
+- Tested: each film looked at in pictures, the Nidhi tests, and the whole suite, typecheck and build on GitHub.
+
 ## 2026-12-29 — "Hey Nidhi" with the app closed: the missing step stands on her bar (Android app 2.3)
 
 **Owner:** with the app closed, "Hey Nidhi" does not come. **Cause (likely; the phone itself was not seen):** the three steps it needs (newest Android app, her name taught, the switch on) stood only in the ⋯ menu, and nothing said which one was missing. Also found: after a swipe from the recent apps she could
