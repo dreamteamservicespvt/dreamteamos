@@ -121,7 +121,8 @@ function templatesFor(all: WaTemplate[], names: string[]): WaTemplate[] {
 
 /** What she sent with the messages she has now (at most 20, an `in` takes 30): a message taken away from her leaves the page, not the records. */
 async function sentBy(db: Db, uid: string, given: string[]) {
-  const names = ["", ...given.slice(0, 29)]; // "" = her own typed words
+  // With the older messages of each (owner, 2026-12-29: old ones deleted in Meta): what a client already got still shows and still counts.
+  const names = ["", ...[...new Set(given.flatMap(waSameMessage))].slice(0, 29)]; // "" = her own typed words
   return list(await db.collection("wa_messages").where("ownerTemplate", "in", names.map((n) => `${uid}__${n}`)).get()).map(messageOut);
 }
 
