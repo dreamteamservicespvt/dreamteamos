@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waPlain } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waPlain, waWhyNot } from "@/utils/waChats";
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const sent = (phone: string, atMs: number, status: any = "read", template = "dts_a") => ({ phone, name: "Sale name", template, text: "Hi", status, error: null, atMs });
@@ -53,5 +53,14 @@ describe("words of the page", () => {
     expect(waBold("Get *50% off* now")).toEqual([{ text: "Get ", bold: false }, { text: "50% off", bold: true }, { text: " now", bold: false }]);
     expect(waPlain("Get *50% off*\n\nnow")).toBe("Get 50% off now");
     expect(waBold("2 * 3 * 4")).toEqual([{ text: "2 * 3 * 4", bold: false }]);
+  });
+});
+
+describe("the owner's test phone", () => {
+  const sent = [{ phone: "919121055512", name: "T", template: "dts_x", text: "Hi", status: "sent", error: null, atMs: 1 }, { phone: "919000000001", name: "C", template: "dts_x", text: "Hi", status: "sent", error: null, atMs: 1 }];
+  const chats = buildWaChats({ tests: ["919121055512"], clients: [{ phone: "919121055512", name: "T" }, { phone: "919000000001", name: "C" }], sent: sent as never, replies: [], seen: {} });
+  it("may get the same message again; a client may not", () => {
+    expect(waWhyNot(chats.find((c) => c.phone === "919121055512")!, "dts_x")).toBeNull();
+    expect(waWhyNot(chats.find((c) => c.phone === "919000000001")!, "dts_x")).toBe("Already sent");
   });
 });

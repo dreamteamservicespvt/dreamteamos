@@ -14,13 +14,15 @@ export interface WaChat { phone: string; name: string; messages: WaBubbleData[];
   lead: boolean;
   /** Asked for no more offers. */
   stopped: boolean;
+  /** The owner's own test phone: the same message may go to it again, to check a changed message (owner, 2026-12-29). */
+  test: boolean;
 }
 export type WaFilter = "all" | "unread" | "replied";
 
-export function buildWaChats(o: { clients: { phone: string; name: string }[]; leads?: { phone: string; name: string }[]; stopped?: string[]; sent: WaSent[]; replies: WaReply[]; seen: Record<string, number> }): WaChat[] {
+export function buildWaChats(o: { tests?: string[]; clients: { phone: string; name: string }[]; leads?: { phone: string; name: string }[]; stopped?: string[]; sent: WaSent[]; replies: WaReply[]; seen: Record<string, number> }): WaChat[] {
   const chats = new Map<string, WaChat>();
   const chat = (phone: string, name: string): WaChat => {
-    const c = chats.get(phone) ?? { phone, name, messages: [], last: null, unread: 0, replied: false, lead: false, stopped: false };
+    const c = chats.get(phone) ?? { phone, name, messages: [], last: null, unread: 0, replied: false, lead: false, stopped: false, test: !!o.tests?.includes(phone) };
     chats.set(phone, c);
     return c;
   };
@@ -54,7 +56,7 @@ export function filterWaChats(chats: WaChat[], filter: WaFilter, search: string)
 export const waHasGot = (chat: WaChat, template: string): boolean => chat.messages.some((m) => m.out && m.template === template && m.status !== "failed");
 
 /** Why this message cannot go to this person, or null. */
-export const waWhyNot = (chat: WaChat, template: string): string | null => (chat.stopped ? "No more offers" : waHasGot(chat, template) ? "Already sent" : null);
+export const waWhyNot = (chat: WaChat, template: string): string | null => (chat.stopped ? "No more offers" : !chat.test && waHasGot(chat, template) ? "Already sent" : null);
 
 /** True while WhatsApp takes her own words to this client. */
 export const waCanType = (chat: WaChat, now: number): boolean => waMayType(Math.max(0, ...chat.messages.filter((m) => !m.out).map((m) => m.atMs)), now);

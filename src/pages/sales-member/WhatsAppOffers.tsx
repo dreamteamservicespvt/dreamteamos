@@ -86,7 +86,7 @@ export default function WhatsAppOffers() {
   }, [orders, info?.tests]);
   const people = useMemo(() => waLeadPeople(leads, new Set(clients.map((c) => c.phone))), [leads, clients]);
   const own = useMemo(() => new Set([...clients, ...people].map((c) => c.phone)), [clients, people]);
-  const chats = useMemo(() => buildWaChats({ clients, leads: people, stopped: info?.stopped, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, people, info]);
+  const chats = useMemo(() => buildWaChats({ tests: (info?.tests ?? []).map((t) => t.phone), clients, leads: people, stopped: info?.stopped, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, people, info]);
   const inSection = useMemo(() => chats.filter((c) => c.lead === (section === "leads")), [chats, section]);
   const visible = useMemo(() => {
     const list = filterWaChats(inSection, filter, search);

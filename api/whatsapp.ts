@@ -238,6 +238,7 @@ async function send(db: Db, me: Person, body: any) {
     ...hers.slice(queue.length).map((s) => ({ phone: s.phone, status: "skipped" as const, error: "Daily limit reached" })),
   ];
 
+  const tests = new Set(testPhones(me));
   const one = async (r: WaRecipient) => {
     const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
     const values = waValues(r.name, me.name, own.whatsapp);
@@ -248,7 +249,8 @@ async function send(db: Db, me: Person, body: any) {
     const refused = await db.runTransaction(async (tx) => {
       const [before, count, asked] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0), (await tx.get(stopRef(db, r.phone))).data()];
       if (asked?.on) return "Asked for no more offers";
-      if (before.exists && before.data()?.status !== "failed") return "Already sent";
+      // The owner's own test phone may get the same message again, to see a changed message as a client will (owner, 2026-12-29).
+      if (before.exists && before.data()?.status !== "failed" && !tests.has(r.phone)) return "Already sent";
       if (count >= dailyCap()) return "Daily limit reached";
       tx.set(day, { count: count + 1 });
       tx.set(ref, {
