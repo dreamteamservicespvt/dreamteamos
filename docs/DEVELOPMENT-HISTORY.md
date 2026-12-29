@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-29 — Nidhi: 23 more films (183 in all)
+
+- Filmed in Flow in one account, one clip at a time: looking around, ta-da, tea, rain, yawn, phone call, hurry and others; `films.ts` lists them. No code changed. Left out after looking: `write-palm` (a pen came from nowhere).
+- Tested: each film looked at in pictures, the Nidhi tests, and the whole suite, typecheck and build on GitHub.
+
 ## 2026-12-29 — When each person joined, and complete statistics on a profile
 
 **Owner (voice):** on the member cards the main admin, tech admin, sales admin and team leaders must clearly see when each person joined; clicking a profile must show complete statistics.
