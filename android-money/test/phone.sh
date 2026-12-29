@@ -18,6 +18,7 @@ adb root || true; sleep 3; adb wait-for-device
 # The made phone's Chrome shall not begin with its questions for a first time.
 adb shell "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"
 adb shell am set-debug-app --persistent com.android.chrome
+adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS || true # else its own card lies over the page
 # A slow made phone says "Pixel Launcher isn't responding" over our screen. What falls over in our app is read in the log (`stands`).
 adb shell settings put global hide_error_dialogs 1
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null || true
