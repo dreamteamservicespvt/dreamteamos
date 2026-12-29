@@ -351,7 +351,7 @@ There is no "team" entity: **team = users sharing `createdBy`** (§7).
   employment terms (`EmploymentTermsCard`, role ladder in `utils/roleLadder.ts`), KYC, documents,
   probation reviews, assets, separation, ID card.
 - **Joined date and statistics (owner, 2026-12-29):** `components/team/JoinedLine` on every member card, row and profile (HR `joiningDate`, else "Login made" = `users.createdAt`; `utils/memberTenure`). `components/team/MemberStatistics` = days worked / leaves applied / absent since joining, work (tech) or sales, attendance, leaves applied (`leaveStats`, `leave_requests`), late counts and a
-  month-by-month list for any period (`utils/memberStats`, `hooks/useMemberRecords`): the first tab of `MemberProfileDetail`, and `shared/MemberStatsPage` for the main admin and a team leader (only tech members with the same `createdBy`; `showMoney` off = no ₹). Attendance counts from the first record; a failed read shows no figures.
+  month-by-month list for any period (`utils/memberStats`, `hooks/useMemberRecords`): the first tab of `MemberProfileDetail`, and `shared/MemberStatsPage` for the main admin and a team leader (only tech members with the same `createdBy`; `showMoney` off = no ₹; a switched-off Attendance or Work Assign is neither read nor shown). Attendance counts from the first record; a failed read shows no figures.
 - **Team dashboards:** tech admin Dashboard / MyTeam (revenue by member, period filter, today's
   check-ins, HR stage chips), sales admin Dashboard / Leaderboard / Analytics, main admin
   department pages.

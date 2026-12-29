@@ -200,6 +200,21 @@ describe("the page", () => {
     expect(await screen.findByText("This person is not in your team.")).toBeTruthy();
   });
 
+  it("a leader whose Attendance is switched off sees the work, and no attendance or leave is even read", async () => {
+    AUTH.user = { uid: "lead", role: "tech_team_leader", createdBy: "admin", menuAccess: ["/team-leader/work-assign"] };
+    mem.__failReads("attendance"); // a read would show the failed note
+    open("/team-leader/team/a");
+    await waitFor(() => expect(figure("given")).toContain("2"));
+    for (const id of ["stats-failed", "overall-present", "overall-leave", "leave-list", "stat-leave-requests"]) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  it("a leader whose Work Assign is switched off sees attendance and leaves only", async () => {
+    AUTH.user = { uid: "lead", role: "tech_team_leader", createdBy: "admin", menuAccess: ["/team-leader/attendance"] };
+    open("/team-leader/team/a");
+    expect(await screen.findByTestId("overall-present")).toBeTruthy();
+    expect(screen.queryByTestId("stat-given")).toBeNull();
+  });
+
   it("a read that failed shows no figures instead of zeros", async () => {
     mem.__failReads("attendance");
     open("/main-admin/team/a");

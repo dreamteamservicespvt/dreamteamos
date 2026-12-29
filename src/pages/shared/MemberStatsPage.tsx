@@ -7,6 +7,7 @@ import MemberStatistics from "@/components/team/MemberStatistics";
 import { db } from "@/services/firebase";
 import { watchEmployeeProfile } from "@/services/hr";
 import { useAuthStore } from "@/store/authStore";
+import { leaderMenuAllows } from "@/utils/leaderMenu";
 import { departmentOfRole } from "@/utils/hrPolicy";
 import { getCallUrl, getWhatsAppUrl } from "@/utils/phone";
 import { getRoleColor, getRoleLabel } from "@/utils/roleHelpers";
@@ -25,6 +26,11 @@ export default function MemberStatsPage() {
   const [read, setRead] = useState<{ uid: string; member: AppUser | null; failed?: boolean } | null>(null);
   const [profile, setProfile] = useState<EmployeeProfile | null>(null);
   const isLeader = viewer?.role === "tech_team_leader";
+  // A menu item the tech admin switched off for this leader stays closed here too (leaderMenu; everybody else: on).
+  const parts = {
+    work: leaderMenuAllows(viewer, "/team-leader/work-assign"),
+    attendance: leaderMenuAllows(viewer, "/team-leader/attendance"),
+  };
   const home = isLeader ? "/team-leader/work-assign" : "/main-admin/team";
 
   useEffect(() => {
@@ -88,7 +94,7 @@ export default function MemberStatsPage() {
           </div>
         )}
       </div>
-      <MemberStatistics key={member.uid} member={member} profile={profile} showMoney={!isLeader} />
+      <MemberStatistics key={member.uid} member={member} profile={profile} showMoney={!isLeader} parts={parts} />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, CalendarCheck, CalendarDays, CalendarOff, Film, IndianRupee, Loader2, Table2 } from "lucide-react";
 import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
 import { SectionCard } from "@/components/hr/ui";
-import { useMemberRecords, statKindOf } from "@/hooks/useMemberRecords";
+import { ALL_PARTS, type StatParts, useMemberRecords, statKindOf } from "@/hooks/useMemberRecords";
 import { usePayrollConfig } from "@/hooks/usePayrollConfig";
 import { useToday } from "@/hooks/useToday";
 import { formatCurrency } from "@/utils/formatters";
@@ -236,15 +236,17 @@ function Months({ rows, tech, money, today }: { rows: MonthRow[]; tech: boolean;
  * Everything one member did since they joined (owner, 2026-12-29). One component for every admin and the team leader,
  * so nobody sees another figure for the same person; `showMoney` is off for a team leader (no ₹ on their screens).
  */
-export default function MemberStatistics({ member, profile, showMoney }: {
+export default function MemberStatistics({ member, profile, showMoney, parts = ALL_PARTS }: {
   member: AppUser;
   profile?: EmployeeProfile | null;
   showMoney: boolean;
+  /** What this viewer may see; the rest is neither read nor shown. */
+  parts?: StatParts;
 }) {
   const today = useToday();
   const config = usePayrollConfig();
   const kind = statKindOf(member.role);
-  const { records, loading, failed } = useMemberRecords(member, today);
+  const { records, loading, failed } = useMemberRecords(member, today, parts);
   const [filter, setFilter] = useState<PeriodFilter>(() => ({ ...defaultPeriodFilter("cycle"), mode: "career" }));
 
   const joined = joinedOf(member, profile);
@@ -275,8 +277,9 @@ export default function MemberStatistics({ member, profile, showMoney }: {
     [attendance, records.leaves, config]);
 
   const months = useMemo(() => monthRows({
-    entries: kind === "tech" ? entries : null, leads: kind === "sales" ? records.leads : null, attendance, leaves: records.leaves, today, config,
-  }), [kind, entries, records.leads, records.leaves, attendance, today, config]);
+    entries: parts.work && kind === "tech" ? entries : null, leads: parts.work && kind === "sales" ? records.leads : null,
+    attendance: parts.attendance ? attendance : null, leaves: records.leaves, today, config,
+  }), [kind, entries, records.leads, records.leaves, attendance, today, config, parts.work, parts.attendance]);
   const span = useMemo(() => attendanceSpan(attendance), [attendance]);
 
   const joinedCard = (
@@ -300,7 +303,7 @@ export default function MemberStatistics({ member, profile, showMoney }: {
               <p className="font-display text-lg font-bold tabular-nums text-foreground">{daysBetween(joined.day, today).length - 1}</p>
             </div>
           )}
-          {kind !== "none" && !loading && !failed && (
+          {kind !== "none" && parts.attendance && !loading && !failed && (
             <>
               <div data-test="overall-present">
                 <p className="text-[11px] text-muted-foreground">Days worked</p>
@@ -350,7 +353,7 @@ export default function MemberStatistics({ member, profile, showMoney }: {
       ) : (
         <>
           <PeriodFilterBar value={filter} onChange={setFilter} />
-          {kind === "tech" ? (
+          {!parts.work ? null : kind === "tech" ? (
             <SectionCard title="Work" icon={<Film size={15} className="text-primary" />}>
               <WorkFigures s={shown.work} presentDays={shown.attendance?.present ?? 0} money={showMoney} />
             </SectionCard>
@@ -359,7 +362,7 @@ export default function MemberStatistics({ member, profile, showMoney }: {
               <SalesFigures s={shown.sales} />
             </SectionCard>
           )}
-          <SectionCard title="Attendance" icon={<CalendarCheck size={15} className="text-primary" />}>
+          {parts.attendance && <SectionCard title="Attendance" icon={<CalendarCheck size={15} className="text-primary" />}>
             {shown.attendance && span ? (
               <>
                 <AttendanceFigures s={shown.attendance} />
@@ -378,9 +381,9 @@ export default function MemberStatistics({ member, profile, showMoney }: {
                 No attendance record.{member.role === "tech_team_leader" && !member.personalUid ? " This Team Lead login is not linked to a personal account." : ""}
               </p>
             )}
-          </SectionCard>
-          <Leaves s={shown.leave} requests={shown.requests} />
-          {months.length > 0 && <Months rows={months} tech={kind === "tech"} money={showMoney} today={today} />}
+          </SectionCard>}
+          {parts.attendance && <Leaves s={shown.leave} requests={shown.requests} />}
+          {parts.work && parts.attendance && months.length > 0 && <Months rows={months} tech={kind === "tech"} money={showMoney} today={today} />}
         </>
       )}
     </div>

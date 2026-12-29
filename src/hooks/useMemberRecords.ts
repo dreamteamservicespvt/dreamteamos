@@ -32,20 +32,24 @@ const empty = (): MemberRecords =>
 const BULK = SERVICE_CATALOG.map((c) => c.key).filter(isBulkCategory);
 const ms = (t: unknown): number => (t as { toDate?: () => Date } | null)?.toDate?.()?.getTime?.() || 0;
 
+/** Which parts the viewer may see: a team leader's switched-off menu items are not even read (`utils/leaderMenu`). */
+export interface StatParts { work: boolean; attendance: boolean }
+export const ALL_PARTS: StatParts = { work: true, attendance: true };
+
 /**
  * Every record one member's statistics are made of, live.
  *
  * `loading` until EVERY source answered and `failed` as soon as one could not be read: figures from half the records
  * would look like facts ("0 days absent") and be wrong.
  */
-export function useMemberRecords(member: AppUser, today: string): { records: MemberRecords; loading: boolean; failed: boolean } {
+export function useMemberRecords(member: AppUser, today: string, parts: StatParts = ALL_PARTS): { records: MemberRecords; loading: boolean; failed: boolean } {
   const uid = member.uid;
   const kind = statKindOf(member.role);
   // A Team Lead login linked to a personal account keeps its attendance there (people.md §9.13).
   const attendanceUid = (member.role === "tech_team_leader" && member.personalUid) || uid;
   const [state, setState] = useState<{ key: string; records: MemberRecords; got: Set<string>; failed: boolean }>(
     { key: "", records: empty(), got: new Set(), failed: false });
-  const key = `${uid}|${kind}|${attendanceUid}|${today}`;
+  const key = `${uid}|${kind}|${attendanceUid}|${today}|${parts.work}|${parts.attendance}`;
 
   useEffect(() => {
     setState({ key, records: empty(), got: new Set(), failed: false });
@@ -65,7 +69,8 @@ export function useMemberRecords(member: AppUser, today: string): { records: Mem
         put(name, () => ({ checkins: Object.values(checkins).flat() }));
       }, fail);
 
-    const unsubs = [
+    const unsubs: (() => void)[] = [];
+    if (parts.attendance) unsubs.push(
       onSnapshot(mine("attendance", "memberId", attendanceUid), (snap) => {
         const marks = new Map<string, AttendanceStatus>();
         snap.docs.forEach((d) => {
@@ -80,24 +85,25 @@ export function useMemberRecords(member: AppUser, today: string): { records: Mem
       watchCheckins("daily_checkins", "checkedInAt", "checkedOutAt"),
       watchCheckins("salesCheckins", "checkInAt", "checkOutAt"),
       watchHolidaysInRange("2020-01-01", today, (holidays) => put("holidays", () => ({ holidays })), fail),
-    ];
-    if (kind === "sales") {
+    );
+    // Late counts belong to the person, so to the personal account of a linked lead.
+    if (parts.attendance && kind === "tech") unsubs.push(watchCountsOf(attendanceUid, (late) => put("late", () => ({ late })), fail));
+    if (parts.work && kind === "sales") {
       unsubs.push(onSnapshot(mine("leads", "assignedTo", uid),
         (snap) => put("leads", () => ({ leads: snap.docs.map((d) => ({ ...d.data(), id: d.id } as Lead)) })), fail));
-    } else {
+    } else if (parts.work) {
       unsubs.push(
         onSnapshot(mine("work_assignments", "assignedTo", uid),
           (snap) => put("work", () => ({ assignments: snap.docs.map((d) => ({ ...d.data(), id: d.id } as WorkAssignment)) })), fail),
         onSnapshot(query(collection(db, "orders"), where("category", "in", BULK)),
           (snap) => put("orders", () => ({ orders: snap.docs.map((d) => ({ ...d.data(), id: d.id } as Order)) })), fail),
-        // Late counts belong to the person, so to the personal account of a linked lead.
-        watchCountsOf(attendanceUid, (late) => put("late", () => ({ late })), fail),
       );
     }
     return () => unsubs.forEach((u) => u());
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sources = kind === "sales" ? 6 : kind === "tech" ? 8 : 0;
+  const sources = kind === "none" ? 0
+    : (parts.attendance ? (kind === "tech" ? 6 : 5) : 0) + (parts.work ? (kind === "tech" ? 2 : 1) : 0);
   const current = state.key === key;
   return { records: state.records, loading: !current || (!state.failed && state.got.size < sources), failed: current && state.failed };
 }

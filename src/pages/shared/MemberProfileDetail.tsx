@@ -318,7 +318,9 @@ export default function MemberProfileDetail() {
       </div>
 
       {/* ── Panels ───────────────────────────────────────────────────────── */}
-      {tab === "stats" && <MemberStatistics key={member.uid} member={member} profile={profile} showMoney />}
+      {tab === "stats" && (member.createdBy === currentUser?.uid
+        ? <MemberStatistics key={member.uid} member={member} profile={profile} showMoney />
+        : <p className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">This person is not in your team, so no statistics are shown.</p>)}
 
       {tab === "overview" && (
         <div className="space-y-4">
