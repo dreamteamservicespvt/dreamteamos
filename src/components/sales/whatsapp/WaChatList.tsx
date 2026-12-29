@@ -5,6 +5,7 @@ import { waTemplateLabel, type WaTemplate } from "@/utils/waOffers";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatPhoneDisplay } from "@/utils/phone";
 import { waListTime, waWhyNot, waPlain, type WaChat, type WaFilter } from "@/utils/waChats";
+import type { WaJob } from "@/services/whatsappOffers";
 import { WaAvatar, WaTicks, WA_ICON_BUTTON } from "./WaParts";
 
 /** Rows drawn at a time; the next ones come while scrolling. A book of 1,000 clients would freeze a phone otherwise. */
@@ -18,6 +19,8 @@ const NewOfferIcon = () => (
 );
 
 interface Props {
+  /** The offer that goes out now, or the last one until she closes its line. */
+  job: WaJob | null; onJobClose: () => void;
   chats: WaChat[]; total: number; unread: number; replied: number; open: string | null; notice: { bad: boolean; title: string; text: string } | null;
   section: "clients" | "leads"; setSection: (s: "clients" | "leads") => void; counts: { clients: number; leads: number };
   /** New answers in the list that is not open. */
@@ -33,6 +36,23 @@ interface Props {
   selecting: boolean; picked: ReadonlySet<string>; template: string; busy: boolean;
   onOpen: (phone: string) => void; onToggle: (phone: string) => void; onAll: () => void; allPicked: boolean; canPick: number;
   onStart: () => void; onCancel: () => void; onReview: () => void; onRefresh: () => void;
+}
+
+/** How far an offer is: small, above the chats, on every device of hers (owner, 2026-12-29). */
+function OfferLine({ job, onClose }: { job: WaJob; onClose: () => void }) {
+  const share = job.all ? Math.round((100 * (job.going ? job.done : job.sent)) / job.all) : 0;
+  const bad = !job.going && job.sent < job.all;
+  return (
+    <div data-test="wa-job" role="status" className="mx-4 mb-2 shrink-0 rounded-xl bg-[var(--wa-field)] px-3.5 py-2">
+      <div className="flex min-h-6 items-center gap-2 text-sm">
+        {job.going ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--wa-fresh)]" /> : <Check className={`h-4 w-4 shrink-0 ${bad ? "text-[var(--wa-sub)]" : "text-[var(--wa-fresh)]"}`} />}
+        <span data-test="wa-job-count" className="min-w-0 flex-1 font-medium tabular-nums">{job.going ? `Sending: ${job.sent} of ${job.all} sent` : `Sent to ${job.sent} of ${job.all}`}</span>
+        {!job.going && <button type="button" data-test="wa-job-close" aria-label="Close" onClick={onClose} className="-my-2 -mr-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--wa-sub)] hover:bg-[var(--wa-hover)]"><X className="h-4 w-4" /></button>}
+      </div>
+      <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--wa-line)]"><div className="h-full rounded-full bg-[var(--wa-green)] transition-[width] duration-500" style={{ width: `${share}%` }} /></div>
+      {(job.going || (bad && job.why)) && <p className="mt-1 text-xs text-[var(--wa-sub)]">{job.going ? "You can close the app. Sending continues." : job.why}</p>}
+    </div>
+  );
 }
 
 export default function WaChatList(p: Props) {
@@ -69,6 +89,8 @@ export default function WaChatList(p: Props) {
           </button>
         </header>
       )}
+
+      {p.job && <OfferLine job={p.job} onClose={p.onJobClose} />}
 
       {/* A phone shows the message on the next screen only, and who may be ticked depends on it: it is chosen here first. */}
       {p.selecting && (

@@ -40,6 +40,11 @@ vi.mock("firebase-admin", () => {
   } };
 });
 
+// What the server goes on with after its answer; a test waits for it with `settle`.
+const later = vi.hoisted(() => ({ runs: [] as Promise<unknown>[] }));
+vi.mock("@vercel/functions", () => ({ waitUntil: (p: Promise<unknown>) => { later.runs.push(p); } }));
+const settle = async () => { while (later.runs.length) await later.runs.shift(); };
+
 const calls: { url: string; method: string; body: any }[] = [];
 let quality = "GREEN";
 let refuse = "";
@@ -394,5 +399,103 @@ describe("no more offers", () => {
     expect(await stopped()).toEqual([]);
     await hit(event({ messages: [{ id: "q2", from: A, timestamp: ts, text: { body: "STOP" } }] }));
     expect(await stopped()).toEqual([A]);
+  });
+});
+
+describe("an offer to many", () => {
+  const people = (n: number, by = "k") => Array.from({ length: n }, (_, i) => { const phone = `9190000${String(10000 + i)}`; __seed(`orders/m${by}${i}`, { soldBy: by, clientPhone: `+${phone}`, clientName: `Shop ${i}`, status: "verified" }); return phone; });
+  const start = (phones: string[], as = "k") => hit({ as, body: { action: "start", template: "dts_fest_k", phones } });
+  const job = async (as = "k") => (await hit({ as, body: { action: "job" } })).json.job;
+  const toMeta = () => posts().filter((c) => c.url.includes("graph.facebook.com"));
+  const chain = () => posts().filter((c) => c.url.endsWith("/api/whatsapp"));
+
+  it("answers at once and goes on without the page, everybody once", async () => {
+    const phones = people(50);
+    const r = await start(phones);
+    expect(r.json.job).toMatchObject({ all: 50, done: 0, sent: 0, going: true });
+    await settle(); // nobody asked again: the page is closed
+    expect(await job()).toMatchObject({ all: 50, done: 50, sent: 50, going: false, why: "" });
+    expect(toMeta().map((c) => c.body.to).sort()).toEqual([...phones].sort());
+  });
+
+  it("never gives a member somebody else's offer or client", async () => {
+    await start([A, B]);
+    await settle();
+    expect(await job("s")).toBeNull();
+    expect(toMeta().map((c) => c.body.to)).toEqual([A]);
+    expect(await job()).toMatchObject({ all: 2, done: 2, sent: 1, why: "Not your client" });
+  });
+
+  it("starts no second offer while one is going out", async () => {
+    __seed("wa_jobs/k", { id: "j", me: { uid: "k" }, template: "dts_fest_k", phones: [A], next: 0, sent: 0, why: "", going: true, worker: "w", beatMs: Date.now(), atMs: Date.now() });
+    expect((await start([A])).status).toBe(409);
+    await settle();
+    expect(toMeta()).toHaveLength(0);
+  });
+
+  it("goes on where a lost run stopped, and nobody gets it twice", async () => {
+    const phones = people(12);
+    await start(phones.slice(0, 7));
+    await settle();
+    const first = __read("wa_jobs/k") as any;
+    // The run was lost after 7 messages, but had written down only 5.
+    __seed("wa_jobs/k", { ...first, phones, next: 5, sent: 5, going: true, worker: "lost", beatMs: Date.now() - 60_000 });
+    await job();
+    await settle();
+    expect(await job()).toMatchObject({ all: 12, done: 12, sent: 12, going: false });
+    expect(new Set(toMeta().map((c) => c.body.to)).size).toBe(12);
+    expect(toMeta()).toHaveLength(12);
+  });
+
+  it("leaves a run that is alive alone, and two takers at once make one run", async () => {
+    const phones = people(10);
+    const j = { id: "j", me: { uid: "k", name: "Kusuma", role: "sales_member", email: "k@dts.test" }, template: "dts_fest_k", phones, next: 0, sent: 0, why: "", going: true, worker: "alive", beatMs: Date.now(), atMs: Date.now() };
+    __seed("wa_jobs/k", j);
+    await job(); await settle();
+    expect(toMeta()).toHaveLength(0);
+    __seed("wa_jobs/k", { ...j, worker: "" });
+    await Promise.all([job(), job()]); await settle();
+    expect(toMeta()).toHaveLength(10);
+    expect(await job()).toMatchObject({ sent: 10, going: false });
+  });
+
+  it("closes an offer that stood still for long, instead of sending it by surprise", async () => {
+    __seed("wa_jobs/k", { id: "j", me: { uid: "k" }, template: "dts_fest_k", phones: [A], next: 0, sent: 0, why: "", going: true, worker: "lost", beatMs: Date.now() - 3 * 3600_000, atMs: 1 });
+    await job(); await settle();
+    expect(toMeta()).toHaveLength(0);
+    expect(await job()).toMatchObject({ going: false, sent: 0 });
+  });
+
+  it("stops at the team's limit and says so", async () => {
+    vi.stubEnv("WHATSAPP_DAILY_CAP", "8");
+    expect((await start(people(9))).status).toBe(400);
+    __seed("wa_members/s", { whatsapp: "919222222222", templates: ["dts_fest_k"], mediaUrl: "" });
+    await send("s", [B]);
+    await start(people(8)); await settle();
+    expect(await job()).toMatchObject({ all: 8, sent: 7, going: false, why: "Daily limit reached" });
+    expect(toMeta()).toHaveLength(8);
+  });
+
+  it("hands over to a next run before its time ends; only the right key starts that run", async () => {
+    const phones = people(10);
+    const real = Date.now; let ahead = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
+    const fetched = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: any) => { if (url.includes("/messages") && init.method === "POST") ahead = 36_000; return fetched(url, init); });
+    await start(phones); await settle();
+    expect(await job()).toMatchObject({ done: 5, going: true }); // this look also starts it again
+    await settle();
+    expect(chain().length).toBeGreaterThan(0);
+    const { uid, id } = chain()[0].body;
+    expect((await hit({ body: { uid, id }, headers: { "x-wa-job": "wrong" } })).status).toBe(401);
+    expect(await job()).toMatchObject({ done: 10, sent: 10, going: false });
+    vi.mocked(Date.now).mockRestore();
+  });
+
+  it("is picked up by Meta's next report when nobody looks", async () => {
+    const phones = people(3);
+    __seed("wa_jobs/k", { id: "j", me: { uid: "k", name: "Kusuma", role: "sales_member", email: "k@dts.test" }, template: "dts_fest_k", phones, next: 0, sent: 0, why: "", going: true, worker: "lost", beatMs: Date.now() - 60_000, atMs: Date.now() - 60_000 });
+    await hit(event({ statuses: [{ id: "other", status: "delivered" }] })); await settle();
+    expect(toMeta()).toHaveLength(3);
   });
 });

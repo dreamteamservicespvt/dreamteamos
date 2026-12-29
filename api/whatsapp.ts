@@ -13,7 +13,8 @@
  * GET = Meta's webhook check · POST signed by Meta = events · POST with a staff token = the app.
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { waitUntil } from "@vercel/functions";
 import admin from "firebase-admin";
 import { istDayOf } from "../src/utils/lateWork.js";
 import {
@@ -29,6 +30,14 @@ const AT_ONCE = 5;
 const DAILY_CAP = 200;
 /** Her own words, per member and day. Counted apart from the offers, so answering clients never uses up the offers' limit. */
 const TEXTS_A_DAY = 200;
+
+/** An offer to many goes out from here, not from the phone: one run works this long, then hands the rest to the next run (`maxDuration` ends each). */
+const RUN_MS = 35_000;
+/** A run that showed no sign of life this long is gone, and another may take over. Longer than its slowest step. */
+const LEASE_MS = 45_000;
+/** An offer that stood still this long is closed, never sent by surprise hours later. */
+const JOB_LIFE_MS = 30 * 60_000;
+const APP_URL = "https://dreamteamos.vercel.app";
 
 type Db = admin.firestore.Firestore;
 type Doc = Record<string, any> & { id: string };
@@ -132,13 +141,13 @@ const stopRef = (db: Db, phone: string) => db.collection("wa_stops").doc(phone);
 async function overview(db: Db, me: Person) {
   const acc = await seeAccount();
   const mine = await kit(db, me.uid, acc.templates);
-  const [sent, replies, seen, today, stops] = await Promise.all([
+  const [sent, replies, seen, today, stops, job] = await Promise.all([
     sentBy(db, me.uid, mine.names), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), db.collection("wa_seen").doc(me.uid).get(), sentToday(db),
-    db.collection("wa_stops").where("byUid", "==", me.uid).get(),
+    db.collection("wa_stops").where("byUid", "==", me.uid).get(), lookAtJob(db, me.uid),
   ]);
   return {
     live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: mine.whatsapp,
-    tests: testPhones(me).map((phone) => ({ phone, name: TEST_NAME })), mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {},
+    tests: testPhones(me).map((phone) => ({ phone, name: TEST_NAME })), mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {}, job,
     stopped: list(stops).filter((s) => s.on).map((s) => s.id),
     replies: list(replies).map((r) => ({ id: r.id, phone: r.phone, name: r.name, text: r.text, atMs: r.atMs })).sort((a, b) => b.atMs - a.atMs).slice(0, 200),
   };
@@ -215,69 +224,167 @@ async function markStop(db: Db, me: Person, body: any) {
   return { ok: true };
 }
 
-async function send(db: Db, me: Person, body: any) {
-  const picked: WaRecipient[] = (Array.isArray(body.clients) ? body.clients : []).slice(0, MAX_PER_CALL + 1)
-    .map((c: any) => ({ phone: String(c?.phone ?? ""), name: "" }));
-  if (!picked.length) throw new Refusal(400, "Pick at least one client.");
-  if (picked.length > MAX_PER_CALL) throw new Refusal(400, `Send at most ${MAX_PER_CALL} at a time.`);
-  if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
+interface Ready { template: WaTemplate; own: Kit; media: string; today: number }
+type Sent = { phone: string; status: WaStatus | "skipped"; error: string | null };
 
-  const plan = planWaSend(picked, new Set());
-  const [acc, clients, today] = await Promise.all([readAccount(), reachable(db, me, plan.send.map((r) => r.phone)), sentToday(db)]);
+/** Everything that must be right before a message goes out, or the reason why not. */
+async function ready(db: Db, me: Person, name: unknown): Promise<Ready> {
+  if (!isLive()) throw new Refusal(423, "Sending is locked. Nothing was sent.");
+  const [acc, today] = await Promise.all([readAccount(), sentToday(db)]);
   const own = await kit(db, me.uid, acc.templates);
-  const template = templatesFor(acc.templates, own.names).find((t) => t.name === body.template && !t.sample);
+  const template = templatesFor(acc.templates, own.names).find((t) => t.name === name && !t.sample);
   if (!template || !isOurTemplate(template.name)) throw new Refusal(400, "This message is not ready to be sent.");
   if (!waChatLink(own.whatsapp)) throw new Refusal(400, "Your WhatsApp number is not set. Add it in My Profile.");
   const media = waMediaFor(template.name, own.mediaUrl);
   if ((template.header === "VIDEO" || template.header === "IMAGE") && !media) throw new Refusal(400, "The video for this message is not set. Ask your sales admin.");
   const stop = waStopReason({ quality: acc.quality, sentToday: today, dailyCap: dailyCap() });
   if (stop) throw new Refusal(409, stop);
+  return { template, own, media, today };
+}
 
+/** One ready message to one client. `job` names the offer it belongs to, so a run that takes over knows what the one before it did. */
+async function sendOne(db: Db, me: Person, { template, own, media }: Ready, r: WaRecipient, job = ""): Promise<Sent> {
+  const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
+  const older = waSameMessage(template.name).slice(1).map((n) => db.collection("wa_messages").doc(waMessageId(n, r.phone)));
+  const values = waValues(r.name, me.name, own.whatsapp);
+  const now = Date.now();
+  const day = dayRef(db);
+  // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal
+  // by WhatsApp may be tried again; when the answer never came it may have gone out, so it stays taken.
+  const taken = await db.runTransaction(async (tx): Promise<Sent | null> => {
+    const [before, count, asked] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0), (await tx.get(stopRef(db, r.phone))).data()];
+    const got = [before, ...(await Promise.all(older.map((o) => tx.get(o))))].some((d) => d.exists && d.data()?.status !== "failed");
+    const was = before.data();
+    if (job && was?.job === job) return { phone: r.phone, status: was.status, error: was.error ?? (was.status === "queued" ? "No answer from WhatsApp yet" : null) };
+    const no = (error: string): Sent => ({ phone: r.phone, status: "skipped", error });
+    if (asked?.on) return no("Asked for no more offers");
+    // The owner's own test phone may get the same message again, to see a changed message as a client will (owner, 2026-12-29).
+    if (got && !testPhones(me).includes(r.phone)) return no("Already sent"); // the older message it replaces counts too
+    if (count >= dailyCap()) return no("Daily limit reached");
+    tx.set(day, { count: count + 1 });
+    tx.set(ref, {
+      ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__${template.name}`, template: template.name, phone: r.phone, name: r.name,
+      text: fillWaBody(template.body, values), status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now), ...(job ? { job } : {}),
+    });
+    return null;
+  });
+  if (taken) return taken;
+  try {
+    const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, values, media, waPhone(own.whatsapp)));
+    await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });
+    return { phone: r.phone, status: "sent", error: null };
+  } catch (e) {
+    if (!(e instanceof Refusal)) return { phone: r.phone, status: "queued", error: "No answer from WhatsApp yet" };
+    await ref.update({ status: "failed", error: e.message });
+    return { phone: r.phone, status: "failed", error: e.message };
+  }
+}
+
+/** A few at once, answered in the same call: one chat, and pages opened before offers went out by themselves (`startJob`). */
+async function send(db: Db, me: Person, body: any) {
+  const picked: WaRecipient[] = (Array.isArray(body.clients) ? body.clients : []).slice(0, MAX_PER_CALL + 1)
+    .map((c: any) => ({ phone: String(c?.phone ?? ""), name: "" }));
+  if (!picked.length) throw new Refusal(400, "Pick at least one client.");
+  if (picked.length > MAX_PER_CALL) throw new Refusal(400, `Send at most ${MAX_PER_CALL} at a time.`);
+
+  const plan = planWaSend(picked, new Set());
+  const go = await ready(db, me, body.template);
+  const clients = await reachable(db, me, plan.send.map((r) => r.phone));
   const strangers = plan.send.filter((r) => !clients.has(r.phone));
   const hers = plan.send.filter((r) => clients.has(r.phone)).map((r) => ({ ...r, name: clients.get(r.phone) || "" }));
-  const queue = hers.slice(0, dailyCap() - today);
-  const results: { phone: string; status: WaStatus | "skipped"; error: string | null }[] = [
+  const queue = hers.slice(0, dailyCap() - go.today);
+  const results: Sent[] = [
     ...plan.skipped.map((s) => ({ phone: s.phone, status: "skipped" as const, error: s.reason === "bad_number" ? "Wrong number" : "Picked twice" })),
     ...strangers.map((s) => ({ phone: s.phone, status: "skipped" as const, error: "Not your client" })),
     ...hers.slice(queue.length).map((s) => ({ phone: s.phone, status: "skipped" as const, error: "Daily limit reached" })),
   ];
-
-  const tests = new Set(testPhones(me));
-  const one = async (r: WaRecipient) => {
-    const ref = db.collection("wa_messages").doc(waMessageId(template.name, r.phone));
-    const older = waSameMessage(template.name).slice(1).map((n) => db.collection("wa_messages").doc(waMessageId(n, r.phone)));
-    const values = waValues(r.name, me.name, own.whatsapp);
-    const now = Date.now();
-    const day = dayRef(db);
-    // Claimed before it is sent: a second press, or a colleague with the same client, finds it taken. Only a clear refusal
-    // by WhatsApp may be tried again; when the answer never came it may have gone out, so it stays taken.
-    const refused = await db.runTransaction(async (tx) => {
-      const [before, count, asked] = [await tx.get(ref), Number((await tx.get(day)).data()?.count ?? 0), (await tx.get(stopRef(db, r.phone))).data()];
-      const got = [before, ...(await Promise.all(older.map((o) => tx.get(o))))].some((d) => d.exists && d.data()?.status !== "failed");
-      if (asked?.on) return "Asked for no more offers";
-      // The owner's own test phone may get the same message again, to see a changed message as a client will (owner, 2026-12-29).
-      if (got && !tests.has(r.phone)) return "Already sent"; // the older message it replaces counts too
-      if (count >= dailyCap()) return "Daily limit reached";
-      tx.set(day, { count: count + 1 });
-      tx.set(ref, {
-        ownerUid: me.uid, ownerName: me.name, ownerTemplate: `${me.uid}__${template.name}`, template: template.name, phone: r.phone, name: r.name,
-        text: fillWaBody(template.body, values), status: "queued", wamid: null, error: null, atMs: now, day: istDayOf(now),
-      });
-      return null;
-    });
-    if (refused) return results.push({ phone: r.phone, status: "skipped", error: refused });
-    try {
-      const answer = await graph(`${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`, waTemplatePayload(template, r.phone, values, media, waPhone(own.whatsapp)));
-      await ref.update({ status: "sent", wamid: String(answer.messages?.[0]?.id ?? "") || null });
-      results.push({ phone: r.phone, status: "sent", error: null });
-    } catch (e) {
-      if (!(e instanceof Refusal)) return results.push({ phone: r.phone, status: "queued", error: "No answer from WhatsApp yet" });
-      await ref.update({ status: "failed", error: e.message });
-      results.push({ phone: r.phone, status: "failed", error: e.message });
-    }
-  };
-  for (let i = 0; i < queue.length; i += AT_ONCE) await Promise.all(queue.slice(i, i + AT_ONCE).map(one));
+  for (let i = 0; i < queue.length; i += AT_ONCE) results.push(...await Promise.all(queue.slice(i, i + AT_ONCE).map((r) => sendOne(db, me, go, r))));
   return { results };
+}
+
+// ── An offer to many ────────────────────────────────────────────────────────────────────────────────────────────
+//
+// The page used to send group by group, so it stopped when the phone was locked or the app was closed (owner, 2026-12-29). Now the page hands over
+// the list and only looks at the count. One record per member (`wa_jobs/{uid}`): her next offer starts when this one is done. When a run is lost,
+// the next look at the count, or the next event from Meta (every message brings some), starts another one where it stopped.
+
+interface Job { id: string; me: Person; template: string; phones: string[]; next: number; sent: number; why: string; going: boolean; worker: string; beatMs: number; atMs: number }
+const jobRef = (db: Db, uid: string) => db.collection("wa_jobs").doc(uid);
+const jobOut = (j: Job | undefined) => (j ? { id: j.id, template: j.template, all: j.phones.length, done: j.next, sent: j.sent, why: j.why, going: j.going, atMs: j.atMs } : null);
+const jobFree = (j: Job, now: number): boolean => j.going && (!j.worker || now - j.beatMs > LEASE_MS);
+const workKey = (uid: string, id: string): string => createHmac("sha256", env("WHATSAPP_APP_SECRET")).update(`wa-job:${uid}:${id}`).digest("hex");
+const inBackground = (run: Promise<unknown>): void => waitUntil(run.catch((e) => console.error("[whatsapp] offer run:", e instanceof Error ? e.message : e)));
+
+async function startJob(db: Db, me: Person, body: any) {
+  const wished = (Array.isArray(body.phones) ? body.phones : []).map((p: unknown) => ({ phone: String(p ?? ""), name: "" }));
+  if (wished.length > Math.max(1, dailyCap())) throw new Refusal(400, `Send at most ${dailyCap()} at a time.`);
+  const phones = planWaSend(wished, new Set()).send.map((r) => r.phone);
+  if (!phones.length) throw new Refusal(400, "Pick at least one client.");
+  const { template } = await ready(db, me, body.template);
+  const now = Date.now();
+  const job: Job = { id: randomUUID(), me, template: template.name, phones, next: 0, sent: 0, why: "", going: true, worker: "", beatMs: now, atMs: now };
+  const busy = await db.runTransaction(async (tx) => {
+    const old = (await tx.get(jobRef(db, me.uid))).data() as Job | undefined;
+    if (old?.going && now - old.beatMs < JOB_LIFE_MS) return old;
+    tx.set(jobRef(db, me.uid), job);
+    return null;
+  });
+  if (busy) throw new Refusal(409, `Your last offer is still going out: ${busy.next} of ${busy.phones.length}. Start the next one after it.`);
+  inBackground(work(db, me.uid, job.id));
+  return { job: jobOut(job) };
+}
+
+/** How far her offer is. A run that got lost is started again here. */
+async function lookAtJob(db: Db, uid: string) {
+  const job = (await jobRef(db, uid).get()).data() as Job | undefined;
+  if (job && jobFree(job, Date.now())) inBackground(work(db, uid, job.id));
+  return jobOut(job);
+}
+
+async function work(db: Db, uid: string, id: string): Promise<void> {
+  const ref = jobRef(db, uid);
+  const worker = randomUUID();
+  const began = Date.now();
+  const job = await db.runTransaction(async (tx) => {
+    const j = (await tx.get(ref)).data() as Job | undefined;
+    if (!j || j.id !== id || !jobFree(j, began)) return null; // another run has it, or it is done
+    if (began - j.beatMs > JOB_LIFE_MS) { tx.update(ref, { going: false, why: "Sending stopped on the way. Send again to the others." }); return null; }
+    tx.update(ref, { worker, beatMs: began });
+    return j;
+  });
+  if (!job) return;
+  let { next, sent, why } = job;
+  try {
+    const user = (await db.collection("users").doc(uid).get()).data();
+    if (!user || user.isActive === false || user.role !== "sales_member") throw new Refusal(403, "Not allowed");
+    const go = await ready(db, job.me, job.template);
+    const clients = await reachable(db, job.me, job.phones.slice(next));
+    while (next < job.phones.length && Date.now() - began < RUN_MS) {
+      const results = await Promise.all(job.phones.slice(next, next + AT_ONCE).map((phone) => (clients.has(phone)
+        ? sendOne(db, job.me, go, { phone, name: clients.get(phone) || "" }, id)
+        : Promise.resolve<Sent>({ phone, status: "skipped", error: "Not your client" }))));
+      sent += results.filter((r) => r.status !== "skipped" && r.status !== "failed" && r.status !== "queued").length;
+      why ||= results.find((r) => r.error)?.error ?? "";
+      if (results.some((r) => r.error === "Daily limit reached")) throw new Refusal(409, "Daily limit reached");
+      next += results.length;
+      await ref.update({ next, sent, why, beatMs: Date.now() });
+    }
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e; // kept as it is: the next run goes on from here
+    await ref.update({ sent, why: e.message, going: false, worker: "" });
+    return;
+  }
+  const going = next < job.phones.length;
+  await ref.update({ going, worker: "" });
+  if (going) await fetch(`${APP_URL}/api/whatsapp`, { method: "POST", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", "x-wa-job": workKey(uid, id) }, body: JSON.stringify({ uid, id }) });
+}
+
+/** Offers whose run was lost while nobody looks at the page. Meta reports on every message, so this comes by often; it reads at most every 20 seconds. */
+let lookedAt = 0;
+async function pickUpJobs(db: Db): Promise<void> {
+  if (Date.now() - lookedAt < 20_000) return;
+  lookedAt = Date.now();
+  for (const d of (await db.collection("wa_jobs").where("going", "==", true).get()).docs) await lookAtJob(db, d.id);
 }
 
 /** Her own words, to a client who wrote to her in the last 24 hours. `key` is made once per message by the page, so a second press is the same message. */
@@ -460,8 +567,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.headers["x-hub-signature-256"]) {
       if (!signedByMeta(raw, req.headers["x-hub-signature-256"])) return res.status(401).end();
-      if (isLive()) await takeEvents(database(), body);
+      if (isLive()) {
+        await takeEvents(database(), body);
+        inBackground(pickUpJobs(database()));
+      }
       return res.status(200).end();
+    }
+
+    // The next run of an offer, called by the run before it.
+    if (req.headers["x-wa-job"]) {
+      const [uid, id] = [String(body.uid ?? ""), String(body.id ?? "")];
+      const [want, got] = [Buffer.from(workKey(uid, id)), Buffer.from(String(req.headers["x-wa-job"]))];
+      if (!env("WHATSAPP_APP_SECRET") || !uid || uid.includes("/") || want.length !== got.length || !timingSafeEqual(want, got)) return res.status(401).end();
+      inBackground(work(database(), uid, id));
+      return res.status(202).end();
     }
 
     const db = database();
@@ -472,6 +591,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (body.action === "seen") return res.status(200).json(await markSeen(db, me, body));
       if (body.action === "stop") return res.status(200).json(await markStop(db, me, body));
       if (body.action === "text") return res.status(200).json(await typed(db, me, body));
+      if (body.action === "job") return res.status(200).json({ job: await lookAtJob(db, me.uid) });
+      if (body.action === "start") return res.status(200).json(await startJob(db, me, body));
       if (body.action === "send") return res.status(200).json(await send(db, me, body));
     }
     if (me.role === "sales_admin") {

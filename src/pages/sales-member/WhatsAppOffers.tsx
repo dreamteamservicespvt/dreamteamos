@@ -23,14 +23,16 @@ import { buildWaChats, filterWaChats, waOfferOrder, waWhyNot, type WaFilter } fr
 import { formatPhoneDisplay } from "@/utils/phone";
 import { waLeadPeople } from "@/utils/waLeads";
 import { waLimitText, waPhone, waRenewsIn } from "@/utils/waOffers";
-import { loadWaOverview, loadWaToday, markWaSeen, markWaStop, sendWaOffer, sendWaText, type WaOverview } from "@/services/whatsappOffers";
+import { loadWaOverview, loadWaToday, loadWaJob, markWaSeen, markWaStop, sendWaOffer, sendWaText, startWaOffer, type WaOverview } from "@/services/whatsappOffers";
 import WaBookPhoto from "@/components/sales/whatsapp/WaBookPhoto";
 import WaChatList from "@/components/sales/whatsapp/WaChatList";
 import WaChatPane from "@/components/sales/whatsapp/WaChatPane";
 import "@/components/sales/whatsapp/wa.css";
 
-/** The server takes this many at a time. */
-const GROUP = 40;
+/** While an offer goes out, its count is read this often. */
+const JOB_MS = 3_000;
+/** The finished offer she closed the line of, on this device. */
+const JOB_CLOSED = "wa-offer-closed";
 /** Coming back to the page reads again, but not at every glance: each reading costs database reads. */
 const REREAD_MS = 60_000;
 /** The limit is the whole team's: what colleagues send shows here within a minute. */
@@ -94,6 +96,25 @@ export default function WhatsAppOffers() {
     const timer = setInterval(() => { if (document.visibilityState === "visible") void recount(); }, COUNT_MS);
     return () => clearInterval(timer);
   }, [recount]);
+
+  /** The server sends by itself; the page only looks how far it is, also right after coming back to it. */
+  const [closedJob, setClosedJob] = useState(() => localStorage.getItem(JOB_CLOSED) ?? "");
+  const look = useCallback(async () => {
+    try {
+      const job = await loadWaJob();
+      setInfo((i) => i && { ...i, job });
+      if (job && !job.going) void load(); // who got it, and what is left for today
+    } catch { /* the next look comes in 3 seconds */ }
+  }, [load]);
+  const going = !!info?.job?.going;
+  useEffect(() => {
+    if (!going) return;
+    const see = () => { if (document.visibilityState === "visible") void look(); };
+    const timer = setInterval(see, JOB_MS);
+    document.addEventListener("visibilitychange", see);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", see); };
+  }, [going, look]);
+  const closeJob = () => { const id = info?.job?.id ?? ""; localStorage.setItem(JOB_CLOSED, id); setClosedJob(id); };
 
   const clients = useMemo(() => {
     const seen = new Set<string>();
@@ -199,6 +220,10 @@ export default function WhatsAppOffers() {
       toast({ title: `Practice: ${peopleWord(list.length)} would get this`, description: "Sending is locked. Nothing was sent." });
       return;
     }
+    if (!chat && going) {
+      toast({ title: "Your last offer is still going out", description: "Start the next one after it." });
+      return;
+    }
     // Colleagues may have sent since the page was read: the question names the number that can really go.
     const t = await recount();
     const left = t ? Math.max(0, t.dailyCap - t.sentToday) : list.length;
@@ -208,26 +233,25 @@ export default function WhatsAppOffers() {
     }
     const over = Math.max(0, list.length - left);
     list = list.slice(0, left);
-    const { confirmed } = await confirm({ title: `Send to ${chat ? chat.name || "this client" : peopleWord(list.length)}?`, description: `${over ? `The team has ${left} left for today, so ${over} of your ${list.length + over} wait for tomorrow. ` : ""}The message goes out at once and cannot be taken back.${list.length > GROUP ? " Keep this page open until it is done." : ""}`, confirmText: "Send" });
+    const { confirmed } = await confirm({ title: `Send to ${chat ? chat.name || "this client" : peopleWord(list.length)}?`, description: `${over ? `The team has ${left} left for today, so ${over} of your ${list.length + over} wait for tomorrow. ` : ""}The message goes out at once and cannot be taken back.${list.length > 1 ? " You can close the app: sending continues." : ""}`, confirmText: "Send" });
     if (!confirmed) return;
-    let ok = 0;
-    let stopped = "";
-    let why = "";
     setProgress({ done: 0, all: list.length });
-    for (let i = 0; i < list.length && !stopped; i += GROUP) {
-      try {
-        const results = await sendWaOffer(template.name, list.slice(i, i + GROUP));
-        ok += results.filter((r) => r.status === "sent").length;
-        why ||= results.find((r) => r.error)?.error ?? "";
-        setProgress({ done: Math.min(i + GROUP, list.length), all: list.length });
-      } catch (e) {
-        stopped = e instanceof Error ? e.message : "Sending stopped.";
+    try {
+      if (chat) {
+        const [r] = await sendWaOffer(template.name, list);
+        await load();
+        setAttached("");
+        toast({ title: r?.status === "sent" ? "Sent" : "Not sent", description: r?.error || undefined, variant: r?.status === "sent" ? undefined : "destructive" });
+      } else {
+        const job = await startWaOffer(template.name, list.map((c) => c.phone));
+        setInfo((i) => i && { ...i, job });
+        stop();
       }
+    } catch (e) {
+      toast({ title: "Not sent", description: e instanceof Error ? e.message : undefined, variant: "destructive" });
+      void look(); // the answer may be lost while the offer goes out
     }
-    await load();
     setProgress(null);
-    if (chat) setAttached(""); else stop();
-    toast({ title: list.length === 1 && ok ? "Sent" : `Sent to ${ok} of ${list.length}`, description: stopped || why || undefined, variant: stopped || !ok ? "destructive" : undefined });
   };
 
   if (problem && !info) {
@@ -265,6 +289,7 @@ export default function WhatsAppOffers() {
 
       <div className={`${paneOnPhone ? "hidden lg:block" : ""} h-full w-full min-w-0 border-[var(--wa-line)] lg:w-[38%] lg:min-w-[320px] lg:max-w-[470px] lg:shrink-0 lg:border-r`}>
         <WaChatList
+          job={info.job && info.job.id !== closedJob ? info.job : null} onJobClose={closeJob}
           chats={visible} total={inSection.length} unread={unreadHere} replied={replied} open={chat?.phone ?? null} notice={notice}
           section={section} setSection={setSection} counts={{ clients: chats.length - chats.filter((c) => c.lead).length, leads: people.length }} unreadThere={unread - unreadHere} loading={section === "leads" && leadsLoading}
           full={selecting && picked.size >= room} left={room === Infinity ? null : room} cap={info.dailyCap}
