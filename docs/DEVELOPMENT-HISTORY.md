@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-29 — "Hey Nidhi" with the app closed: the missing step stands on her bar (Android app 2.3)
+
+**Owner:** with the app closed, "Hey Nidhi" does not come. **Cause (likely; the phone itself was not seen):** the three steps it needs (newest Android app, her name taught, the switch on) stood only in the ⋯ menu, and nothing said which one was missing. Also found: after a swipe from the recent apps she could
+stay away for up to 15 minutes, and some makers silently refuse a screen opened from the background.
+**Done.** `nidhi/outside.ts` (new) and her bar in `IncomeExpenses`; `device.APP_LEAST` 5; in `android-money/`: `EarService.onTaskRemoved`, the wait for `CalledActivity.seen` with the notification behind it, `HeyActivity`'s autostart list and Xiaomi card. Details in `money.md`.
+**Tested.** `nidhiOutsideDec29`; the bubble in Chromium at 360, 390 and 412 px, light and dark; on the made phone (`test/phone.sh`) also swiped away, and her switch opened by a tap on the page's link. **Not tried:** a real phone.
+
 ## 2026-12-29 — Nidhi: 23 more films (183 in all)
 
 - Filmed in Flow in one account, one clip at a time: looking around, ta-da, tea, rain, yawn, phone call, hurry and others; `films.ts` lists them. No code changed. Left out after looking: `write-palm` (a pen came from nowhere).

@@ -35,7 +35,7 @@ import { isCall } from "@/money/device";
 import { canListen, soundAllowed } from "@/services/nidhi/sound";
 import { heyOffered, heyShown, taughtBefore, useHerName, useHey, useHeyOffer } from "@/components/money/nidhi/herName";
 import { FACE } from "@/components/money/nidhi/clips";
-import { outsideWorks, useOutside } from "@/components/money/nidhi/outside";
+import { outsideAway, outsideWorks, useOutside } from "@/components/money/nidhi/outside";
 import { LINES } from "@/components/money/nidhi/lines";
 import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
 import { useNidhi } from "@/components/money/nidhi/useNidhi";
@@ -1009,7 +1009,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   const teachHey = () => { heyOffered(); void nidhi.start("look", { hey: true }); };
   // On an Android phone, in the app: the next step until "Hey" also works while it is closed (`outside.ts`).
   const outside = useOutside(!!shell && begun && canListen() && !coach && (shell.met ?? true), her, teachHey);
-  const offersHey = useHeyOffer() && !outside && canListen() && begun && !coach && (shell?.met ?? true);
+  const offersHey = useHeyOffer() && !outside && !outsideAway() && canListen() && begun && !coach && (shell?.met ?? true);
   useEffect(() => { if (offersHey) heyShown(); }, [offersHey]);
   const nidhiBar = hers && !refused && (
     <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears} answers={answer}

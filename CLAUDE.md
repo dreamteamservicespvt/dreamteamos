@@ -239,6 +239,8 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 - 2026-12-28 (evening) — **Nidhi moves** (`money.md` §9.26, rule 15): she dances, walks, gestures and plays when asked ("dance cheyyi", "hi-fi ivvu") and by herself in between; which films exist is `films.ts`. "Stop" / "aapu" switches the mic off by itself, and when she dances
   she has the whole room. Owner to try: Nidhi's room → mic → say "dance cheyyi", then "stop".
 
+- 2026-12-29 — **"Hey Nidhi" with the app closed: the missing step stands on her bar** (`money.md` §9.26, Android app 2.3): Download / Teach / Turn on, one button at a time. Not yet tried on a real phone. Owner to try: open DTS Money → tap the button Nidhi shows, until it is gone → close the app → "Hey Nidhi".
+
 - 2026-12-28 — **"Hey Nidhi" with the app closed** (`money.md` §9.26, Android app 2.2): she comes back after the phone closed the app, and answers aloud at once. Owner to try on a real phone: Nidhi's menu → Update the Android app → install over the old one →
   "When the app is closed too" → Turn on → allow both → close the app → "Hey Nidhi".
 

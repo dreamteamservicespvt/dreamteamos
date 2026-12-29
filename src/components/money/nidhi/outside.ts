@@ -24,6 +24,9 @@ export function outsideStep(taught: string): OutsideStep | null {
 }
 const quiet = (): boolean => Number(kept.get(QUIET) ?? 0) > Date.now();
 const quietFor = (days: number): void => kept.set(QUIET, String(Date.now() + days * DAY));
+let away = false;
+/** Put away in this visit: no other offer takes its place under the finger. */
+export const outsideAway = (): boolean => away;
 /** The switch was opened with this voice (from here, or from her menu). */
 export const outsideOpened = (numbers: string): void => { kept.set(OPENED, markOf(numbers)); kept.set(OPENED_AT, String(Date.now())); };
 /** She came when she was called with the app closed: it works on this phone. */
@@ -42,7 +45,7 @@ export function useOutside(on: boolean, her: string, onTeach: () => void): Outsi
   const taught = useTaught(), [, again] = useState(0), [fetched, setFetched] = useState(false);
   const step = on ? outsideStep(taught) : null;
   if (!step || (quiet() && !fetched)) return null;
-  const close = (days: number) => { quietFor(days); setFetched(false); again((n) => n + 1); };
+  const close = (days: number) => { quietFor(days); away = true; setFetched(false); again((n) => n + 1); };
   if (step === "teach") return { words: WORDS.teach(her), onClose: () => close(3), go: { label: "Teach", onGo: onTeach } };
   if (step === "open") return { words: WORDS.open(her), onClose: () => { if (kept.get(OPENED) === markOf(taught)) outsideWorks(); close(3); }, go: { label: "Turn on", href: heyScreen(her, taught, voiceNow()), /* The link is followed first, then it may go. */ onGo: () => { outsideOpened(taught); setTimeout(() => again((n) => n + 1), 500); } } };
   // The words how to install stay while the file comes down; the browser says nothing about it. The new app asks for nothing of this again.
