@@ -168,7 +168,7 @@ describe("no salesperson's name reaches a client (owner, 2026-12-29)", () => {
 describe("the Chat on WhatsApp button inside the message", () => {
   const meta = { data: [{ name: "dts_new_year_2027", status: "APPROVED", language: "en", components: [
     { type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Hi {{1}}, happy new year" },
-    { type: "BUTTONS", buttons: [{ type: "URL", text: "Chat on WhatsApp", url: "https://wa.me/{{1}}" }] }] }] }.data;
+    { type: "BUTTONS", buttons: [{ type: "URL", text: "Chat on WhatsApp", url: "https://dreamteamos.vercel.app/chat/{{1}}" }] }] }] }.data;
   it("is found, and filled with the sender's own number", () => {
     const [t] = readWaTemplates(meta);
     expect(t.linkButton).toBe(0);

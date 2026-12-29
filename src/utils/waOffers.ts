@@ -148,7 +148,7 @@ export interface WaTemplate {
   headerText: string;
   footer: string;
   buttons: string[];
-  /** The button that opens the sender's own WhatsApp (`https://wa.me/{{1}}`), filled with her number when it goes out; null when there is none. */
+  /** The button that opens the sender's own WhatsApp (`https://dreamteamos.vercel.app/chat/{{1}}`, which opens `https://wa.me/<her number>`; Meta allows no wa.me link in a button), filled with her number when it goes out; null when there is none. */
   linkButton: number | null;
   /** Our own placeholder, to try the page before the real words are approved. It can never be sent. */
   sample: boolean;

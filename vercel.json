@@ -3,7 +3,8 @@
     { "source": "/", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money", "permanent": false },
     { "source": "/index.html", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money", "permanent": false },
     { "source": "/money", "has": [{ "type": "host", "value": "dreamteamos.vercel.app" }], "destination": "https://dtsmoney.vercel.app/money", "permanent": false },
-    { "source": "/money.html", "has": [{ "type": "host", "value": "dreamteamos.vercel.app" }], "destination": "https://dtsmoney.vercel.app/money", "permanent": false }
+    { "source": "/money.html", "has": [{ "type": "host", "value": "dreamteamos.vercel.app" }], "destination": "https://dtsmoney.vercel.app/money", "permanent": false },
+    { "source": "/chat/:phone(\\d{10,15})", "destination": "https://wa.me/:phone", "permanent": false }
   ],
   "rewrites": [
     { "source": "/assets/(.*)", "destination": "/api/gone" },
