@@ -69,7 +69,7 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
   /** "Hey <her name>": she hears it now, or why not; "" = off. */
   hears?: EarState | "";
   /** The first time (`src/money/tour.ts`): what she says from here, until she is asked for something or it is put away. */
-  coach?: { words: string; onClose: () => void; /** One thing to do about it. */ go?: { label: string; onGo: () => void } };
+  coach?: { words: string; onClose: () => void; /** One thing to do about it. */ go?: { label: string; onGo: () => void; /** A link instead of a button: a file, or a screen of the Android app. */ href?: string; download?: string } };
   /** What was just saved without her: her small face answers it, once for each `id`. */
   answers?: { id: number; feels: readonly Feeling[] } | null;
   onOpen: () => void; onTalk: () => void; onPhoto: (file: File) => void;
@@ -91,7 +91,8 @@ export default function NidhiBar({ docked, waiting, away, opening, disabled, hea
     <section className="nb" ref={bar} data-docked={docked || undefined} data-aside={away || undefined} data-folded={folded || undefined} data-waits={waits || undefined} data-busy={opening || undefined} data-hears={hears === "on" || undefined} aria-label={her} data-test="nidhi-bar">
       {coach && !folded && (
         <div className="nb-coach" role="status" data-test="nidhi-coach">
-          <p>{coach.words}{coach.go && <button type="button" className="mn-btn is-solid nb-go" onClick={coach.go.onGo} data-test="nidhi-coach-go">{coach.go.label}</button>}</p>
+          <p>{coach.words}{coach.go && (coach.go.href ? <a className="mn-btn is-solid nb-go" href={coach.go.href} download={coach.go.download} onClick={coach.go.onGo} data-test="nidhi-coach-go">{coach.go.label}</a>
+            : <button type="button" className="mn-btn is-solid nb-go" onClick={coach.go.onGo} data-test="nidhi-coach-go">{coach.go.label}</button>)}</p>
           <button type="button" onClick={coach.onClose} aria-label="Got it" data-test="nidhi-coach-x"><X size={15} strokeWidth={2.6} aria-hidden="true" /></button>
         </div>
       )}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import "@/components/money/nidhi/hey.css";
 import { heyOffered, letEar, quietEar, setHerName, setTaught, useHerName, useTaught } from "@/components/money/nidhi/herName";
 import { voiceNow } from "@/components/money/nidhi/clips";
+import { outsideOpened } from "@/components/money/nidhi/outside";
 import { hush } from "@/components/money/nidhi/say";
 import { buzz } from "@/components/money/screen";
 import { ANDROID_APP, canHaveApp, heyScreen, homeScreen, HOW_TO_INSTALL, inAndroidApp, oldAndroidApp } from "@/money/device";
@@ -111,7 +112,7 @@ export default function HeyRows({ open, show, onSilence }: { /** The menu was op
           <span>Update the Android app<small>In the old one {her} stops hearing you after a while. Install this once over it; nothing is lost.</small></span><b>Download</b></a>
       )}
       {outside && !old && on && !teaching && (
-        <a className="nd-row" href={heyScreen(her, taught, voiceNow())} data-test="nidhi-hey-outside"><span>When the app is closed too<small>“Hey {her}” works anywhere on the phone. After changing the name or your voice, tap here again.</small></span><b>Open</b></a>
+        <a className="nd-row" href={heyScreen(her, taught, voiceNow())} onClick={() => outsideOpened(taught)} data-test="nidhi-hey-outside"><span>When the app is closed too<small>“Hey {her}” works anywhere on the phone. After changing the name or your voice, tap here again.</small></span><b>Open</b></a>
       )}
       {outside && !teaching && (
         <a className="nd-row" href={homeScreen()} data-test="nidhi-home"><span>{her} on your home screen<small>One tap on the phone’s home screen, and you talk to her.</small></span><b>Add</b></a>

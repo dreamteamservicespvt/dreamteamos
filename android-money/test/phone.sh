@@ -47,6 +47,21 @@ adb shell am start -W -n $APP/.HeyActivity; sleep 2; adb shell input swipe 500 1
 # The phone's "I have started" may come late: she listens already, and nobody is told that she stopped.
 adb shell am broadcast -a android.intent.action.BOOT_COMPLETED -p $APP >/dev/null; sleep 3
 echo "news while she listens: $(news)"; [ "$(news)" = "1 " ]
+# The app is swiped away: she stays, or is back within seconds.
+adb shell am start -W -n $APP/com.google.androidbrowserhelper.trusted.LauncherActivity || true; sleep 12
+adb shell input keyevent APP_SWITCH; sleep 3; shot 4b-recents; adb shell input swipe 540 1100 540 100 150; sleep 2; adb shell input keyevent HOME; sleep 12
+adb shell dumpsys activity services $APP | grep -q "isForeground=true" || { echo "swiped away, and she is gone"; exit 1; }; echo "swiped away, and she listens"
+# The way a person comes to that screen: a tap on the link in a page in Chrome (`device.heyScreen`), with a whole voice in it.
+WEB=$(mktemp -d); python3 - "$WEB" <<'PY'
+import sys, urllib.parse
+n = urllib.parse.quote(open('test/taught.json').read(), safe='')
+open(sys.argv[1] + '/h.html', 'w').write('<meta name=viewport content="width=device-width"><a style="display:block;height:95vh;background:#cde" href="intent://hey#Intent;scheme=dtsmoney;package=app.vercel.dtsmoney;S.name=Nidhi;S.numbers=' + n + ';S.word=0123456789abcdef0123456789abcdef;end">Turn on</a>')
+PY
+python3 -m http.server 8123 --directory "$WEB" >/dev/null 2>&1 & SRV=$!
+adb shell am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8123/h.html -p com.android.chrome; sleep 12; shot 4c-link
+adb shell input tap 540 1200; sleep 5; shot 4d-from-the-page; kill $SRV || true
+adb shell dumpsys activity activities | grep -E "ResumedActivity" | grep -q "HeyActivity" || { echo "the link of the page does not open her switch"; exit 1; }; echo "the link opens her switch"
+adb shell input swipe 500 1700 500 500 300; sleep 1
 tap "Turn off"; sleep 3; shot 5-off
 echo "news when she is off: $(news)"; [ "$(news)" = "" ]
 stands "Hey"

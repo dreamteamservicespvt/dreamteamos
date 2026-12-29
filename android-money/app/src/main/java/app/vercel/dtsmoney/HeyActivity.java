@@ -20,7 +20,7 @@ public class HeyActivity extends Screen {
   private static final int MIC = 1, NEWS = 2;
   private String name, numbers, word, voice = "";
   /** The two permissions without which she comes only half: asked one after the other behind the first tap, each once. */
-  private boolean asking, askedOver, askedStay;
+  private boolean asking, askedOver, askedStay, askedList;
   private final Handler clock = new Handler(Looper.getMainLooper());
   private final Runnable again = new Runnable() { @Override public void run() { draw(); clock.postDelayed(this, 1_500); } };
   private String drawn = "";
@@ -49,7 +49,16 @@ public class HeyActivity extends Screen {
     if (!asking || !Kept.on(this)) return;
     if (!askedOver && !Settings.canDrawOverlays(this)) { askedOver = true; over(); return; }
     if (!askedStay && !mayStay()) { askedStay = true; stay(); return; }
+    // The maker's own list is what decides on these phones, and nobody finds it alone.
+    String[] l = list();
+    if (!askedList && l != null) { askedList = true; if (!Kept.listed(this)) { Kept.listed(this, true); Toast.makeText(this, l[1].isEmpty() ? "Battery: choose Unrestricted" : "Find DTS Money and switch it on", Toast.LENGTH_LONG).show(); itsList(l); return; } }
     asking = false;
+  }
+  /** Xiaomi's own permission for a screen that opens while the app is closed. */
+  private static boolean xiaomi() { return "xiaomi redmi poco".contains(Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT)); }
+  private void popups() {
+    try { startActivity(new Intent("miui.intent.action.APP_PERM_EDITOR").setPackage("com.miui.securitycenter").putExtra("extra_pkgname", getPackageName())); }
+    catch (RuntimeException e) { go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, mine())); }
   }
   private void over() {
     Toast.makeText(this, "Find DTS Money in the list and switch it on", Toast.LENGTH_LONG).show();
@@ -133,6 +142,7 @@ public class HeyActivity extends Screen {
       else card("Keep it running", "Without this some phones stop it after a while.", "Allow", v -> stay(), false);
       String[] list = list();
       if (list != null) card("On this phone also", list[1].isEmpty() ? "Battery: choose Unrestricted. Otherwise the phone closes her after a while." : "Autostart: switch on DTS Money. Otherwise the phone closes her with the app.", "Open", v -> itsList(list), false);
+      if (xiaomi()) card("Open while closed", "Allow “Open new windows while running in the background” and “Show on Lock screen” for DTS Money.", "Open", v -> popups(), false);
       button("Turn off", false, v -> turnOff());
     }
     text("The sound stays on this phone: it is not recorded and goes nowhere. A notification stays at the top. It uses a little more battery. After the phone restarts she comes back by herself, within a few minutes.", 14, R.color.soft, false, 22);

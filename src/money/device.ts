@@ -43,9 +43,10 @@ export const inAndroidApp = (): boolean => {
   return passing.get(IN_APP) === "1";
 };
 /**
- * Version 4 (2.2, 2026-12-28) says its number in the address. An older one goes deaf once the phone has closed it, with "ON" still standing there: it is given the new file.
+ * It says its number in the address (since 4). Before 5 (2.3, 2026-12-29) she was away for up to a quarter of an hour after the app was swiped away, and on some
+ * phones a call opened nothing: an older one is given the new file.
  */
-const APP_OLD = "dts.money.androidAppOld", APP_LEAST = 4;
+const APP_OLD = "dts.money.androidAppOld", APP_LEAST = 5;
 export const oldAndroidApp = (): boolean => {
   if (!inAndroidApp()) return false;
   const at = new URLSearchParams(window.location.search);

@@ -17,6 +17,8 @@ import com.google.androidbrowserhelper.trusted.LauncherActivity;
  */
 public final class CalledActivity extends Activity {
   static final String WHAT = "what", TALK = "talk", EXPENSE = "expense", BILL = "bill", SAID = "said";
+  /** When this screen was last seen. Some phones refuse it without a word (`EarService.called`). */
+  static volatile long seen;
   private boolean gone;
   static Intent to(Context c, String what) { return new Intent(c, CalledActivity.class).putExtra(WHAT, what).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); }
   private String asks(String what) {
@@ -27,6 +29,7 @@ public final class CalledActivity extends Activity {
   }
   @Override protected void onCreate(Bundle saved) {
     super.onCreate(saved);
+    seen = android.os.SystemClock.elapsedRealtime();
     if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
     else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
     getSystemService(NotificationManager.class).cancel(2);
@@ -42,7 +45,7 @@ public final class CalledActivity extends Activity {
     if (gone) return;
     gone = true;
     // The time makes each call an address of its own: the page follows a link once.
-    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android&app=4" + asks(getIntent().getStringExtra(WHAT)) + "&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://dtsmoney.vercel.app/money?in=android&app=5" + asks(getIntent().getStringExtra(WHAT)) + "&at=" + System.currentTimeMillis()), this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     finish();
   }
 }

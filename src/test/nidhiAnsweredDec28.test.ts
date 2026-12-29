@@ -17,7 +17,7 @@ describe("called while the app was closed", () => {
     const at = async (a: string) => { window.history.replaceState(null, "", a); vi.resetModules(); return (await import("@/money/device")).oldAndroidApp(); };
     expect(await at("/money")).toBe(false);
     expect(await at("/money?in=android")).toBe(true); expect(await at("/money")).toBe(true);
-    expect(await at("/money?in=android&app=4")).toBe(false); expect(await at("/money")).toBe(false);
+    expect(await at("/money?in=android&app=4")).toBe(true); expect(await at("/money?in=android&app=5")).toBe(false); expect(await at("/money")).toBe(false);
   });
   it("her chosen voice goes with the link", async () => {
     const { heyScreen } = await import("@/money/device");
@@ -26,6 +26,6 @@ describe("called while the app was closed", () => {
   it("the Android app: every voice of the page has its yes, and a start by the phone itself never listens as it is", () => {
     for (const id of ["te-in-concierge-7", "te-in-training-1"]) expect(read(`${J}Reply.java`)).toContain(id);
     expect(read(`${J}EarService.java`)).toMatch(/intent == null && Build\.VERSION\.SDK_INT >= 30\) \{ state = ""; Back\.bring\(this\); stopSelf\(\)/);
-    expect(read("android-money/app/src/main/AndroidManifest.xml")).toContain("in=android&amp;app=4");
+    expect(read("android-money/app/src/main/AndroidManifest.xml")).toContain("in=android&amp;app=5");
   });
 });

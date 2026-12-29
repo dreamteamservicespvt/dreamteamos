@@ -35,7 +35,7 @@ describe("the app for Android", () => {
   it("the row stands in her menu only there, and only once her name was taught", async () => {
     vi.doMock("@/services/nidhi/sound", () => ({ canListen: () => true, wakeSound: () => null }));
     const show = async () => { const { default: HeyRows } = await import("@/components/money/nidhi/HeyRows"); render(<HeyRows open onSilence={() => {}} />); };
-    agent(ANDROID); window.history.replaceState(null, "", "/money?in=android&app=4");
+    agent(ANDROID); window.history.replaceState(null, "", "/money?in=android&app=5");
     await show(); expect(screen.queryByTestId("nidhi-hey-outside") ?? document.querySelector("[data-test=nidhi-hey-outside]")).toBeNull();
     const { setTaught } = await import("@/components/money/nidhi/herName"); act(() => setTaught(NUMBERS));
     const row = document.querySelector("[data-test=nidhi-hey-outside]") as HTMLAnchorElement;

@@ -103,6 +103,9 @@ public final class EarService extends Service {
     return START_STICKY;
   }
 
+  /** The app was swiped away: many phones close everything of it with that, a moment later. Looked after at once, not at the next quarter of an hour. */
+  @Override public void onTaskRemoved(Intent root) { if (Kept.on(this)) Back.look(this, 4_000); }
+
   @Override public void onDestroy() {
     end();
     audio.unregisterAudioRecordingCallback(watch);
@@ -182,7 +185,16 @@ public final class EarService extends Service {
     Kept.heard(this, System.currentTimeMillis());
     boolean said = Reply.say(this);
     Intent open = new Intent(this, CalledActivity.class).putExtra(CalledActivity.SAID, said).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
-    if (Settings.canDrawOverlays(this)) { try { startActivity(open); return; } catch (RuntimeException e) { Log.w(TAG, "not opened", e); } }
+    if (Settings.canDrawOverlays(this)) { 
+      long before = CalledActivity.seen;
+      try {
+        startActivity(open);
+        // Xiaomi, Vivo and others have one more switch for this and throw the screen away without a word: then the notification has to show itself.
+        for (int i = 0; i < 15 && CalledActivity.seen == before; i++) Thread.sleep(100);
+        if (CalledActivity.seen != before) return;
+        Log.w(TAG, "the phone showed no screen");
+      } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; } catch (RuntimeException e) { Log.w(TAG, "not opened", e); }
+    }
     // Without "display over other apps" only the notification may show itself.
     PendingIntent tap = PendingIntent.getActivity(this, 2, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     channels(this);

@@ -18,7 +18,7 @@
 
     <!-- The app itself: dtsmoney.vercel.app in the phone's own Chrome, without its address bar. -->
     <activity android:name="com.google.androidbrowserhelper.trusted.LauncherActivity" android:exported="true" android:theme="@style/Open">
-      <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://dtsmoney.vercel.app/money?in=android&amp;app=4" />
+      <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://dtsmoney.vercel.app/money?in=android&amp;app=5" />
       <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/page" />
       <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR_DARK" android:resource="@color/page_dark" />
       <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR" android:resource="@color/page" />

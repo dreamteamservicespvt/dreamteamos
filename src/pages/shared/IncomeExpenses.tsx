@@ -35,6 +35,7 @@ import { isCall } from "@/money/device";
 import { canListen, soundAllowed } from "@/services/nidhi/sound";
 import { heyOffered, heyShown, taughtBefore, useHerName, useHey, useHeyOffer } from "@/components/money/nidhi/herName";
 import { FACE } from "@/components/money/nidhi/clips";
+import { outsideWorks, useOutside } from "@/components/money/nidhi/outside";
 import { LINES } from "@/components/money/nidhi/lines";
 import { useAfterRoom } from "@/components/money/nidhi/useAfterRoom";
 import { useNidhi } from "@/components/money/nidhi/useNidhi";
@@ -805,6 +806,7 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
     const called = link.ask === "call" && isCall(params.get("word")), answered = params.get("said") === "1";
     followed();
     if (link.ask) coach?.end();
+    if (called) outsideWorks();
     // Her name was called outside the app (`android-money/`): she talks by herself where the phone lets a page sound without a finger, else she points at the mic. Only the app itself may ask for it (`isCall`):
     // no other link turns a microphone on.
     if (called && hers) void soundAllowed().then((may) => nidhi.start(may ? "talk" : "look", may ? {} : { nudge: "mic" }, answered ? "answered" : false));
@@ -1004,12 +1006,15 @@ export default function IncomeExpenses({ shell }: { shell?: MoneyShell }) {
   /** "Hey Nidhi" is a tap on her microphone. Not while something is being written, asked or counted; what was only looked at is put away for her. */
   const hears = useHey(hers && !refused && !loading && !shell?.locked && !(nidhi.room && (nidhi.state.line !== "off" || nidhi.state.mic !== "off" || nidhi.state.speaking)) && !nidhi.opening && !sheet && !message && !question && !tool && !managing?.editId && !check && !typing && !asks && !shell?.busy, () => { coach?.end(); setDetail(null); setPerson(null); setCalendar(null); setManaging(null); setGetApp(0); void nidhi.start("talk", {}, true); });
   // Once, when the book is in use: that she can be called at all is not found by looking.
-  const offersHey = useHeyOffer() && canListen() && begun && !coach && (shell?.met ?? true);
+  const teachHey = () => { heyOffered(); void nidhi.start("look", { hey: true }); };
+  // On an Android phone, in the app: the next step until "Hey" also works while it is closed (`outside.ts`).
+  const outside = useOutside(!!shell && begun && canListen() && !coach && (shell.met ?? true), her, teachHey);
+  const offersHey = useHeyOffer() && !outside && canListen() && begun && !coach && (shell?.met ?? true);
   useEffect(() => { if (offersHey) heyShown(); }, [offersHey]);
   const nidhiBar = hers && !refused && (
     <NidhiBar docked={!roomy} waiting={nidhi.state.drafts} away={!!nidhi.room} opening={nidhi.opening} disabled={loading} hears={hears} answers={answer}
-      coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : offersHey ? { words: taughtBefore() ? `I hear better now. Teach me “Hey ${her}” once more.` : `Call me without tapping the mic: “Hey ${her}”. Say it three times to teach me.`, onClose: heyOffered,
-        go: { label: "Teach", onGo: () => { heyOffered(); void nidhi.start("look", { hey: true }); } } } : undefined}
+      coach={coach && nextStep === "done" ? { words: begun ? SHOWN : LINES.done, onClose: coach.end } : outside ?? (offersHey ? { words: taughtBefore() ? `I hear better now. Teach me “Hey ${her}” once more.` : `Call me without tapping the mic: “Hey ${her}”. Say it three times to teach me.`, onClose: heyOffered,
+        go: { label: "Teach", onGo: teachHey } } : undefined)}
       onOpen={() => { coach?.end(); void nidhi.start("look"); }} onTalk={() => { coach?.end(); void nidhi.start("talk"); }} onPhoto={(photo) => { coach?.end(); void nidhi.start("look", { photo }); }} />
   );
   const download = <><ReportButton onClick={() => openTool("report")} disabled={loading || noAccounts} /><DownloadButton onClick={exportCsv} disabled={loading || shown.length === 0} /></>;
