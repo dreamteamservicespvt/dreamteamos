@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isOurTemplate, laterStatus, ownerOfReply, planWaSend, readWaWebhook, waChatLink, waMessageId, waPhone, waStopReason,
   WA_REPLY_WINDOW_MS, type WaReplyEvent, type WaSentRow,
-  fillWaBody, isWaInterest, readWaTemplates, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES,
+  fillWaBody, isWaInterest, readWaTemplates, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES, waMediaFor, WA_TEMPLATE_IMAGES,
 } from "@/utils/waOffers";
 
 const OURS = "111";
@@ -136,5 +136,22 @@ describe("the chat button", () => {
     expect(isWaInterest("I'm interested")).toBe(true);
     expect(isWaInterest("Not interested")).toBe(false);
     expect(isWaInterest("ok")).toBe(false);
+  });
+});
+
+describe("a message with the team's own picture", () => {
+  it("goes out with its own picture, whatever link the member has", () => {
+    expect(waMediaFor("dts_new_year_2027", "https://x.test/v.mp4")).toBe(WA_TEMPLATE_IMAGES.dts_new_year_2027);
+    expect(WA_TEMPLATE_IMAGES.dts_new_year_2027).toMatch(/^https:\/\/dreamteamos\.vercel\.app\/wa\//);
+  });
+  it("other messages keep the member's link, and no link without https", () => {
+    expect(waMediaFor("dts_promotional_video", "https://x.test/v.mp4")).toBe("https://x.test/v.mp4");
+    expect(waMediaFor("dts_promotional_video", "http://x.test/v.mp4")).toBeNull();
+    expect(waMediaFor("dts_promotional_video", "")).toBeNull();
+  });
+  it("sends the picture as an image header", () => {
+    const t = { name: "dts_new_year_2027", language: "en", status: "APPROVED", body: "Hi {{1}}, from {{2}} {{3}}", header: "IMAGE" as const, headerText: "", footer: "", buttons: [], sample: false };
+    const p = waTemplatePayload(t as never, "919121055512", ["A", "B", "C"], waMediaFor(t.name, "")) as { template: { components: { type: string; parameters: unknown[] }[] } };
+    expect(p.template.components[0]).toEqual({ type: "header", parameters: [{ type: "image", image: { link: WA_TEMPLATE_IMAGES.dts_new_year_2027 } }] });
   });
 });

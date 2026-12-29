@@ -17,6 +17,18 @@ export const WA_TEMPLATE_PREFIX = "dts_";
 
 export const isOurTemplate = (name: string): boolean => name.startsWith(WA_TEMPLATE_PREFIX);
 
+/**
+ * A message whose picture is the same for the whole team (owner, 2026-12-29: each member sends it from her own login to her own clients).
+ * Its picture comes from here, so the sales admin need not set a link for every member. The file lives in `public/wa/`.
+ */
+export const WA_TEMPLATE_IMAGES: Readonly<Record<string, string>> = {
+  dts_new_year_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
+};
+
+/** The picture or video link one message goes out with: the message's own picture first, else the member's link. */
+export const waMediaFor = (template: string, memberUrl: string): string | null =>
+  WA_TEMPLATE_IMAGES[template] ?? (/^https:\/\//.test(memberUrl) ? memberUrl : null);
+
 /** Digits with the country code, or null when no WhatsApp message can reach it. A wrong number still costs quality. */
 export function waPhone(raw: string | null | undefined): string | null {
   const digits = phoneLockId(raw || "");

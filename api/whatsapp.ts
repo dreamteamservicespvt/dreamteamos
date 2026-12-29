@@ -17,7 +17,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import admin from "firebase-admin";
 import { istDayOf } from "../src/utils/lateWork.js";
 import {
-  fillWaBody, isOurTemplate, isWaInterest, isWaStop, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waLeadName, waMessageId,
+  fillWaBody, isOurTemplate, WA_TEMPLATE_IMAGES, waMediaFor, isWaInterest, isWaStop, laterStatus, ownerOfReply, planWaSend, readWaTemplates, readWaWebhook, waChatInvite, waChatLink, waLeadName, waMessageId,
   waPhone, waMayType, waStopReason, waTemplatePayload, WA_TEXT_MAX, waValues, WA_SAMPLES, type WaRecipient, type WaStatus, type WaTemplate,
 } from "../src/utils/waOffers.js";
 
@@ -105,7 +105,7 @@ const messageOut = (m: Doc) => ({ phone: m.phone, name: m.name, template: m.temp
  */
 interface Kit { whatsapp: string; mediaUrl: string; names: string[] }
 function kitOf(own: admin.firestore.DocumentData | undefined, user: admin.firestore.DocumentData | undefined, all: WaTemplate[]): Kit {
-  const names = Array.isArray(own?.templates) ? own.templates.map(String) : all.filter((t) => t.header !== "VIDEO" && t.header !== "IMAGE").map((t) => t.name);
+  const names = Array.isArray(own?.templates) ? own.templates.map(String) : all.filter((t) => (t.header !== "VIDEO" && t.header !== "IMAGE") || !!WA_TEMPLATE_IMAGES[t.name]).map((t) => t.name);
   return { whatsapp: own ? String(own.whatsapp ?? "") : waPhone(String(user?.businessWhatsapp ?? "")) ?? "", mediaUrl: String(own?.mediaUrl ?? ""), names };
 }
 async function kit(db: Db, uid: string, all: WaTemplate[]): Promise<Kit> {
@@ -224,7 +224,7 @@ async function send(db: Db, me: Person, body: any) {
   const template = templatesFor(acc.templates, own.names).find((t) => t.name === body.template && !t.sample);
   if (!template || !isOurTemplate(template.name)) throw new Refusal(400, "This message is not ready to be sent.");
   if (!waChatLink(own.whatsapp)) throw new Refusal(400, "Your WhatsApp number is not set. Add it in My Profile.");
-  const media = /^https:\/\//.test(own.mediaUrl) ? own.mediaUrl : null;
+  const media = waMediaFor(template.name, own.mediaUrl);
   if ((template.header === "VIDEO" || template.header === "IMAGE") && !media) throw new Refusal(400, "The video for this message is not set. Ask your sales admin.");
   const stop = waStopReason({ quality: acc.quality, sentToday: today, dailyCap: dailyCap() });
   if (stop) throw new Refusal(409, stop);

@@ -9,6 +9,11 @@ import { WaAvatar, WaTicks, WA_ICON_BUTTON } from "./WaParts";
 /** Rows drawn at a time; the next ones come while scrolling. A book of 1,000 clients would freeze a phone otherwise. */
 const PAGE = 60;
 
+/** A chat bubble with a plus, as on WhatsApp's own "new chat" button. */
+const NewOfferIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]"><path fill="currentColor" fillRule="evenodd" d="M4.5 4h15A2.5 2.5 0 0 1 22 6.5v11a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17.5V8L1.6 5.3C1 4.7 1.5 4 2.3 4zM12 8v3H9v2h3v3h2v-3h3v-2h-3V8z" /></svg>
+);
+
 interface Props {
   chats: WaChat[]; total: number; unread: number; replied: number; open: string | null; notice: { bad: boolean; title: string; text: string } | null;
   section: "clients" | "leads"; setSection: (s: "clients" | "leads") => void; counts: { clients: number; leads: number };
@@ -48,8 +53,8 @@ export default function WaChatList(p: Props) {
               <DropdownMenuItem onSelect={p.onRefresh} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><RefreshCw className="h-5 w-5" />Refresh</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <button type="button" data-test="wa-new" aria-label="New offer" title="New offer" onClick={p.onStart} className="ml-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--wa-green)] text-[var(--wa-on-green)]">
-            <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]"><path fill="currentColor" fillRule="evenodd" d="M4.5 4h15A2.5 2.5 0 0 1 22 6.5v11a2.5 2.5 0 0 1-2.5 2.5H6.5A2.5 2.5 0 0 1 4 17.5V8L1.6 5.3C1 4.7 1.5 4 2.3 4zM12 8v3H9v2h3v3h2v-3h3v-2h-3V8z" /></svg>
+          <button type="button" data-test="wa-new" aria-label="New offer" title="New offer" onClick={p.onStart} className="ml-1 hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--wa-green)] text-[var(--wa-on-green)] lg:flex">
+            <NewOfferIcon />
           </button>
         </header>
       )}
@@ -78,7 +83,7 @@ export default function WaChatList(p: Props) {
         </div>
       </div>
 
-      <div data-test="wa-list" className="wa-scroll min-h-0 flex-1 overflow-y-auto px-2.5 pb-3" onScroll={(e) => { const t = e.currentTarget; if (t.scrollHeight - t.scrollTop - t.clientHeight < 600 && shown < p.chats.length) setShown((n) => n + PAGE); }}>
+      <div data-test="wa-list" className="wa-scroll min-h-0 flex-1 overflow-y-auto px-2.5 pb-24 lg:pb-3" onScroll={(e) => { const t = e.currentTarget; if (t.scrollHeight - t.scrollTop - t.clientHeight < 600 && shown < p.chats.length) setShown((n) => n + PAGE); }}>
         {p.notice && (
           <div data-test="wa-locked" className="mb-1 flex items-center gap-3.5 rounded-xl px-2.5 py-2.5">
             <span className={`flex h-[49px] w-[49px] shrink-0 items-center justify-center rounded-full ${p.notice.bad ? "bg-[var(--wa-bad)] text-[var(--wa-panel)]" : "bg-[var(--wa-chip)] text-[var(--wa-chip-text)]"}`}><Lock className="h-5 w-5" /></span>
@@ -127,6 +132,10 @@ export default function WaChatList(p: Props) {
         </ul>
       </div>
 
+      {/* On a phone the button sits at the thumb, bottom right, as on WhatsApp itself (owner, 2026-12-29). */}
+      {!p.selecting && (
+        <button type="button" data-test="wa-new-phone" aria-label="New offer" onClick={p.onStart} className="absolute bottom-5 right-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--wa-green)] text-[var(--wa-on-green)] shadow-lg lg:hidden"><NewOfferIcon /></button>
+      )}
       {p.selecting && p.picked.size > 0 && (
         <button type="button" data-test="wa-next" aria-label="See the message" onClick={p.onReview} className="absolute bottom-5 right-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--wa-green)] text-[var(--wa-on-green)] shadow-lg lg:hidden"><ArrowRight className="h-6 w-6" /></button>
       )}
