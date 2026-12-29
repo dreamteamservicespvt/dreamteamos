@@ -30,6 +30,8 @@ interface Props<M extends AttendanceGridMember> {
   isOverride: (member: M, date: string) => boolean;
   /** Opens the editor for a cell. Absent → the grid is view-only. */
   onCellClick?: (member: M, date: string, current: AttendanceStatus | null) => void;
+  /** Opens a member's profile from their name. Absent → the name is plain text. */
+  onOpenMember?: (member: M) => void;
   /** What sits under a member's name — the Full-Time / Part-Time switch, or their Social Media seats. */
   renderBadge?: (member: M, layout: "card" | "table") => ReactNode;
   /** The live payroll policy — the leave allowance the totals count against. Defaults to the documented one. */
@@ -96,9 +98,15 @@ function Totals({ days, statuses, size, config }: {
 }
 
 export default function AttendanceGrid<M extends AttendanceGridMember>({
-  members, days, todayStr, isHoliday, statusFor, isOverride, onCellClick, renderBadge, payrollConfig, renderPay,
+  members, days, todayStr, isHoliday, statusFor, isOverride, onCellClick, onOpenMember, renderBadge, payrollConfig, renderPay,
 }: Props<M>) {
   const readOnly = !onCellClick;
+  const nameOf = (m: M) => (onOpenMember ? (
+    <button type="button" onClick={() => onOpenMember(m)} title={`Open ${m.name}'s statistics`} data-test="open-member"
+      className="block min-h-6 max-w-full truncate text-left font-medium text-foreground hover:text-primary hover:underline">
+      {m.name}
+    </button>
+  ) : <div className="font-medium text-foreground truncate">{m.name}</div>);
   return (
     <>
       {/* Mobile: one card per member with a real month calendar (a 30-column table is unusable
@@ -111,7 +119,7 @@ export default function AttendanceGrid<M extends AttendanceGridMember>({
             <div key={m.uid} className="rounded-xl border border-border bg-card p-3">
               <div className="flex items-start justify-between gap-2 mb-2.5">
                 <div className="min-w-0">
-                  <div className="font-medium text-foreground truncate">{m.name}</div>
+                  {nameOf(m)}
                   {renderBadge?.(m, "card")}
                 </div>
                 <div className="text-right shrink-0">
@@ -189,7 +197,7 @@ export default function AttendanceGrid<M extends AttendanceGridMember>({
                 return (
                   <tr key={m.uid} className="border-t border-border">
                     <td className="sticky left-0 z-10 bg-card px-3 py-2 align-top">
-                      <div className="font-medium text-foreground truncate">{m.name}</div>
+                      {nameOf(m)}
                       {renderBadge?.(m, "table")}
                     </td>
                     <td className="px-1 py-2 text-center align-top">

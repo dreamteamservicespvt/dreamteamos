@@ -98,6 +98,7 @@ const AiInfluencersPage = lazy(() => import("@/pages/shared/AiInfluencers"));
 const TeamLeaderWorkAssign = lazy(() => import("@/pages/tech-team-leader/WorkAssign"));
 const TeamLeaderMemberAssignments = lazy(() => import("@/pages/tech-team-leader/MemberAssignments"));
 const TeamAttendance = lazy(() => import("@/pages/shared/TeamAttendance"));
+const MemberStatsPage = lazy(() => import("@/pages/shared/MemberStatsPage"));
 const MemberProfileDetail = lazy(() => import("@/pages/shared/MemberProfileDetail"));
 const HrCenter = lazy(() => import("@/pages/shared/HrCenter"));
 const Tools = lazy(() => import("@/pages/shared/Tools"));
@@ -281,6 +282,7 @@ const App = () => (
           <Route element={<AppLayout allowedRoles={["main_admin"]} />}>
             <Route path="/main-admin/dashboard" element={<MainAdminDashboard />} />
             <Route path="/main-admin/team" element={<TeamManagement />} />
+            <Route path="/main-admin/team/:memberId" element={<MemberStatsPage />} />
             <Route path="/main-admin/revenue" element={<RevenueOverview />} />
             <Route path="/main-admin/tech" element={<TechDepartment />} />
             <Route path="/main-admin/sales" element={<SalesDepartment />} />
@@ -424,6 +426,7 @@ const App = () => (
           <Route element={<AppLayout allowedRoles={["tech_team_leader"]} />}>
             <Route path="/team-leader/work-assign" element={<TeamLeaderWorkAssign />} />
             <Route path="/team-leader/work-assign/:memberId" element={<TeamLeaderMemberAssignments />} />
+            <Route path="/team-leader/team/:memberId" element={<MemberStatsPage />} />
             <Route path="/team-leader/work-reports" element={<WorkReports />} />
             <Route path="/team-leader/orders" element={<Orders />} />
             <Route path="/team-leader/feedback-upsell" element={<FeedbackUpsell />} />

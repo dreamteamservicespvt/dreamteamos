@@ -39,6 +39,7 @@ import { useToast } from '@/hooks/use-toast';
 import { assignBulkVideos } from '@/services/bulkVideos';
 import { verifyAssignments, awaitingVerification } from '@/services/workVerify';
 import MemberWorkloadCard from '@/components/work/MemberWorkloadCard';
+import { useTeamProfiles } from '@/hooks/useTeamProfiles';
 import SpecialCategoryFields from '@/components/work/SpecialCategoryFields';
 import AdsStatusBoard from '@/components/work/AdsStatusBoard';
 import { buildMemberWorkload, filterMemberWorkload } from '@/utils/memberWorkload';
@@ -82,6 +83,7 @@ export default function WorkAssign() {
    * board and the team leader's disagreed, since the leader's page has always scoped to its own
    * members. Both now count the same thing: real work owed by real members.
    */
+  const hrProfiles = useTeamProfiles(useMemo(() => techMembers.map(m => m.uid), [techMembers]));
   const boardMemberUids = useMemo(() => new Set(techMembers.map(m => m.uid)), [techMembers]);
   const boardAssignments = useMemo(
     () => assignments.filter(a => boardMemberUids.has(a.assignedTo)),
@@ -953,6 +955,7 @@ export default function WorkAssign() {
               <MemberWorkloadCard
                 key={w.member.uid}
                 member={w.member}
+                profile={hrProfiles.get(w.member.uid)}
                 assignments={w.assignments}
                 allAssignments={w.all}
                 activeCount={w.activeCount}

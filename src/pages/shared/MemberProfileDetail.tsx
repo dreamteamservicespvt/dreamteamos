@@ -11,6 +11,8 @@ import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import MemberAvatar from "@/components/MemberAvatar";
+import JoinedLine from "@/components/team/JoinedLine";
+import MemberStatistics from "@/components/team/MemberStatistics";
 import { setEmployeeId } from "@/services/employment";
 import { watchEmployeeProfile } from "@/services/hr";
 import { watchMemberDocuments } from "@/services/hrDocuments";
@@ -50,9 +52,10 @@ import { earningsPlanLabel } from "@/utils/salesIncentive";
  * department-specific links appear and, more importantly, whose signature signs the paperwork.
  */
 
-type TabKey = "overview" | "kyc" | "documents" | "probation" | "assets" | "exit";
+type TabKey = "stats" | "overview" | "kyc" | "documents" | "probation" | "assets" | "exit";
 
 const TABS: { key: TabKey; label: string; Icon: typeof UserIcon }[] = [
+  { key: "stats", label: "Statistics", Icon: BarChart3 },
   { key: "overview", label: "Overview", Icon: Briefcase },
   { key: "kyc", label: "Personal & KYC", Icon: IdCard },
   { key: "documents", label: "Documents", Icon: FileSignature },
@@ -85,7 +88,7 @@ export default function MemberProfileDetail() {
   const [documents, setDocuments] = useState<HrDocument[]>([]);
   const [bank, setBank] = useState<EmployeeBank | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<TabKey>("overview");
+  const [tab, setTab] = useState<TabKey>("stats");
   const [editing, setEditing] = useState(false);
   const [issueType, setIssueType] = useState<HrDocumentType | null>(null);
   const [showIdCard, setShowIdCard] = useState(false);
@@ -221,9 +224,9 @@ export default function MemberProfileDetail() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {profile.designation || "No designation set"}
                 {member.employeeId ? ` · ${member.employeeId}` : ""}
-                {profile.joiningDate ? ` · joined ${profile.joiningDate}` : ""}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">{member.email}</p>
+              <JoinedLine member={member} profile={profile} className="mt-1" />
             </div>
 
             {/* Not shrink-0: at its intrinsic width this row is wider than a phone, and holding
@@ -315,6 +318,8 @@ export default function MemberProfileDetail() {
       </div>
 
       {/* ── Panels ───────────────────────────────────────────────────────── */}
+      {tab === "stats" && <MemberStatistics key={member.uid} member={member} profile={profile} showMoney />}
+
       {tab === "overview" && (
         <div className="space-y-4">
           <EmploymentTermsCard profile={profile} actor={actor} mode="admin" />

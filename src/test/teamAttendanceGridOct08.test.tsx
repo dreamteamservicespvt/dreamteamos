@@ -4,6 +4,7 @@
  * Full-Time / Part-Time switch sits under each name, and the days are worked out the same way.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("firebase/firestore", async () => await import("./memoryFirestore"));
@@ -29,7 +30,7 @@ describe("Team Attendance on the shared grid", () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("draws the member, their days and the employment switch — and a cell opens the editor", async () => {
-    render(<TeamAttendance />);
+    render(<MemoryRouter><TeamAttendance /></MemoryRouter>);
     const table = await screen.findByTestId("attendance-table");
     await waitFor(() => expect(within(table).getByText("Arjun")).toBeTruthy());
     expect(within(table).getByTitle("Click to switch Full-Time / Part-Time").textContent).toContain("Full-Time");

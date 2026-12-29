@@ -4,6 +4,7 @@
  * Sunday keeps "—". The sales side shows no salary line.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("firebase/firestore", async () => await import("./memoryFirestore"));
@@ -33,7 +34,7 @@ describe("Team Attendance — salary line and holiday mark", () => {
   afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it("shows each member's salary, days paid and an estimate note to the team leader", async () => {
-    render(<TeamAttendance />);
+    render(<MemoryRouter><TeamAttendance /></MemoryRouter>);
     const table = await screen.findByTestId("attendance-table");
     await waitFor(() => expect(within(table).getByText("Arjun")).toBeTruthy());
     const amounts = within(table).getAllByTestId("grid-pay-amount").map((n) => n.textContent);
@@ -47,7 +48,7 @@ describe("Team Attendance — salary line and holiday mark", () => {
   });
 
   it("an announced holiday shows 🎉, a Sunday keeps —, and the legend names both", async () => {
-    render(<TeamAttendance />);
+    render(<MemoryRouter><TeamAttendance /></MemoryRouter>);
     const table = await screen.findByTestId("attendance-table");
     await waitFor(() => expect(within(table).getByText("Arjun")).toBeTruthy());
     const cells = [...table.querySelectorAll("tbody tr:first-child td button[title]")];
@@ -63,7 +64,7 @@ describe("Team Attendance — salary line and holiday mark", () => {
     mem.__seed("payroll_lines/2026-10_arjun", {
       month: "2026-10", memberId: "arjun", paymentStatus: "completed", netSalary: 21500,
     });
-    render(<TeamAttendance />);
+    render(<MemoryRouter><TeamAttendance /></MemoryRouter>);
     const table = await screen.findByTestId("attendance-table");
     await waitFor(() => expect(within(table).getAllByTestId("grid-pay-amount").map((n) => n.textContent)).toContain("₹21,500"));
     expect(within(table).getAllByTestId("grid-pay-note").map((n) => n.textContent)).toContain("Paid");
@@ -73,7 +74,7 @@ describe("Team Attendance — salary line and holiday mark", () => {
     AUTH.user = { uid: "sadmin", name: "Sales Admin", role: "sales_admin" };
     mem.__seed("users/sadmin", { name: "Sales Admin", role: "sales_admin", isActive: true });
     mem.__seed("users/sam", { name: "Sam", role: "sales_member", isActive: true, createdBy: "sadmin", salary: 20000 });
-    render(<TeamAttendance />);
+    render(<MemoryRouter><TeamAttendance /></MemoryRouter>);
     const table = await screen.findByTestId("attendance-table");
     await waitFor(() => expect(within(table).getByText("Sam")).toBeTruthy());
     expect(within(table).queryAllByTestId("grid-pay")).toHaveLength(0);

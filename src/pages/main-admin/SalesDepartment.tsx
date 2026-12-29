@@ -1,6 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
+import { Link, useNavigate } from "react-router-dom";
 import { db } from "@/services/firebase";
+import JoinedLine from "@/components/team/JoinedLine";
+import { useTeamProfiles } from "@/hooks/useTeamProfiles";
 import { getRoleColor, getRoleLabel, isActiveUser } from "@/utils/roleHelpers";
 import { formatCurrency } from "@/utils/formatters";
 import type { AppUser, Lead } from "@/types";
@@ -12,6 +15,8 @@ export default function SalesDepartment() {
   const [salesMembers, setSalesMembers] = useState<AppUser[]>([]);
   const [leads, setLeads] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const hrProfiles = useTeamProfiles(useMemo(() => salesMembers.map((m) => m.uid), [salesMembers]));
 
   useEffect(() => {
     let loaded = 0;
@@ -131,15 +136,16 @@ export default function SalesDepartment() {
                 memberData.map((m, i) => {
                   const pct = Math.min((m.revenue / m.target) * 100, 100);
                   return (
-                    <tr key={m.uid} className={`border-b border-border/50 hover:bg-accent/30 transition-colors ${i % 2 === 1 ? "bg-elevated/20" : ""}`}>
+                    <tr key={m.uid} onClick={() => navigate(`/main-admin/team/${m.uid}`)} className={`cursor-pointer border-b border-border/50 hover:bg-accent/30 transition-colors ${i % 2 === 1 ? "bg-elevated/20" : ""}`}>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-lg bg-role-sales-member/15 flex items-center justify-center font-display font-bold text-role-sales-member text-xs">
                             {m.name?.charAt(0)}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-medium text-foreground truncate" title={m.name}>{m.name}</p>
+                            <Link to={`/main-admin/team/${m.uid}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-foreground truncate hover:text-primary hover:underline" title={m.name}>{m.name}</Link>
                             <p className="text-xs text-muted-foreground truncate" title={m.email}>{m.email}</p>
+                            <JoinedLine member={m} profile={hrProfiles.get(m.uid)} className="mt-0.5" />
                           </div>
                         </div>
                       </td>
@@ -174,19 +180,20 @@ export default function SalesDepartment() {
             memberData.map((m) => {
               const pct = Math.min((m.revenue / m.target) * 100, 100);
               return (
-                <div key={m.uid} className="p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-md bg-role-sales-member/15 flex items-center justify-center font-display font-bold text-role-sales-member text-[10px]">
+                <div key={m.uid} onClick={() => navigate(`/main-admin/team/${m.uid}`)} className="cursor-pointer p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="shrink-0 w-7 h-7 rounded-md bg-role-sales-member/15 flex items-center justify-center font-display font-bold text-role-sales-member text-[10px]">
                         {m.name?.charAt(0)}
                       </div>
                       <div className="min-w-0">
-                        <p className="font-medium text-foreground text-sm truncate">{m.name}</p>
+                        <Link to={`/main-admin/team/${m.uid}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-foreground text-sm truncate hover:text-primary hover:underline" title={m.name}>{m.name}</Link>
                         <p className="text-[10px] text-muted-foreground truncate">{m.email}</p>
                       </div>
                     </div>
                     <span className={`w-2 h-2 rounded-full shrink-0 ${m.isActive ? "bg-success" : "bg-destructive"}`} />
                   </div>
+                  <JoinedLine member={m} profile={hrProfiles.get(m.uid)} />
                   <div className="grid grid-cols-4 gap-2 text-xs">
                     <div><p className="text-muted-foreground text-[10px]">Leads</p><p className="font-mono">{m.totalLeads}</p></div>
                     <div><p className="text-muted-foreground text-[10px]">Called</p><p className="font-mono">{m.called}</p></div>

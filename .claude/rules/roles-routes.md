@@ -263,7 +263,7 @@ group for `tech_admin`, `tech_member`, `tech_team_leader`; nav `DAILY_OPS_NAV` /
 redirects to `/` (`orders-work.md` §9.24, `ai-accounts.md` §9.25).
 
 ### main_admin — `/main-admin/*`
-`dashboard` (Dashboard) · `team` (TeamManagement: all users, create admins) · `revenue`
+`dashboard` (Dashboard) · `team` (TeamManagement: all users, create admins) · `team/:memberId` (shared/MemberStatsPage, 2026-12-29) · `revenue`
 (RevenueOverview) · `tech` (TechDepartment) · `sales` (SalesDepartment) · `sessions`
 (SessionHistory) · `accounts` (Accounts: finance overview; its button opens Income & Expenses) · `money` (shared/IncomeExpenses,
 2026-12-19; `?do=check|bills`, `?add=expense|income|transfer`, `?entry=<line key>` open that part) · `profit` (shared/Profit) ·
@@ -309,7 +309,7 @@ not dead code) · `my-work` (MyWork; `?open=` / `?chat=<jobId>` with `back=/smm/
 `salary/receipts`.
 
 ### tech_team_leader — `/team-leader/*`
-`work-assign` (**landing**) · `work-assign/:memberId` · `work-reports` · `orders`
+`work-assign` (**landing**) · `work-assign/:memberId` · `team/:memberId` (shared/MemberStatsPage, 2026-12-29) · `work-reports` · `orders`
 (tech-admin/Orders) · `feedback-upsell` · `activity` (tech-admin/ActivityHistory) · `attendance` ·
 `hr` and `agreements` · `profile` (tech-member/MyProfile) · `tools` · `ai-accounts` (shared/AiAccounts).
 
@@ -350,6 +350,8 @@ There is no "team" entity: **team = users sharing `createdBy`** (§7).
 - **Member profile page:** `/tech-admin|sales-admin/team/:memberId/profile` covers account,
   employment terms (`EmploymentTermsCard`, role ladder in `utils/roleLadder.ts`), KYC, documents,
   probation reviews, assets, separation, ID card.
+- **Joined date and statistics (owner, 2026-12-29):** `components/team/JoinedLine` on every member card, row and profile (HR `joiningDate`, else "Login made" = `users.createdAt`; `utils/memberTenure`). `components/team/MemberStatistics` = days worked / leaves applied / absent since joining, work (tech) or sales, attendance, leaves applied (`leaveStats`, `leave_requests`), late counts and a
+  month-by-month list for any period (`utils/memberStats`, `hooks/useMemberRecords`): the first tab of `MemberProfileDetail`, and `shared/MemberStatsPage` for the main admin and a team leader (only tech members with the same `createdBy`; `showMoney` off = no ₹). Attendance counts from the first record; a failed read shows no figures.
 - **Team dashboards:** tech admin Dashboard / MyTeam (revenue by member, period filter, today's
   check-ins, HR stage chips), sales admin Dashboard / Leaderboard / Analytics, main admin
   department pages.

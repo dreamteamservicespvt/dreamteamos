@@ -7,6 +7,7 @@
  * to absences with one click (or the admin marks C on the grid).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within, configure } from "@testing-library/react";
 
 vi.mock("firebase/firestore", async () => await import("./memoryFirestore"));
@@ -155,7 +156,7 @@ describe("the grid's mark picker", () => {
   };
 
   it("offers Worked on holiday on a Sunday, and Comp Off on a working day only once a credit exists", async () => {
-    render(<TeamAttendance />);
+    render(<MemoryRouter><TeamAttendance /></MemoryRouter>);
     await waitFor(() => expect(within(screen.getByTestId("attendance-table")).getByText("Arjun")).toBeTruthy());
 
     fireEvent.click(cell("Mon 05 Oct"));

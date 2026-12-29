@@ -34,6 +34,7 @@ import { LEADER_DEFAULT_MENU } from "@/utils/leaderMenu";
 import LeaderMenuModal from "@/components/team/LeaderMenuModal";
 import LinkAccountModal from "@/components/team/LinkAccountModal";
 import MemberAvatar from "@/components/MemberAvatar";
+import JoinedLine from "@/components/team/JoinedLine";
 
 export default function TechAdminMyTeam() {
   const currentUser = useAuthStore((s) => s.user);
@@ -551,13 +552,14 @@ export default function TechAdminMyTeam() {
           </div>
         )
       ) : isMobile ? (
-        <MobileTechCards members={filteredMembers} loading={loading} onToggle={toggleActive} onDelete={(m) => setConfirmDelete(m)} onEdit={(m) => setEditingMember(m)} onClickMember={openMember} onShare={handleShareCredentials} onPassword={setPasswordMember} onToggleExternal={toggleExternalCreator} onAdsHistory={(m) => setAdsHistoryMember(m)} todayCheckins={todayCheckins} memberRevenue={memberRevenue} />
+        <MobileTechCards members={filteredMembers} hrProfiles={hrProfiles} loading={loading} onToggle={toggleActive} onDelete={(m) => setConfirmDelete(m)} onEdit={(m) => setEditingMember(m)} onClickMember={openMember} onShare={handleShareCredentials} onPassword={setPasswordMember} onToggleExternal={toggleExternalCreator} onAdsHistory={(m) => setAdsHistoryMember(m)} todayCheckins={todayCheckins} memberRevenue={memberRevenue} />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-elevated/50">
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Member</th>
+                <th className="text-left px-4 py-3 font-medium text-muted-foreground">Joined</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Phone</th>
                 <th className="text-right px-4 py-3 font-medium text-muted-foreground">Salary</th>
                 <th className="text-right px-4 py-3 font-medium text-muted-foreground">Revenue (Filtered)</th>
@@ -570,11 +572,11 @@ export default function TechAdminMyTeam() {
               {loading ? (
                 Array.from({ length: 3 }).map((_, i) => (
                   <tr key={i} className="border-b border-border/50">
-                    {Array.from({ length: 7 }).map((__, j) => <td key={j} className="px-4 py-3"><div className="h-4 bg-muted rounded animate-pulse w-20" /></td>)}
+                    {Array.from({ length: 8 }).map((__, j) => <td key={j} className="px-4 py-3"><div className="h-4 bg-muted rounded animate-pulse w-20" /></td>)}
                   </tr>
                 ))
               ) : filteredMembers.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
                   <Users size={32} className="mx-auto mb-2 opacity-30" />
                   <p>{members.length > 0 ? 'No members match these filters.' : 'No members yet. Click "Add Member" to get started.'}</p>
                 </td></tr>
@@ -597,6 +599,7 @@ export default function TechAdminMyTeam() {
                         </div>
                       </div>
                     </td>
+                    <td className="px-4 py-3"><JoinedLine member={m} profile={hrProfiles.get(m.uid)} layout="cell" /></td>
                     <td className="px-4 py-3">
                       {m.phone ? (
                         <div className="flex items-center gap-1.5">
@@ -829,8 +832,8 @@ export default function TechAdminMyTeam() {
 }
 
 /* ─── Mobile Cards ─── */
-function MobileTechCards({ members, loading, onToggle, onDelete, onEdit, onClickMember, onShare, onPassword, onToggleExternal, onAdsHistory, todayCheckins, memberRevenue }: {
-  members: AppUser[]; loading: boolean; onToggle: (m: AppUser) => void; onDelete: (m: AppUser) => void; onEdit: (m: AppUser) => void; onClickMember: (m: AppUser) => void; onShare: (m: AppUser) => void; onPassword: (m: AppUser) => void; onToggleExternal: (m: AppUser) => void; onAdsHistory: (m: AppUser) => void; todayCheckins: Map<string, DailyCheckin>; memberRevenue: Map<string, number>;
+function MobileTechCards({ members, hrProfiles, loading, onToggle, onDelete, onEdit, onClickMember, onShare, onPassword, onToggleExternal, onAdsHistory, todayCheckins, memberRevenue }: {
+  members: AppUser[]; hrProfiles: Map<string, EmployeeProfile>; loading: boolean; onToggle: (m: AppUser) => void; onDelete: (m: AppUser) => void; onEdit: (m: AppUser) => void; onClickMember: (m: AppUser) => void; onShare: (m: AppUser) => void; onPassword: (m: AppUser) => void; onToggleExternal: (m: AppUser) => void; onAdsHistory: (m: AppUser) => void; todayCheckins: Map<string, DailyCheckin>; memberRevenue: Map<string, number>;
 }) {
   if (loading) {
     return (
@@ -889,6 +892,7 @@ function MobileTechCards({ members, loading, onToggle, onDelete, onEdit, onClick
             })()}
           </div>
 
+          <JoinedLine member={m} profile={hrProfiles.get(m.uid)} className="mb-3" />
           <div className="grid grid-cols-2 gap-2 text-xs mb-3">
             <div><span className="text-muted-foreground">Salary</span><span className="ml-2 font-mono text-foreground">₹{m.salary?.toLocaleString() || 0}</span></div>
             <div><span className="text-muted-foreground">Revenue</span><span className="ml-2 font-mono text-primary">{formatCurrency(memberRevenue.get(m.uid) || 0)}</span></div>

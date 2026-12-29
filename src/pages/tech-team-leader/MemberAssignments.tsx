@@ -1,10 +1,12 @@
 import { isServiceJob } from "@/utils/serviceJob";
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import JoinedLine from '@/components/team/JoinedLine';
+import { useTeamProfiles } from '@/hooks/useTeamProfiles';
 import AgreementListForMember from '@/components/agreement/AgreementListForMember';
 import type { DateRange } from 'react-day-picker';
 import {
-  ArrowLeft, ClipboardList, Trash2, CheckCircle2, Edit3, Loader2,
+  ArrowLeft, BarChart3, ClipboardList, Trash2, CheckCircle2, Edit3, Loader2,
   Pencil, X, Save, Undo2, Search, Copy, Check, MessageCircle, MessagesSquare
 } from 'lucide-react';
 import { doc, updateDoc, deleteDoc, serverTimestamp, query, where, getDocs, collection } from 'firebase/firestore';
@@ -69,6 +71,7 @@ function isValidDayFilter(value: string | null): value is string {
 
 export default function TeamLeaderMemberAssignments() {
   const { memberId } = useParams<{ memberId: string }>();
+  const hrProfiles = useTeamProfiles(useMemo(() => (memberId ? [memberId] : []), [memberId]));
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentUser = useAuthStore((s) => s.user);
@@ -526,10 +529,15 @@ export default function TeamLeaderMemberAssignments() {
           className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <div>
-          <h1 className="text-xl font-bold text-foreground">{member?.name || 'Member'}</h1>
-          <p className="text-xs text-muted-foreground">{member?.email}</p>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-bold text-foreground">{member?.name || 'Member'}</h1>
+          <p className="truncate text-xs text-muted-foreground">{member?.email}</p>
+          {member && <JoinedLine member={member} profile={hrProfiles.get(member.uid)} className="mt-0.5" />}
         </div>
+        <button onClick={() => navigate(`/team-leader/team/${memberId}`)} data-test="open-statistics"
+          className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground hover:bg-accent">
+          <BarChart3 className="w-4 h-4" /> Statistics
+        </button>
       </div>
 
       {/* Filters */}

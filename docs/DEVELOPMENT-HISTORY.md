@@ -4,6 +4,16 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-29 — When each person joined, and complete statistics on a profile
+
+**Owner (voice):** on the member cards the main admin, tech admin, sales admin and team leaders must clearly see when each person joined; clicking a profile must show complete statistics.
+**Done.** One line everywhere, `components/team/JoinedLine` ("Joined 12 Aug 2026 · 4 months 17 days"; without an HR joining date it says "Login made …"), rules in `utils/memberTenure`. One screen, `components/team/MemberStatistics`
+(figures in `utils/memberStats`, live reads in `hooks/useMemberRecords`): work or sales, attendance, late counts, month by month; all time first, any period. It is the first tab of the member record (tech / sales admin) and the new page `pages/shared/MemberStatsPage`
+for the main admin (`/main-admin/team/:memberId`) and a team leader (`/team-leader/team/:memberId`, own team, no ₹). Names open it from Team Management, Tech / Sales Department and Team Attendance; the leader's member page has a Statistics button.
+**Added the same day (owner):** months and days since joining, and one line since joining: total days, days worked, leaves applied, absent. A **Leaves applied** card (times and days asked, approved, not approved, waiting, past the paid leaves, work from home; every request with its dates and reason) for any period, and Leave taken / Leaves applied in the month-by-month list (`memberStats.leaveStats`; a cancelled or mistyped request is left out, a half day is ½).
+**Decisions.** Attendance is counted from the first record, not the joining day (every earlier day would read as absent); a read that fails shows no figures, never zeros; nothing is counted in a new way.
+**Tested.** `memberStatsDec29` (17 tests), typecheck, build, whole suite; the statistics screens in Chromium and WebKit at six widths, light and dark, with made-up data. **Not tried:** real logins.
+
 ## 2026-12-28 (18:00) — Nidhi: "stop" stops the microphone, and her dance is seen
 
 **Owner (voice):** after a talk, "stop" or "shut down" must switch the mic off at once, she only says that she will be quiet; and "I told her to dance and I cannot see any dance; she is only half visible".

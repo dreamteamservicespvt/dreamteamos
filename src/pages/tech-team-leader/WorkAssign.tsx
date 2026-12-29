@@ -38,6 +38,7 @@ import { useToast } from '@/hooks/use-toast';
 import { assignBulkVideos } from '@/services/bulkVideos';
 import { verifyAssignments, awaitingVerification } from '@/services/workVerify';
 import MemberWorkloadCard from '@/components/work/MemberWorkloadCard';
+import { useTeamProfiles } from '@/hooks/useTeamProfiles';
 import SpecialCategoryFields from '@/components/work/SpecialCategoryFields';
 import AdsStatusBoard from '@/components/work/AdsStatusBoard';
 import { buildMemberWorkload, filterMemberWorkload } from '@/utils/memberWorkload';
@@ -76,6 +77,7 @@ export default function TeamLeaderWorkAssign() {
     [allUsers, techAdminUid]
   );
   // Only show assignments for members in this team
+  const hrProfiles = useTeamProfiles(useMemo(() => techMembers.map(m => m.uid), [techMembers]));
   const memberUids = useMemo(() => new Set(techMembers.map(m => m.uid)), [techMembers]);
   const assignments = useMemo(
     () => allAssignments.filter(a => memberUids.has(a.assignedTo)),
@@ -906,6 +908,7 @@ export default function TeamLeaderWorkAssign() {
               <MemberWorkloadCard
                 key={w.member.uid}
                 member={w.member}
+                profile={hrProfiles.get(w.member.uid)}
                 assignments={w.assignments}
                 allAssignments={w.all}
                 activeCount={w.activeCount}

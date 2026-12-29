@@ -7,8 +7,11 @@ import { auth, db } from "@/services/firebase";
 import { createUserWithoutSignOut } from "@/services/secondaryAuth";
 import { syncPublicBadge } from "@/services/publicBadge";
 import { useAuthStore } from "@/store/authStore";
+import { Link, useNavigate } from "react-router-dom";
+import JoinedLine from "@/components/team/JoinedLine";
+import { useTeamProfiles } from "@/hooks/useTeamProfiles";
+import type { EmployeeProfile } from "@/types/hr";
 import { getRoleLabel, getRoleColor } from "@/utils/roleHelpers";
-import { formatDate } from "@/utils/formatters";
 import { normalizePhone, formatPhoneDisplay, getWhatsAppUrl, getCallUrl } from "@/utils/phone";
 import type { AppUser, UserRole } from "@/types";
 import {
@@ -56,6 +59,8 @@ export default function TeamManagement() {
     });
     return unsub;
   }, []);
+
+  const hrProfiles = useTeamProfiles(useMemo(() => members.map((m) => m.uid), [members]));
 
   const filtered = useMemo(() => {
     return members.filter((m) => {
@@ -184,6 +189,7 @@ export default function TeamManagement() {
       <div className="hidden md:block">
         <DesktopTable
           members={filtered}
+          hrProfiles={hrProfiles}
           loading={loading}
           getCreatorName={getCreatorName}
           onToggleActive={toggleActive}
@@ -199,6 +205,7 @@ export default function TeamManagement() {
       <div className="md:hidden">
         <MobileCards
           members={filtered}
+          hrProfiles={hrProfiles}
           loading={loading}
           getCreatorName={getCreatorName}
           onToggleActive={toggleActive}
@@ -269,6 +276,7 @@ export default function TeamManagement() {
 /* ─── Desktop Table ─── */
 interface TableProps {
   members: AppUser[];
+  hrProfiles: Map<string, EmployeeProfile>;
   loading: boolean;
   getCreatorName: (id: string) => string;
   onToggleActive: (m: AppUser) => void;
@@ -279,7 +287,8 @@ interface TableProps {
   onPassword: (m: AppUser) => void;
 }
 
-function DesktopTable({ members, loading, getCreatorName, onToggleActive, onResetPassword, onDelete, onShare, onPassword }: TableProps) {
+function DesktopTable({ members, hrProfiles, loading, getCreatorName, onToggleActive, onResetPassword, onDelete, onShare, onPassword }: TableProps) {
+  const navigate = useNavigate();
   return (
     <div className="bg-card border border-border rounded-xl overflow-hidden">
       <div className="overflow-x-auto">
@@ -291,7 +300,7 @@ function DesktopTable({ members, loading, getCreatorName, onToggleActive, onRese
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Role</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Created By</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
-              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Created</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Joined</th>
               <th className="text-right px-4 py-3 font-medium text-muted-foreground">Actions</th>
             </tr>
           </thead>
@@ -313,21 +322,21 @@ function DesktopTable({ members, loading, getCreatorName, onToggleActive, onRese
               </tr>
             ) : (
               members.map((m) => (
-                <tr key={m.uid} className="border-b border-border/50 hover:bg-accent/30 transition-colors">
+                <tr key={m.uid} onClick={() => navigate(`/main-admin/team/${m.uid}`)} className="cursor-pointer border-b border-border/50 hover:bg-accent/30 transition-colors">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-primary/15 flex items-center justify-center font-display font-bold text-primary text-xs shrink-0">
                         {m.name?.charAt(0) || "?"}
                       </div>
                       <div className="min-w-0">
-                        <p className="font-medium text-foreground truncate" title={m.name}>{m.name}</p>
+                        <Link to={`/main-admin/team/${m.uid}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-foreground truncate hover:text-primary hover:underline" title={m.name}>{m.name}</Link>
                         <p className="text-xs text-muted-foreground truncate" title={m.email}>{m.email}</p>
                       </div>
                     </div>
                   </td>
                   <td className="px-4 py-3">
                     {m.phone ? (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                         <span className="text-xs font-mono text-muted-foreground">{formatPhoneDisplay(m.phone)}</span>
                         <a href={getCallUrl(m.phone)} className="w-6 h-6 rounded flex items-center justify-center text-success hover:bg-success/10 transition-colors" title="Call">
                           <Phone size={12} />
@@ -352,10 +361,8 @@ function DesktopTable({ members, loading, getCreatorName, onToggleActive, onRese
                       {m.isActive ? "Active" : "Inactive"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground text-xs font-mono">
-                    {m.createdAt?.toDate ? formatDate(m.createdAt.toDate()) : "—"}
-                  </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3"><JoinedLine member={m} profile={hrProfiles.get(m.uid)} layout="cell" /></td>
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1 justify-end">
                       <button onClick={() => onShare(m)} title="Share credentials"
                         className="w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-success hover:bg-success/10 transition-colors">
@@ -393,7 +400,8 @@ function DesktopTable({ members, loading, getCreatorName, onToggleActive, onRese
 }
 
 /* ─── Mobile Cards ─── */
-function MobileCards({ members, loading, getCreatorName, onToggleActive, onResetPassword, onDelete, onShare, onPassword }: TableProps) {
+function MobileCards({ members, hrProfiles, loading, getCreatorName, onToggleActive, onResetPassword, onDelete, onShare, onPassword }: TableProps) {
+  const navigate = useNavigate();
   if (loading) {
     return (
       <div className="space-y-3">
@@ -420,15 +428,15 @@ function MobileCards({ members, loading, getCreatorName, onToggleActive, onReset
   return (
     <div className="space-y-3">
       {members.map((m) => (
-        <div key={m.uid} className="bg-card border border-border rounded-xl p-4">
+        <div key={m.uid} onClick={() => navigate(`/main-admin/team/${m.uid}`)} className="cursor-pointer bg-card border border-border rounded-xl p-4">
           {/* Top: avatar + name + status */}
-          <div className="flex items-start justify-between mb-3">
-            <div className="flex items-center gap-3">
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div className="flex min-w-0 items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center font-display font-bold text-primary text-sm shrink-0">
                 {m.name?.charAt(0) || "?"}
               </div>
               <div className="min-w-0">
-                <p className="font-medium text-foreground text-sm truncate" title={m.name}>{m.name}</p>
+                <Link to={`/main-admin/team/${m.uid}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-foreground text-sm truncate hover:text-primary hover:underline" title={m.name}>{m.name}</Link>
                 <p className="text-xs text-muted-foreground truncate" title={m.email}>{m.email}</p>
               </div>
             </div>
@@ -437,6 +445,8 @@ function MobileCards({ members, loading, getCreatorName, onToggleActive, onReset
               {m.isActive ? "Active" : "Inactive"}
             </span>
           </div>
+
+          <JoinedLine member={m} profile={hrProfiles.get(m.uid)} className="mb-3" />
 
           {/* Details */}
           <div className="grid grid-cols-2 gap-2 text-xs mb-3">
@@ -457,7 +467,7 @@ function MobileCards({ members, loading, getCreatorName, onToggleActive, onReset
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2 pt-2 border-t border-border/50">
+          <div className="flex items-center gap-2 pt-2 border-t border-border/50" onClick={(e) => e.stopPropagation()}>
             {m.phone && (
               <>
                 <a href={getCallUrl(m.phone)}

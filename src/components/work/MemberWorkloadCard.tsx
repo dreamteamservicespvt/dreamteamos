@@ -5,6 +5,7 @@ import { assignedAtMs } from '@/utils/memberWorkload';
 import { isPendingWork } from '@/utils/assignmentDays';
 import type { AppUser, DailyCheckin, WorkAssignment } from '@/types';
 import MemberAvatar from '@/components/MemberAvatar';
+import JoinedLine from '@/components/team/JoinedLine';
 import AssignedDaysList from './AssignedDaysList';
 
 /**
@@ -32,6 +33,8 @@ function checkinDot(checkin?: DailyCheckin) {
 
 interface MemberWorkloadCardProps {
   member: AppUser;
+  /** Their HR record, for the joining date. */
+  profile?: { joiningDate?: string | null } | null;
   /** This member's recent assignments, any status (any order — the card sorts them newest-first). */
   assignments: WorkAssignment[];
   /** Every assignment on record, for the date-wise list. Defaults to `assignments`. */
@@ -51,7 +54,7 @@ interface MemberWorkloadCardProps {
 }
 
 export default function MemberWorkloadCard({
-  member, assignments, allAssignments, activeCount, toVerifyCount, activeValue, totalCount, checkin,
+  member, profile, assignments, allAssignments, activeCount, toVerifyCount, activeValue, totalCount, checkin,
   showPricing = false, onOpen,
 }: MemberWorkloadCardProps) {
   const [copiedBusiness, setCopiedBusiness] = useState<string | null>(null);
@@ -145,6 +148,7 @@ export default function MemberWorkloadCard({
               <span className="font-mono text-[11px] font-medium text-primary">{formatCurrency(liveValue)}</span>
             )}
           </div>
+          <JoinedLine member={member} profile={profile} className="mt-0.5" />
         </div>
       </button>
       {total > 0 && (

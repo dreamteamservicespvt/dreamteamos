@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { MessageCircle, Phone } from "lucide-react";
 import MemberAvatar from "@/components/MemberAvatar";
+import JoinedLine from "@/components/team/JoinedLine";
 import { formatPhoneDisplay, getCallUrl, getWhatsAppUrl } from "@/utils/phone";
 import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
@@ -78,6 +79,8 @@ export default function MemberGridCard({ member, profile, stats, badges, actions
         )}
         {badges}
       </div>
+
+      <JoinedLine member={member} profile={profile} className="mt-2.5" />
 
       <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border/60 pt-3">
         {stats.map((s) => (

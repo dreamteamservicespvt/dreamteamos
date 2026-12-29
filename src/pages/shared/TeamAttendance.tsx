@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { leaderSeesPay } from "@/utils/leaderMenu";
 import { collection, onSnapshot } from "firebase/firestore";
+import { useNavigate } from "react-router-dom";
 import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,7 @@ const STATUS_ORDER: AttendanceStatus[] = ["full", "half", "absent", "leave", "ha
 export default function TeamAttendance() {
   const user = useAuthStore((s) => s.user);
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [allUsers, setAllUsers] = useState<AppUser[]>([]);
   /**
    * A PAY month, not a calendar one — the cycle runs 10th → 9th, which is the span the salary, the
@@ -425,6 +427,8 @@ export default function TeamAttendance() {
           onCellClick={(member, date, current) => (isMyPersonalAccount(member.uid)
             ? toast({ title: "Your own attendance", description: OWN_ACCOUNT_MESSAGE })
             : setEditing({ member, date, current }))}
+          onOpenMember={(m) => navigate(user?.role === "tech_team_leader" ? `/team-leader/team/${m.uid}`
+            : `/${isSalesSide ? "sales" : "tech"}-admin/team/${m.uid}/profile`)}
           payrollConfig={payrollConfig}
           renderPay={showPay ? (m) => {
             const pay = payFor(m);

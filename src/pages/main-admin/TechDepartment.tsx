@@ -1,6 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { Link, useNavigate } from "react-router-dom";
 import { db } from "@/services/firebase";
+import JoinedLine from "@/components/team/JoinedLine";
+import { useTeamProfiles } from "@/hooks/useTeamProfiles";
 import { getRoleLabel, getRoleColor, isActiveUser } from "@/utils/roleHelpers";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import type { AppUser } from "@/types";
@@ -12,6 +15,8 @@ export default function TechDepartment() {
   const [techMembers, setTechMembers] = useState<AppUser[]>([]);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const hrProfiles = useTeamProfiles(useMemo(() => techMembers.map((m) => m.uid), [techMembers]));
 
   // The LOCAL day: `work_assignments.date` is written with `format(new Date(), "yyyy-MM-dd")`, so the
   // UTC day (`toISOString`) showed yesterday's jobs as "today" until 05:30 IST. `useToday` also turns
@@ -120,15 +125,16 @@ export default function TechDepartment() {
                 <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground text-sm">No tech members yet</td></tr>
               ) : (
                 memberData.map((m, i) => (
-                  <tr key={m.uid} className={`border-b border-border/50 hover:bg-accent/30 transition-colors ${i % 2 === 1 ? "bg-elevated/20" : ""}`}>
+                  <tr key={m.uid} onClick={() => navigate(`/main-admin/team/${m.uid}`)} className={`cursor-pointer border-b border-border/50 hover:bg-accent/30 transition-colors ${i % 2 === 1 ? "bg-elevated/20" : ""}`}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-role-tech-member/15 flex items-center justify-center font-display font-bold text-role-tech-member text-xs">
                           {m.name?.charAt(0)}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-medium text-foreground truncate" title={m.name}>{m.name}</p>
+                          <Link to={`/main-admin/team/${m.uid}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-foreground truncate hover:text-primary hover:underline" title={m.name}>{m.name}</Link>
                           <p className="text-xs text-muted-foreground truncate" title={m.email}>{m.email}</p>
+                          <JoinedLine member={m} profile={hrProfiles.get(m.uid)} className="mt-0.5" />
                         </div>
                       </div>
                     </td>
@@ -154,14 +160,14 @@ export default function TechDepartment() {
             <p className="px-4 py-8 text-center text-muted-foreground text-sm">No tech members yet</p>
           ) : (
             memberData.map((m) => (
-              <div key={m.uid} className="p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-md bg-role-tech-member/15 flex items-center justify-center font-display font-bold text-role-tech-member text-[10px]">
+              <div key={m.uid} onClick={() => navigate(`/main-admin/team/${m.uid}`)} className="cursor-pointer p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="shrink-0 w-7 h-7 rounded-md bg-role-tech-member/15 flex items-center justify-center font-display font-bold text-role-tech-member text-[10px]">
                       {m.name?.charAt(0)}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-medium text-foreground text-sm truncate">{m.name}</p>
+                      <Link to={`/main-admin/team/${m.uid}`} onClick={(e) => e.stopPropagation()} className="block font-medium text-foreground text-sm truncate hover:text-primary hover:underline" title={m.name}>{m.name}</Link>
                       <p className="text-[10px] text-muted-foreground truncate">{m.email}</p>
                     </div>
                   </div>
@@ -170,6 +176,7 @@ export default function TechDepartment() {
                     <span className={`w-2 h-2 rounded-full ${m.isActive ? "bg-success" : "bg-destructive"}`} />
                   </div>
                 </div>
+                <JoinedLine member={m} profile={hrProfiles.get(m.uid)} />
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div><p className="text-muted-foreground text-[10px]">Today</p><p className="font-mono text-foreground">{m.todayVideos} videos</p></div>
                   <div><p className="text-muted-foreground text-[10px]">Total</p><p className="font-mono text-foreground">{m.totalVideos} videos</p></div>
