@@ -147,8 +147,10 @@ export default function WhatsAppOffers() {
   const locked = !info?.live || !info.templates.some((t) => !t.sample);
   // "Select all" stops at what may still go out today: 1,500 ticked leads of which 1,300 are refused would only confuse.
   const room = locked || !info ? Infinity : Math.max(0, info.dailyCap - info.sentToday);
+  /** With nothing left to send today people can still be ticked: their numbers are copied (owner, 2026-12-30). */
+  const pickRoom = room > 0 ? room : Infinity;
   const free = visible.filter((c) => !waWhyNot(c, chosen));
-  const allPicked = free.length > 0 && (picked.size >= room || free.every((c) => picked.has(c.phone)));
+  const allPicked = free.length > 0 && (picked.size >= pickRoom || free.every((c) => picked.has(c.phone)));
   const chosenChats = waOfferOrder(chats.filter((c) => picked.has(c.phone)), order, chosen);
   const limit = room <= 0 && info ? waLimitText(info.dailyCap, Date.now()) : null;
   /**
@@ -156,7 +158,7 @@ export default function WhatsAppOffers() {
    * the other list fills up, unless she is searching or filtering: then she means these people only.
    */
   const pool = !selecting ? [] : [...visible, ...(filter === "all" && !search.trim() ? waOfferOrder(chats.filter((c) => c.lead !== (section === "leads")), order, chosen) : [])]
-    .filter((c) => !c.test && !waWhyNot(c, chosen)).slice(0, room).map((c) => c.phone);
+    .filter((c) => !c.test && !waWhyNot(c, chosen)).slice(0, pickRoom).map((c) => c.phone);
 
   // An opened chat has no new answers any more: here at once, on her other devices through the server.
   const newest = chat?.unread ? chat.phone : null;
@@ -171,7 +173,7 @@ export default function WhatsAppOffers() {
   const start = () => { if (place) go(null, true); setSelecting(true); };
   const stop = () => { if (place) go(null, true); setSelecting(false); setPicked(new Set()); };
   const toggle = (phone: string) => setPicked((p) => { const n = new Set(p); if (!n.delete(phone)) n.add(phone); return n; });
-  const toggleAll = () => setPicked((p) => { if (allPicked && p.size >= room) return new Set(); const n = new Set(p); free.forEach((c) => { if (allPicked) n.delete(c.phone); else if (n.size < room) n.add(c.phone); }); return n; });
+  const toggleAll = () => setPicked((p) => { if (allPicked && p.size >= pickRoom) return new Set(); const n = new Set(p); free.forEach((c) => { if (allPicked) n.delete(c.phone); else if (n.size < pickRoom) n.add(c.phone); }); return n; });
   // Another message has other clients who already got it: they leave the selection.
   const choose = (name: string) => {
     setChosen(name);
@@ -185,7 +187,18 @@ export default function WhatsAppOffers() {
     setFilter("all");
     setSearch("");
     start();
-    setPicked(new Set(phones.slice(0, room)));
+    setPicked(new Set(phones.slice(0, pickRoom)));
+  };
+
+  /** Names and numbers of the ticked people, one per line. */
+  const copyPicked = async () => {
+    if (!chosenChats.length) { toast({ title: "Select people first" }); return; }
+    try {
+      await navigator.clipboard.writeText(chosenChats.map((c) => (c.name ? `${c.name} - +${c.phone}` : `+${c.phone}`)).join("\n"));
+      toast({ title: `Copied ${peopleWord(chosenChats.length)}`, description: "Names and numbers. Paste them anywhere." });
+    } catch {
+      toast({ title: "Not copied", description: "Please try again.", variant: "destructive" });
+    }
   };
 
   const changeStop = async (phone: string, on: boolean) => {
@@ -299,7 +312,7 @@ export default function WhatsAppOffers() {
           job={info.job && info.job.id !== closedJob ? info.job : null} onJobClose={closeJob}
           chats={visible} total={inSection.length} unread={unreadHere} replied={replied} open={chat?.phone ?? null} notice={notice}
           section={section} setSection={setSection} counts={{ clients: chats.length - chats.filter((c) => c.lead).length, leads: people.length }} unreadThere={unread - unreadHere} loading={section === "leads" && leadsLoading}
-          full={selecting && picked.size >= room} left={room === Infinity ? null : room} cap={info.dailyCap}
+          full={selecting && picked.size >= pickRoom} onCopy={() => void copyPicked()} left={room === Infinity ? null : room} cap={info.dailyCap}
           most={pool.length} onCount={(n) => setPicked(new Set(pool.slice(0, n)))} pickedLeads={chosenChats.filter((c) => c.lead).length}
           templates={info.templates} onTemplate={choose} onPhoto={() => setBook(true)}
           sort={sort} setSort={setSort} whatsapp={info.whatsapp}
