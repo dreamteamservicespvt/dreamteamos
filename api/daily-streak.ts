@@ -20,8 +20,8 @@ import { mayHaveDailyOps, type OpsPerson } from "../src/utils/dailyOpsAccess.js"
 import { serverGeminiKeys } from "../src/utils/serverGeminiKeys.js";
 import {
   addDay, CERTIFICATES, certificateId, certificateNumber, currentStreak, dayOf, dayPercent, doneCount, isSunday, judgeDay, longestStreak, minuteOf, mondayOf,
-  progressPrompt, readProgress, REASONS, reasonState, reasonTasks, reminderFor, reminderPrompt, reminderWords, slotOf, STREAKS, trimBook, verifierOf, weekEarned,
-  type Certificate, type DayProgress, type DayVerdict, type JobFact, type ReasonDay, type Reminder, type ReminderFacts, type StreakItem, type StreakRow,
+  progressPrompt, readProgress, REASONS, reasonState, reasonTasks, reminderFor, reminderPrompt, reminderWords, onLeave, slotOf, STREAKS, trimBook, verifierOf, weekEarned,
+  type Certificate, type DayProgress, type DayVerdict, type JobFact, type LeaveAsked, type ReasonDay, type Reminder, type ReminderFacts, type StreakItem, type StreakRow,
 } from "../src/utils/dailyStreak.js";
 
 export const config = { maxDuration: 60 };
@@ -70,6 +70,9 @@ async function people(db: Db): Promise<Row[]> {
   const ids = new Set(here.map((u) => u.id));
   return here.filter((u) => !(u.personalUid && ids.has(String(u.personalUid))));
 }
+
+/** The attendance mark of a day, or "leave" when leave was asked for it. */
+const markOf = (mark: string | undefined, asked: LeaveAsked[], uid: string, day: string) => (!OFF.has(mark || "") && onLeave(asked, uid, day) ? "leave" : mark);
 
 const recordOf = (d: Row | undefined, date: string) => ({
   date, items: (d?.items as StreakItem[]) || [], plannedMs: ms(d?.plannedAt) ?? ms(d?.planSubmittedAt), reportedMs: ms(d?.reportSubmittedAt),
@@ -185,11 +188,12 @@ export async function settleAll(db: Db, now: number): Promise<{ people: number; 
   const settings = db.collection("app_settings").doc("daily_streak");
   if (((await settings.get()).data() as { doneDay?: string } | undefined)?.doneDay === today) return null;
   const since = addDay(today, -LOOK_BACK);
-  const [team, holidays, ops, marks, old, sent, leads] = await Promise.all([
+  const [team, holidays, ops, marks, old, sent, leads, asked] = await Promise.all([
     people(db), holidaysOf(db),
     db.collection("daily_ops").where("date", ">=", since).get(), db.collection("attendance").where("date", ">=", since).get(), db.collection(STREAKS).get(),
-    db.collection(REASONS).where("date", ">=", since).get(), leadsOf(db),
+    db.collection(REASONS).where("date", ">=", since).get(), leadsOf(db), db.collection("leave_requests").where("toDate", ">=", since).get(),
   ]);
+  const leaves = rows(asked) as LeaveAsked[];
   const reasonBy = new Map(rows(sent).map(({ id, ...r }) => [id, r as unknown as ReasonDay]));
   const opsBy = new Map(rows(ops).map((d) => [d.id, d]));
   const markBy = new Map(rows(marks).map((m) => [`${m.memberId}_${m.date}`, String(m.status)]));
@@ -201,7 +205,7 @@ export async function settleAll(db: Db, now: number): Promise<{ people: number; 
     const days = await Promise.all(dates.map(async (date) => {
       const id = `${u.id}_${date}`;
       const record = opsBy.get(id);
-      return { date, record, mark: markBy.get(id), reason: await sendReasons(db, u, date, record, reasonBy.get(id), leads, now) };
+      return { date, record, mark: markOf(markBy.get(id), leaves, u.id, date), reason: await sendReasons(db, u, date, record, reasonBy.get(id), leads, now) };
     }));
     certificates += (await settle(db, u, before as Partial<StreakRow>, days, holidays, now)).made.length;
   }
@@ -228,11 +232,11 @@ export async function remind(db: Db, now: number, ask: Ask): Promise<number> {
   });
   if (!mine) return 0;
 
-  const [team, holidays, ops, marks, streaks, checkins, waiting, leads] = await Promise.all([
+  const [team, holidays, ops, marks, streaks, checkins, waiting, leads, asked] = await Promise.all([
     people(db), holidaysOf(db),
     db.collection("daily_ops").where("date", "==", today).get(), db.collection("attendance").where("date", "==", today).get(),
     db.collection(STREAKS).get(), db.collection("daily_checkins").where("date", "==", today).get(),
-    db.collection(REASONS).where("state", "==", "waiting").get(), leadsOf(db),
+    db.collection(REASONS).where("state", "==", "waiting").get(), leadsOf(db), db.collection("leave_requests").where("toDate", ">=", today).get(),
   ]);
   if (holidays.has(today)) return 0;
   // Reasons still waiting from an earlier day: whoever marks them is reminded once a day.
@@ -252,7 +256,7 @@ export async function remind(db: Db, now: number, ask: Ask): Promise<number> {
 
   const send: { u: Row; f: ReminderFacts; r: Reminder }[] = [];
   for (const u of team) {
-    if (OFF.has(markBy.get(u.id) || "")) continue;
+    if (OFF.has(markOf(markBy.get(u.id), rows(asked) as LeaveAsked[], u.id, today) || "")) continue;
     const d = opsBy.get(`${u.id}_${today}`);
     const items = ((d?.items as StreakItem[]) || []).filter((i) => i.text?.trim());
     // A member who has not checked in is not at work (yet); the check-in screen asks them itself.
@@ -327,12 +331,13 @@ export async function update(db: Db, u: Row, text: unknown, now: number, ask: As
 /** Count one day for one person: today, right after the report; or the day whose reason was just marked. */
 async function countDay(db: Db, u: Row, date: string, now: number, marked?: ReasonDay) {
   const id = `${u.id}_${date}`;
-  const [day, mark, old, holidays] = await Promise.all([
+  const [day, mark, old, holidays, asked] = await Promise.all([
     db.collection("daily_ops").doc(id).get(), db.collection("attendance").doc(id).get(), db.collection(STREAKS).doc(u.id).get(), holidaysOf(db),
+    db.collection("leave_requests").where("memberId", "==", u.id).get(),
   ]);
   const record = day.exists ? ({ ...(day.data() as object), id: day.id } as Row) : undefined;
   const reason = marked ?? await sendReasons(db, u, date, record, (await db.collection(REASONS).doc(id).get()).data() as ReasonDay | undefined, await leadsOf(db), now);
-  const { row, made } = await settle(db, u, old.data() as StreakRow | undefined, [{ date, record, reason, mark: String((mark.data() as { status?: string } | undefined)?.status || "") }], holidays, now);
+  const { row, made } = await settle(db, u, old.data() as StreakRow | undefined, [{ date, record, reason, mark: markOf((mark.data() as { status?: string } | undefined)?.status, rows(asked) as LeaveAsked[], u.id, date) }], holidays, now);
   return {
     verdict: judgeDay(recordOf(record, date), reason?.state), current: row.current, best: row.best, certificate: made[0] ? certificateId(u.id, made[0].from) : null,
     verifier: reason ? verifierOf(reason) : null,

@@ -39,7 +39,7 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
     <div className="space-y-4" data-test="streak-board">
       <section className="rounded-2xl border border-border bg-card p-4">
         <h2 className="font-display font-semibold text-foreground">Streak board</h2>
-        <p className="text-xs text-muted-foreground">Plan by 1 PM, complete every work, send the report: that is one day. A work left counts too when the Tech Lead finds your reason genuine. Sundays, holidays and leave do not break it.</p>
+        <p className="text-xs text-muted-foreground">Plan by 1 PM, complete every work, send the report: that is one day. A work left counts too when the Tech Lead finds your reason genuine. Sundays, holidays and leave you applied for do not break it, unless the leave is rejected.</p>
         {rows === undefined && <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>}
         {rows === null && <p className="mt-4 text-sm text-muted-foreground">The board could not be read. Check the connection and open it again.</p>}
         {rows && !board.length && <p className="mt-4 text-sm text-muted-foreground">Names appear here after the first count, tonight.</p>}

@@ -3,7 +3,7 @@
  *
  * ── What counts ─────────────────────────────────────────────────────────────────────────────────
  * One day = one streak: the plan written in the morning (by 1 PM), every work on it completed, and the report sent the same
- * day. A work not completed needs its reason accepted as genuine ("Reasons" below). A missed working day starts it again at 0. Sundays, company holidays and a person's own approved leave are
+ * day. A work not completed needs its reason accepted as genuine ("Reasons" below). A missed working day starts it again at 0. Sundays, company holidays and a person's own leave (from the moment they apply, unless it is rejected) are
  * stepped over: they neither add nor break. All 6 working days of a Monday–Saturday week kept = a certificate; only a
  * company holiday makes it fewer, a leave day does not.
  *
@@ -187,6 +187,15 @@ export function weekEarned(book: StreakBook, monday: string, today: string, holi
   const left = kept.reduce((n, d) => n + (book.left?.[d] || 0), 0);
   return { from: monday, to: addDay(monday, 5), days: kept.length, tasks, ...(left ? { planned: tasks + left } : {}) };
 }
+
+export interface LeaveAsked { memberId?: string; fromDate?: string; toDate?: string; status?: string; type?: string }
+
+/**
+ * Leave asked for or approved covers this day (owner, 2026-12-30: "if they apply for leave, do not break the streak").
+ * The attendance mark is not enough: it comes only with the approval, and leave past the paid allowance is written "absent".
+ */
+export const onLeave = (asked: readonly LeaveAsked[], uid: string, day: string): boolean => asked.some((l) =>
+  l.memberId === uid && (l.status === "pending" || l.status === "approved") && l.type !== "work_from_home" && !!l.fromDate && l.fromDate <= day && (l.toDate || l.fromDate) >= day);
 
 /** Oldest days fall off; the record never grows without end. */
 export function trimBook(book: StreakBook, today: string): StreakBook {

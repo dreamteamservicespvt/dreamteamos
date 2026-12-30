@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (night) — Applying for leave keeps the streak
+
+**Owner:** when somebody applies for leave, do not break the streak. **Found:** only the attendance marks were read, so a request still waiting broke it, and so did approved leave past the paid allowance (written "absent").
+**Done.** `onLeave` in the nightly count, the day's count and the reminders. A leave day still does not count towards the certificate. **Tested:** `dailyStreakDec30`.
+
 ## 2026-12-30 (night) — Progress reminders come on time
 
 **Owner:** the team gets no progress notifications. **Found (from the code; the live records were not read):** only Vercel's clock started them, five times a day and up to an hour late, on the first day one run had been possible; and 20 points behind was let pass.

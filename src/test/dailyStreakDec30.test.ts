@@ -171,6 +171,20 @@ describe("the server", () => {
     kept("m1", WEEK[0]);
     expect(await close(db(), user as never, at("2027-01-04T20:01"))).toMatchObject({ verdict: "kept", current: 1 });
   });
+  it("leave asked for keeps the streak at once, also past the paid allowance; rejected or work from home does not", async () => {
+    kept("m1", WEEK[0]); kept("m1", WEEK[2]);
+    const ask = (over = {}) => __seed("leave_requests/r1", { memberId: "m1", fromDate: WEEK[1], toDate: WEEK[1], status: "pending", ...over });
+    const run = async (when: string) => { __seed("app_settings/daily_streak", {}); await settleAll(db(), at(when)); return row().current; };
+    expect(await run("2027-01-07T00:40")).toBe(1);
+    ask();
+    expect(await run("2027-01-07T00:41")).toBe(2);
+    __seed("attendance/m1_2027-01-05", { memberId: "m1", date: WEEK[1], status: "absent" });
+    ask({ status: "approved" });
+    expect(await run("2027-01-07T00:42")).toBe(2);
+    for (const no of [{ status: "rejected" }, { status: "cancelled" }, { type: "work_from_home" }, { memberId: "m2" }]) { ask(no); expect(await run("2027-01-07T00:43")).toBe(1); }
+    ask({ fromDate: WEEK[0], toDate: WEEK[3] });
+    expect(await run("2027-01-07T00:44")).toBe(2);
+  });
   it("leave approved later is stepped over", async () => {
     kept("m1", WEEK[0]);
     kept("m1", WEEK[2]);
@@ -265,7 +279,7 @@ describe("the server", () => {
     expect(await remind(db(), at("2027-01-04T13:50"), say)).toBe(0);
     // The next part of the day looks again, once, however many apps ask together.
     expect((await Promise.all([1, 2, 3].map(() => remind(db(), at("2027-01-04T14:05"), say)))).sort()).toEqual([0, 0, 1]);
-    __seed("attendance/m1_2027-01-04", { memberId: "m1", date: WEEK[0], status: "leave" });
+    __seed("leave_requests/r1", { memberId: "m1", fromDate: WEEK[0], toDate: WEEK[0], status: "pending" });
     expect(await remind(db(), at("2027-01-04T16:10"), silent)).toBe(0);
     expect(await remind(db(), at("2027-01-10T11:00"), silent)).toBe(0); // Sunday
   });
