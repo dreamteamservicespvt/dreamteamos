@@ -1,8 +1,8 @@
 /** The right side of WhatsApp: the chat with one client, or the new offer for many. */
-import { ArrowLeft, BellOff, Megaphone, MessageCircle, MoreVertical } from "lucide-react";
+import { ArrowLeft, BellOff, Megaphone, MessageCircle, MoreVertical, Phone } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { formatPhoneDisplay, getWhatsAppUrl } from "@/utils/phone";
+import { formatPhoneDisplay, getCallUrl, getWhatsAppUrl } from "@/utils/phone";
 import { waCanType, waDay, waTime, waWhyNot, type WaChat } from "@/utils/waChats";
 import { fillWaBody, waValues, type WaTemplate } from "@/utils/waOffers";
 import WaComposer from "./WaComposer";
@@ -36,7 +36,7 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
 
   return (
     <section aria-label={chat ? `Chat with ${chat.name || "client"}` : "New offer"} data-test="wa-pane" className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--wa-panel)]">
-      <header className="flex h-16 shrink-0 items-center gap-3 px-2 lg:px-4">
+      <header className="flex h-16 shrink-0 items-center gap-2 px-2 sm:gap-3 lg:px-4">
         <button type="button" data-test="wa-back" aria-label="Back" onClick={onBack} disabled={!!progress} className={`${WA_ICON_BUTTON} lg:hidden`}><ArrowLeft className="h-6 w-6" /></button>
         {chat ? <WaAvatar phone={chat.phone} size={40} /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--wa-chip)] text-[var(--wa-chip-text)]"><Megaphone className="h-5 w-5" /></span>}
         <div className="min-w-0 flex-1">
@@ -44,9 +44,10 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
           <p className="truncate text-[13px] text-[var(--wa-sub)]">{chat ? formatPhoneDisplay(chat.phone) : many?.names || "Select people from the list"}</p>
         </div>
         {chat && (
-          <a data-test="wa-own" href={getWhatsAppUrl(chat.phone)} target="_blank" rel="noreferrer" aria-label="Open in my WhatsApp" title="Open in my WhatsApp" className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-full px-2.5 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">
-            <MessageCircle className="h-5 w-5" /><span className="hidden sm:inline">Open in my WhatsApp</span>
-          </a>
+          <div className="flex shrink-0 items-center text-[var(--wa-text)]">
+            <a data-test="wa-call" href={getCallUrl(chat.phone)} aria-label="Call" title="Call" className={WA_ICON_BUTTON}><Phone className="h-[22px] w-[22px]" /></a>
+            <a data-test="wa-own" href={getWhatsAppUrl(chat.phone)} target="_blank" rel="noreferrer" aria-label="Open in my WhatsApp" title="Open in my WhatsApp" className={WA_ICON_BUTTON}><MessageCircle className="h-[22px] w-[22px]" /></a>
+          </div>
         )}
         {chat && (
           <DropdownMenu>

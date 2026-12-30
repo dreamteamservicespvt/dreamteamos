@@ -1,9 +1,9 @@
 /** The left side of WhatsApp: title, search, filters, the chats. In "New offer" the same list is ticked. */
-import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MessageCircle, MoreVertical, Phone, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { waTemplateLabel, type WaTemplate } from "@/utils/waOffers";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { formatPhoneDisplay, getWhatsAppUrl } from "@/utils/phone";
+import { formatPhoneDisplay } from "@/utils/phone";
 import { waListTime, waWhyNot, waPlain, type WaChat, type WaFilter, type WaSort } from "@/utils/waChats";
 import type { WaJob } from "@/services/whatsappOffers";
 import WaForward from "./WaForward";
@@ -175,10 +175,10 @@ export default function WaChatList(p: Props) {
             const on = p.picked.has(c.phone);
             const last = c.last;
             return (
-              <li key={c.phone} className="flex items-center">
+              <li key={c.phone}>
                 <button type="button" data-test="wa-client" {...(p.selecting ? { role: "checkbox", "aria-checked": on } : { "aria-current": p.open === c.phone })} disabled={p.selecting && (!!got || p.busy || (p.full && !on))}
                   onClick={() => (p.selecting ? p.onToggle(c.phone) : p.onOpen(c.phone))}
-                  className={`flex h-[72px] min-w-0 flex-1 items-center gap-3.5 rounded-xl px-2.5 text-left disabled:cursor-default ${got ? "opacity-60" : ""} ${!p.selecting && p.open === c.phone ? "bg-[var(--wa-on)]" : "enabled:hover:bg-[var(--wa-hover)]"}`}>
+                  className={`flex h-[72px] w-full items-center gap-3.5 rounded-xl px-2.5 text-left disabled:cursor-default ${got ? "opacity-60" : ""} ${!p.selecting && p.open === c.phone ? "bg-[var(--wa-on)]" : "enabled:hover:bg-[var(--wa-hover)]"}`}>
                   {p.selecting && <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border-2 ${on ? "border-[var(--wa-green)] bg-[var(--wa-green)] text-[var(--wa-on-green)]" : "border-[var(--wa-sub)]"}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>}
                   <WaAvatar phone={c.phone} />
                   <span className="min-w-0 flex-1">
@@ -193,10 +193,7 @@ export default function WaChatList(p: Props) {
                     </span>
                   </span>
                 </button>
-                {!p.selecting && (<>
-                  <a data-test="wa-row-call" href={`tel:+${c.phone}`} aria-label={`Call ${c.name || "this number"}`} title="Call" className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]"><Phone className="h-5 w-5" /></a>
-                  <a data-test="wa-row-own" href={getWhatsAppUrl(c.phone)} target="_blank" rel="noreferrer" aria-label={`Open ${c.name || "this chat"} in my WhatsApp`} title="Open in my WhatsApp" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]"><MessageCircle className="h-5 w-5" /></a>
-                </>)}
+
               </li>
             );
           })}
