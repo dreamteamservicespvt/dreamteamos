@@ -5,9 +5,10 @@
  *        the daytime runs send each person the reminder their own progress asks for, or none.
  *   POST {action, uid?, …} by a signed-in tech person:
  *        `update` reads their progress note with AI and stores how far each work is; `close` counts today once the
- *        report is in; `open` settles the days if no run has done it yet.
+ *        report is in; `mark` is the Tech Lead's word on a reason (the Tech Admin's for a Tech Lead); `open` settles the days if no run has done it yet; `report` is the month
+ *        report of the tech admin, the sales admin and the CEO, who are also told when a month is finished.
  *
- * Only this file writes `discipline_streaks` and `discipline_certificates`. Every write has an id of its own, so a
+ * Only this file writes `discipline_streaks`, `discipline_reasons` and `discipline_certificates`. Every write has an id of its own, so a
  * second run changes nothing. Runtime relative imports end in `.js` (CLAUDE.md §28).
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
@@ -18,9 +19,9 @@ import { cronAuthProblem } from "../src/utils/cronAuth.js";
 import { mayHaveDailyOps, type OpsPerson } from "../src/utils/dailyOpsAccess.js";
 import { serverGeminiKeys } from "../src/utils/serverGeminiKeys.js";
 import {
-  addDay, CERTIFICATES, certificateId, certificateNumber, currentStreak, dayOf, dayPercent, doneCount, isSunday, judgeDay, minuteOf, mondayOf,
-  progressPrompt, readProgress, reminderFor, reminderPrompt, reminderWords, STREAKS, trimBook, weekEarned,
-  type Certificate, type DayProgress, type DayVerdict, type JobFact, type Reminder, type ReminderFacts, type StreakItem, type StreakRow,
+  addDay, CERTIFICATES, certificateId, certificateNumber, currentStreak, dayOf, dayPercent, doneCount, isSunday, judgeDay, longestStreak, minuteOf, mondayOf,
+  progressPrompt, readProgress, REASONS, reasonState, reasonTasks, reminderFor, reminderPrompt, reminderWords, STREAKS, trimBook, verifierOf, weekEarned,
+  type Certificate, type DayProgress, type DayVerdict, type JobFact, type ReasonDay, type Reminder, type ReminderFacts, type StreakItem, type StreakRow,
 } from "../src/utils/dailyStreak.js";
 
 export const config = { maxDuration: 60 };
@@ -74,26 +75,75 @@ const recordOf = (d: Row | undefined, date: string) => ({
   date, items: (d?.items as StreakItem[]) || [], plannedMs: ms(d?.plannedAt) ?? ms(d?.planSubmittedAt), reportedMs: ms(d?.reportSubmittedAt),
 });
 
+const leadsOf = async (db: Db): Promise<Row[]> => rows(await db.collection("users").where("role", "==", "tech_team_leader").get()).filter((l) => l.isActive !== false);
+
+/** Who marks this person's reasons: their Tech Leads; for a Tech Lead, or a team without one, the Tech Admin. */
+function markers(u: Row, leads: Row[]): { forAdmin: boolean; uids: string[] } {
+  const forAdmin = u.role === "tech_team_leader" || leads.some((l) => l.personalUid === u.id);
+  const own = forAdmin ? [] : leads.filter((l) => teamOf(l) === teamOf(u)).map((l) => l.id);
+  return { forAdmin: !own.length, uids: own.length ? own : [teamOf(u)].filter(Boolean) };
+}
+
+/** Put the reasons of one day's report before the person who marks them. Sent again unchanged, nothing happens. */
+async function sendReasons(db: Db, u: Row, date: string, record: Row | undefined, old: ReasonDay | undefined, leads: Row[], now: number): Promise<ReasonDay | undefined> {
+  const r = recordOf(record, date);
+  const ref = db.collection(REASONS).doc(`${u.id}_${date}`);
+  if (old && judgeDay(r) === "kept") { await ref.delete(); return undefined; } // finished after all
+  const tasks = reasonTasks(r, old?.tasks);
+  if (!tasks || (old && JSON.stringify(old.tasks) === JSON.stringify(tasks))) return old;
+  const { forAdmin, uids } = markers(u, leads);
+  const day: ReasonDay = {
+    uid: u.id, name: String(u.name || "Team member"), avatar: typeof u.avatar === "string" ? u.avatar : null, teamAdminUid: teamOf(u), date, month: date.slice(0, 7),
+    ...doneCount(r.items), tasks, state: reasonState(tasks), forAdmin, sentMs: now, markedBy: old?.markedBy ?? null, markedMs: old?.markedMs ?? null,
+  };
+  await ref.set(day as never);
+  if (day.state === "waiting") {
+    const open = tasks.filter((t) => !t.mark);
+    await Promise.all(uids.map((uid) => tellOnce(db, "daily-streak", {
+      key: `reason_${u.id}_${date}_${now}_${uid}`, uid, type: "daily_streak", link: `${LINK}?tab=reasons`,
+      title: `${day.name} sent ${open.length === 1 ? "a reason" : `${open.length} reasons`}`, message: `${open[0].text}: ${open[0].reason}`.slice(0, 180),
+    })));
+  }
+  return day;
+}
+
 /** Bring one person's streak up to date from the days given, and make the certificates that are now earned. */
 async function settle(
-  db: Db, u: Row, before: Partial<StreakRow> | undefined, days: { date: string; record?: Row; mark?: string }[], holidays: Set<string>, now: number,
+  db: Db, u: Row, before: Partial<StreakRow> | undefined, days: { date: string; record?: Row; mark?: string; reason?: ReasonDay }[], holidays: Set<string>, now: number,
 ): Promise<{ row: StreakRow; made: Certificate[] }> {
   const today = dayOf(now);
   const kept = { ...(before?.days || {}) };
+  const left = { ...(before?.left || {}) };
+  const held = new Set(before?.held || []);
   const off = new Set(before?.off || []);
+  let takenBack = false;
   for (const d of days) {
     const r = recordOf(d.record, d.date);
-    if (judgeDay(r) === "kept") kept[d.date] = doneCount(r.items).total;
+    const verdict = judgeDay(r, d.reason?.state);
+    if (verdict === "verifying") held.add(d.date); else held.delete(d.date);
+    if (verdict === "kept") {
+      const { done, total } = doneCount(r.items);
+      kept[d.date] = done;
+      if (done < total) left[d.date] = total - done; else delete left[d.date];
+    } else if (d.reason && d.date in kept) {
+      // Counted for a genuine reason, and the Tech Lead changed the mark.
+      delete kept[d.date]; delete left[d.date];
+      takenBack = true;
+    }
     if (OFF.has(d.mark || "")) off.add(d.date); else off.delete(d.date);
   }
-  const book = trimBook({ days: kept, off: [...off] }, today);
+  const book = trimBook({ days: kept, off: [...off], left, held: [...held] }, today);
   const current = currentStreak(book, today, holidays);
   const base = { uid: u.id, name: String(u.name || "Team member"), teamAdminUid: teamOf(u) };
 
   const made: Certificate[] = [];
-  for (const monday of [mondayOf(addDay(today, -7)), mondayOf(today)]) {
+  // This week, the last one, and the week of a reason marked later than that.
+  for (const monday of new Set([mondayOf(addDay(today, -7)), mondayOf(today), ...days.map((d) => mondayOf(d.date))])) {
     const week = weekEarned(book, monday, today, holidays);
-    if (!week) continue;
+    if (!week) {
+      if (takenBack) await db.collection(CERTIFICATES).doc(certificateId(u.id, monday)).delete();
+      continue;
+    }
     const c: Certificate = { ...base, ...week, streak: Math.max(current, week.days), number: certificateNumber(u.id, monday), createdMs: now };
     try {
       await db.collection(CERTIFICATES).doc(certificateId(u.id, monday)).create(c);
@@ -104,17 +154,30 @@ async function settle(
   }
   const row: StreakRow = {
     ...base, avatar: typeof u.avatar === "string" ? u.avatar : null, role: String(u.role), active: true,
-    current, best: Math.max(before?.best || 0, current), total: Math.max(before?.total || 0, Object.keys(book.days).length),
-    certificates: made.length || before?.certificates === undefined
+    current, best: takenBack ? longestStreak(book, today, holidays) : Math.max(before?.best || 0, current),
+    total: takenBack ? Object.keys(book.days).length : Math.max(before?.total || 0, Object.keys(book.days).length),
+    certificates: made.length || takenBack || before?.certificates === undefined
       ? (await db.collection(CERTIFICATES).where("uid", "==", u.id).get()).docs.length : before.certificates,
-    lastDay: Object.keys(book.days).sort().pop() || null, days: book.days, off: book.off,
+    lastDay: Object.keys(book.days).sort().pop() || null, days: book.days, off: book.off, left: book.left, held: book.held,
   };
   if (JSON.stringify({ ...before, id: undefined }) !== JSON.stringify({ ...row, id: undefined })) await db.collection(STREAKS).doc(u.id).set(row);
   await Promise.all(made.map((c) => tellOnce(db, "daily-streak", {
     key: `streak_cert_${certificateId(c.uid, c.from)}`, uid: u.id, type: "daily_streak", link: `${LINK}?tab=board`,
-    title: "Your certificate is ready", message: `A full week kept: ${c.days} days, ${c.tasks} works completed. Open it and download.`,
+    title: "Your certificate is ready", message: `Congratulations on a full week: ${c.days} working days and ${c.planned ? `${c.tasks} of ${c.planned}` : c.tasks} tasks completed. Open it to download.`,
   })));
   return { row, made };
+}
+
+/** In the first days of a month: last month's report is ready. Once each, whichever day the run comes. */
+async function tellReport(db: Db, today: string): Promise<void> {
+  if (Number(today.slice(8)) > 3) return;
+  const month = addDay(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+  const name = new Date(`${month}-01T00:00:00Z`).toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  const admins = rows(await db.collection("users").where("role", "in", REPORT_ROLES).get()).filter((u) => u.isActive !== false);
+  await Promise.all(admins.map((u) => tellOnce(db, "daily-streak", {
+    key: `tech_report_${month}_${u.id}`, uid: u.id, type: "daily_streak", link: `/daily-reports?month=${month}`,
+    title: `${name} report is ready`, message: "Each tech member's works, day by day, with holidays marked. Open it and download the PDF.",
+  })));
 }
 
 /** The days that ended, for everybody, once a day. */
@@ -123,10 +186,12 @@ export async function settleAll(db: Db, now: number): Promise<{ people: number; 
   const settings = db.collection("app_settings").doc("daily_streak");
   if (((await settings.get()).data() as { doneDay?: string } | undefined)?.doneDay === today) return null;
   const since = addDay(today, -LOOK_BACK);
-  const [team, holidays, ops, marks, old] = await Promise.all([
+  const [team, holidays, ops, marks, old, sent, leads] = await Promise.all([
     people(db), holidaysOf(db),
     db.collection("daily_ops").where("date", ">=", since).get(), db.collection("attendance").where("date", ">=", since).get(), db.collection(STREAKS).get(),
+    db.collection(REASONS).where("date", ">=", since).get(), leadsOf(db),
   ]);
+  const reasonBy = new Map(rows(sent).map(({ id, ...r }) => [id, r as unknown as ReasonDay]));
   const opsBy = new Map(rows(ops).map((d) => [d.id, d]));
   const markBy = new Map(rows(marks).map((m) => [`${m.memberId}_${m.date}`, String(m.status)]));
   const oldBy = new Map(rows(old).map((r) => [r.id, r]));
@@ -134,11 +199,16 @@ export async function settleAll(db: Db, now: number): Promise<{ people: number; 
   let certificates = 0;
   for (const u of team) {
     const { id: _id, ...before } = (oldBy.get(u.id) || { id: "" }) as Row;
-    const days = dates.map((date) => ({ date, record: opsBy.get(`${u.id}_${date}`), mark: markBy.get(`${u.id}_${date}`) }));
+    const days = await Promise.all(dates.map(async (date) => {
+      const id = `${u.id}_${date}`;
+      const record = opsBy.get(id);
+      return { date, record, mark: markBy.get(id), reason: await sendReasons(db, u, date, record, reasonBy.get(id), leads, now) };
+    }));
     certificates += (await settle(db, u, before as Partial<StreakRow>, days, holidays, now)).made.length;
   }
   const ids = new Set(team.map((u) => u.id));
   for (const r of oldBy.values()) if (!ids.has(r.id) && r.active !== false) await db.collection(STREAKS).doc(r.id).set({ active: false }, { merge: true });
+  await tellReport(db, today);
   await settings.set({ doneDay: today }, { merge: true });
   return { people: team.length, certificates };
 }
@@ -153,12 +223,23 @@ export async function remind(db: Db, now: number, ask: Ask): Promise<number> {
   if (((await settings.get()).data() as { lastSlot?: string } | undefined)?.lastSlot === slot) return 0;
   await settings.set({ lastSlot: slot }, { merge: true });
 
-  const [team, holidays, ops, marks, streaks, checkins] = await Promise.all([
+  const [team, holidays, ops, marks, streaks, checkins, waiting, leads] = await Promise.all([
     people(db), holidaysOf(db),
     db.collection("daily_ops").where("date", "==", today).get(), db.collection("attendance").where("date", "==", today).get(),
     db.collection(STREAKS).get(), db.collection("daily_checkins").where("date", "==", today).get(),
+    db.collection(REASONS).where("state", "==", "waiting").get(), leadsOf(db),
   ]);
   if (holidays.has(today)) return 0;
+  // Reasons still waiting from an earlier day: whoever marks them is reminded once a day.
+  const queue = new Map<string, number>();
+  for (const r of rows(waiting) as unknown as ReasonDay[]) {
+    const u = r.date < today && team.find((t) => t.id === r.uid);
+    if (u) for (const uid of markers(u, leads).uids) queue.set(uid, (queue.get(uid) || 0) + 1);
+  }
+  await Promise.all([...queue].map(([uid, n]) => tellOnce(db, "daily-streak", {
+    key: `reasons_waiting_${today}_${uid}`, uid, type: "daily_streak", link: `${LINK}?tab=reasons`,
+    title: n === 1 ? "A reason is waiting for you" : `Reasons from ${n} reports are waiting for you`, message: "Mark each one Genuine or Not genuine, so the streak can be counted.",
+  })));
   const opsBy = new Map(rows(ops).map((d) => [d.id, d]));
   const markBy = new Map(rows(marks).map((m) => [String(m.memberId), String(m.status)]));
   const streakBy = new Map(rows(streaks).map((r) => [r.id, r as unknown as StreakRow]));
@@ -172,6 +253,8 @@ export async function remind(db: Db, now: number, ask: Ask): Promise<number> {
     // A member who has not checked in is not at work (yet); the check-in screen asks them itself.
     if (!items.length && u.role === "tech_member" && !came.has(u.id)) continue;
     const s = streakBy.get(u.id);
+    // Counted already, or the reason is with the Tech Lead: nothing more to ask of them today.
+    if (s && (today in s.days || s.held?.includes(today))) continue;
     const f: ReminderFacts = {
       name: String(u.name || ""), minute, planned: items.length > 0, percent: dayPercent(items, d?.progress as DayProgress), ...doneCount(items),
       reported: !!d?.reportSubmittedAt, streak: s ? currentStreak(s, today, holidays) : 0, open: items.filter((i) => i.status !== "done").map((i) => String(i.text)),
@@ -236,19 +319,87 @@ export async function update(db: Db, u: Row, text: unknown, now: number, ask: As
   return read;
 }
 
-/** Count today for one person, right after the report. */
-export async function close(db: Db, u: Row, now: number): Promise<{ verdict: DayVerdict; current: number; best: number; certificate: string | null }> {
-  const today = dayOf(now);
+/** Count one day for one person: today, right after the report; or the day whose reason was just marked. */
+async function countDay(db: Db, u: Row, date: string, now: number, marked?: ReasonDay) {
+  const id = `${u.id}_${date}`;
   const [day, mark, old, holidays] = await Promise.all([
-    db.collection("daily_ops").doc(`${u.id}_${today}`).get(), db.collection("attendance").doc(`${u.id}_${today}`).get(),
-    db.collection(STREAKS).doc(u.id).get(), holidaysOf(db),
+    db.collection("daily_ops").doc(id).get(), db.collection("attendance").doc(id).get(), db.collection(STREAKS).doc(u.id).get(), holidaysOf(db),
   ]);
   const record = day.exists ? ({ ...(day.data() as object), id: day.id } as Row) : undefined;
-  const { row, made } = await settle(db, u, old.data() as StreakRow | undefined, [{ date: today, record, mark: String((mark.data() as { status?: string } | undefined)?.status || "") }], holidays, now);
-  return { verdict: judgeDay(recordOf(record, today)), current: row.current, best: row.best, certificate: made[0] ? certificateId(u.id, made[0].from) : null };
+  const reason = marked ?? await sendReasons(db, u, date, record, (await db.collection(REASONS).doc(id).get()).data() as ReasonDay | undefined, await leadsOf(db), now);
+  const { row, made } = await settle(db, u, old.data() as StreakRow | undefined, [{ date, record, reason, mark: String((mark.data() as { status?: string } | undefined)?.status || "") }], holidays, now);
+  return {
+    verdict: judgeDay(recordOf(record, date), reason?.state), current: row.current, best: row.best, certificate: made[0] ? certificateId(u.id, made[0].from) : null,
+    verifier: reason ? verifierOf(reason) : null,
+  };
+}
+export const close = (db: Db, u: Row, now: number) => countDay(db, u, dayOf(now), now);
+
+/** The Tech Lead's word on one reason (the Tech Admin's for a Tech Lead). It can be changed later; the streak follows. */
+export async function markReason(db: Db, actorUid: string, body: Record<string, unknown>, now: number): Promise<ReasonDay> {
+  const { id, task, reason, mark } = body;
+  if (typeof id !== "string" || !/^[\w-]+$/.test(id) || (mark !== "genuine" && mark !== "not_genuine")) throw new Refused(400, "Choose Genuine or Not genuine.");
+  const ref = db.collection(REASONS).doc(id);
+  const [actor, before] = await Promise.all([db.collection("users").doc(actorUid).get(), ref.get()]);
+  const me = actor.data() as Row | undefined;
+  const asked = before.data() as ReasonDay | undefined;
+  if (!asked) throw new Refused(404, "This reason is no longer here. The work may be completed.");
+  const lead = me?.role === "tech_team_leader" && me.createdBy === asked.teamAdminUid && me.personalUid !== asked.uid && asked.uid !== actorUid;
+  const boss = me?.role === "tech_admin" && actorUid === asked.teamAdminUid;
+  if (!me || me.isActive === false || !(boss || (lead && !asked.forAdmin))) throw new Refused(403, asked.forAdmin && me?.role === "tech_team_leader" ? "A Tech Lead's reason is marked by the Tech Admin." : "Reasons are marked by the Tech Lead.");
+
+  let day = asked;
+  let changed = false;
+  await db.runTransaction(async (t) => {
+    const fresh = (await t.get(ref)).data() as ReasonDay | undefined;
+    const it = fresh?.tasks.find((x) => x.id === task);
+    // They mark what they read: a reason written again meanwhile is shown first.
+    if (!fresh || !it || it.reason !== reason) throw new Refused(409, "This reason was just changed. Read it again.");
+    changed = it.mark !== mark;
+    const tasks = fresh.tasks.map((x) => (x.id === task ? { ...x, mark } : x)) as ReasonDay["tasks"];
+    day = { ...fresh, tasks, state: reasonState(tasks), markedBy: String(me.name || "Tech Lead"), markedMs: now };
+    t.set(ref, day as never);
+  });
+  const person = await db.collection("users").doc(day.uid).get();
+  if (!person.exists) return day;
+  // Counted on every call, so a mark saved while the count failed is put right by pressing again.
+  const { verdict, current } = await countDay(db, { ...(person.data() as object), id: day.uid } as Row, day.date, now, day);
+  if (changed && day.state !== "waiting" && day.state !== (asked.state as string)) {
+    const on = new Date(`${day.date}T00:00:00Z`).toLocaleString("en-IN", { day: "numeric", month: "long", timeZone: "UTC" });
+    const good = verdict === "kept";
+    await tellOnce(db, "daily-streak", {
+      key: `reason_marked_${id}_${now}`, uid: day.uid, type: "daily_streak", link: `${LINK}?tab=mine&date=${day.date}`,
+      title: good ? "Your reason is accepted" : "Your reason is not accepted",
+      message: good ? `${on} is counted. Your streak: ${current} ${current === 1 ? "day" : "days"}.` : `${on} is not counted in your streak.`,
+    });
+  }
+  return day;
 }
 
 const ALLOWED = [/^https:\/\/dreamteamos\.vercel\.app$/, /^https:\/\/dreamteamos-[a-z0-9-]+\.vercel\.app$/, /^https:\/\/localhost$/, /^http:\/\/localhost(:\d+)?$/];
+
+/** Who gets the monthly report (owner, 2026-12-30). A team leader does not. */
+const REPORT_ROLES = ["main_admin", "sales_admin", "tech_admin"];
+
+/** Everybody with a streak record (the tech admin: their own team), and one person's days of one month. */
+export async function report(db: Db, uid: string, month: unknown, person: unknown) {
+  const role = ((await db.collection("users").doc(uid).get()).data() as { role?: string } | undefined)?.role;
+  if (!REPORT_ROLES.includes(role || "")) throw new Refused(403, "This report is for the admins and the CEO.");
+  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Refused(400, "Choose a month.");
+  const all = rows(await db.collection(STREAKS).get()) as unknown as StreakRow[];
+  const team = all.filter((r) => r.active !== false && (role !== "tech_admin" || r.teamAdminUid === uid)).sort((a, b) => a.name.localeCompare(b.name));
+  const who = team.find((r) => r.uid === person) ?? team[0] ?? null;
+  // By person only (no composite index): one person's days are a few hundred small documents at most.
+  const days = who ? rows(await db.collection("daily_ops").where("uid", "==", who.uid).get()) : [];
+  const marks = new Map(who ? rows(await db.collection(REASONS).where("uid", "==", who.uid).get()).flatMap((r) => (r as unknown as ReasonDay).tasks.map((t) => [`${r.date}|${t.id}`, t.mark ?? "waiting"] as const)) : []);
+  return {
+    people: team.map((r) => ({ uid: r.uid, name: r.name })),
+    row: who,
+    // The earliest day tells a missed day from one before the person began.
+    days: days.filter((d) => String(d.date).startsWith(month) || d.date === days.map((x) => String(x.date)).sort()[0])
+      .map((d) => ({ id: d.id, date: String(d.date), items: ((d.items as StreakItem[]) || []).map((i) => { const m = i.status !== "done" && marks.get(`${d.date}|${i.id}`); return m ? { ...i, reasonMark: m } : i; }), removed: d.removed ?? [], reportSubmittedAt: ms(d.reportSubmittedAt) })),
+  };
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader("Cache-Control", "no-store");
@@ -283,6 +434,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await settleAll(db, now);
       return res.status(200).json({ ok: true, result: null });
     }
+    if (body.action === "report") return res.status(200).json({ ok: true, result: await report(db, uid, body.month, body.person) });
+    if (body.action === "mark") return res.status(200).json({ ok: true, result: await markReason(db, uid, body, now) });
     const u = await target(db, uid, body.uid);
     if (body.action === "update") return res.status(200).json({ ok: true, result: await update(db, u, body.text, now, askGemini(db)) });
     if (body.action === "close") return res.status(200).json({ ok: true, result: await close(db, u, now) });

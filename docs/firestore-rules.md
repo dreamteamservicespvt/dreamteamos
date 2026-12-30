@@ -493,6 +493,11 @@ service cloud.firestore {
     match /discipline_certificates/{id} {
       allow read: if techRole() && (resource == null || resource.data.teamAdminUid == myTeam());
     }
+    // Reasons for works not completed: the person (or the Tech Lead login linked to them) and the leaders of the team.
+    match /discipline_reasons/{id} {
+      allow read: if techRole() && (resource == null || resource.data.uid == request.auth.uid
+        || (techLead() && resource.data.teamAdminUid == myTeam()));
+    }
     match /ai_influencers/{id} {
       allow read:   if techRole() && resource.data.teamAdminUid == myTeam();
       allow create: if techRole() && request.resource.data.createdByUid == request.auth.uid
@@ -685,7 +690,7 @@ service cloud.firestore {
         'flow_accounts', 'flow_account_secrets', 'flow_usage', 'paid_accounts', 'paid_account_secrets', 'gemini_api_keys',
         'invoices', 'invoice_counters', 'invoice_numbers', 'invoice_settings',
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
-        'late_strikes', 'daily_ops', 'discipline_streaks', 'discipline_certificates', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
+        'late_strikes', 'daily_ops', 'discipline_streaks', 'discipline_reasons', 'discipline_certificates', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
         'users', 'payroll_lines', 'expenses', 'other_income', 'money_accounts', 'money_transfers',
         'money_details', 'money_detail_photos', 'money_vault_keys', 'money_settings',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests',

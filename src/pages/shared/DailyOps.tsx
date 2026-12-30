@@ -19,6 +19,7 @@ import { MessageCopy, PlanEditor, blankItems } from "@/components/daily-ops/Dail
 import { DailyOpsReportForm } from "@/components/daily-ops/DailyOpsReportStep";
 import ProgressCard, { ProgressBar } from "@/components/daily-ops/ProgressCard";
 import StreakBoard from "@/components/daily-ops/StreakBoard";
+import { ReasonStatus, ReasonsInbox, useReasons } from "@/components/daily-ops/Reasons";
 import { StreakStrip } from "@/components/daily-ops/StreakParts";
 import { dayPercent } from "@/utils/dailyStreak";
 import type { AppUser } from "@/types";
@@ -30,6 +31,8 @@ import type { AppUser } from "@/types";
  * and copy the report. Any past date opens from the calendar (read only). Team (team leader, tech admin):
  * everyone's plan and result for the chosen date, and who has not written one. Streak board (2026-12-30, §9.29):
  * everybody's daily streak and the weekly certificates, for the whole team; during the day My day shows the progress.
+ * Reasons (team leader, tech admin): why works were not completed, marked genuine or not (`?tab=reasons`).
+ * The monthly report is a page of its own for the admins (`/daily-reports`).
  */
 export default function DailyOps() {
   const user = useAuthStore((s) => s.user);
@@ -39,9 +42,14 @@ export default function DailyOps() {
   const writer = !!user && DAILY_OPS_WRITER_ROLES.includes(user.role);
   const overseer = user?.role === "tech_team_leader" || user?.role === "tech_admin";
   const [params, setParams] = useSearchParams();
-  const tabs = ([["mine", "My day", writer], ["board", "Streak board", true], ["team", "Team", overseer]] as const).filter((t) => t[2]);
+  // A notification about an earlier day opens that day.
+  const asked = params.get("date");
+  useEffect(() => { if (asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked <= today) setDate(asked); }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tabs = ([["mine", "My day", writer], ["board", "Streak board", true], ["team", "Team", overseer], ["reasons", "Reasons", overseer]] as const).filter((t) => t[2]);
   const tab = tabs.find((t) => t[0] === params.get("tab"))?.[0] ?? tabs.find((t) => t[0] !== "board")?.[0] ?? "board";
   const setTab = (t: string) => setParams({ tab: t }, { replace: true });
+
+  const waiting = useReasons(user && overseer && access ? teamAdminUidOf(user) : null, "waiting", user?.role === "tech_admin")?.length || 0;
 
   // One person, one plan (2026-12-23): a linked Team Lead's day is the personal account's. The days written under the
   // Team Lead login before the link stay readable.
@@ -73,7 +81,7 @@ export default function DailyOps() {
           <ListChecks className="text-primary" />
           <h1 className="font-display text-xl font-bold text-foreground">Daily Operations</h1>
         </div>
-        {tab !== "board" && <div className="flex items-center gap-1">
+        {tab !== "board" && tab !== "reasons" && <div className="flex items-center gap-1">
           <button type="button" aria-label="Previous day" onClick={() => shift(-1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-border hover:bg-muted"><ChevronLeft size={16} /></button>
           <Popover>
             <PopoverTrigger asChild>
@@ -97,17 +105,19 @@ export default function DailyOps() {
       </div>
 
       {tabs.length > 1 && (
-        <div className="inline-flex rounded-lg border border-border p-0.5">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-lg border border-border p-0.5">
           {tabs.map(([t, label]) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t}
-              className={`h-8 rounded-md px-3 text-sm font-medium ${tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              className={`h-8 shrink-0 whitespace-nowrap rounded-md px-2 text-sm sm:px-3 font-medium ${tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               {label}
+              {t === "reasons" && waiting > 0 && <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${tab === t ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground"}`} aria-label={`${waiting} waiting`}>{waiting}</span>}
             </button>
           ))}
         </div>
       )}
 
-      {tab === "board" ? <StreakBoard teamAdminUid={teamAdminUidOf(user)} uid={writer ? (writesFor || user).uid : null} />
+      {tab === "board" ? <StreakBoard teamAdminUid={teamAdminUidOf(user)} uid={writer ? (writesFor || user).uid : null} name={(writesFor || user).name} avatar={(writesFor || user).avatar} />
+        : tab === "reasons" ? <ReasonsInbox teamAdminUid={teamAdminUidOf(user)} admin={user.role === "tech_admin"} />
         : tab === "mine" && writer ? <MyDay user={wroteAsLead || !writesFor ? user : writesFor} date={date} today={today} /> : <TeamDay user={user} date={date} />}
     </div>
   );
@@ -174,6 +184,7 @@ function MyDay({ user, date, today }: { user: AppUser; date: string; today: stri
   return (
     <div className="space-y-4">
       {isToday && <StreakStrip uid={user.uid} />}
+      {reported && !ending && <ReasonStatus uid={user.uid} date={date} />}
       <Card title={running ? "Today" : "Plan"} subtitle={longDate(date)}
         action={running && !ending ? (
           <button type="button" onClick={() => { setItems(list); setEditing(true); }} className="flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-primary/10"><Pencil size={13} /> Edit</button>

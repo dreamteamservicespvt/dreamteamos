@@ -236,7 +236,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
 
 - 2026-12-30, **branch `feat/new-id-card`** — **New ID card** (`people.md` §9.15): the QR on its back opens the card in 3D at `/id/<ID>-<code>` (the ID alone opens nothing); an admin publishes it per person in the ID card dialog, all others keep the old card. **Not live yet:** publish the rules, then merge and push.
 
-- 2026-12-30 — **Daily streak for the tech team** (`orders-work.md` §9.29): progress bar and AI check of the day's works, reminders by progress, a streak board for the whole team, a certificate for a full week. **Not live yet:** publish the rules, then push (`HANDOFF.md`).
+- 2026-12-30 — **Daily streak for the tech team** (`orders-work.md` §9.29): progress bar and AI check of the day's works, reminders by progress, a streak board for the whole team, reasons marked by the Tech Lead, a certificate for a full week, a monthly report for the admins. Live; the database rules are not published yet (`HANDOFF.md`).
 
 - 2026-12-29 — **Joined date on every member card, and a member's complete statistics** (`roles-routes.md` §15): the first tab of the member record; the main admin and team leaders have a page of their own (a leader sees no ₹). Owner to try: My Team → a member → Statistics; as main admin Team Management → a name.
 

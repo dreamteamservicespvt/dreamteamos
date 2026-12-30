@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Award, Flame, Loader2 } from "lucide-react";
+import { Award, Eye, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MemberAvatar from "@/components/MemberAvatar";
 import { openBoard, watchBoard, watchMyCertificates, watchRecentCertificates, type SavedCertificate } from "@/services/dailyStreak";
 import { weekWords } from "@/utils/certificateArt";
-import { rankBoard, type StreakRow } from "@/utils/dailyStreak";
+import { addDay, mondayOf, rankBoard, type Certificate, type StreakRow } from "@/utils/dailyStreak";
 import CertificateDialog from "./CertificateDialog";
+import StreakFire from "./StreakFire";
 import { WeekDots } from "./StreakParts";
 
 /**
  * The streak board (2026-12-30): every member of the tech team, longest running streak first, for the whole team to see;
  * and the certificates. `uid` = the person this login keeps a day for (null for the tech admin).
  */
-export default function StreakBoard({ teamAdminUid, uid }: { teamAdminUid: string; uid: string | null }) {
+export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamAdminUid: string; uid: string | null; name: string; avatar?: string | null }) {
   const [rows, setRows] = useState<StreakRow[] | null | undefined>(undefined);
   const [mine, setMine] = useState<SavedCertificate[]>([]);
   const [team, setTeam] = useState<SavedCertificate[]>([]);
   const [open, setOpen] = useState<SavedCertificate | null>(null);
+  const [preview, setPreview] = useState<Certificate | null>(null);
   const today = format(new Date(), "yyyy-MM-dd");
   useEffect(() => watchBoard(teamAdminUid, setRows), [teamAdminUid]);
   useEffect(() => watchRecentCertificates(teamAdminUid, today, setTeam), [teamAdminUid, today]);
@@ -28,11 +30,16 @@ export default function StreakBoard({ teamAdminUid, uid }: { teamAdminUid: strin
   const board = useMemo(() => rankBoard(rows || []), [rows]);
   const others = team.filter((c) => c.uid !== uid);
 
+  const showPreview = () => {
+    const from = mondayOf(today);
+    setPreview({ uid: uid || "", name, teamAdminUid, from, to: addDay(from, 5), days: 6, tasks: 18, streak: 6, number: "PREVIEW", createdMs: Date.now() });
+  };
+
   return (
     <div className="space-y-4" data-test="streak-board">
       <section className="rounded-2xl border border-border bg-card p-4">
         <h2 className="font-display font-semibold text-foreground">Streak board</h2>
-        <p className="text-xs text-muted-foreground">Plan by 1 PM, complete every work, send the report: that is one day. Sundays, holidays and leave do not break it.</p>
+        <p className="text-xs text-muted-foreground">Plan by 1 PM, complete every work, send the report: that is one day. A work left counts too when the Tech Lead finds your reason genuine. Sundays, holidays and leave do not break it.</p>
         {rows === undefined && <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>}
         {rows === null && <p className="mt-4 text-sm text-muted-foreground">The board could not be read. Check the connection and open it again.</p>}
         {rows && !board.length && <p className="mt-4 text-sm text-muted-foreground">Names appear here after the first count, tonight.</p>}
@@ -48,18 +55,28 @@ export default function StreakBoard({ teamAdminUid, uid }: { teamAdminUid: strin
               <div className="hidden sm:block"><WeekDots row={r} today={today} /></div>
               <span className={cn("flex shrink-0 items-center gap-1 font-display text-lg font-bold tabular-nums", r.current ? "text-foreground" : "text-muted-foreground")}
                 aria-label={`${r.current} days in a row`}>
-                <Flame size={18} fill={today in r.days ? "currentColor" : "none"} className={r.current ? "text-primary" : ""} aria-hidden /> {r.current}
+                <StreakFire streak={r.current} size={r.place === 1 && r.current ? 48 : 34} still={!(r.place === 1 && r.current)} /> <span className="min-w-[1.25rem] text-right">{r.current}</span>
               </span>
             </li>
           ))}
         </ol>
       </section>
 
+      <button type="button" onClick={showPreview} data-test="preview-certificate"
+        className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-primary/50">
+        <Eye size={20} className="shrink-0 text-primary" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-display font-semibold text-foreground">See your certificate</span>
+          <span className="block text-xs text-muted-foreground">A preview with your name and profile photo. Complete a full week to receive it.</span>
+        </span>
+      </button>
+
       {uid && (
-        <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Keep every working day from Monday to Saturday and your certificate is made by itself." />
+        <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Complete every working day from Monday to Saturday to receive your certificate." />
       )}
       {others.length > 0 && <CertificateList title="Team certificates, this week and last" list={others} onOpen={setOpen} names />}
-      {open && <CertificateDialog cert={open} onClose={() => setOpen(null)} />}
+      {preview && <CertificateDialog cert={preview} photo={avatar} preview onClose={() => setPreview(null)} />}
+      {open && <CertificateDialog cert={open} photo={open.uid === uid ? avatar : rows?.find((r) => r.uid === open.uid)?.avatar} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -76,7 +93,7 @@ function CertificateList({ title, list, onOpen, empty, names }: { title: string;
               <Award size={20} className="shrink-0 text-primary" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-foreground">{names ? c.name : weekWords(c.from, c.to)}</span>
-                <span className="block text-xs text-muted-foreground">{names ? weekWords(c.from, c.to) : `${c.days} days kept, ${c.tasks} works completed`}</span>
+                <span className="block text-xs text-muted-foreground">{names ? weekWords(c.from, c.to) : `${c.days} working days, ${c.planned ? `${c.tasks} of ${c.planned}` : c.tasks} tasks completed`}</span>
               </span>
               <span className="text-xs font-semibold text-primary">Open</span>
             </button>

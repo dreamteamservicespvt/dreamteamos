@@ -9,6 +9,22 @@
 **Findings** (a security review of the first version). (1) A card was looked up by the person's Employee ID, so a changed or cleared ID left it valid after they had gone. (2) "External creator" changed the status without telling the card. (3) An HR record that could not be read counted as "no record" and could make a person who left valid again. (4) IDs run in order, so anybody could open card after card and read phone numbers.
 **Done.** Cards are found by `uid`, every one of them; a failed end is told to the admin, and nobody is deleted while their card stays valid. `toggleExternalCreator` syncs; publishing takes the status from the records as they are then. A failed read only ever ends. The address is now `<ID>-<10 random letters>`, checked by the rules; the ID alone answers like an unknown card. The form has "Card code", for cards printed outside the app. Details in `people.md` §9.15.
 **Tested.** `publicIdCard`, `idCardPages`, `idCardTeamPages` (new); the rules on the local emulator (65 checks); whole suite, typecheck, build. **Not tried:** real logins, a printed QR with a real phone.
+## 2026-12-30 (night) — Reasons: a work left for a genuine reason still counts
+
+**Owner:** a member who completes 2 of 3 works and writes why should not lose the streak: a Reasons section for the Tech Lead with Genuine / Not genuine, "Verifying by Tech Lead" for the member meanwhile, and a genuine day counts.
+**Done.** `discipline_reasons`, `api/daily-streak` `mark`, `Reasons.tsx` (`/daily-ops?tab=reasons`), notifications both ways, the mark in the monthly report, the true task figures on the certificate (`orders-work.md` §9.29).
+**Tested.** `dailyStreakDec30` (24 tests), whole suite, typecheck, build; the screens and the marking in Chromium and WebKit, 360 to 1440 px, light and dark, made-up data. **Not tried:** real logins, a real notification; the new Firestore rule is not published.
+
+## 2026-12-30 (evening) — The certificate as a formal award
+
+**Owner:** "kept" is not professional, "days in a row" must be weekly, the member's profile photo belongs on it, no streak symbol, a better design.
+**Done.** `certificateArt`: profile photo (cut around the face by Cloudinary, else as it is, else initials), "in recognition of" wording, that week's days, tasks and completion rate, folded corners, a seal, issuer, date and number. No signature: none was given.
+
+## 2026-12-30 (later) — Real fire, black certificate, office-hours clock, monthly report
+
+**Owner:** the streak icon should make people want to keep it: real orange fire in a fire symbol; the certificate black with a professional font; time left in office hours (10 to 7); a monthly PDF report of each person's works with holidays, only for the tech admin, the sales admin and the CEO.
+**Done.** `StreakFire`, `certificateArt` redrawn, `todayChance`, `/daily-reports` with `api/daily-streak` `report` and a notification when a month ends (`orders-work.md` §9.29).
+**Tested.** `dailyStreakDec30` (16 tests), whole suite, typecheck, build; screens, certificate and report files in Chromium and WebKit, 360 to 1440 px, light and dark, made-up data. **Not tried:** real logins, the real notification.
 
 ## 2026-12-30 — New ID card: 3D page behind the QR, published per person
 
