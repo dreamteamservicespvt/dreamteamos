@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (night) — Progress reminders come on time
+
+**Owner:** the team gets no progress notifications. **Found (from the code; the live records were not read):** only Vercel's clock started them, five times a day and up to an hour late, on the first day one run had been possible; and 20 points behind was let pass.
+**Done.** Seven looks a day, started by any open tech app too (`slotOf`, `useStreakReminders`, `action: remind`), claimed in a transaction; 10 points. **Tested:** `dailyStreakDec30`. **Not tried:** a real phone.
+
 ## 2026-12-30 (night) — The certificate needs all 6 working days; the Tech Admin only sees the reasons
 
 **Owner:** no "at least 4 days"; Monday to Saturday, 6 working days, fewer only when a holiday is entered: it is a competition.

@@ -20,7 +20,7 @@ import { mayHaveDailyOps, type OpsPerson } from "../src/utils/dailyOpsAccess.js"
 import { serverGeminiKeys } from "../src/utils/serverGeminiKeys.js";
 import {
   addDay, CERTIFICATES, certificateId, certificateNumber, currentStreak, dayOf, dayPercent, doneCount, isSunday, judgeDay, longestStreak, minuteOf, mondayOf,
-  progressPrompt, readProgress, REASONS, reasonState, reasonTasks, reminderFor, reminderPrompt, reminderWords, STREAKS, trimBook, verifierOf, weekEarned,
+  progressPrompt, readProgress, REASONS, reasonState, reasonTasks, reminderFor, reminderPrompt, reminderWords, slotOf, STREAKS, trimBook, verifierOf, weekEarned,
   type Certificate, type DayProgress, type DayVerdict, type JobFact, type ReasonDay, type Reminder, type ReminderFacts, type StreakItem, type StreakRow,
 } from "../src/utils/dailyStreak.js";
 
@@ -216,11 +216,17 @@ export async function settleAll(db: Db, now: number): Promise<{ people: number; 
 export async function remind(db: Db, now: number, ask: Ask): Promise<number> {
   const today = dayOf(now);
   const minute = minuteOf(now);
-  if (minute < 600 || minute >= 1320 || isSunday(today)) return 0;
-  const slot = `${today}_${Math.floor(minute / 60)}`;
+  const slot = slotOf(now);
+  if (!slot || isSunday(today)) return 0;
   const settings = db.collection("app_settings").doc("daily_streak");
   if (((await settings.get()).data() as { lastSlot?: string } | undefined)?.lastSlot === slot) return 0;
-  await settings.set({ lastSlot: slot }, { merge: true });
+  // Several apps and Vercel's clock may ask at the same moment: one of them gets it.
+  const mine = await db.runTransaction(async (t) => {
+    if (((await t.get(settings)).data() as { lastSlot?: string } | undefined)?.lastSlot === slot) return false;
+    t.set(settings, { lastSlot: slot }, { merge: true });
+    return true;
+  });
+  if (!mine) return 0;
 
   const [team, holidays, ops, marks, streaks, checkins, waiting, leads] = await Promise.all([
     people(db), holidaysOf(db),
@@ -429,10 +435,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const uid = token ? await admin.auth().verifyIdToken(token).then((t) => t.uid, () => "") : "";
     if (!uid) throw new Refused(401, "Please sign in again.");
     const body = (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body ?? {}) as Record<string, unknown>;
-    if (body.action === "open") {
+    if (body.action === "open" || body.action === "remind") {
       const role = ((await db.collection("users").doc(uid).get()).data() as { role?: string } | undefined)?.role;
       if (!["tech_admin", "tech_member", "tech_team_leader"].includes(role || "")) throw new Refused(403, "Streaks are for the tech team.");
-      await settleAll(db, now);
+      if (body.action === "remind") await remind(db, now, askGemini(db));
+      else await settleAll(db, now);
       return res.status(200).json({ ok: true, result: null });
     }
     if (body.action === "report") return res.status(200).json({ ok: true, result: await report(db, uid, body.month, body.person) });

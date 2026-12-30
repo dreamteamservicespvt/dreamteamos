@@ -81,4 +81,6 @@ export interface TeamReport { people: { uid: string; name: string }[]; row: Stre
 /** One person's month, for the tech lead, the tech admin, the sales admin and the CEO; the server checks who asks. */
 export const loadTeamReport = (month: string, person: string | null) => call<TeamReport>({ action: "report", month, person });
 /** Settles the days that ended when the nightly run has not. */
+/** Time for the next look at everybody's progress; the server sends each part of the day once. */
+export const askReminders = () => call<null>({ action: "remind" });
 export const openBoard = () => call<null>({ action: "open" });

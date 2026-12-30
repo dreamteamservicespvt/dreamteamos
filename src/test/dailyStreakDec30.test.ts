@@ -23,13 +23,16 @@ vi.mock("firebase-admin", async () => {
     get: async () => ({ docs: (await mem.getDocs(mem.query(mem.collection(null, path), ...filters))).docs.map(wrap) }),
   });
   type Ref = ReturnType<typeof docRef>;
+  let queue: Promise<unknown> = Promise.resolve();
   const db = {
     collection: (p: string) => col(p),
-    runTransaction: async (fn: (t: unknown) => Promise<unknown>) => {
+    // As the real one: gives back what the function returns, and two that touch the same row run one after the other.
+    runTransaction: (fn: (t: unknown) => Promise<unknown>) => (queue = queue.catch(() => null).then(async () => {
       const writes: (() => Promise<unknown>)[] = [];
-      await fn({ get: (r: Ref) => r.get(), set: (r: Ref, d: Record<string, unknown>, o?: { merge?: boolean }) => { writes.push(() => r.set(d, o)); } });
+      const result = await fn({ get: (r: Ref) => r.get(), set: (r: Ref, d: Record<string, unknown>, o?: { merge?: boolean }) => { writes.push(() => r.set(d, o)); } });
       for (const w of writes) await w();
-    },
+      return result;
+    })),
   };
   return { default: {
     apps: [{}], initializeApp: () => undefined, credential: { cert: () => ({}) },
@@ -42,7 +45,7 @@ import admin from "firebase-admin";
 import { buildMonthReport, monthGrid, nextHolidays, shiftMonth } from "@/utils/monthReport";
 import { close, markReason, remind, report, settleAll, update } from "../../api/daily-streak";
 import {
-  certificateNumber, currentStreak, dayPercent, fireOf, nextFire, todayChance, judgeDay, mondayOf, rankBoard, readProgress, reminderFor, weekEarned, type ReminderFacts, type StreakRow,
+  certificateNumber, currentStreak, dayPercent, fireOf, nextFire, todayChance, judgeDay, mondayOf, rankBoard, readProgress, reminderFor, slotOf, weekEarned, type ReminderFacts, type StreakRow,
 } from "@/utils/dailyStreak";
 import { certificateWords, facePhoto, weekWords } from "@/utils/certificateArt";
 
@@ -100,7 +103,9 @@ describe("the rules", () => {
     expect(reminderFor(f({ planned: false, total: 0 }))).toBeNull();
     expect(reminderFor(f({}))?.kind).toBe("start");
     expect(reminderFor(f({ percent: 10 }))?.kind).toBe("behind");
+    expect(reminderFor(f({ percent: 30 }))?.kind).toBe("behind");
     expect(reminderFor(f({ percent: 45 }))).toBeNull();
+    expect(["10:59", "11:00", "12:29", "12:30", "15:40", "21:59", "22:00"].map((t) => slotOf(at(`2027-01-04T${t}`))?.slice(11) ?? null)).toEqual([null, "660", "660", "750", "930", "1200", null]);
     expect(reminderFor(f({ minute: 18 * 60, percent: 75, done: 3 }))?.message).toContain("5-day streak");
     expect(reminderFor(f({ minute: 18 * 60, percent: 100, done: 4, open: [] }))?.kind).toBe("send_report");
     expect(reminderFor(f({ minute: 18 * 60, percent: 100, done: 4, reported: true, open: [] }))).toBeNull();
@@ -252,12 +257,14 @@ describe("the server", () => {
     expect(told().filter((n) => JSON.stringify(n).includes('"userId":"lead"'))).toHaveLength(1);
     expect(JSON.stringify(told())).not.toContain('"gone"');
   });
-  it("reminders: once per hour slot, none on leave or before check-in, the AI's words when usable", async () => {
+  it("reminders: once per part of the day, none on leave or before check-in, the AI's words when usable", async () => {
     __seed("daily_ops/m1_2027-01-04", { uid: "m1", date: WEEK[0], items: works(null), plannedAt: stamp("2027-01-04T10:00") });
     const say = async () => ({ reminders: [{ n: 1, title: "Ravi, time to start", message: "Open the silks reel now." }] });
     expect(await remind(db(), at("2027-01-04T13:40"), say)).toBe(1); // Asha has not checked in
     expect(JSON.stringify(__all("notifications"))).toContain("Open the silks reel now.");
     expect(await remind(db(), at("2027-01-04T13:50"), say)).toBe(0);
+    // The next part of the day looks again, once, however many apps ask together.
+    expect((await Promise.all([1, 2, 3].map(() => remind(db(), at("2027-01-04T14:05"), say)))).sort()).toEqual([0, 0, 1]);
     __seed("attendance/m1_2027-01-04", { memberId: "m1", date: WEEK[0], status: "leave" });
     expect(await remind(db(), at("2027-01-04T16:10"), silent)).toBe(0);
     expect(await remind(db(), at("2027-01-10T11:00"), silent)).toBe(0); // Sunday

@@ -36,6 +36,7 @@ import { EXTERNAL_CREATOR_ROUTES, defaultRouteForUser, navPathsOf } from "@/util
 import { leaderPathBlocked } from "@/utils/leaderMenu";
 import { useMyLeadsSync } from "@/hooks/useMyLeads";
 import { useMyOrdersSync } from "@/hooks/useMyOrders";
+import { useStreakReminders } from "@/hooks/useStreakReminders";
 import type { UserRole } from "@/types";
 
 interface AppLayoutProps {
@@ -75,6 +76,7 @@ export default function AppLayout({ allowedRoles }: AppLayoutProps) {
   // listener. See useMyLeads.ts / useMyOrders.ts.
   useMyLeadsSync();
   useMyOrdersSync();
+  useStreakReminders(!!user && !user.externalCreator && ["tech_member", "tech_team_leader", "tech_admin"].includes(user.role));
 
   useEffect(() => {
     if (user && !fcmInitialized.current) {

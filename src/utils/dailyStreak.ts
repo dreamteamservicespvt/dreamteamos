@@ -240,6 +240,19 @@ export interface Reminder { kind: ReminderKind; title: string; message: string }
 
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 57).trimEnd()}…` : s);
 
+/** When the team is looked at, in minutes of the day: 11:00, 12:30 (before the plan's 1 PM), 14:00, 15:30, 17:00, 18:30, 20:00. */
+const SLOTS = [660, 750, 840, 930, 1020, 1110, 1200];
+
+/** The part of the day this moment belongs to, or null outside 11 AM to 10 PM. Each part sends once. */
+export function slotOf(now: number): string | null {
+  const minute = minuteOf(now);
+  const start = minute < 22 * 60 ? SLOTS.filter((s) => s <= minute).pop() : undefined;
+  return start === undefined ? null : `${dayOf(now)}_${start}`;
+}
+
+/** How far behind a steady day somebody may be before they are reminded. */
+const SLACK = 10;
+
 /** The day runs 10:00 – 18:30; how far a steady day would be by now. */
 export const expectedPercent = (minute: number): number => Math.round(Math.min(1, Math.max(0, (minute - 600) / 510)) * 100);
 
@@ -261,7 +274,7 @@ export function reminderFor(f: ReminderFacts): Reminder | null {
   const left = f.total - f.done;
   const works = `${left} ${left === 1 ? "work" : "works"}`;
   if (f.minute >= 18 * 60) return { kind: "streak_risk", title: `${works} left today`, message: `${first}, complete ${works} and send the report to keep ${run}. Next: ${next}.` };
-  if (f.percent + 20 >= expectedPercent(f.minute)) return null;
+  if (f.percent + SLACK >= expectedPercent(f.minute)) return null;
   if (f.percent === 0) return { kind: "start", title: "No progress yet today", message: `${first}, start with "${next}" and write a short update when it moves.` };
   if (left === 1) return { kind: "last_ones", title: "Only one work left", message: `${first}, you are at ${f.percent}%. Finish "${next}" to complete the day.` };
   return { kind: "behind", title: `You are at ${f.percent}%`, message: `${first}, ${works} to go. Take "${next}" next.` };
