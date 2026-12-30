@@ -66,7 +66,7 @@ export function DailyOpsReportForm({ user, day, onDone, onSkip, skipLabel = "Ski
         <span className="font-semibold">{done} of {total} completed</span>
       </div>
       <ReportEditor items={items} onChange={setItems} />
-      {!ready && <p className="text-[11px] text-muted-foreground">Mark every work; a work not completed needs a remark.</p>}
+      {!ready && <p className="text-[11px] text-muted-foreground">Mark every work; a work not completed needs its reason, which the Tech Lead verifies.</p>}
       <div className="flex gap-2">
         {onSkip && <button type="button" onClick={onSkip} className="h-10 flex-1 rounded-lg border border-border text-sm text-muted-foreground hover:bg-muted">{skipLabel}</button>}
         <button type="button" onClick={submit} disabled={!ready || saving}

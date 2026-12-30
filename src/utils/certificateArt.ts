@@ -2,22 +2,26 @@
  * The certificate of discipline, drawn on a canvas (2026-12-30). One drawing serves the screen, the picture and the
  * PDF, so what is downloaded is exactly what was seen (html2canvas drew other documents differently, see `idCardExport`).
  *
- * The look is the DTS brand: the black of the logo with its violet-to-cyan line, the app's orange for what was earned.
- * The ring is the week itself: one segment for each day kept.
+ * All black, by the team's word (the first one had a light side and a thin serif, and was turned down): the logo's
+ * violet-to-cyan line, orange for the accents, and a wide letter that sits with the letters of the logo. It is a formal
+ * award: the member's profile photo, formal wording, and the figures of that week only. No streak and no fire on it.
  */
+import textFont from "@/assets/fonts/dm-sans-400-600.woff2";
+import wideFont from "@/assets/fonts/archivo-expanded-700.woff2";
+import { initialsOf } from "@/components/MemberAvatar";
 import type { Certificate } from "@/utils/dailyStreak";
 
 /** A4 on its side, in drawing units. */
-export const ART = { w: 1684, h: 1190, panel: 520 } as const;
+export const ART = { w: 1684, h: 1190 } as const;
 
-const INK = "#0B0B0D";
-const PAPER = "#FCFBF9";
-const ORANGE = "#F97316";
-const QUIET = "#5F5B57";
-const SERIF = '"Bodoni Moda", "Bodoni 72", Didot, Georgia, serif';
-const SANS = '"DM Sans", system-ui, sans-serif';
-/** The cut drawn for 28 pt: the one for large sizes has hairlines that vanish in print and on WhatsApp. */
-const FONT_LINK = "https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@28,500;28,600&display=swap";
+export const BLACK = "#0A0A0C";
+export const WHITE = "#FFFFFF";
+export const SOFT = "#D6D4D8";
+export const QUIET = "#A3A1A8";
+export const RULE = "#2E2D33";
+export const ORANGE = "#FF7A1A";
+export const WIDE = '"DTS Wide", "Arial Black", system-ui, sans-serif';
+export const SANS = '"DTS Text", "DM Sans", system-ui, sans-serif';
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const parts = (d: string) => { const [y, m, day] = d.split("-").map(Number); return { y, m: MONTHS[m - 1], day }; };
@@ -31,36 +35,56 @@ export function weekWords(from: string, to: string): string {
 }
 
 let ready: Promise<void> | null = null;
-/** The certificate's own serif, loaded only when one is opened. Offline it falls back to the phone's serif. */
-export function certificateFonts(): Promise<void> {
-  return (ready ??= (async () => {
-    if (!document.querySelector(`link[href="${FONT_LINK}"]`)) {
-      await new Promise<void>((done) => {
-        const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href: FONT_LINK, onload: () => done(), onerror: () => done() });
-        document.head.appendChild(link);
-        setTimeout(done, 5000);
-      });
-    }
-    const load = Promise.all([`500 80px ${SERIF}`, `600 80px ${SERIF}`, `400 24px ${SANS}`, `500 24px ${SANS}`, `600 24px ${SANS}`].map((f) => document.fonts.load(f).catch(() => [])));
-    await Promise.race([load, new Promise((r) => setTimeout(r, 6000))]);
-  })());
+/** The drawing's own two letters come with the app, so a slow line never swaps them for the phone's. */
+export function brandFonts(): Promise<void> {
+  return (ready ??= Promise.all([
+    new FontFace("DTS Wide", `url(${wideFont})`, { weight: "700" }),
+    new FontFace("DTS Text", `url(${textFont})`, { weight: "400 600" }),
+  ].map(async (face) => { document.fonts.add(await face.load()); })).then(() => undefined, () => { ready = null; }));
 }
 
-const picture = (src: string) => new Promise<HTMLImageElement | null>((done) => {
+export const picture = (src: string) => new Promise<HTMLImageElement | null>((done) => {
   const img = new Image();
   img.onload = () => done(img);
   img.onerror = () => done(null);
   img.src = src;
 });
 
-/** Letters set apart by hand: `letterSpacing` on a canvas is missing in older Safari. Returns the width. */
-function spaced(c: CanvasRenderingContext2D, text: string, x: number, y: number, gap: number): number {
-  let at = x;
-  for (const ch of text) { c.fillText(ch, at, y); at += c.measureText(ch).width + gap; }
-  return at - x - gap;
+/** Another site's picture, asked for in a way that still lets the canvas be saved. */
+const photoFrom = (src: string) => new Promise<HTMLImageElement | null>((done) => {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  const stop = setTimeout(() => done(null), 9000);
+  img.onload = () => { clearTimeout(stop); done(img); };
+  img.onerror = () => { clearTimeout(stop); done(null); };
+  img.src = src;
+});
+
+/** The profile photo cut around the face where Cloudinary can do it; else the photo as it is; null = initials are drawn. */
+export const facePhoto = (url: string): string => url.replace(/(res\.cloudinary\.com\/[^/]+\/image\/upload\/)/, "$1c_fill,g_face,w_840,h_1050,q_auto:best,f_jpg/");
+async function portrait(url: string | null | undefined): Promise<HTMLImageElement | null> {
+  if (!url) return null;
+  const face = facePhoto(url);
+  return (await photoFrom(face)) ?? (face === url ? null : photoFrom(url));
 }
 
-function wrap(c: CanvasRenderingContext2D, text: string, width: number): string[] {
+/** Words around a circle, starting at the top, spread evenly. */
+function around(c: CanvasRenderingContext2D, text: string, cx: number, cy: number, r: number) {
+  const chars = [...text];
+  const total = chars.reduce((n, ch) => n + c.measureText(ch).width, 0);
+  const gap = (Math.PI * 2 * r - total) / chars.length;
+  let a = -Math.PI / 2;
+  c.textAlign = "center";
+  for (const ch of chars) {
+    const w = c.measureText(ch).width;
+    a += (w + gap) / 2 / r;
+    c.save(); c.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); c.rotate(a + Math.PI / 2); c.fillText(ch, 0, 0); c.restore();
+    a += (w + gap) / 2 / r;
+  }
+  c.textAlign = "left";
+}
+
+export function wrap(c: CanvasRenderingContext2D, text: string, width: number): string[] {
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {
@@ -70,144 +94,210 @@ function wrap(c: CanvasRenderingContext2D, text: string, width: number): string[
   return line ? [...lines, line] : lines;
 }
 
-export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certificate, scale = 2): Promise<void> {
-  const [, logo] = await Promise.all([certificateFonts(), picture("/white_logo.png")]);
-  const { w, h, panel } = ART;
+/** Where the letters DTS stand in the logo's picture: left, top, width, height, as parts of it. */
+const LETTERS = [0.0833, 0.0713, 0.8641, 0.5195];
+
+/** The award's own sentence. */
+export const certificateWords = (cert: Pick<Certificate, "from" | "to">): string =>
+  `in recognition of exemplary discipline, consistency and commitment throughout the week of ${weekWords(cert.from, cert.to)}.`;
+
+/** The same number of lines, made about equally long, so no word is left alone on the last one. */
+function evenly(c: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const n = wrap(c, text, width).length;
+  let best = width;
+  while (best > width / 2 && wrap(c, text, best - 10).length === n) best -= 10;
+  return wrap(c, text, best);
+}
+
+export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certificate, photo: string | null = null, scale = 2, preview = false): Promise<void> {
+  const [, logo, face] = await Promise.all([brandFonts(), picture("/white_logo.png"), portrait(photo)]);
+  const { w, h } = ART;
   canvas.width = w * scale;
   canvas.height = h * scale;
   const c = canvas.getContext("2d");
   if (!c) throw new Error("Canvas is unavailable");
   c.setTransform(scale, 0, 0, scale, 0, 0);
   c.textBaseline = "alphabetic";
-
-  c.fillStyle = PAPER;
+  c.fillStyle = BLACK;
   c.fillRect(0, 0, w, h);
 
-  // ── The black panel: fine woven lines, as on a bank paper, in the logo's violet to cyan ──
-  c.save();
-  c.beginPath();
-  c.rect(0, 0, panel, h);
-  c.clip();
-  c.fillStyle = INK;
-  c.fillRect(0, 0, panel, h);
-  const brand = c.createLinearGradient(0, 0, panel, 0);
+  const F = 44; // the frame
+  const brand = c.createLinearGradient(F, 0, w - F, 0);
   brand.addColorStop(0, "#7E57C2");
   brand.addColorStop(1, "#35C6D8");
-  c.strokeStyle = brand;
-  c.lineWidth = 0.9;
-  for (let i = 0; i < 34; i++) {
-    c.globalAlpha = 0.1 + 0.32 * (i / 33);
+  c.save();
+  c.beginPath();
+  c.rect(F, F, w - F * 2, h - F * 2);
+  c.clip();
+
+  // ── Fine woven lines, as on a bank paper, behind the photo's side only ──
+  const woven = c.createLinearGradient(820, 0, w, 0);
+  woven.addColorStop(0, "rgba(126,87,194,0)");
+  woven.addColorStop(0.5, "rgba(126,87,194,0.5)");
+  woven.addColorStop(1, "rgba(53,198,216,0.7)");
+  c.strokeStyle = woven;
+  c.lineWidth = 1;
+  for (let n = 0; n < 34; n++) {
+    c.globalAlpha = 0.12 + 0.3 * (n / 33);
     c.beginPath();
-    for (let x = -10; x <= panel + 10; x += 5) {
-      const y = 900 + i * 9 + Math.sin(x / 92 + i * 0.13) * (62 - i * 1.1) + Math.sin(x / 41 - i * 0.09) * 13;
-      if (x < 0) c.moveTo(x, y); else c.lineTo(x, y);
+    for (let x = 820; x <= w; x += 6) {
+      const y = 740 + n * 7.5 + Math.sin(x / 170 + n * 0.1) * (70 - n * 1.5) + Math.sin(x / 74 - n * 0.08) * 13;
+      if (x === 820) c.moveTo(x, y); else c.lineTo(x, y);
     }
     c.stroke();
   }
-  c.restore();
   c.globalAlpha = 1;
-  c.fillStyle = ORANGE;
-  c.fillRect(panel, 0, 8, h);
 
-  if (logo) {
-    const lw = 300;
-    c.drawImage(logo, (panel - lw) / 2, 88, lw, lw * (logo.naturalHeight / logo.naturalWidth));
+  // ── Two folded corners in the brand's colours ──
+  const band = (from: number, to: number, fill: string | CanvasGradient, flip: boolean) => {
+    const X = (v: number) => (flip ? F + v : w - F - v), Y = (v: number) => (flip ? h - F - v : F + v);
+    c.fillStyle = fill;
+    c.beginPath(); c.moveTo(X(to), Y(0)); c.lineTo(X(from), Y(0)); c.lineTo(X(0), Y(from)); c.lineTo(X(0), Y(to)); c.closePath(); c.fill();
+  };
+  for (const flip of [false, true]) {
+    band(0, 112, brand, flip);
+    band(126, 138, ORANGE, flip);
   }
+  c.restore();
+  c.strokeStyle = brand;
+  c.lineWidth = 2.5;
+  c.strokeRect(F, F, w - F * 2, h - F * 2);
 
-  // ── The week as a ring: one segment for each day kept ──
-  const cx = panel / 2, cy = 560, r = 146;
-  const step = (Math.PI * 2) / cert.days;
-  const gap = cert.days > 1 ? 0.13 : 0;
-  c.lineWidth = 15;
-  c.lineCap = "butt";
+  // ── The member ──
+  const px = 1144, py = 236, pw = 372, ph = 465;
   c.strokeStyle = ORANGE;
-  for (let i = 0; i < cert.days; i++) {
-    c.beginPath();
-    c.arc(cx, cy, r, -Math.PI / 2 + i * step + gap / 2, -Math.PI / 2 + (i + 1) * step - gap / 2);
-    c.stroke();
+  c.lineWidth = 2.5;
+  c.strokeRect(px - 20, py + 20, pw, ph);
+  c.fillStyle = "#1A1A1F";
+  c.fillRect(px, py, pw, ph);
+  if (face) {
+    // Cut to the frame, kept a little to the top: that is where a face is.
+    const k = Math.max(pw / face.naturalWidth, ph / face.naturalHeight);
+    const sw = pw / k, sh = ph / k;
+    c.drawImage(face, (face.naturalWidth - sw) / 2, (face.naturalHeight - sh) * 0.25, sw, sh, px, py, pw, ph);
+  } else {
+    c.textAlign = "center";
+    c.fillStyle = SOFT;
+    c.font = `700 112px ${WIDE}`;
+    c.fillText(initialsOf(cert.name), px + pw / 2, py + ph / 2 + 40);
+    c.textAlign = "left";
   }
-  c.textAlign = "center";
-  c.fillStyle = "#FFFFFF";
-  c.font = `500 150px ${SERIF}`;
-  c.fillText(String(cert.days), cx, cy + 40);
-  c.font = `500 23px ${SANS}`;
-  c.fillStyle = "#D9D6D2";
-  c.fillText(cert.days === 1 ? "day kept" : "days kept", cx, cy + 82);
+
+  // ── The seal, over the photo's corner ──
+  const sx = px + pw - 12, sy = py + ph - 4, sr = 92;
+  c.beginPath();
+  for (let n = 0; n <= 360; n++) {
+    const a = (n / 360) * Math.PI * 2, r = sr + 5 * Math.cos(a * 36);
+    if (n) c.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); else c.moveTo(sx + r, sy);
+  }
+  c.closePath();
+  c.fillStyle = ORANGE;
+  c.fill();
+  c.fillStyle = BLACK;
+  c.beginPath(); c.arc(sx, sy, sr - 9, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = ORANGE;
+  c.lineWidth = 1.5;
+  c.beginPath(); c.arc(sx, sy, sr - 34, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = WHITE;
+  c.font = `600 14px ${SANS}`;
+  around(c, "WEEKLY DISCIPLINE AWARD \u2022 DREAM TEAM SERVICES \u2022 ", sx, sy, sr - 27);
+  if (logo) {
+    // Only the three letters of the logo.
+    const [lx, ly, lw, lh] = LETTERS.map((v, n) => v * (n % 2 ? logo.naturalHeight : logo.naturalWidth));
+    const dw = 84;
+    c.drawImage(logo, lx, ly, lw, lh, sx - dw / 2, sy - (dw * lh) / lw / 2, dw, (dw * lh) / lw);
+  }
 
   // ── The words ──
-  const x = panel + 104, right = w - 100, width = right - x;
+  const x = 130, right = w - 130, width = 900;
   c.textAlign = "left";
-  c.fillStyle = INK;
-  c.font = `500 104px ${SERIF}`;
-  c.fillText("Certificate", x - 5, 210);
-  c.fillText("of Discipline", x - 5, 318);
+  // The picture of the logo has an empty edge; it is moved so the letters stand on the margin.
+  if (logo) c.drawImage(logo, x - 262 * LETTERS[0], 112, 262, 262 * (logo.naturalHeight / logo.naturalWidth));
+  c.fillStyle = WHITE;
+  c.font = `700 92px ${WIDE}`;
+  c.fillText("Certificate", x - 6, 380);
+  c.fillStyle = ORANGE;
+  c.font = `700 46px ${WIDE}`;
+  c.fillText("of Discipline", x - 3, 446);
 
   c.fillStyle = QUIET;
-  c.font = `400 27px ${SANS}`;
-  c.fillText("Presented to", x, 432);
+  c.font = `400 28px ${SANS}`;
+  c.fillText("This certificate is proudly presented to", x, 536);
 
-  let size = 82;
+  let size = 62;
   const name = cert.name.trim();
-  const fits = () => { c.font = `600 ${size}px ${SERIF}`; return c.measureText(name).width <= width; };
-  while (!fits() && size > 56) size -= 2;
-  c.fillStyle = "#C2500A";
-  if (fits()) c.fillText(name, x - 2, 528);
+  const fits = () => { c.font = `700 ${size}px ${WIDE}`; return c.measureText(name).width <= width; };
+  while (!fits() && size > 46) size -= 2;
+  c.fillStyle = WHITE;
+  if (fits()) c.fillText(name, x - 3, 616);
   else {
     // A long name keeps its weight on two lines rather than shrinking to a caption.
-    size = 50;
+    size = 42;
     let lines: string[] = [];
-    do { c.font = `600 ${size}px ${SERIF}`; lines = wrap(c, name, width); size -= 2; } while ((lines.length > 2 || lines.some((l) => c.measureText(l).width > width)) && size > 20);
-    lines.forEach((l, i) => c.fillText(l, x - 2, 490 + i * 54));
+    do { c.font = `700 ${size}px ${WIDE}`; lines = wrap(c, name, width); size -= 2; } while ((lines.length > 2 || lines.some((l) => c.measureText(l).width > width)) && size > 18);
+    lines.forEach((l, n) => c.fillText(l, x - 2, 588 + n * 48));
   }
-  c.fillStyle = "#DAD5CE";
-  c.fillRect(x, 564, width, 1.5);
 
-  c.fillStyle = "#2B2927";
-  c.font = `400 29px ${SANS}`;
-  const said = `for keeping ${cert.days === 1 ? "the working day" : `all ${cert.days} working days`} of ${weekWords(cert.from, cert.to)}: planned each morning, every work completed, and the report sent each evening.`;
-  wrap(c, said, width).forEach((l, i) => c.fillText(l, x, 626 + i * 44));
+  c.fillStyle = SOFT;
+  c.font = `400 30px ${SANS}`;
+  evenly(c, certificateWords(cert), width).forEach((l, n) => c.fillText(l, x, 700 + n * 44));
 
-  const facts: [string, string][] = [[String(cert.tasks), cert.tasks === 1 ? "work completed" : "works completed"], [String(cert.streak), cert.streak === 1 ? "day streak" : "days in a row"]];
-  facts.forEach(([n, label], i) => {
-    const fx = x + i * 300;
-    c.fillStyle = INK;
-    c.font = `500 76px ${SERIF}`;
-    c.fillText(n, fx - 2, 868);
+  // Of that week only. The rate is whole unless a work was left for a genuine reason (`planned`); then both say so.
+  const rate = cert.planned ? Math.floor((cert.tasks / cert.planned) * 100) : 100;
+  const facts: [string, string][] = [[String(cert.days), cert.days === 1 ? "Working day completed" : "Working days completed"], [cert.planned ? `${cert.tasks}/${cert.planned}` : String(cert.tasks), cert.tasks === 1 && !cert.planned ? "Task completed" : "Tasks completed"], [`${rate}%`, "Task completion rate"]];
+  facts.forEach(([n, label], at) => {
+    const fx = x + [0, 340, 600][at];
+    c.fillStyle = WHITE;
+    let figure = 52;
+    do { c.font = `700 ${figure}px ${WIDE}`; figure -= 2; } while (c.measureText(n).width > 205 && figure > 24);
+    c.fillText(n, fx - 2, 880);
     c.fillStyle = QUIET;
     c.font = `400 25px ${SANS}`;
-    c.fillText(label, fx, 908);
+    c.fillText(label, fx, 920);
   });
 
-  c.fillStyle = "#DAD5CE";
-  c.fillRect(x, 990, width, 1.5);
-  c.fillStyle = INK;
-  c.font = `600 26px ${SANS}`;
-  c.fillText("Dream Team Services", x, 1040);
-  c.fillStyle = QUIET;
-  c.font = `400 22px ${SANS}`;
-  c.fillText("Kakinada, Andhra Pradesh", x, 1074);
-  c.textAlign = "right";
+  // ── Who gave it, when, and its number ──
+  c.fillStyle = BLACK;
+  c.fillRect(F + 170, 984, w - F * 2 - 171, h - F - 984 - 2);
+  c.fillStyle = "#3A3940";
+  c.fillRect(x + 90, 984, right - x - 90, 1.5);
   const on = parts(new Date(cert.createdMs + 5.5 * 3_600_000).toISOString().slice(0, 10));
-  c.fillText(`Issued on ${on.day} ${on.m} ${on.y}`, right, 1040);
-  c.textAlign = "left";
-  const no = cert.number;
-  c.font = `500 20px ${SANS}`;
-  const noWidth = [...no].reduce((n, ch) => n + c.measureText(ch).width + 1.2, -1.2);
-  spaced(c, no, right - noWidth, 1074, 1.2);
+  const foot: [string, string, number][] = [["Issued by", "Dream Team Services, Kakinada", 220], ["Date of issue", `${on.day} ${on.m} ${on.y}`, 760], ["Certificate number", cert.number, 1130]];
+  for (const [label, value, fx] of foot) {
+    c.fillStyle = QUIET;
+    c.font = `400 22px ${SANS}`;
+    c.fillText(label, fx, 1036);
+    c.fillStyle = WHITE;
+    c.font = `600 27px ${SANS}`;
+    c.fillText(value, fx, 1074);
+  }
+
+  // A preview can never pass for an earned certificate, on a screenshot either.
+  if (preview) {
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.rotate(-0.42);
+    c.textAlign = "center";
+    c.globalAlpha = 0.16;
+    c.fillStyle = WHITE;
+    c.font = `700 290px ${SANS}`;
+    c.fillText("PREVIEW", 0, 80);
+    c.restore();
+  }
 }
 
 const fileName = (cert: Certificate, ext: string) => `DTS_Discipline_${cert.name.trim().replace(/[^\p{L}\p{M}\p{N}]+/gu, "_") || "Certificate"}_${cert.from}.${ext}`;
 
-function save(url: string, name: string) {
+export function save(url: string, name: string) {
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   document.body.appendChild(a);
   a.click();
   a.remove();
 }
 
-export async function downloadCertificate(cert: Certificate, as: "png" | "pdf"): Promise<void> {
+export async function downloadCertificate(cert: Certificate, as: "png" | "pdf", photo: string | null = null): Promise<void> {
   const canvas = document.createElement("canvas");
-  await drawCertificate(canvas, cert, 2);
+  await drawCertificate(canvas, cert, photo, 2);
   if (as === "png") return save(canvas.toDataURL("image/png"), fileName(cert, "png"));
   const { default: jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
