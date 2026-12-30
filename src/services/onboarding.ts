@@ -158,6 +158,20 @@ export async function nextOfferSequence(adminUid: string): Promise<number> {
   }
 }
 
+/**
+ * Every employee number already given out: on a record, or in a hiring letter that is still open.
+ *
+ * The team list on screen holds neither the other admin's people nor somebody who has been sent a
+ * link and has not joined yet, which is how two joiners in one week were offered the same number.
+ */
+export async function fetchIssuedEmployeeIds(): Promise<string[]> {
+  const [users, invites] = await Promise.all([getDocs(collection(db, "users")), getDocs(collection(db, COLLECTION))]);
+  return [
+    ...users.docs.map((d) => d.data()),
+    ...invites.docs.map((d) => d.data()).filter((d) => d.status !== "revoked" && d.status !== "declined"),
+  ].map((d) => d.employeeId as string | null | undefined).filter((id): id is string => !!id);
+}
+
 /** The WhatsApp message that carries the link and the code together. */
 export function buildInviteMessage(params: {
   name: string;

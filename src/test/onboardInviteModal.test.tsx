@@ -11,19 +11,21 @@ import { MemoryRouter } from "react-router-dom";
  * will read.
  */
 
-const { createInvite, nextOfferSequence } = vi.hoisted(() => ({
+const { createInvite, nextOfferSequence, fetchIssuedEmployeeIds } = vi.hoisted(() => ({
   createInvite: vi.fn().mockResolvedValue({
     id: "abc123xyz9",
     accessCode: "4821",
     url: "https://dts.test/join/abc123xyz9",
   }),
   nextOfferSequence: vi.fn().mockResolvedValue(7),
+  fetchIssuedEmployeeIds: vi.fn().mockResolvedValue(["DTS-041", "DTS-TECH-020", "DTS-BD-030"]),
 }));
 
 vi.mock("@/services/onboarding", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/onboarding")>()),
   createInvite,
   nextOfferSequence,
+  fetchIssuedEmployeeIds,
 }));
 
 import OnboardInviteModal from "@/components/onboarding/OnboardInviteModal";

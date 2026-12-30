@@ -6,6 +6,7 @@ import { sendPasswordResetEmail } from "firebase/auth";
 import { auth, db } from "@/services/firebase";
 import { createUserWithoutSignOut } from "@/services/secondaryAuth";
 import { syncPublicBadge } from "@/services/publicBadge";
+import { endIdCard } from "@/services/publicIdCard";
 import { useAuthStore } from "@/store/authStore";
 import { Link, useNavigate } from "react-router-dom";
 import JoinedLine from "@/components/team/JoinedLine";
@@ -96,6 +97,8 @@ export default function TeamManagement() {
     setDeletingId(member.uid);
     try {
       await deleteDoc(doc(db, "users", member.uid));
+      // Their printed ID card still exists; a scan must say it is no longer valid.
+      await endIdCard(member);
       // A departed member's password has nobody left to send it to.
       await deleteMemberPassword(member.uid);
       setMembers((prev) => prev.filter((m) => m.uid !== member.uid));

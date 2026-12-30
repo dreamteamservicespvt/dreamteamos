@@ -9,7 +9,7 @@ is there now.
 > are what close that. Nothing in the app depends on the database staying open; it has been built
 > and tested against these rules.
 
-## The three public surfaces, and why each is safe
+## The four public surfaces, and why each is safe
 
 Everything else requires a signed-in account.
 
@@ -17,6 +17,7 @@ Everything else requires a signed-in account.
 |---|---|---|
 | `/c/{chatId}` — client chat | `order_chats/{id}`, `company_settings/main` | The link **is** the credential: `chatId` is a 20-character Firestore auto-id (of the *order* for sold work, of the assignment for jobs created directly — see `utils/orderChatId`), and `/api/order-chat` exchanges it for a token scoped by an `orderChat` claim to that one room. A room opens with the **sale**, before anyone is assigned; `/api/order-chat` refuses to mint a token for one until `clientReady` is set, so that early window stays the team's own. Same model as an unlisted document link, and the exposure is one customer's own conversation about their own order. There is deliberately no code to type — see the header of `api/order-chat.ts`. The guest token is a signed-in identity, so `company_settings` is readable too: it holds the company's public face — the address and phone number already printed on every invoice that customer has been sent — and the chat reads the phone number as the fallback for "ask about another ad". |
 | `/verify/{uid}` — ID card QR | `public_badges/{uid}` | Holds only what is already printed on the card in the scanner's hand: name, employee ID, designation, department, photo, joining date, active. **Never** the HR record. |
+| `/id/{employeeId}` — the new ID card (2026-12-30) | `public_id_cards/{EMPLOYEE_ID}` | Everything printed on the card and nothing else, for the person an admin has published. **It includes the person's phone and emergency number, by the owner's decision.** IDs run in order (DTS-TECH-001, 002 …), so somebody who guesses can open one card after another; the list itself is closed. |
 | `/join/{inviteId}` — hiring | via `/api/onboarding` | The candidate has no account yet; the serverless endpoint checks their code. The collection itself stays closed. |
 
 ```
@@ -46,6 +47,27 @@ service cloud.firestore {
     match /public_badges/{uid} {
       allow read:  if true;
       allow write: if isStaff();
+    }
+
+    // ── The new ID card (2026-12-30), what the QR on its back opens ─────────────────────────
+    // Everything printed on the card, the two phone numbers too: the owner's decision. Whoever knows an ID may read
+    // that one card; nobody outside the admins may ask for the list. Only the fields of utils/publicIdCard get in,
+    // under the person's own ID. `public_id_cards` stands in the catch-all's list too, or any staff could write it.
+    match /public_id_cards/{employeeId} {
+      function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+      function validCard(d) {
+        return d.keys().hasOnly(['uid', 'employeeId', 'name', 'role', 'photoUrl', 'joiningDate', 'phone', 'emergencyPhone',
+                                 'city', 'active', 'lastWorkingDay', 'updatedAt'])
+          && employeeId.matches('^DTS-((TECH|BD)-)?[0-9]{3,5}$') && d.employeeId == employeeId
+          && text(d.uid, 128) && text(d.name, 60) && text(d.role, 60) && text(d.city, 40)
+          && text(d.photoUrl, 500) && d.photoUrl.matches('https://.*')
+          && d.joiningDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.phone.matches('^[0-9]{10}$') && d.emergencyPhone.matches('^[0-9]{10}$')
+          && d.active is bool && (d.lastWorkingDay == null || d.lastWorkingDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+      }
+      allow get:            if true;
+      allow list, delete:   if isAdmin();
+      allow create, update: if isAdmin() && validCard(request.resource.data);
     }
 
     // ── Readable passwords, HR letters, company marks ──────────────────────────────────────────
@@ -662,7 +684,8 @@ service cloud.firestore {
         'late_strikes', 'daily_ops', 'discipline_streaks', 'discipline_certificates', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
         'users', 'payroll_lines', 'expenses', 'other_income', 'money_accounts', 'money_transfers',
         'money_details', 'money_detail_photos', 'money_vault_keys', 'money_settings',
-        'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
+        'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests',
+        'public_id_cards'
       ]) && !collection.matches('devos_.*')
         // WhatsApp offers (2026-12-26): wa_messages, wa_replies, wa_members, wa_seen, wa_days. Clients' numbers and answers; only api/whatsapp reads or writes them.
         && !collection.matches('wa_.*');
@@ -727,6 +750,8 @@ service cloud.firestore {
     Overview and People tabs load through `/api/devos`, not the rules.
 
 ## Status
+
+**NOT PUBLISHED YET (written 2026-12-30):** `public_id_cards` (the new ID card) and its entry in the catch-all's list. Until it is published, `/id/...` says "The card did not open", admins cannot publish a card, and everybody keeps the old card; nothing else changes. Checked on the local Firestore emulator (44 of 44: one card by ID yes, the list no, only the three admin roles write, wrong or extra fields refused, `public_badges` as before).
 
 **Published 2026-12-26 (16:02 IST), by the Firebase CLI as manaclgs@gmail.com (live compared with this file first: only this line differed; anonymous `wa_messages`, `wa_members`, `orders` → 403; not tried with real logins):** the `wa_.*` exclusion in the catch-all (WhatsApp offers: server only).
 

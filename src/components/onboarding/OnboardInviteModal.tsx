@@ -8,9 +8,9 @@ import { normalizePhone } from "@/utils/phone";
 import { getWhatsAppUrl } from "@/utils/phone";
 import { COMPANY } from "@/utils/company";
 import { todayIso, addDaysIso, SIGNATORY_TITLE, NOTICE_DAYS, defaultProbationMonths } from "@/utils/hrPolicy";
-import { nextEmployeeId } from "@/utils/employeeId";
+import { canonicalEmployeeId, employeeIdSeriesFor, nextEmployeeId } from "@/utils/employeeId";
 import { buildInviteLetters, draftProbationEnd, suggestOfferNumber } from "@/utils/onboardingLetters";
-import { buildInviteMessage, createInvite, nextOfferSequence, type CreatedInvite } from "@/services/onboarding";
+import { buildInviteMessage, createInvite, fetchIssuedEmployeeIds, nextOfferSequence, type CreatedInvite } from "@/services/onboarding";
 import AgreementView from "@/components/agreement/AgreementView";
 import { Input, Select, Textarea } from "@/components/hr/ui";
 import type { AppUser, UserRole } from "@/types";
@@ -62,7 +62,12 @@ export default function OnboardInviteModal({
    * Proposed, not blank. Typing this by hand is how two people end up sharing a number — and the
    * person onboarding a joiner has no way of knowing what the last one was.
    */
-  const [employeeId, setEmployeeId] = useState(() => nextEmployeeId(existingEmployeeIds || []));
+  const series = employeeIdSeriesFor(department);
+  const [issuedIds, setIssuedIds] = useState<(string | null | undefined)[]>(existingEmployeeIds || []);
+  const [typedId, setEmployeeId] = useState<string | null>(null);
+  const employeeId = typedId ?? nextEmployeeId(issuedIds, series);
+  const wanted = canonicalEmployeeId(employeeId);
+  const idTaken = !!wanted && issuedIds.some((id) => canonicalEmployeeId(id) === wanted);
   const [reportingToName, setReportingToName] = useState(signatory.name);
   const [workLocation, setWorkLocation] = useState("Kakinada, Andhra Pradesh");
 
@@ -98,6 +103,15 @@ export default function OnboardInviteModal({
     });
     return () => { alive = false; };
   }, [signatory.uid]);
+
+  // The whole company's numbers, once: the team list this opened with is only this admin's part.
+  useEffect(() => {
+    let alive = true;
+    fetchIssuedEmployeeIds()
+      .then((ids) => { if (alive) setIssuedIds((known) => [...known, ...ids]); })
+      .catch(() => { /* the team list still gives a number to offer */ });
+    return () => { alive = false; };
+  }, []);
 
   // Probation follows the engagement: an intern or a contractor serves none, and leaving "3" behind
   // when the engagement changes would print a probation the company did not intend to offer.
@@ -158,6 +172,10 @@ export default function OnboardInviteModal({
   if (!draft.ctcMonthly) missing.push("gross monthly salary");
 
   const handleCreate = async () => {
+    if (idTaken) {
+      toast({ title: "Employee ID already used", description: `${wanted} is already given to someone. The next free one is ${nextEmployeeId(issuedIds, series)}.`, variant: "destructive" });
+      return;
+    }
     if (missing.length > 0) {
       toast({
         title: "Not enough to write a letter yet",
@@ -317,7 +335,8 @@ export default function OnboardInviteModal({
           <option value="contract">Contract</option>
         </Select>
         <Input label="Employee ID" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}
-          placeholder={nextEmployeeId([])} data-test="employee-id" />
+          hint={idTaken ? "This number is already given to someone." : undefined}
+          placeholder={nextEmployeeId([], series)} data-test="employee-id" />
         <Input label="Reporting to" value={reportingToName} onChange={(e) => setReportingToName(e.target.value)} />
         <Input label="Work location *" value={workLocation} onChange={(e) => setWorkLocation(e.target.value)}
           className="sm:col-span-2" />

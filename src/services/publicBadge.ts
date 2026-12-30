@@ -18,6 +18,7 @@ import { db } from "@/services/firebase";
 import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
 import { orgUnitLabel } from "@/types/hr";
+import { syncIdCardStatus } from "@/services/publicIdCard";
 
 export const PUBLIC_BADGES = "public_badges";
 
@@ -85,6 +86,9 @@ export async function syncPublicBadge(uid: string): Promise<void> {
 
     const user = { uid, ...(userSnap.data() as Partial<AppUser>) };
     const profile = profileSnap?.exists() ? (profileSnap.data() as Partial<EmployeeProfile>) : null;
+
+    // The new ID card (services/publicIdCard) follows the same saves: only whether it is still valid.
+    await syncIdCardStatus(user, profile);
 
     // Outside creators are not employees; publishing a badge for one would let a card be
     // "verified" for somebody the company never employed.

@@ -4,6 +4,14 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 — New ID card: 3D page behind the QR, published per person
+
+**Owner:** a scan must open the person's ID card in a new window, in 3D, tap for the back, tap for the front, nothing hidden. The barcode on the front stays for an office door later; the QR on the back opens the card. One person first.
+**Done.** `utils/{publicIdCard,idCardArt,code128}`, `services/publicIdCard`, `components/idcard/IdCard3D`, `components/hr/{NewIdCardPanel,NewIdCardForm}`, `pages/public/IdCardPage`, `hooks/usePublicPage`; `employeeId` knows three series; `IdCardPanel` shows the new card where one is published. Details in `people.md` §9.15.
+**Decisions.** An ordinary barcode with only the ID opens nothing in a phone camera, so the link is a QR. A camera page (`/scan`) and a QR dressed as a barcode were built and dropped the same day. Name and role in capitals on the front only.
+**Found on the way.** WebKit without 3D layers showed the back, mirrored, over the front: the side facing away is now hidden by the card's real angle.
+**Tested.** Whole suite (409 files, 6,718 tests), typecheck, build; the rules on the local Firestore emulator (44 checks); the page and the dialog in Chromium and WebKit at 360, 390, 412, 430 and 1440 px, light and dark, with made-up details; barcode and QR of every picture read back with a real reader. **Not tried:** a real phone camera, a real iPhone, real logins, a real photo upload.
+
 ## 2026-12-30 — Daily streak, AI progress, reminders, board and weekly certificate (tech team)
 
 **Owner:** the tech members' daily tasks should have an AI that checks progress, a progress bar, reminders by progress, a Snapchat-like streak (morning plan and evening report completed = one day), a board everybody sees, and a DTS certificate after a full week.

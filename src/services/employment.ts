@@ -1,5 +1,6 @@
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { db } from "@/services/firebase";
+import { moveIdCard } from "@/services/publicIdCard";
 
 export type EmploymentType = "full_time" | "part_time";
 
@@ -28,4 +29,6 @@ export async function setEmployeeId(uid: string, employeeId: string): Promise<vo
     employeeId: employeeId.trim().toUpperCase(),
     updatedAt: serverTimestamp(),
   });
+  // A published ID card is kept under the number, so it moves with it. The number is saved either way.
+  await moveIdCard(uid, employeeId).catch((err) => console.error("[employment] the ID card did not follow", uid, err));
 }

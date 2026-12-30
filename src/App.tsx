@@ -121,6 +121,7 @@ const MySalaryPage = lazy(() => import("@/pages/shared/MySalary"));
 const MySalaryDashboard = lazy(() => import("@/pages/tech-member/MySalaryDashboard"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const VerifyEmployee = lazy(() => import("@/pages/public/VerifyEmployee"));
+const IdCardPage = lazy(() => import("@/pages/public/IdCardPage"));
 const JoinOnboarding = lazy(() => import("@/pages/onboarding/JoinOnboarding"));
 const Chat = lazy(() => import("@/pages/shared/Chat"));
 const SocialMedia = lazy(() => import("@/pages/shared/SocialMedia"));
@@ -211,6 +212,9 @@ const App = () => (
           {/* Where an ID card's QR lands. Public because the people who check a badge — a client's
               security desk, a landlord, a bank — are by definition outside the company. */}
           <Route path="/verify/:uid" element={<VerifyEmployee />} />
+          {/* What the QR on the back of the new ID card opens (2026-12-30). It says /ID/DTS-TECH-001 in capitals (a smaller
+              code); the router does not look at capitals, so this one route answers both. */}
+          <Route path="/id/:employeeId" element={<IdCardPage />} />
 
           {/* Becoming an employee. Public by design and for the same reason: the person reading it
               has no account, because the account is what they get for signing. Offer letter, then

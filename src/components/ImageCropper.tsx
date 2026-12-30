@@ -16,12 +16,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Minus, Plus, X } from "lucide-react";
 import { clampView, coverScale, cropRect, displaySize, offsetsAfterZoom } from "@/utils/imageCrop";
 
-/** The exported picture. Larger than any avatar on screen, so a retina display still looks sharp. */
+/** The exported picture (the ID card asks for more, it prints larger). Larger than any avatar on screen, so a retina display still looks sharp. */
 const OUTPUT = 512;
 const MAX_ZOOM = 4;
 
 export default function ImageCropper({
-  file, title = "Crop your photo", shape = "circle", note, onCancel, onCropped,
+  file, title = "Crop your photo", shape = "circle", note, output = OUTPUT, onCancel, onCropped,
 }: {
   file: File;
   title?: string;
@@ -37,6 +37,8 @@ export default function ImageCropper({
   shape?: "circle" | "square";
   /** One line under the frame, when this particular photo needs explaining. */
   note?: string;
+  /** Pixels along each side of the exported square. */
+  output?: number;
   onCancel: () => void;
   /** The cropped square, as a file ready to upload. */
   onCropped: (file: File) => void;
@@ -173,15 +175,15 @@ export default function ImageCropper({
     try {
       const { sx, sy, size } = cropRect(view);
       const canvas = document.createElement("canvas");
-      canvas.width = OUTPUT;
-      canvas.height = OUTPUT;
+      canvas.width = output;
+      canvas.height = output;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("no 2d context");
       // JPEG has no alpha, so a transparent PNG would otherwise crop onto black.
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, OUTPUT, OUTPUT);
+      ctx.fillRect(0, 0, output, output);
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(img, sx, sy, size, size, 0, 0, OUTPUT, OUTPUT);
+      ctx.drawImage(img, sx, sy, size, size, 0, 0, output, output);
 
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/jpeg", 0.92),
