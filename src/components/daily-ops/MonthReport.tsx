@@ -12,7 +12,7 @@ const at = (d: string) => new Date(`${d}T00:00:00`);
 
 /**
  * The month of one tech person (2026-12-30): every day's works and how they ended, holidays marked, and the same as a PDF.
- * For the tech admin, the sales admin and the CEO only (owner). They are not all in the tech team, so the server
+ * For the tech lead, the tech admin, the sales admin and the CEO only (owner). They are not all in the tech team, so the server
  * checks who asks and sends the days (`api/daily-streak`, `report`).
  */
 export default function MonthReport({ firstMonth }: { firstMonth?: string }) {

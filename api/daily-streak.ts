@@ -6,7 +6,7 @@
  *   POST {action, uid?, …} by a signed-in tech person:
  *        `update` reads their progress note with AI and stores how far each work is; `close` counts today once the
  *        report is in; `mark` is the Tech Lead's word on a reason (the Tech Admin's for a Tech Lead); `open` settles the days if no run has done it yet; `report` is the month
- *        report of the tech admin, the sales admin and the CEO, who are also told when a month is finished.
+ *        report of the tech leads, the tech admin, the sales admin and the CEO, who are also told when a month is finished.
  *
  * Only this file writes `discipline_streaks`, `discipline_reasons` and `discipline_certificates`. Every write has an id of its own, so a
  * second run changes nothing. Runtime relative imports end in `.js` (CLAUDE.md §28).
@@ -378,16 +378,17 @@ export async function markReason(db: Db, actorUid: string, body: Record<string, 
 
 const ALLOWED = [/^https:\/\/dreamteamos\.vercel\.app$/, /^https:\/\/dreamteamos-[a-z0-9-]+\.vercel\.app$/, /^https:\/\/localhost$/, /^http:\/\/localhost(:\d+)?$/];
 
-/** Who gets the monthly report (owner, 2026-12-30). A team leader does not. */
-const REPORT_ROLES = ["main_admin", "sales_admin", "tech_admin"];
+/** Who gets the monthly report (owner, 2026-12-30; the Tech Lead too since the same evening). */
+const REPORT_ROLES = ["main_admin", "sales_admin", "tech_admin", "tech_team_leader"];
 
-/** Everybody with a streak record (the tech admin: their own team), and one person's days of one month. */
+/** Everybody with a streak record (the tech admin and the tech lead: their own team), and one person's days of one month. */
 export async function report(db: Db, uid: string, month: unknown, person: unknown) {
-  const role = ((await db.collection("users").doc(uid).get()).data() as { role?: string } | undefined)?.role;
-  if (!REPORT_ROLES.includes(role || "")) throw new Refused(403, "This report is for the admins and the CEO.");
+  const me = (await db.collection("users").doc(uid).get()).data() as { role?: string; createdBy?: string; isActive?: boolean } | undefined;
+  if (!REPORT_ROLES.includes(me?.role || "") || me?.isActive === false) throw new Refused(403, "This report is for the Tech Lead, the admins and the CEO.");
+  const ownTeam = me?.role === "tech_admin" ? uid : me?.role === "tech_team_leader" ? String(me.createdBy || "") : null;
   if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Refused(400, "Choose a month.");
   const all = rows(await db.collection(STREAKS).get()) as unknown as StreakRow[];
-  const team = all.filter((r) => r.active !== false && (role !== "tech_admin" || r.teamAdminUid === uid)).sort((a, b) => a.name.localeCompare(b.name));
+  const team = all.filter((r) => r.active !== false && (ownTeam === null || r.teamAdminUid === ownTeam)).sort((a, b) => a.name.localeCompare(b.name));
   const who = team.find((r) => r.uid === person) ?? team[0] ?? null;
   // By person only (no composite index): one person's days are a few hundred small documents at most.
   const days = who ? rows(await db.collection("daily_ops").where("uid", "==", who.uid).get()) : [];

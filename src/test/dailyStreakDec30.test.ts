@@ -223,16 +223,19 @@ describe("the server", () => {
     expect(nextHolidays(new Map([["2027-01-15", "Kanuma"], ["2027-01-01", "New Year"], ["2027-01-14", "Sankranti"]]), "2027-01-08").map((h) => h.label)).toEqual(["Sankranti", "Kanuma"]);
     expect([shiftMonth("2026-12", 1), shiftMonth("2027-01", -1)]).toEqual(["2027-01", "2026-12"]);
   });
-  it("the month report: admins and CEO only, one person's month; they are told once when a month ends", async () => {
+  it("the month report: Tech Lead, admins and CEO only, one person's month; they are told once when a month ends", async () => {
     kept("m1", WEEK[0]);
     __seed("daily_ops/m1_2026-12-30", { uid: "m1", date: "2026-12-30", items: works("done") });
     __seed("daily_ops/m1_2026-12-31", { uid: "m1", date: "2026-12-31", items: works("done") });
     await settleAll(db(), at("2027-01-05T00:40"));
     __seed("users/boss", { role: "main_admin", name: "Boss" });
-    __seed("users/lead", { role: "tech_team_leader", name: "Lead" });
+    __seed("users/lead", { role: "tech_team_leader", name: "Lead", createdBy: "a1" });
+    __seed("users/lead9", { role: "tech_team_leader", name: "Another team's lead", createdBy: "a9" });
+    __seed("users/gone", { role: "tech_team_leader", name: "Left", createdBy: "a1", isActive: false });
     __seed("users/other", { role: "tech_admin", name: "Another team" });
-    for (const no of ["m1", "lead"]) await expect(report(db(), no, "2027-01", null)).rejects.toThrow("CEO");
-    expect((await report(db(), "other", "2027-01", "m1")).people).toEqual([]);
+    for (const no of ["m1", "s1", "gone"]) await expect(report(db(), no, "2027-01", null)).rejects.toThrow("CEO");
+    for (const none of ["other", "lead9"]) expect((await report(db(), none, "2027-01", "m1")).people).toEqual([]);
+    expect((await report(db(), "lead", "2027-01", "m1")).row?.uid).toBe("m1");
     await expect(report(db(), "boss", "2027-13", null)).rejects.toThrow("month");
     const r = await report(db(), "boss", "2027-01", "m1");
     expect(r.people.map((p) => p.uid)).toContain("m1");
@@ -244,7 +247,8 @@ describe("the server", () => {
     await settleAll(db(), at("2027-02-02T00:40"));
     expect(told().filter((n) => JSON.stringify(n).includes("boss"))).toHaveLength(1);
     expect(JSON.stringify(told())).toContain("January 2027 report is ready");
-    expect(JSON.stringify(told())).not.toContain('"lead"');
+    expect(told().filter((n) => JSON.stringify(n).includes('"userId":"lead"'))).toHaveLength(1);
+    expect(JSON.stringify(told())).not.toContain('"gone"');
   });
   it("reminders: once per hour slot, none on leave or before check-in, the AI's words when usable", async () => {
     __seed("daily_ops/m1_2027-01-04", { uid: "m1", date: WEEK[0], items: works(null), plannedAt: stamp("2027-01-04T10:00") });

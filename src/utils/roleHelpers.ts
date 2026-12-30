@@ -45,7 +45,7 @@ const DEV_OS_NAV: NavItem = { title: "Development OS", path: "/dev-os", icon: Br
 /** Daily Operations + AI Influencers & Products (2026-12-05): full-time, on-site tech people only (`requiresDailyOps`). */
 const DAILY_OPS_NAV: NavItem = { title: "Daily Operations", path: "/daily-ops", icon: ListChecks, requiresDailyOps: true };
 const AI_INFLUENCERS_NAV: NavItem = { title: "AI Influencers & Products", path: "/ai-influencers", icon: Sparkles, requiresDailyOps: true };
-/** The tech team's month, person by person, as a PDF (2026-12-30): tech admin, sales admin and CEO only. */
+/** The tech team's month, person by person, as a PDF (2026-12-30): tech lead, tech admin, sales admin and CEO. */
 const DAILY_REPORTS_NAV: NavItem = { title: "Daily Reports", path: "/daily-reports", icon: FileCheck };
 /** Late Work (2026-12-24): counts for late work and the work waiting for a client. Never switched off for a leader. */
 const LATE_WORK_NAV: NavItem = { title: "Late Work", path: "/late-work", icon: TimerReset };
@@ -271,6 +271,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Work Assign", path: "/team-leader/work-assign", icon: ClipboardList },
     LATE_WORK_NAV,
     DAILY_OPS_NAV,
+    DAILY_REPORTS_NAV,
     AI_INFLUENCERS_NAV,
     DEV_OS_NAV,
     { title: "Work Done & Reports", path: "/team-leader/work-reports", icon: BarChart3 },
@@ -478,7 +479,7 @@ export function defaultRouteForUser(user: Pick<AppUser, "role" | "externalCreato
   const home = getDefaultRoute(user.role);
   // A team leader whose Work Assign is switched off lands on their first page that is on.
   if (user.role === "tech_team_leader" && !leaderMenuAllows(user, home)) {
-    const first = NAV.tech_team_leader.find((i) => i.path && i.path !== LATE_WORK_NAV.path && leaderMenuAllows(user, i.path) && !i.requiresInvoiceSwitch && !i.requiresDailyOps && !i.requiresLinkedAccount);
+    const first = NAV.tech_team_leader.find((i) => i.path && i.path !== LATE_WORK_NAV.path && i.path !== DAILY_REPORTS_NAV.path && leaderMenuAllows(user, i.path) && !i.requiresInvoiceSwitch && !i.requiresDailyOps && !i.requiresLinkedAccount);
     return first?.path || "/team-leader/profile";
   }
   return home;

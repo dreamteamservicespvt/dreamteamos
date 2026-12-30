@@ -1,5 +1,5 @@
 /** The right side of WhatsApp: the chat with one client, or the new offer for many. */
-import { ArrowLeft, BellOff, Image as ImageIcon, Megaphone, MessageCircle, MoreVertical, Phone } from "lucide-react";
+import { ArrowLeft, BellOff, Image as ImageIcon, Megaphone, MessageCircle, MoreVertical, Phone, Smartphone } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatPhoneDisplay, getCallUrl, getWhatsAppUrl } from "@/utils/phone";
@@ -24,9 +24,11 @@ interface Props {
   onBack: () => void; onTemplate: (name: string) => void; onDrop: () => void; onSend: () => void;
   onText: (text: string, key: string) => Promise<boolean>;
   onStop: (phone: string, on: boolean) => void;
+  /** Shows the number a client reaches from her offers. */
+  onNumber: () => void;
 }
 
-export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, whatsapp, firstName, progress, locked, limit, onBack, onTemplate, onDrop, onSend, onText, onStop }: Props) {
+export default function WaChatPane({ chat, many, templates, template, mediaUrl, salesName, whatsapp, firstName, progress, locked, limit, onBack, onTemplate, onDrop, onSend, onText, onStop, onNumber }: Props) {
   const now = Date.now();
   const messages = chat?.messages ?? [];
   const got = chat && template ? waWhyNot(chat, template.name) : null;
@@ -70,6 +72,7 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
           <DropdownMenu>
             <DropdownMenuTrigger asChild><button type="button" data-test="wa-chat-menu" aria-label="More" className={WA_ICON_BUTTON}><MoreVertical className="h-6 w-6" /></button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="wa min-w-52 rounded-2xl border-[var(--wa-line)] bg-[var(--wa-pop)] p-2">
+              <DropdownMenuItem data-test="wa-number-open" onSelect={onNumber} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><Smartphone className="h-5 w-5" />Client chat number</DropdownMenuItem>
               <DropdownMenuItem data-test="wa-stop" onSelect={() => onStop(chat.phone, !chat.stopped)} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><BellOff className="h-5 w-5" />{chat.stopped ? "Allow offers again" : "No more offers"}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

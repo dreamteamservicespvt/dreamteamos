@@ -18,9 +18,10 @@ export const LEADER_DEFAULT_MENU: readonly string[] = ["/team-leader/orders", "/
 
 /**
  * Always shown, never switchable. My Attendance (2026-12-23) shows only on a login linked to a personal account; Late Work
- * (2026-12-24) is where the leader finds the messages for clients who hold work up.
+ * (2026-12-24) is where the leader finds the messages for clients who hold work up. Daily Reports (2026-12-30): every leader
+ * is told when the month's report is ready, so the page is open to every leader.
  */
-export const LEADER_ALWAYS_ON: readonly string[] = ["/team-leader/profile", "/team-leader/my-day", "/late-work"];
+export const LEADER_ALWAYS_ON: readonly string[] = ["/team-leader/profile", "/team-leader/my-day", "/late-work", "/daily-reports"];
 
 /**
  * ── Attendance: "Only attendance" or "Full, with salary" (owner, 2026-12-16) ──

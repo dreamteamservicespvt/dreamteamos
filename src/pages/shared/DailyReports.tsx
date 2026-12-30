@@ -2,7 +2,7 @@ import { useSearchParams } from "react-router-dom";
 import { FileText } from "lucide-react";
 import MonthReport from "@/components/daily-ops/MonthReport";
 
-/** The tech team's month, person by person, with the PDF (2026-12-30): tech admin, sales admin and CEO. */
+/** The tech team's month, person by person, with the PDF (2026-12-30): tech lead, tech admin, sales admin and CEO. */
 export default function DailyReports() {
   const [params] = useSearchParams();
   const asked = params.get("month") || "";

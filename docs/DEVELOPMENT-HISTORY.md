@@ -21,6 +21,11 @@
 **Findings** (a security review of the first version). (1) A card was looked up by the person's Employee ID, so a changed or cleared ID left it valid after they had gone. (2) "External creator" changed the status without telling the card. (3) An HR record that could not be read counted as "no record" and could make a person who left valid again. (4) IDs run in order, so anybody could open card after card and read phone numbers.
 **Done.** Cards are found by `uid`, every one of them; a failed end is told to the admin, and nobody is deleted while their card stays valid. `toggleExternalCreator` syncs; publishing takes the status from the records as they are then. A failed read only ever ends. The address is now `<ID>-<10 random letters>`, checked by the rules; the ID alone answers like an unknown card. The form has "Card code", for cards printed outside the app. Details in `people.md` §9.15.
 **Tested.** `publicIdCard`, `idCardPages`, `idCardTeamPages` (new); the rules on the local emulator (65 checks); whole suite, typecheck, build. **Not tried:** real logins, a printed QR with a real phone.
+## 2026-12-30 (night) — Client chat number in the sales logins; the monthly report for the Tech Lead; streak rules published
+
+**Owner:** a salesperson must see which number a client reaches from the offer's button, in a popup from the three dots; the monthly report goes to the Tech Lead too.
+**Done.** `WaNumber` from both ⋮ menus; `REPORT_ROLES` and `LEADER_ALWAYS_ON` hold the Tech Lead (own team only, told at the month's end); the streak rules published (`docs/firestore-rules.md`).
+
 ## 2026-12-30 (night) — Reasons: a work left for a genuine reason still counts
 
 **Owner:** a member who completes 2 of 3 works and writes why should not lose the streak: a Reasons section for the Tech Lead with Genuine / Not genuine, "Verifying by Tech Lead" for the member meanwhile, and a genuine day counts.

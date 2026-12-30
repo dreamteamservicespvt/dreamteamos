@@ -27,6 +27,7 @@ import { loadWaOverview, loadWaToday, loadWaJob, markWaSeen, markWaStop, sendWaO
 import WaBookPhoto from "@/components/sales/whatsapp/WaBookPhoto";
 import WaChatList from "@/components/sales/whatsapp/WaChatList";
 import WaChatPane from "@/components/sales/whatsapp/WaChatPane";
+import WaNumber from "@/components/sales/whatsapp/WaNumber";
 import "@/components/sales/whatsapp/wa.css";
 
 /** While an offer goes out, its count is read this often. */
@@ -58,6 +59,7 @@ export default function WhatsAppOffers() {
   /** Clients she sold to, or people who asked and did not buy. */
   const [section, setSection] = useState<"clients" | "leads">("clients");
   const [book, setBook] = useState(false);
+  const [number, setNumber] = useState(false);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<WaSort>("chats");
   const [progress, setProgress] = useState<{ done: number; all: number } | null>(null);
@@ -304,7 +306,7 @@ export default function WhatsAppOffers() {
           filter={filter} setFilter={setFilter} search={search} setSearch={setSearch}
           selecting={selecting} picked={picked} template={chosen} busy={!!progress}
           onOpen={openChat} onToggle={toggle} onAll={toggleAll} allPicked={allPicked} canPick={free.length}
-          onStart={start} onCancel={stop} onReview={() => go({ review: true })} onRefresh={load}
+          onStart={start} onCancel={stop} onReview={() => go({ review: true })} onRefresh={load} onNumber={() => setNumber(true)}
         />
       </div>
 
@@ -312,7 +314,7 @@ export default function WhatsAppOffers() {
         {chat || selecting ? (
           <WaChatPane chat={chat} many={selecting ? { count: chosenChats.length, names: chosenChats.slice(0, 12).map((c) => c.name || formatPhoneDisplay(c.phone)).join(", ") } : null}
             templates={info.templates} template={template} mediaUrl={info.mediaUrl} salesName={user?.name || ""} whatsapp={info.whatsapp} firstName={chosenChats[0]?.name ?? ""}
-            progress={progress} locked={locked} limit={limit} onBack={() => navigate(-1)} onTemplate={choose} onDrop={() => setAttached("")} onSend={send} onText={sendText} onStop={changeStop} />
+            progress={progress} locked={locked} limit={limit} onBack={() => navigate(-1)} onTemplate={choose} onDrop={() => setAttached("")} onSend={send} onText={sendText} onStop={changeStop} onNumber={() => setNumber(true)} />
         ) : (
           <div data-test="wa-start" className="flex h-full flex-col items-center justify-center gap-8 bg-[var(--wa-rail)] p-6">
             <div className="flex w-full max-w-[380px] flex-col items-center rounded-3xl bg-[var(--wa-card)] px-8 py-10 text-center">
@@ -334,6 +336,7 @@ export default function WhatsAppOffers() {
         )}
       </div>
       {book && user && <WaBookPhoto user={{ uid: user.uid, name: user.name }} mine={own} onClose={() => setBook(false)} onOffer={offerTo} />}
+      {number && <WaNumber whatsapp={info.whatsapp} name={user?.name || ""} onClose={() => setNumber(false)} />}
       {ConfirmDialog}
     </div>
   );

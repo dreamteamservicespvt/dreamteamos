@@ -260,8 +260,8 @@ const App = () => (
             and the tech admin. The role guard is here; each page also checks the full-time / on-site rule
             (hooks/useDailyOpsAccess) and sends anyone else home.
           */}
-          {/* The tech team's monthly report (2026-12-30): these three only; the server checks again. */}
-          <Route element={<AppLayout allowedRoles={["main_admin", "sales_admin", "tech_admin"]} />}>
+          {/* The tech team's monthly report (2026-12-30): these four only; the server checks again. */}
+          <Route element={<AppLayout allowedRoles={["main_admin", "sales_admin", "tech_admin", "tech_team_leader"]} />}>
             <Route path="/daily-reports" element={<DailyReports />} />
           </Route>
           <Route element={<AppLayout allowedRoles={["tech_admin", "tech_member", "tech_team_leader"]} />}>

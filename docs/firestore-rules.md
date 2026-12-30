@@ -760,6 +760,8 @@ service cloud.firestore {
 
 ## Status
 
+**Published 2026-12-30 (afternoon IST), in the Firebase console as manaclgs@gmail.com:** the daily streak part only, added to the rules that were live (published 13:35 the same day, already with `public_id_cards`): `discipline_streaks`, `discipline_certificates`, `discipline_reasons`, their three names in the catch-all's list, `stamped` on `daily_ops`, `daily_streak` in `app_settings`. The same rules as above, some written on one line. 33 emulator checks passed; anonymous reads → 403; not tried with real logins.
+
 **NOT PUBLISHED YET (written 2026-12-30):** `public_id_cards` (the new ID card) and its entry in the catch-all's list. Until it is published, `/id/...` says "The card did not open", admins cannot publish a card, and everybody keeps the old card; nothing else changes. Checked on the local Firestore emulator (65 of 65: one card by its whole address yes, by the ID alone no; the list for admins only, a member's own card for that member; only the three admin roles write; a wrong code, wrong or extra fields refused; `public_badges` as before).
 
 **Published 2026-12-26 (16:02 IST), by the Firebase CLI as manaclgs@gmail.com (live compared with this file first: only this line differed; anonymous `wa_messages`, `wa_members`, `orders` → 403; not tried with real logins):** the `wa_.*` exclusion in the catch-all (WhatsApp offers: server only).

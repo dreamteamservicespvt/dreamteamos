@@ -1,5 +1,5 @@
 /** The left side of WhatsApp: title, search, filters, the chats. In "New offer" the same list is ticked. */
-import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, Smartphone, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { waTemplateLabel, type WaTemplate } from "@/utils/waOffers";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -40,6 +40,8 @@ interface Props {
   selecting: boolean; picked: ReadonlySet<string>; template: string; busy: boolean;
   onOpen: (phone: string) => void; onToggle: (phone: string) => void; onAll: () => void; allPicked: boolean; canPick: number;
   onStart: () => void; onCancel: () => void; onReview: () => void; onRefresh: () => void;
+  /** Shows the number a client reaches from her offers. */
+  onNumber: () => void;
 }
 
 /** How far an offer is: small, above the chats, on every device of hers (owner, 2026-12-29). */
@@ -85,6 +87,7 @@ export default function WaChatList(p: Props) {
             <DropdownMenuTrigger asChild><button type="button" data-test="wa-menu" aria-label="Menu" className={WA_ICON_BUTTON}><MoreVertical className="h-6 w-6" /></button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="wa min-w-48 rounded-2xl border-[var(--wa-line)] bg-[var(--wa-pop)] p-2">
               <DropdownMenuItem onSelect={p.onStart} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><Megaphone className="h-5 w-5" />New offer</DropdownMenuItem>
+              <DropdownMenuItem data-test="wa-number-open" onSelect={p.onNumber} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><Smartphone className="h-5 w-5" />Client chat number</DropdownMenuItem>
               <DropdownMenuItem onSelect={p.onRefresh} className="h-10 gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]"><RefreshCw className="h-5 w-5" />Refresh</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -78,7 +78,7 @@ export const closeDay = (uid: string) => call<CloseResult>({ action: "close", ui
 /** The Tech Lead's word on one reason; `t.reason` goes along so that they mark what they read. */
 export const markReason = (id: string, t: ReasonTask, mark: ReasonMark) => call<ReasonDay>({ action: "mark", id, task: t.id, reason: t.reason, mark });
 export interface TeamReport { people: { uid: string; name: string }[]; row: StreakRow | null; days: DailyOpsDay[] }
-/** One person's month, for the tech admin, the sales admin and the CEO; the server checks who asks. */
+/** One person's month, for the tech lead, the tech admin, the sales admin and the CEO; the server checks who asks. */
 export const loadTeamReport = (month: string, person: string | null) => call<TeamReport>({ action: "report", month, person });
 /** Settles the days that ended when the nightly run has not. */
 export const openBoard = () => call<null>({ action: "open" });
