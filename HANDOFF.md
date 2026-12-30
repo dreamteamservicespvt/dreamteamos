@@ -1,9 +1,8 @@
-# HANDOFF: Daily streak (built 2026-12-30, not live)
+# HANDOFF: Daily streak (code live since 2026-12-30, 11:28 IST; rules NOT published)
 
-Built and committed locally (`orders-work.md` §9.29). Left, in order, each needing the owner's yes:
-1. Publish `docs/firestore-rules.md` first (compare with the live rules; account and command are in its publishing log). It suits the app that is live now too. Without it any staff login could write `discipline_*`.
-2. Push `main` (GitHub account `dreamteamservicespvt`); Vercel deploys it.
-3. On the live site: open Daily Operations → Streak board (fills by itself from the last 7 days), write one progress update, send one report. Then delete this section.
+Pushed as `71a8b2e` (`orders-work.md` §9.29). The owner said yes to publishing the rules too. Left:
+1. Publish `docs/firestore-rules.md` (waits for the login manaclgs@gmail.com on this laptop: `firebase login:add`; compare with the live rules; account and command are in its publishing log). It suits the app that is live now too. Without it any staff login could write `discipline_*`.
+2. On the live site: open Daily Operations → Streak board (fills by itself from the last 7 days), write one progress update, send one report. Then delete this section.
 
 ---
 
