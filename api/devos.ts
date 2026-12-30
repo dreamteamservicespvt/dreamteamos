@@ -35,6 +35,7 @@ import { geminiPort } from "../src/devos/engine/geminiPort.js";
 import { dispatch } from "../src/devos/engine/router.js";
 import { bumpQuality, claimTickSlot, deadKeyFingerprints, recordDeadKeys, runTick } from "../src/devos/engine/tick.js";
 import { cronAuthProblem } from "../src/utils/cronAuth.js";
+import { serverGeminiKeys } from "../src/utils/serverGeminiKeys.js";
 import type { AiCallLog, HealthDoc } from "../src/devos/core/types.js";
 
 export const config = { maxDuration: 60 };
@@ -78,26 +79,6 @@ function secrets(): Promise<DevSecrets> {
   return secretsPromise;
 }
 
-/** The Gemini keys: the deployment's API_KEY_n (as AdGen) + working keys saved in AI Accounts. */
-async function geminiKeys(db: admin.firestore.Firestore): Promise<string[]> {
-  const env: string[] = [];
-  for (const prefix of ["API_KEY_", "VITE_API_KEY_"]) for (let i = 1; i <= 40; i++) {
-    const v = process.env[`${prefix}${i}`];
-    if (v) env.push(v);
-  }
-  for (const k of ["GEMINI_API_KEY", "API_KEY", "VITE_API_KEY"]) if (process.env[k]) env.push(process.env[k]!);
-  try {
-    const snap = await db.collection("gemini_api_keys").limit(60).get();
-    for (const d of snap.docs) {
-      const data = d.data() as { key?: string; status?: string };
-      if (data.key && data.status !== "failed") env.push(data.key);
-    }
-  } catch {
-    // AI Accounts unreadable — the environment keys still work.
-  }
-  return [...new Set(env.map((k) => k.trim()).filter((k) => k.length > 20))];
-}
-
 /**
  * A lazily-built, metered AI port: keys are read only when a request really calls the AI. Keys an earlier request
  * found dead are skipped (`devos_health/current.deadKeys`), and the ones this request finds are reported to `onDead`.
@@ -111,7 +92,7 @@ function lazyAi(
   const get = () => (port ??= (async () => {
     const b = await budget();
     left = b.left;
-    const keys = await geminiKeys(db);
+    const keys = await serverGeminiKeys(db, process.env);
     return geminiPort({ keys, maxCalls, timeoutMs: 25_000, allow: () => left-- > 0, skip: b.skip, onDeadKey: onDead });
   })());
   const wrap = <K extends keyof AiPort>(name: K) => async (...args: unknown[]) => {

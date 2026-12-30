@@ -41,7 +41,12 @@ function stripFences(text: string): string {
   return m ? m[1] : t;
 }
 
-export function geminiPort(cfg: GeminiPortConfig): AiPort {
+/** The port, and one plain JSON question for the parts of the app that are not the Development OS (`api/daily-streak`). */
+export interface GeminiPort extends AiPort {
+  json(purpose: string, system: string, user: string): Promise<AiResult<unknown>>;
+}
+
+export function geminiPort(cfg: GeminiPortConfig): GeminiPort {
   const doFetch = cfg.fetch ?? globalThis.fetch.bind(globalThis);
   const models = [...(cfg.models ?? GEMINI_MODELS)];
   const timeoutMs = cfg.timeoutMs ?? 25_000;
@@ -126,6 +131,7 @@ export function geminiPort(cfg: GeminiPortConfig): AiPort {
 
   return {
     name: "gemini",
+    json: (purpose, system, user) => generateJson(purpose, system, user, { effort: "fast", temperature: 0.2, maxTokens: 3000 }),
     async generateItems(req: GenerateRequest): Promise<AiResult<AiItemDraft[]>> {
       const p = generatePrompt(req);
       const r = await generateJson("generate", p.system, p.user, { effort: "standard", temperature: 0.9, maxTokens: 6000 });

@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 — Daily streak, AI progress, reminders, board and weekly certificate (tech team)
+
+**Owner:** the tech members' daily tasks should have an AI that checks progress, a progress bar, reminders by progress, a Snapchat-like streak (morning plan and evening report completed = one day), a board everybody sees, and a DTS certificate after a full week.
+**Done.** Built on Daily Operations (`orders-work.md` §9.29): `api/daily-streak` (new, six crons), `utils/dailyStreak`, `utils/certificateArt`, `services/dailyStreak`, `ProgressCard`, `StreakParts`, `StreakBoard`, `CertificateDialog`; the strip also stands on the attendance page. Shared now: `api/_tell` (was in `late-work`), `utils/serverGeminiKeys` (was in `api/devos`), `utils/dailyOpsAccess`.
+**Decisions.** The streak is counted by the server only; plan by 1 PM; every work completed; leave and holidays never break it; people without Daily Operations (part-time, remote) are not on the board; no signature on an automatic certificate.
+**Tested.** `dailyStreakDec30` (12 tests), whole suite, typecheck, build; the screens, the end-of-day flow and both downloads in Chromium and WebKit at 360, 390, 430 and 1440 px, light and dark, with made-up data; the new rules on the local Firestore emulator (21 checks). **Not tried:** real logins, a real Gemini answer, a real push notification.
+
 ## 2026-12-29 (night) — Nidhi: the last 36 films (279 in all)
 
 - The last 16 clips, filmed in Flow in one account, one at a time; `films.ts` lists them. No code changed. Every planned clip is made now.

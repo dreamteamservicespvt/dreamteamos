@@ -13,6 +13,7 @@
 import { format } from "date-fns";
 import type { UserRole } from "@/types";
 import type { WorkArrangement } from "@/types/hr";
+import { mayHaveDailyOps } from "@/utils/dailyOpsAccess";
 
 export type DailyOpsItemStatus = "done" | "not_done";
 
@@ -43,11 +44,7 @@ export interface DailyOpsPerson {
  * (older HR records never asked); "hybrid" people come to the office, so they count as on site.
  */
 export function hasDailyOpsAccess(person: DailyOpsPerson | null | undefined, arrangement: WorkArrangement | null | undefined): boolean {
-  if (!person || person.externalCreator) return false;
-  if (person.role === "tech_admin") return true;
-  if (!DAILY_OPS_WRITER_ROLES.includes(person.role)) return false;
-  if (person.employmentType === "part_time") return false;
-  return arrangement !== "remote";
+  return mayHaveDailyOps(person, arrangement);
 }
 
 /** The team a tech person belongs to: the tech admin who created them (the tech admin's own uid for them). */

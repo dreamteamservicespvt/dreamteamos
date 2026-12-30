@@ -234,6 +234,8 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
 
+- 2026-12-30 — **Daily streak for the tech team** (`orders-work.md` §9.29): progress bar and AI check of the day's works, reminders by progress, a streak board for the whole team, a certificate for a full week. **Not live yet:** publish the rules, then push (`HANDOFF.md`).
+
 - 2026-12-29 — **Joined date on every member card, and a member's complete statistics** (`roles-routes.md` §15): the first tab of the member record; the main admin and team leaders have a page of their own (a leader sees no ₹). Owner to try: My Team → a member → Statistics; as main admin Team Management → a name.
 
 - 2026-12-28 (evening) — **Nidhi moves** (`money.md` §9.26, rule 15): she dances, walks, gestures and plays when asked ("dance cheyyi", "hi-fi ivvu") and by herself in between; which films exist is `films.ts`. "Stop" / "aapu" switches the mic off by itself, and when she dances

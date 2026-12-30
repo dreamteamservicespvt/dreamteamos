@@ -7,7 +7,11 @@ paths:
   - "src/pages/tech-admin/{Orders,WorkAssign,MemberAssignments,DriveManagement,MemberHistory}.tsx"
   - "src/pages/tech-team-leader/**"
   - "src/pages/tech-member/{MyWork,RecentAds,Dashboard}.tsx"
-  - "src/pages/shared/WorkReports.tsx"
+  - "src/pages/shared/{WorkReports,DailyOps}.tsx"
+  - "src/components/daily-ops/**"
+  - "src/services/{dailyOps,dailyStreak}.ts"
+  - "src/utils/{dailyOps,dailyOpsAccess,dailyStreak,certificateArt}.ts"
+  - "api/daily-streak.ts"
   - "src/utils/{orderSort,orderQueue,orderProgress,orderHours,orderCategoryFilter,assignmentEdit,assignmentSpecDiff,assignmentDuration,driveUpload,workUnlock,workDates,bulkVideos,penalty,promiseSla,memberWorkload,memberPicker}.ts"
 ---
 
@@ -71,6 +75,15 @@ from the calendar, days with a plan underlined) and Team (leader / admin: everyo
 first — and who wrote none; part-time people left out). Storage `daily_ops/{uid}_{date}` (`services/dailyOps`).
 **A Team Lead linked to a personal account (2026-12-23)** has ONE plan, the personal account's: the popup (after that account's check-in), the page and the
 check-out report all use it in both logins; Team shows the pair once ("Name · Team Leader"); days the lead login wrote before the link still show.
+
+### 9.29 Daily streak, progress and certificates (2026-12-30)
+On top of Daily Operations, for the same people. Rules in `utils/dailyStreak` (pure, alias-free); only `api/daily-streak` writes `discipline_streaks` and `discipline_certificates`.
+- **One day of streak** = plan first written by 1 PM (`plannedAt`; edits move only `planSubmittedAt`), every work completed, report the same day. A missed working day starts it at 0; Sundays, `holidays` and the person's own leave / half leave / comp-off marks are stepped over.
+- **During the day** (`ProgressCard`): tick a work, or write what moved; the AI (`action: update`, the shared Gemini keys, at most 20 a day each) gives each work a percent, one line and the next step, sees the person's own job records, and ticks what it reads as finished. Bar = average of the works (`dayPercent`). Works taken off a written plan stay visible to the leader (`removed`).
+- **After the report** `closeDay` counts today at once; when the server cannot be reached the nightly run does. A report with works left can be updated the same day ("Finished the rest?").
+- **Reminders**: `reminderFor` decides who gets one (no plan, behind pace, last work, report not sent, streak at risk); somebody on pace gets none. The AI only words it; ready words stand in. Runs at about 11:00, 13:30, 16:00, 18:00, 20:00 and settles at about 0:30 India time (`vercel.json`; Vercel may be up to an hour late). `app_settings/daily_streak` holds `doneDay` / `lastSlot`.
+- **Board** (`StreakBoard`, `/daily-ops?tab=board`): every active person with Daily Operations, open to the whole tech team. A linked Team Lead is the personal account.
+- **Certificate**: every working day of a Monday–Saturday week kept, at least 4 (fewer only when the company worked fewer). Drawn on a canvas (`utils/certificateArt`), the same drawing on screen, as PNG and as PDF. No signature: it is made by itself.
 
 ## 16. TASK MANAGEMENT (work assignments + orders)
 

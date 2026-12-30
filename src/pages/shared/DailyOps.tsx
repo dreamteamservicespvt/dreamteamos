@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { addDays, format } from "date-fns";
 import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, ListChecks, Loader2, Pencil, Users, XCircle } from "lucide-react";
@@ -17,6 +17,10 @@ import {
 } from "@/utils/dailyOps";
 import { MessageCopy, PlanEditor, blankItems } from "@/components/daily-ops/DailyOpsParts";
 import { DailyOpsReportForm } from "@/components/daily-ops/DailyOpsReportStep";
+import ProgressCard, { ProgressBar } from "@/components/daily-ops/ProgressCard";
+import StreakBoard from "@/components/daily-ops/StreakBoard";
+import { StreakStrip } from "@/components/daily-ops/StreakParts";
+import { dayPercent } from "@/utils/dailyStreak";
 import type { AppUser } from "@/types";
 
 /**
@@ -24,7 +28,8 @@ import type { AppUser } from "@/types";
  *
  * My day: write today's plan (priority order) → copy the WhatsApp message; in the evening mark each work
  * and copy the report. Any past date opens from the calendar (read only). Team (team leader, tech admin):
- * everyone's plan and result for the chosen date, and who has not written one.
+ * everyone's plan and result for the chosen date, and who has not written one. Streak board (2026-12-30, §9.29):
+ * everybody's daily streak and the weekly certificates, for the whole team; during the day My day shows the progress.
  */
 export default function DailyOps() {
   const user = useAuthStore((s) => s.user);
@@ -33,7 +38,10 @@ export default function DailyOps() {
   const [date, setDate] = useState(today);
   const writer = !!user && DAILY_OPS_WRITER_ROLES.includes(user.role);
   const overseer = user?.role === "tech_team_leader" || user?.role === "tech_admin";
-  const [tab, setTab] = useState<"mine" | "team">(writer ? "mine" : "team");
+  const [params, setParams] = useSearchParams();
+  const tabs = ([["mine", "My day", writer], ["board", "Streak board", true], ["team", "Team", overseer]] as const).filter((t) => t[2]);
+  const tab = tabs.find((t) => t[0] === params.get("tab"))?.[0] ?? tabs.find((t) => t[0] !== "board")?.[0] ?? "board";
+  const setTab = (t: string) => setParams({ tab: t }, { replace: true });
 
   // One person, one plan (2026-12-23): a linked Team Lead's day is the personal account's. The days written under the
   // Team Lead login before the link stay readable.
@@ -65,7 +73,7 @@ export default function DailyOps() {
           <ListChecks className="text-primary" />
           <h1 className="font-display text-xl font-bold text-foreground">Daily Operations</h1>
         </div>
-        <div className="flex items-center gap-1">
+        {tab !== "board" && <div className="flex items-center gap-1">
           <button type="button" aria-label="Previous day" onClick={() => shift(-1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-border hover:bg-muted"><ChevronLeft size={16} /></button>
           <Popover>
             <PopoverTrigger asChild>
@@ -85,21 +93,22 @@ export default function DailyOps() {
             </PopoverContent>
           </Popover>
           <button type="button" aria-label="Next day" disabled={date >= today} onClick={() => shift(1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-border hover:bg-muted disabled:opacity-30"><ChevronRight size={16} /></button>
-        </div>
+        </div>}
       </div>
 
-      {writer && overseer && (
+      {tabs.length > 1 && (
         <div className="inline-flex rounded-lg border border-border p-0.5">
-          {(["mine", "team"] as const).map((t) => (
-            <button key={t} type="button" onClick={() => setTab(t)}
+          {tabs.map(([t, label]) => (
+            <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t}
               className={`h-8 rounded-md px-3 text-sm font-medium ${tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-              {t === "mine" ? "My day" : "Team"}
+              {label}
             </button>
           ))}
         </div>
       )}
 
-      {tab === "mine" && writer ? <MyDay user={wroteAsLead || !writesFor ? user : writesFor} date={date} today={today} /> : <TeamDay user={user} date={date} />}
+      {tab === "board" ? <StreakBoard teamAdminUid={teamAdminUidOf(user)} uid={writer ? (writesFor || user).uid : null} />
+        : tab === "mine" && writer ? <MyDay user={wroteAsLead || !writesFor ? user : writesFor} date={date} today={today} /> : <TeamDay user={user} date={date} />}
     </div>
   );
 }
@@ -111,7 +120,9 @@ function MyDay({ user, date, today }: { user: AppUser; date: string; today: stri
   const [items, setItems] = useState<DailyOpsItem[]>(blankItems());
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState<string | null>(null);
-  useEffect(() => { setDay(undefined); setEditing(false); setJustSaved(null); return watchDailyOpsDay(user.uid, date, setDay); }, [user.uid, date]);
+  /** The report form is open: at the end of the day, or again to finish what was left. */
+  const [ending, setEnding] = useState(false);
+  useEffect(() => { setDay(undefined); setEditing(false); setJustSaved(null); setEnding(false); return watchDailyOpsDay(user.uid, date, setDay); }, [user.uid, date]);
 
   if (day === undefined) return <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>;
   const isToday = date === today;
@@ -131,7 +142,7 @@ function MyDay({ user, date, today }: { user: AppUser; date: string; today: stri
       if (!usableItems(items).length || saving) return;
       setSaving(true);
       try {
-        await saveDailyPlan(user, date, items);
+        await saveDailyPlan(user, date, items, day);
         setJustSaved(buildPlanMessage(user.name, date, items));
         setEditing(false);
       } catch {
@@ -159,27 +170,32 @@ function MyDay({ user, date, today }: { user: AppUser; date: string; today: stri
   }
 
   const reported = !!day.reportSubmittedAt;
+  const running = isToday && !reported;
   return (
     <div className="space-y-4">
-      <Card title="Plan" subtitle={longDate(date)}
-        action={isToday && !reported ? (
+      {isToday && <StreakStrip uid={user.uid} />}
+      <Card title={running ? "Today" : "Plan"} subtitle={longDate(date)}
+        action={running && !ending ? (
           <button type="button" onClick={() => { setItems(list); setEditing(true); }} className="flex h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-primary/10"><Pencil size={13} /> Edit</button>
         ) : null}>
-        <ItemList items={list} />
+        {running && !ending ? <ProgressCard day={day} onEnd={() => setEnding(true)} /> : <ItemList items={list} />}
         <details className="mt-3">
           <summary className="cursor-pointer text-xs font-medium text-primary">Morning message</summary>
           <div className="mt-2"><MessageCopy text={buildPlanMessage(user.name, date, list)} /></div>
         </details>
       </Card>
-      {reported ? (
+      {ending || (!reported && !isToday) ? (
+        <Card title="End-of-day report" subtitle="Mark each work, then send it">
+          <DailyOpsReportForm user={user} day={day} onDone={() => setEnding(false)} onSkip={isToday ? () => setEnding(false) : undefined} skipLabel="Back" />
+        </Card>
+      ) : reported ? (
         <Card title="End-of-day report" subtitle={`${reportCount(list).done} of ${list.length} completed`}>
           <MessageCopy text={buildReportMessage(user.name, date, list)} />
+          {isToday && reportCount(list).done < list.length && (
+            <button type="button" onClick={() => setEnding(true)} className="mt-3 h-10 w-full rounded-lg border border-primary/50 text-sm font-semibold text-primary hover:bg-primary/10">Finished the rest? Update the report</button>
+          )}
         </Card>
-      ) : (
-        <Card title="End-of-day report" subtitle="Mark each work when your day ends">
-          <DailyOpsReportForm user={user} day={day} onDone={() => undefined} />
-        </Card>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -217,7 +233,9 @@ function TeamDay({ user, date }: { user: AppUser; date: string }) {
         return (
           <Card key={d.id} title={`${d.name}${isLead(d) ? " · Team Leader" : ""}`}
             subtitle={d.reportSubmittedAt ? `${c.done} of ${c.total} completed` : `${c.total} planned · report not sent yet`}>
+            <div className="mb-3 flex items-center gap-3"><div className="flex-1"><ProgressBar percent={dayPercent(list, d.progress)} label={`${d.name}: progress`} /></div><span className="text-xs font-semibold tabular-nums text-foreground">{dayPercent(list, d.progress)}%</span></div>
             <ItemList items={list} />
+            {!!d.removed?.length && <p className="mt-2 text-xs text-muted-foreground">Taken off the plan: {d.removed.join(", ")}</p>}
           </Card>
         );
       })}

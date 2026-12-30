@@ -1,3 +1,12 @@
+# HANDOFF: Daily streak (built 2026-12-30, not live)
+
+Built and committed locally (`orders-work.md` §9.29). Left, in order, each needing the owner's yes:
+1. Publish `docs/firestore-rules.md` first (compare with the live rules; account and command are in its publishing log). It suits the app that is live now too. Without it any staff login could write `discipline_*`.
+2. Push `main` (GitHub account `dreamteamservicespvt`); Vercel deploys it.
+3. On the live site: open Daily Operations → Streak board (fills by itself from the last 7 days), write one progress update, send one report. Then delete this section.
+
+---
+
 # HANDOFF: WhatsApp offers for the sales logins (started 2026-12-26)
 
 Section 1 is LIVE and SENDING since 2026-12-26 16:19 (`sales.md` §9.28, §25). Last updated 2026-12-28. Code: `main` is live.

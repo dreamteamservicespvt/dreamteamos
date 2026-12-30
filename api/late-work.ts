@@ -11,6 +11,7 @@
  */
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import admin from "firebase-admin";
+import { alreadyThere, tellOnce } from "./_tell.js";
 import { cronAuthProblem } from "../src/utils/cronAuth.js";
 import {
   dayStartMs, dayText, isSundayDay, isTrialDay, istDayOf, LATE_CYCLE_START_DAY, LATE_START_DAY, LATE_TYPE_LABEL, latePeriodOf,
@@ -20,7 +21,6 @@ import { countDay, dueSoon, worksText, type DayRecords } from "../src/utils/late
 
 export const config = { maxDuration: 60 };
 
-const APP_ICON = "https://dreamteamos.vercel.app/icon-192.png";
 /** A day nobody counted is still counted this many days later, no more. */
 const CATCH_UP_DAYS = 7;
 /** Marks that say the person was not at work that day. */
@@ -50,39 +50,7 @@ async function byIds(db: Db, collection: string, ids: string[]): Promise<Map<str
   return out;
 }
 
-const alreadyThere = (e: unknown): boolean => {
-  const code = (e as { code?: unknown }).code;
-  return code === 6 || code === "already-exists" || /already exists/i.test(String((e as Error)?.message));
-};
-
-/** One bell and one push, once per key. */
-async function tell(db: Db, n: { key: string; uid: string; type: string; title: string; message: string; link: string }): Promise<boolean> {
-  try {
-    await db.collection("notifications").doc(n.key.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 1400)).create({
-      userId: n.uid, type: n.type, title: n.title, message: n.message, link: n.link, read: false,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(), meta: { source: "late-work" },
-    });
-  } catch (e) {
-    if (alreadyThere(e)) return false;
-    throw e;
-  }
-  try {
-    const tokens = list(await db.collection("fcmTokens").where("userId", "==", n.uid).get()).map((d) => String(d.token ?? d.id)).filter(Boolean);
-    if (tokens.length) {
-      const sent = await admin.messaging().sendEachForMulticast({
-        tokens,
-        data: { title: n.title, body: n.message, type: n.type, channelId: "default", link: n.link, icon: APP_ICON },
-        android: { priority: "high", ttl: 86_400_000 },
-        webpush: { headers: { Urgency: "normal" } },
-      });
-      const gone = ["messaging/invalid-registration-token", "messaging/registration-token-not-registered"];
-      await Promise.all(sent.responses.map((r, i) => (!r.success && gone.includes(String(r.error?.code)) ? db.collection("fcmTokens").doc(tokens[i]).delete() : null)));
-    }
-  } catch (e) {
-    console.warn("[late-work] push failed:", e instanceof Error ? e.message : e);
-  }
-  return true;
-}
+const tell = (db: Db, n: { key: string; uid: string; type: string; title: string; message: string; link: string }) => tellOnce(db, "late-work", n);
 
 /** The records a run needs. Jobs handed in before `sinceMs` were settled by earlier runs and are not read again. */
 async function read(db: Db, users: Doc[], sinceMs: number, withMonths: boolean): Promise<DayRecords> {

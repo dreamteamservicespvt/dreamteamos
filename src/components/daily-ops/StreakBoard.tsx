@@ -1,0 +1,88 @@
+import { useEffect, useMemo, useState } from "react";
+import { format } from "date-fns";
+import { Award, Flame, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import MemberAvatar from "@/components/MemberAvatar";
+import { openBoard, watchBoard, watchMyCertificates, watchRecentCertificates, type SavedCertificate } from "@/services/dailyStreak";
+import { weekWords } from "@/utils/certificateArt";
+import { rankBoard, type StreakRow } from "@/utils/dailyStreak";
+import CertificateDialog from "./CertificateDialog";
+import { WeekDots } from "./StreakParts";
+
+/**
+ * The streak board (2026-12-30): every member of the tech team, longest running streak first, for the whole team to see;
+ * and the certificates. `uid` = the person this login keeps a day for (null for the tech admin).
+ */
+export default function StreakBoard({ teamAdminUid, uid }: { teamAdminUid: string; uid: string | null }) {
+  const [rows, setRows] = useState<StreakRow[] | null | undefined>(undefined);
+  const [mine, setMine] = useState<SavedCertificate[]>([]);
+  const [team, setTeam] = useState<SavedCertificate[]>([]);
+  const [open, setOpen] = useState<SavedCertificate | null>(null);
+  const today = format(new Date(), "yyyy-MM-dd");
+  useEffect(() => watchBoard(teamAdminUid, setRows), [teamAdminUid]);
+  useEffect(() => watchRecentCertificates(teamAdminUid, today, setTeam), [teamAdminUid, today]);
+  useEffect(() => (uid ? watchMyCertificates(uid, teamAdminUid, setMine) : undefined), [uid, teamAdminUid]);
+  // The nightly run fills the board; this does it when that run was missed. The board shows what is there meanwhile.
+  useEffect(() => { openBoard().catch(() => undefined); }, []);
+
+  const board = useMemo(() => rankBoard(rows || []), [rows]);
+  const others = team.filter((c) => c.uid !== uid);
+
+  return (
+    <div className="space-y-4" data-test="streak-board">
+      <section className="rounded-2xl border border-border bg-card p-4">
+        <h2 className="font-display font-semibold text-foreground">Streak board</h2>
+        <p className="text-xs text-muted-foreground">Plan by 1 PM, complete every work, send the report: that is one day. Sundays, holidays and leave do not break it.</p>
+        {rows === undefined && <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>}
+        {rows === null && <p className="mt-4 text-sm text-muted-foreground">The board could not be read. Check the connection and open it again.</p>}
+        {rows && !board.length && <p className="mt-4 text-sm text-muted-foreground">Names appear here after the first count, tonight.</p>}
+        <ol className="mt-3 divide-y divide-border">
+          {board.map((r) => (
+            <li key={r.uid} data-test="streak-row" className={cn("flex items-center gap-3 py-3", r.uid === uid && "-mx-2 rounded-xl bg-primary/10 px-2")}>
+              <span className={cn("w-6 shrink-0 text-center font-display text-lg font-bold tabular-nums", r.place <= 3 && r.current ? "text-primary" : "text-muted-foreground")}>{r.place}</span>
+              <MemberAvatar name={r.name} avatar={r.avatar} size={38} />
+              <div className="min-w-0 flex-1">
+                <p className="flex gap-1 text-sm font-semibold text-foreground"><span className="truncate">{r.name}</span>{r.uid === uid && <span className="shrink-0 font-normal text-muted-foreground">(you)</span>}</p>
+                <p className="text-xs text-muted-foreground">Best {r.best}, total {r.total}{r.certificates > 0 && `, ${r.certificates} ${r.certificates === 1 ? "certificate" : "certificates"}`}</p>
+              </div>
+              <div className="hidden sm:block"><WeekDots row={r} today={today} /></div>
+              <span className={cn("flex shrink-0 items-center gap-1 font-display text-lg font-bold tabular-nums", r.current ? "text-foreground" : "text-muted-foreground")}
+                aria-label={`${r.current} days in a row`}>
+                <Flame size={18} fill={today in r.days ? "currentColor" : "none"} className={r.current ? "text-primary" : ""} aria-hidden /> {r.current}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {uid && (
+        <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Keep every working day from Monday to Saturday and your certificate is made by itself." />
+      )}
+      {others.length > 0 && <CertificateList title="Team certificates, this week and last" list={others} onOpen={setOpen} names />}
+      {open && <CertificateDialog cert={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function CertificateList({ title, list, onOpen, empty, names }: { title: string; list: SavedCertificate[]; onOpen: (c: SavedCertificate) => void; empty?: string; names?: boolean }) {
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4">
+      <h2 className="font-display font-semibold text-foreground">{title}</h2>
+      {!list.length && <p className="mt-1 text-sm text-muted-foreground">{empty}</p>}
+      <ul className="mt-2 space-y-1">
+        {list.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => onOpen(c)} data-test="open-certificate" className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-2 text-left hover:bg-muted">
+              <Award size={20} className="shrink-0 text-primary" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-foreground">{names ? c.name : weekWords(c.from, c.to)}</span>
+                <span className="block text-xs text-muted-foreground">{names ? weekWords(c.from, c.to) : `${c.days} days kept, ${c.tasks} works completed`}</span>
+              </span>
+              <span className="text-xs font-semibold text-primary">Open</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

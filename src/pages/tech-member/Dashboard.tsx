@@ -18,6 +18,8 @@ import {
 import { performCheckIn } from "@/utils/attendance";
 import CheckoutModal from "@/components/attendance/CheckoutModal";
 import DailyDriveCard from "@/components/attendance/DailyDriveCard";
+import { StreakStrip } from "@/components/daily-ops/StreakParts";
+import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
 import MyDayCalendar from "@/components/attendance/MyDayCalendar";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
@@ -55,6 +57,7 @@ const greeting = (hour: number) => {
 export default function TechMemberDashboard() {
   const { person: user, linked, loading: findingPerson } = useAttendancePerson();
   const uid = user?.uid;
+  const hasDailyOps = useDailyOpsAccess(user);
   const { toast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
   const [todayCheckin, setTodayCheckin] = useState<DailyCheckin | null>(null);
@@ -287,6 +290,9 @@ export default function TechMemberDashboard() {
           </AnimatePresence>
         </div>
       </motion.div>
+
+      {/* The daily streak (2026-12-30): for those who keep Daily Operations. */}
+      {hasDailyOps && <StreakStrip uid={user.uid} to="/daily-ops" />}
 
       {linked && <MyWorkCard assignments={assignments} />}
 

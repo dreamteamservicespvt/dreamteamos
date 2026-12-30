@@ -393,7 +393,7 @@ service cloud.firestore {
     // `app_settings` is kept out of the catch-all below so this rule is the whole story.
     match /app_settings/{docId} {
       allow read:  if isStaff();
-      allow write: if isStaff() && (!(docId in ['smm_delivery', 'late_work']) || role() in ['main_admin', 'tech_admin']);
+      allow write: if isStaff() && (!(docId in ['smm_delivery', 'late_work', 'daily_streak']) || role() in ['main_admin', 'tech_admin']);
     }
 
     // ── DREAM TEAM AI Development OS (`devos_*`, 2026-10-18) ──────────────────────────────────────
@@ -452,7 +452,20 @@ service cloud.firestore {
         || (techLead() && resource.data.teamAdminUid == myTeam()));
       allow create, update: if techRole() && mineOrLinked(request.resource.data.uid)
         && id == request.resource.data.uid + '_' + request.resource.data.date
-        && request.resource.data.teamAdminUid == myTeam();
+        && request.resource.data.teamAdminUid == myTeam()
+        && stamped('plannedAt') && stamped('reportSubmittedAt');
+      // The streak goes by these two (2026-12-30): left as they were, or this moment; never a time somebody chose.
+      function stamped(field) {
+        return request.resource.data.get(field, null) == (resource == null ? null : resource.data.get(field, null))
+          || request.resource.data.get(field, null) == request.time;
+      }
+    }
+    // ── Daily streak (2026-12-30): written by the server only (`api/daily-streak`), read by the whole tech team ──
+    match /discipline_streaks/{uid} {
+      allow read: if techRole() && (resource == null || resource.data.teamAdminUid == myTeam());
+    }
+    match /discipline_certificates/{id} {
+      allow read: if techRole() && (resource == null || resource.data.teamAdminUid == myTeam());
     }
     match /ai_influencers/{id} {
       allow read:   if techRole() && resource.data.teamAdminUid == myTeam();
@@ -646,7 +659,7 @@ service cloud.firestore {
         'flow_accounts', 'flow_account_secrets', 'flow_usage', 'paid_accounts', 'paid_account_secrets', 'gemini_api_keys',
         'invoices', 'invoice_counters', 'invoice_numbers', 'invoice_settings',
         'smm_campaigns', 'notification_state', 'app_settings', 'smm_alert_state',
-        'late_strikes', 'daily_ops', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
+        'late_strikes', 'daily_ops', 'discipline_streaks', 'discipline_certificates', 'ai_influencers', 'ai_influencer_secrets', 'ai_products',
         'users', 'payroll_lines', 'expenses', 'other_income', 'money_accounts', 'money_transfers',
         'money_details', 'money_detail_photos', 'money_vault_keys', 'money_settings',
         'member_credentials', 'onboarding_invites', 'salary_receipts', 'commission_settlements', 'settlement_requests'
