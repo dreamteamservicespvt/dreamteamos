@@ -246,6 +246,17 @@ export function waValues(clientName: string, _salesName: string, whatsapp: strin
   return [value(clientName, "Sir/Madam"), WA_SENDER, own ? formatPhoneDisplay(own) : "her number"];
 }
 
+/**
+ * The words when a member forwards the offer from her own WhatsApp (owner, 2026-12-30): one text for many clients, so no name, and no
+ * "tap the button": only the company's number can send a button. The client answers her right there.
+ */
+export function waForwardText(t: WaTemplate, whatsapp: string): string {
+  const body = t.body.replace(/^(\s*\S+)\s*\{\{\s*1\s*\}\}/, "$1");
+  const lines = t.linkButton === null ? body : body.split("\n").map((l) => (!l.trim().startsWith("👇") ? l
+    : /[\u0C00-\u0C7F]/.test(l) ? "👇 వీడియో కావాలంటే ఇక్కడే *YES* అని రిప్లై ఇవ్వండి" : "👇 Reply *YES* here to get your video")).join("\n");
+  return fillWaBody(lines, waValues("", "", whatsapp));
+}
+
 export const fillWaBody = (body: string, values: string[]): string => body.replace(/\{\{\s*(\d+)\s*\}\}/g, (all, n) => values[Number(n) - 1] ?? all);
 
 /** What Meta is sent for one client. The body gets exactly as many values as it asks for: one more and Meta refuses it. */

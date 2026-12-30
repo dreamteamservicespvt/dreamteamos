@@ -48,6 +48,14 @@ export function buildWaChats(o: { tests?: string[]; clients: { phone: string; na
   return all.sort((a, b) => (b.last?.atMs ?? 0) - (a.last?.atMs ?? 0));
 }
 
+export type WaSort = "chats" | "old" | "new";
+/** "Old to new" or "New to old" by when they bought or asked; "chats" is WhatsApp's own order, the last message on top (team, 2026-12-30). */
+export function sortWaChats(chats: WaChat[], phones: string[], sort: WaSort): WaChat[] {
+  if (sort === "chats") return chats;
+  const place = new Map(phones.map((p, i) => [p, i]));
+  return [...chats].sort((a, b) => (place.get(a.phone) ?? Infinity) - (place.get(b.phone) ?? Infinity) || 0);
+}
+
 /** The order of a new offer: as `phones` stand, whatever was written lately; who may still get the message before who may not. */
 export function waOfferOrder(chats: WaChat[], phones: string[], template: string): WaChat[] {
   const place = new Map(phones.map((p, i) => [p, i]));

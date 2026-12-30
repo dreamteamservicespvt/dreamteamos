@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   waRenewsIn, isOurTemplate, laterStatus, ownerOfReply, planWaSend, readWaWebhook, waChatLink, waMessageId, waPhone, waStopReason,
   WA_REPLY_WINDOW_MS, type WaReplyEvent, type WaSentRow,
-  fillWaBody, isWaInterest, readWaTemplates, waWithNewer, waHideReplaced, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES, waMediaFor, WA_TEMPLATE_IMAGES,
+  fillWaBody, isWaInterest, readWaTemplates, waWithNewer, waHideReplaced, waChatInvite, waTemplateLabel, waTemplatePayload, waValues, WA_SAMPLES, waMediaFor, WA_TEMPLATE_IMAGES, waForwardText,
 } from "@/utils/waOffers";
 
 const OURS = "111";
@@ -205,5 +205,16 @@ describe("when the day's count starts again", () => {
     expect(waRenewsIn(Date.parse("2026-12-29T18:20:00+05:30"))).toBe("5 h 40 min");
     expect(waRenewsIn(Date.parse("2026-12-29T23:59:30+05:30"))).toBe("1 min");
     expect(waRenewsIn(Date.parse("2026-12-30T00:00:00+05:30"))).toBe("24 h");
+  });
+});
+
+describe("an offer she forwards from her own WhatsApp", () => {
+  const t = { ...WA_SAMPLES[0], linkButton: 0 as number | null };
+  it("has no name and asks for an answer instead of a tap on a button that is not there", () => {
+    const text = waForwardText({ ...t, body: "Hi {{1}} 👋\n\n*Offer*\n👇 ఇప్పుడే క్లిక్ చేయండి\n👇 Click the button below" }, "919111111111");
+    expect(text).toBe("Hi 👋\n\n*Offer*\n👇 వీడియో కావాలంటే ఇక్కడే *YES* అని రిప్లై ఇవ్వండి\n👇 Reply *YES* here to get your video");
+  });
+  it("leaves the words of a message without a button as they are", () => {
+    expect(waForwardText({ ...t, linkButton: null, body: "Hi {{1}}, New Year is near!\n👇 Reply here" }, "")).toBe("Hi, New Year is near!\n👇 Reply here");
   });
 });

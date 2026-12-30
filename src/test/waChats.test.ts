@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWaChats, filterWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waOfferOrder, waPlain, waSentWhen, waWhyNot } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, sortWaChats, waBold, waCanType, waDay, waHasGot, waListTime, waOfferOrder, waPlain, waSentWhen, waWhyNot } from "@/utils/waChats";
 
 const at = (d: number, h = 10) => new Date(2026, 11, d, h).getTime();
 const sent = (phone: string, atMs: number, status: any = "read", template = "dts_a") => ({ phone, name: "Sale name", template, text: "Hi", status, error: null, atMs });
@@ -77,5 +77,14 @@ describe("the owner's test phone", () => {
   it("may get the same message again; a client may not", () => {
     expect(waWhyNot(chats.find((c) => c.phone === "919121055512")!, "dts_x")).toBeNull();
     expect(waWhyNot(chats.find((c) => c.phone === "919000000001")!, "dts_x")).toMatch(/^Already sent on /);
+  });
+});
+
+describe("old to new, new to old", () => {
+  it("follows the day they bought, whatever was written lately; strangers to the list come last", () => {
+    const chats = buildWaChats({ clients, sent: [sent(C, at(26))], replies: [], seen: {} });
+    expect(sortWaChats(chats, [A, B, C], "chats").map((c) => c.phone)).toEqual([C, A, B]);
+    expect(sortWaChats(chats, [A, B, C], "old").map((c) => c.phone)).toEqual([A, B, C]);
+    expect(sortWaChats(chats, [B, A], "new").map((c) => c.phone)).toEqual([B, A, C]);
   });
 });

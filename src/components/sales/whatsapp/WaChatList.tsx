@@ -1,11 +1,12 @@
 /** The left side of WhatsApp: title, search, filters, the chats. In "New offer" the same list is ticked. */
-import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MessageCircle, MoreVertical, Phone, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { waTemplateLabel, type WaTemplate } from "@/utils/waOffers";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { formatPhoneDisplay } from "@/utils/phone";
-import { waListTime, waWhyNot, waPlain, type WaChat, type WaFilter } from "@/utils/waChats";
+import { formatPhoneDisplay, getWhatsAppUrl } from "@/utils/phone";
+import { waListTime, waWhyNot, waPlain, type WaChat, type WaFilter, type WaSort } from "@/utils/waChats";
 import type { WaJob } from "@/services/whatsappOffers";
+import WaForward from "./WaForward";
 import { WaAvatar, WaTicks, WA_ICON_BUTTON } from "./WaParts";
 
 /** Rows drawn at a time; the next ones come while scrolling. A book of 1,000 clients would freeze a phone otherwise. */
@@ -32,6 +33,9 @@ interface Props {
   /** She says how many; `most` is how many may still get it today. */
   most: number; onCount: (n: number) => void; pickedLeads: number;
   templates: WaTemplate[]; onTemplate: (name: string) => void;
+  sort: WaSort; setSort: (s: WaSort) => void;
+  /** Her own number, for the words of a forwarded offer. */
+  whatsapp: string;
   filter: WaFilter; setFilter: (f: WaFilter) => void; search: string; setSearch: (s: string) => void;
   selecting: boolean; picked: ReadonlySet<string>; template: string; busy: boolean;
   onOpen: (phone: string) => void; onToggle: (phone: string) => void; onAll: () => void; allPicked: boolean; canPick: number;
@@ -57,7 +61,7 @@ function OfferLine({ job, onClose }: { job: WaJob; onClose: () => void }) {
 
 export default function WaChatList(p: Props) {
   const [shown, setShown] = useState(PAGE);
-  useEffect(() => setShown(PAGE), [p.filter, p.search, p.section]);
+  useEffect(() => setShown(PAGE), [p.filter, p.search, p.section, p.sort]);
   /** Her own number stands in the box only while that many are ticked. */
   const [typed, setTyped] = useState("");
   const counts = [...COUNTS.filter((n) => n < p.most), p.most];
@@ -96,11 +100,13 @@ export default function WaChatList(p: Props) {
       {p.selecting && (
         <label className="mx-4 mb-2 flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[var(--wa-field)] pl-4 pr-2 text-sm text-[var(--wa-sub)] focus-within:ring-2 focus-within:ring-[var(--wa-green)] lg:hidden">
           Message
-          <select data-test="wa-message" value={p.template} disabled={p.busy} onChange={(e) => p.onTemplate(e.target.value)} className="h-full min-w-0 flex-1 truncate bg-[var(--wa-field)] text-base text-[var(--wa-text)] outline-none">
-            {p.templates.map((t) => <option key={t.name} value={t.name}>{waTemplateLabel(t.name)}</option>)}
+          <select data-test="wa-message" value={p.template} disabled={p.busy} onChange={(e) => p.onTemplate(e.target.value)} className="h-full min-w-0 flex-1 appearance-none truncate bg-[var(--wa-field)] text-base text-[var(--wa-text)] outline-none">
+            {p.templates.map((t) => <option key={t.name} value={t.name}>{waTemplateLabel(t.name)} ▾</option>)}
           </select>
         </label>
       )}
+
+      {p.selecting && <WaForward template={p.templates.find((t) => t.name === p.template) ?? null} whatsapp={p.whatsapp} />}
 
       <div role="tablist" aria-label="Whose chats" className="flex shrink-0 px-4">
         {(["clients", "leads"] as const).map((key) => (
@@ -116,13 +122,19 @@ export default function WaChatList(p: Props) {
           {p.search ? <button type="button" aria-label="Clear search" onClick={() => p.setSearch("")} className="-ml-1 flex h-7 w-7 shrink-0 items-center justify-center"><ArrowLeft className="h-5 w-5 text-[var(--wa-fresh)]" /></button> : <Search className="h-[18px] w-[18px] shrink-0" />}
           <input data-test="wa-search" value={p.search} onChange={(e) => p.setSearch(e.target.value)} placeholder="Search name or number" aria-label="Search clients" className="h-full min-w-0 flex-1 bg-transparent text-base text-[var(--wa-text)] outline-none placeholder:text-[var(--wa-sub)] md:text-[15px]" />
         </label>
-        <div role="group" aria-label="Filter chats" className="flex gap-2 py-2.5">
+        <div role="group" aria-label="Filter chats" className="flex flex-wrap items-center gap-2 py-2.5">
           {chips.map(([key, label, count]) => (
             <button key={key} type="button" data-test={`wa-filter-${key}`} aria-pressed={p.filter === key} onClick={() => p.setFilter(key)}
               className={`h-8 rounded-full border px-3 text-sm font-medium ${p.filter === key ? "border-transparent bg-[var(--wa-chip)] text-[var(--wa-chip-text)]" : "border-[var(--wa-line)] text-[var(--wa-sub)] hover:bg-[var(--wa-hover)]"}`}>
               {label}{count > 0 && <span className="ml-1 text-xs">{count}</span>}
             </button>
           ))}
+          <select data-test="wa-sort" aria-label="Order of the list" value={p.selecting && p.sort === "chats" ? "old" : p.sort} disabled={p.busy} onChange={(e) => p.setSort(e.target.value as WaSort)}
+            className="ml-auto h-8 appearance-none rounded-full border border-[var(--wa-line)] bg-[var(--wa-panel)] px-3 text-base text-[var(--wa-sub)] outline-none focus:ring-2 focus:ring-[var(--wa-green)] md:text-sm">
+            {!p.selecting && <option value="chats">Latest chats ▾</option>}
+            <option value="old">Old to new ▾</option>
+            <option value="new">New to old ▾</option>
+          </select>
         </div>
       </div>
 
@@ -163,10 +175,10 @@ export default function WaChatList(p: Props) {
             const on = p.picked.has(c.phone);
             const last = c.last;
             return (
-              <li key={c.phone}>
+              <li key={c.phone} className="flex items-center">
                 <button type="button" data-test="wa-client" {...(p.selecting ? { role: "checkbox", "aria-checked": on } : { "aria-current": p.open === c.phone })} disabled={p.selecting && (!!got || p.busy || (p.full && !on))}
                   onClick={() => (p.selecting ? p.onToggle(c.phone) : p.onOpen(c.phone))}
-                  className={`flex h-[72px] w-full items-center gap-3.5 rounded-xl px-2.5 text-left disabled:cursor-default ${got ? "opacity-60" : ""} ${!p.selecting && p.open === c.phone ? "bg-[var(--wa-on)]" : "enabled:hover:bg-[var(--wa-hover)]"}`}>
+                  className={`flex h-[72px] min-w-0 flex-1 items-center gap-3.5 rounded-xl px-2.5 text-left disabled:cursor-default ${got ? "opacity-60" : ""} ${!p.selecting && p.open === c.phone ? "bg-[var(--wa-on)]" : "enabled:hover:bg-[var(--wa-hover)]"}`}>
                   {p.selecting && <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border-2 ${on ? "border-[var(--wa-green)] bg-[var(--wa-green)] text-[var(--wa-on-green)]" : "border-[var(--wa-sub)]"}`}>{on && <Check className="h-4 w-4" strokeWidth={3} />}</span>}
                   <WaAvatar phone={c.phone} />
                   <span className="min-w-0 flex-1">
@@ -181,6 +193,10 @@ export default function WaChatList(p: Props) {
                     </span>
                   </span>
                 </button>
+                {!p.selecting && (<>
+                  <a data-test="wa-row-call" href={`tel:+${c.phone}`} aria-label={`Call ${c.name || "this number"}`} title="Call" className="flex h-11 w-10 shrink-0 items-center justify-center rounded-full text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]"><Phone className="h-5 w-5" /></a>
+                  <a data-test="wa-row-own" href={getWhatsAppUrl(c.phone)} target="_blank" rel="noreferrer" aria-label={`Open ${c.name || "this chat"} in my WhatsApp`} title="Open in my WhatsApp" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]"><MessageCircle className="h-5 w-5" /></a>
+                </>)}
               </li>
             );
           })}

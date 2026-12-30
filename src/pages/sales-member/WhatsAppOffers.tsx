@@ -19,7 +19,7 @@ import { useMyOrders } from "@/hooks/useMyOrders";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 import { buildSalesClients } from "@/utils/salesClients";
-import { buildWaChats, filterWaChats, waOfferOrder, waWhyNot, type WaFilter } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, sortWaChats, waOfferOrder, waWhyNot, type WaFilter, type WaSort } from "@/utils/waChats";
 import { formatPhoneDisplay } from "@/utils/phone";
 import { waLeadPeople } from "@/utils/waLeads";
 import { waLimitText, waPhone, waRenewsIn } from "@/utils/waOffers";
@@ -59,6 +59,7 @@ export default function WhatsAppOffers() {
   const [section, setSection] = useState<"clients" | "leads">("clients");
   const [book, setBook] = useState(false);
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<WaSort>("chats");
   const [progress, setProgress] = useState<{ done: number; all: number } | null>(null);
   /** The number of the chat that has a ready message in its bar. */
   const [attached, setAttached] = useState("");
@@ -125,14 +126,18 @@ export default function WhatsAppOffers() {
   }, [orders, info?.tests]);
   const people = useMemo(() => waLeadPeople(leads, new Set(clients.map((c) => c.phone))), [leads, clients]);
   /** Everybody she may write to, in the order an offer goes out: old clients, new clients, old leads, new leads. */
-  const order = useMemo(() => [...clients, ...[...people].reverse()].map((c) => c.phone), [clients, people]);
+  const order = useMemo(() => {
+    const tests = new Set((info?.tests ?? []).map((t) => t.phone));
+    const buyers = clients.filter((c) => !tests.has(c.phone)), asked = [...people].reverse();
+    return [...clients.filter((c) => tests.has(c.phone)), ...(sort === "new" ? [...buyers.reverse(), ...asked.reverse()] : [...buyers, ...asked])].map((c) => c.phone);
+  }, [clients, people, sort, info?.tests]);
   const own = useMemo(() => new Set(order), [order]);
   const chats = useMemo(() => buildWaChats({ tests: (info?.tests ?? []).map((t) => t.phone), clients, leads: people, stopped: info?.stopped, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, people, info]);
   const inSection = useMemo(() => chats.filter((c) => c.lead === (section === "leads")), [chats, section]);
   const visible = useMemo(() => {
     const list = filterWaChats(inSection, filter, search);
-    return selecting ? waOfferOrder(list, order, chosen) : list;
-  }, [inSection, filter, search, selecting, order, chosen]);
+    return selecting ? waOfferOrder(list, order, chosen) : sortWaChats(list, order, sort);
+  }, [inSection, filter, search, selecting, order, chosen, sort]);
 
   const chat = selecting ? null : chats.find((c) => c.phone === place?.chat) ?? null;
   // In a chat a ready message is there only after + brought it; an offer for many always has one.
@@ -295,6 +300,7 @@ export default function WhatsAppOffers() {
           full={selecting && picked.size >= room} left={room === Infinity ? null : room} cap={info.dailyCap}
           most={pool.length} onCount={(n) => setPicked(new Set(pool.slice(0, n)))} pickedLeads={chosenChats.filter((c) => c.lead).length}
           templates={info.templates} onTemplate={choose} onPhoto={() => setBook(true)}
+          sort={sort} setSort={setSort} whatsapp={info.whatsapp}
           filter={filter} setFilter={setFilter} search={search} setSearch={setSearch}
           selecting={selecting} picked={picked} template={chosen} busy={!!progress}
           onOpen={openChat} onToggle={toggle} onAll={toggleAll} allPicked={allPicked} canPick={free.length}
