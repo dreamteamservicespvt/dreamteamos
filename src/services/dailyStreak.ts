@@ -37,7 +37,7 @@ export function watchMyCertificates(uid: string, teamAdminUid: string, cb: (list
 export function watchRecentCertificates(teamAdminUid: string, today: string, cb: (list: SavedCertificate[]) => void): () => void {
   const monday = mondayOf(today);
   return onSnapshot(
-    query(collection(db, CERTIFICATES), where("teamAdminUid", "==", teamAdminUid), where("from", "in", [monday, addDay(monday, -7)])),
+    query(collection(db, CERTIFICATES), where("teamAdminUid", "==", teamAdminUid), where("from", "in", [...new Set([monday, addDay(monday, -7), `${addDay(`${today.slice(0, 7)}-01`, -1).slice(0, 7)}-01`])])),
     (s) => cb(certs(s.docs)), () => cb([]),
   );
 }

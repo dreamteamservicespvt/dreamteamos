@@ -20,7 +20,7 @@ import { mayHaveDailyOps, type OpsPerson } from "../src/utils/dailyOpsAccess.js"
 import { serverGeminiKeys } from "../src/utils/serverGeminiKeys.js";
 import {
   addDay, CERTIFICATES, certificateId, certificateNumber, currentStreak, dayOf, dayPercent, doneCount, isSunday, judgeDay, longestStreak, minuteOf, mondayOf,
-  progressPrompt, readProgress, REASONS, reasonState, reasonTasks, reminderFor, reminderPrompt, reminderWords, onLeave, slotOf, STREAKS, trimBook, verifierOf, weekEarned,
+  progressPrompt, readProgress, REASONS, reasonState, reasonTasks, reminderFor, reminderPrompt, reminderWords, isSunday as sunday, MONTHS_FROM, onLeave, slotOf, STREAKS, trimBook, verifierOf, weekEarned,
   type Certificate, type DayProgress, type DayVerdict, type JobFact, type LeaveAsked, type ReasonDay, type Reminder, type ReminderFacts, type StreakItem, type StreakRow,
 } from "../src/utils/dailyStreak.js";
 
@@ -163,11 +163,62 @@ async function settle(
     lastDay: Object.keys(book.days).sort().pop() || null, days: book.days, off: book.off, left: book.left, held: book.held,
   };
   if (JSON.stringify({ ...before, id: undefined }) !== JSON.stringify({ ...row, id: undefined })) await db.collection(STREAKS).doc(u.id).set(row);
-  await Promise.all(made.map((c) => tellOnce(db, "daily-streak", {
-    key: `streak_cert_${certificateId(c.uid, c.from)}`, uid: u.id, type: "daily_streak", link: `${LINK}?tab=board`,
-    title: "Your certificate is ready", message: `Congratulations on a full week: ${c.days} working days and ${c.planned ? `${c.tasks} of ${c.planned}` : c.tasks} tasks completed. Open it to download.`,
-  })));
+  await Promise.all(made.map((c) => congratulate(db, c, `Congratulations ${c.name}!`,
+    `${c.name} completed all ${c.days} working days of the week, with ${c.planned ? `${c.tasks} of ${c.planned}` : c.tasks} tasks done, and receives the weekly certificate.`)));
   return { row, made };
+}
+
+/** A certificate is news for the whole company, whatever the role (owner). */
+async function congratulate(db: Db, c: Certificate, title: string, message: string): Promise<void> {
+  const all = rows(await db.collection("users").get()).filter((p) => p.isActive !== false && !p.externalCreator);
+  await Promise.all(all.map((p) => tellOnce(db, "daily-streak", {
+    key: `streak_award_${c.kind || "week"}_${certificateId(c.uid, c.from)}_${p.id}`, uid: p.id, type: "daily_streak",
+    link: ["tech_admin", "tech_member", "tech_team_leader"].includes(String(p.role)) ? `${LINK}?tab=board` : "/", title, message,
+  })));
+}
+
+/**
+ * Last month's first place: most counted working days from the 1st to the last day; equal scores share it. Read from the
+ * month's own records, not from the look-back. Waits up to the 3rd for reasons still being verified.
+ */
+async function awardMonth(db: Db, team: Row[], today: string, done: string | undefined, now: number): Promise<string | null> {
+  const last = addDay(`${today.slice(0, 7)}-01`, -1);
+  const month = last.slice(0, 7);
+  if (month < MONTHS_FROM || done === month) return null;
+  const [ops, sent] = await Promise.all([
+    db.collection("daily_ops").where("date", ">=", `${month}-01`).where("date", "<=", last).get(), db.collection(REASONS).where("month", "==", month).get(),
+  ]);
+  const reasonBy = new Map(rows(sent).map((r) => [r.id, (r as unknown as ReasonDay).state]));
+  let waiting = false;
+  const scores = team.map((u) => {
+    const s = { u, days: 0, tasks: 0, left: 0 };
+    for (const d of rows(ops)) {
+      const date = String(d.date);
+      if (d.uid !== u.id || sunday(date)) continue;
+      const r = recordOf(d, date);
+      const verdict = judgeDay(r, reasonBy.get(`${u.id}_${date}`));
+      if (verdict === "verifying") waiting = true;
+      if (verdict !== "kept") continue;
+      const n = doneCount(r.items);
+      s.days++; s.tasks += n.done; s.left += n.total - n.done;
+    }
+    return s;
+  });
+  if (waiting && Number(today.slice(8)) < 3) return null;
+  const best = Math.max(0, ...scores.map((s) => s.days));
+  const name = new Date(`${month}-01T00:00:00Z`).toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  for (const { u, days, tasks, left } of best ? scores.filter((s) => s.days === best) : []) {
+    const from = `${month}-01`;
+    const c: Certificate = {
+      kind: "month", uid: u.id, name: String(u.name || "Team member"), teamAdminUid: teamOf(u), from, to: last, days, tasks, ...(left ? { planned: tasks + left } : {}),
+      streak: days, number: certificateNumber(u.id, from).replace("-DC-", "-MC-"), createdMs: now,
+    };
+    await db.collection(CERTIFICATES).doc(`${u.id}_month_${month}`).set(c as never);
+    const n = (await db.collection(CERTIFICATES).where("uid", "==", u.id).get()).docs.length;
+    await db.collection(STREAKS).doc(u.id).set({ certificates: n }, { merge: true });
+    await congratulate(db, c, `Congratulations ${c.name}!`, `1st place on the ${name} streak board: ${days} working days completed, ${tasks} tasks done. ${c.name} receives the monthly certificate.`);
+  }
+  return month;
 }
 
 /** In the first days of a month: last month's report is ready. Once each, whichever day the run comes. */
@@ -186,7 +237,8 @@ async function tellReport(db: Db, today: string): Promise<void> {
 export async function settleAll(db: Db, now: number): Promise<{ people: number; certificates: number } | null> {
   const today = dayOf(now);
   const settings = db.collection("app_settings").doc("daily_streak");
-  if (((await settings.get()).data() as { doneDay?: string } | undefined)?.doneDay === today) return null;
+  const before = ((await settings.get()).data() || {}) as { doneDay?: string; monthDone?: string };
+  if (before.doneDay === today) return null;
   const since = addDay(today, -LOOK_BACK);
   const [team, holidays, ops, marks, old, sent, leads, asked] = await Promise.all([
     people(db), holidaysOf(db),
@@ -201,18 +253,19 @@ export async function settleAll(db: Db, now: number): Promise<{ people: number; 
   const dates = Array.from({ length: LOOK_BACK + 1 }, (_, i) => addDay(since, i));
   let certificates = 0;
   for (const u of team) {
-    const { id: _id, ...before } = (oldBy.get(u.id) || { id: "" }) as Row;
+    const { id: _id, ...row } = (oldBy.get(u.id) || { id: "" }) as Row;
     const days = await Promise.all(dates.map(async (date) => {
       const id = `${u.id}_${date}`;
       const record = opsBy.get(id);
       return { date, record, mark: markOf(markBy.get(id), leaves, u.id, date), reason: await sendReasons(db, u, date, record, reasonBy.get(id), leads, now) };
     }));
-    certificates += (await settle(db, u, before as Partial<StreakRow>, days, holidays, now)).made.length;
+    certificates += (await settle(db, u, row as Partial<StreakRow>, days, holidays, now)).made.length;
   }
   const ids = new Set(team.map((u) => u.id));
   for (const r of oldBy.values()) if (!ids.has(r.id) && r.active !== false) await db.collection(STREAKS).doc(r.id).set({ active: false }, { merge: true });
   await tellReport(db, today);
-  await settings.set({ doneDay: today }, { merge: true });
+  const awarded = await awardMonth(db, team, today, before.monthDone, now);
+  await settings.set({ doneDay: today, ...(awarded ? { monthDone: awarded } : {}) }, { merge: true });
   return { people: team.length, certificates };
 }
 

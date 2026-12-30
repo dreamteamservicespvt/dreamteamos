@@ -215,7 +215,14 @@ export interface StreakRow {
 
 export interface Certificate {
   uid: string; name: string; teamAdminUid: string; from: string; to: string; days: number; tasks: number; planned?: number; streak: number; number: string; createdMs: number;
+  /** The month's first place (owner, 2026-12-30). Absent = a week's certificate. */
+  kind?: "month";
 }
+
+/** Months are awarded from this one on. */
+export const MONTHS_FROM = "2026-12";
+/** The month's score: counted working days from the 1st to the last day. */
+export const monthScore = (days: Record<string, number>, month: string): number => Object.keys(days).filter((d) => d.startsWith(month) && !isSunday(d)).length;
 
 export const certificateId = (uid: string, monday: string) => `${uid}_${monday}`;
 

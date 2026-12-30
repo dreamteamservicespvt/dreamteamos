@@ -37,7 +37,7 @@ export default function CertificateDialog({ cert, photo = null, onClose, preview
       <DialogContent className="max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-4xl gap-3 overflow-y-auto rounded-2xl p-4 sm:p-5" data-test="certificate-dialog">
         <div className="pr-8">
           <DialogTitle className="font-display text-lg">{cert.name}</DialogTitle>
-          <DialogDescription>{preview ? "Preview. Complete all 6 working days this week to receive yours. Only a company holiday makes it fewer." : `Certificate of Discipline, ${weekWords(cert.from, cert.to)}`}</DialogDescription>
+          <DialogDescription>{preview ? cert.kind === "month" ? "Preview. First place on the month's board receives this one." : "Preview. Complete all 6 working days this week to receive yours. Only a company holiday makes it fewer." : `Certificate of ${cert.kind === "month" ? "Excellence" : "Discipline"}, ${weekWords(cert.from, cert.to)}`}</DialogDescription>
         </div>
         <div className="relative overflow-hidden rounded-lg border border-border" style={{ aspectRatio: `${ART.w} / ${ART.h}` }}>
           <canvas ref={canvas} role="img" className="block h-full w-full"

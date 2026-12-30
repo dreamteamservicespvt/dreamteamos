@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import MemberAvatar from "@/components/MemberAvatar";
 import { openBoard, watchBoard, watchMyCertificates, watchRecentCertificates, type SavedCertificate } from "@/services/dailyStreak";
 import { weekWords } from "@/utils/certificateArt";
-import { addDay, mondayOf, rankBoard, type Certificate, type StreakRow } from "@/utils/dailyStreak";
+import { addDay, mondayOf, monthScore, rankBoard, type Certificate, type StreakRow } from "@/utils/dailyStreak";
 import CertificateDialog from "./CertificateDialog";
 import StreakFire from "./StreakFire";
 import { WeekDots } from "./StreakParts";
@@ -27,10 +27,16 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
   // The nightly run fills the board; this does it when that run was missed. The board shows what is there meanwhile.
   useEffect(() => { openBoard().catch(() => undefined); }, []);
 
-  const board = useMemo(() => rankBoard(rows || []), [rows]);
+  const [view, setView] = useState<"streak" | "month">("streak");
+  const month = today.slice(0, 7);
+  const monthly = view === "month";
+  // The month's board starts at 0 on the 1st; the figure is the counted working days since then.
+  const board = useMemo(() => rankBoard((rows || []).map((r) => (monthly ? { ...r, current: monthScore(r.days, month), best: 0, total: 0 } : r))), [rows, monthly, month]);
+  const monthEnd = addDay(`${addDay(`${month}-01`, 31).slice(0, 7)}-01`, -1);
   const others = team.filter((c) => c.uid !== uid);
 
   const showPreview = () => {
+    if (monthly) return setPreview({ kind: "month", uid: uid || "", name, teamAdminUid, from: `${month}-01`, to: monthEnd, days: 26, tasks: 78, streak: 26, number: "PREVIEW", createdMs: Date.now() });
     const from = mondayOf(today);
     setPreview({ uid: uid || "", name, teamAdminUid, from, to: addDay(from, 5), days: 6, tasks: 18, streak: 6, number: "PREVIEW", createdMs: Date.now() });
   };
@@ -40,6 +46,13 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
       <section className="rounded-2xl border border-border bg-card p-4">
         <h2 className="font-display font-semibold text-foreground">Streak board</h2>
         <p className="text-xs text-muted-foreground">Plan by 1 PM, complete every work, send the report: that is one day. A work left counts too when the Tech Lead finds your reason genuine. Sundays, holidays and leave you applied for do not break it, unless the leave is rejected.</p>
+        <div className="mt-3 flex gap-1 rounded-lg border border-border p-0.5">
+          {([["streak", "Streak"], ["month", "This month"]] as const).map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} data-test={`board-${v}`}
+              className={cn("h-9 flex-1 rounded-md text-sm font-medium", view === v ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}>{label}</button>
+          ))}
+        </div>
+        {monthly && <p className="mt-2 text-xs text-muted-foreground">Days counted, {weekWords(`${month}-01`, monthEnd)}. First place receives the monthly certificate; equal scores share it.</p>}
         {rows === undefined && <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>}
         {rows === null && <p className="mt-4 text-sm text-muted-foreground">The board could not be read. Check the connection and open it again.</p>}
         {rows && !board.length && <p className="mt-4 text-sm text-muted-foreground">Names appear here after the first count, tonight.</p>}
@@ -50,11 +63,11 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
               <MemberAvatar name={r.name} avatar={r.avatar} size={38} />
               <div className="min-w-0 flex-1">
                 <p className="flex gap-1 text-sm font-semibold text-foreground"><span className="truncate">{r.name}</span>{r.uid === uid && <span className="shrink-0 font-normal text-muted-foreground">(you)</span>}</p>
-                <p className="text-xs text-muted-foreground">Best {r.best}, total {r.total}{r.certificates > 0 && `, ${r.certificates} ${r.certificates === 1 ? "certificate" : "certificates"}`}</p>
+                <p className="text-xs text-muted-foreground">{monthly ? `${r.current} ${r.current === 1 ? "day" : "days"} this month` : `Best ${r.best}, total ${r.total}`}{r.certificates > 0 && `, ${r.certificates} ${r.certificates === 1 ? "certificate" : "certificates"}`}</p>
               </div>
               <div className="hidden sm:block"><WeekDots row={r} today={today} /></div>
               <span className={cn("flex shrink-0 items-center gap-1 font-display text-lg font-bold tabular-nums", r.current ? "text-foreground" : "text-muted-foreground")}
-                aria-label={`${r.current} days in a row`}>
+                aria-label={`${r.current} days ${monthly ? "this month" : "in a row"}`}>
                 <StreakFire streak={r.current} size={r.place === 1 && r.current ? 48 : 34} still={!(r.place === 1 && r.current)} /> <span className="min-w-[1.25rem] text-right">{r.current}</span>
               </span>
             </li>
@@ -67,7 +80,7 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
         <Eye size={20} className="shrink-0 text-primary" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block font-display font-semibold text-foreground">See your certificate</span>
-          <span className="block text-xs text-muted-foreground">A preview with your name and profile photo. Complete a full week to receive it.</span>
+          <span className="block text-xs text-muted-foreground">A preview with your name and profile photo. {monthly ? "First place of the month receives it." : "Complete a full week to receive it."}</span>
         </span>
       </button>
 
@@ -93,7 +106,7 @@ function CertificateList({ title, list, onOpen, empty, names }: { title: string;
               <Award size={20} className="shrink-0 text-primary" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-foreground">{names ? c.name : weekWords(c.from, c.to)}</span>
-                <span className="block text-xs text-muted-foreground">{names ? weekWords(c.from, c.to) : `${c.days} working days, ${c.planned ? `${c.tasks} of ${c.planned}` : c.tasks} tasks completed`}</span>
+                <span className="block text-xs text-muted-foreground">{names ? `${c.kind === "month" ? "First place, " : ""}${weekWords(c.from, c.to)}` : `${c.days} working days, ${c.planned ? `${c.tasks} of ${c.planned}` : c.tasks} tasks completed`}</span>
               </span>
               <span className="text-xs font-semibold text-primary">Open</span>
             </button>

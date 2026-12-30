@@ -171,6 +171,19 @@ describe("the server", () => {
     kept("m1", WEEK[0]);
     expect(await close(db(), user as never, at("2027-01-04T20:01"))).toMatchObject({ verdict: "kept", current: 1 });
   });
+  it("the month's first place gets the monthly certificate once, and the whole company is told", async () => {
+    __seed("users/s1", { role: "sales_member", name: "Sales", isActive: true });
+    ["2026-12-01", "2026-12-02", "2026-12-03"].forEach((d) => kept("m1", d));
+    kept("m2", "2026-12-01");
+    await settleAll(db(), at("2027-01-01T00:40"));
+    expect(__read("discipline_certificates/m1_month_2026-12")).toMatchObject({ kind: "month", days: 3, from: "2026-12-01", to: "2026-12-31" });
+    expect(__read("discipline_certificates/m2_month_2026-12")).toBeUndefined();
+    const news = () => __all("notifications").filter((n) => JSON.stringify(n).includes("1st place"));
+    expect(JSON.stringify(news())).toContain('"userId":"s1"');
+    const n = news().length;
+    await settleAll(db(), at("2027-01-02T00:40"));
+    expect(news()).toHaveLength(n);
+  });
   it("leave asked for keeps the streak at once, also past the paid allowance; rejected or work from home does not", async () => {
     kept("m1", WEEK[0]); kept("m1", WEEK[2]);
     const ask = (over = {}) => __seed("leave_requests/r1", { memberId: "m1", fromDate: WEEK[1], toDate: WEEK[1], status: "pending", ...over });

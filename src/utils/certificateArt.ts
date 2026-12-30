@@ -100,6 +100,10 @@ const LETTERS = [0.0833, 0.0713, 0.8641, 0.5195];
 /** The award's own sentence. */
 export const certificateWords = (cert: Pick<Certificate, "from" | "to">): string =>
   `in recognition of exemplary discipline, consistency and commitment throughout the week of ${weekWords(cert.from, cert.to)}.`;
+/** The month's: first place, in gold, so nobody takes one for the other. */
+export const monthWords = (cert: Pick<Certificate, "from">): string =>
+  `for securing first place in discipline and consistency across the technical team for the month of ${parts(cert.from).m} ${parts(cert.from).y}.`;
+const GOLD = "#E3B34C";
 
 /** The same number of lines, made about equally long, so no word is left alone on the last one. */
 function evenly(c: CanvasRenderingContext2D, text: string, width: number): string[] {
@@ -112,6 +116,8 @@ function evenly(c: CanvasRenderingContext2D, text: string, width: number): strin
 export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certificate, photo: string | null = null, scale = 2, preview = false): Promise<void> {
   const [, logo, face] = await Promise.all([brandFonts(), picture("/white_logo.png"), portrait(photo)]);
   const { w, h } = ART;
+  const month = cert.kind === "month";
+  const ACCENT = month ? GOLD : ORANGE;
   canvas.width = w * scale;
   canvas.height = h * scale;
   const c = canvas.getContext("2d");
@@ -123,8 +129,8 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
 
   const F = 44; // the frame
   const brand = c.createLinearGradient(F, 0, w - F, 0);
-  brand.addColorStop(0, "#7E57C2");
-  brand.addColorStop(1, "#35C6D8");
+  brand.addColorStop(0, month ? "#8A6220" : "#7E57C2");
+  brand.addColorStop(1, month ? "#F4D98B" : "#35C6D8");
   c.save();
   c.beginPath();
   c.rect(F, F, w - F * 2, h - F * 2);
@@ -132,9 +138,9 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
 
   // ── Fine woven lines, as on a bank paper, behind the photo's side only ──
   const woven = c.createLinearGradient(820, 0, w, 0);
-  woven.addColorStop(0, "rgba(126,87,194,0)");
-  woven.addColorStop(0.5, "rgba(126,87,194,0.5)");
-  woven.addColorStop(1, "rgba(53,198,216,0.7)");
+  woven.addColorStop(0, month ? "rgba(227,179,76,0)" : "rgba(126,87,194,0)");
+  woven.addColorStop(0.5, month ? "rgba(227,179,76,0.45)" : "rgba(126,87,194,0.5)");
+  woven.addColorStop(1, month ? "rgba(244,217,139,0.7)" : "rgba(53,198,216,0.7)");
   c.strokeStyle = woven;
   c.lineWidth = 1;
   for (let n = 0; n < 34; n++) {
@@ -156,7 +162,7 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
   };
   for (const flip of [false, true]) {
     band(0, 112, brand, flip);
-    band(126, 138, ORANGE, flip);
+    band(126, 138, ACCENT, flip);
   }
   c.restore();
   c.strokeStyle = brand;
@@ -165,7 +171,7 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
 
   // ── The member ──
   const px = 1144, py = 236, pw = 372, ph = 465;
-  c.strokeStyle = ORANGE;
+  c.strokeStyle = ACCENT;
   c.lineWidth = 2.5;
   c.strokeRect(px - 20, py + 20, pw, ph);
   c.fillStyle = "#1A1A1F";
@@ -191,16 +197,16 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
     if (n) c.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); else c.moveTo(sx + r, sy);
   }
   c.closePath();
-  c.fillStyle = ORANGE;
+  c.fillStyle = ACCENT;
   c.fill();
   c.fillStyle = BLACK;
   c.beginPath(); c.arc(sx, sy, sr - 9, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = ORANGE;
+  c.strokeStyle = ACCENT;
   c.lineWidth = 1.5;
   c.beginPath(); c.arc(sx, sy, sr - 34, 0, Math.PI * 2); c.stroke();
   c.fillStyle = WHITE;
   c.font = `600 14px ${SANS}`;
-  around(c, "WEEKLY DISCIPLINE AWARD \u2022 DREAM TEAM SERVICES \u2022 ", sx, sy, sr - 27);
+  around(c, month ? "FIRST PLACE OF THE MONTH \u2022 DREAM TEAM SERVICES \u2022 " : "WEEKLY DISCIPLINE AWARD \u2022 DREAM TEAM SERVICES \u2022 ", sx, sy, sr - 27);
   if (logo) {
     // Only the three letters of the logo.
     const [lx, ly, lw, lh] = LETTERS.map((v, n) => v * (n % 2 ? logo.naturalHeight : logo.naturalWidth));
@@ -216,9 +222,9 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
   c.fillStyle = WHITE;
   c.font = `700 92px ${WIDE}`;
   c.fillText("Certificate", x - 6, 380);
-  c.fillStyle = ORANGE;
+  c.fillStyle = ACCENT;
   c.font = `700 46px ${WIDE}`;
-  c.fillText("of Discipline", x - 3, 446);
+  c.fillText(month ? "of Excellence" : "of Discipline", x - 3, 446);
 
   c.fillStyle = QUIET;
   c.font = `400 28px ${SANS}`;
@@ -240,7 +246,7 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
 
   c.fillStyle = SOFT;
   c.font = `400 30px ${SANS}`;
-  evenly(c, certificateWords(cert), width).forEach((l, n) => c.fillText(l, x, 700 + n * 44));
+  evenly(c, month ? monthWords(cert) : certificateWords(cert), width).forEach((l, n) => c.fillText(l, x, 700 + n * 44));
 
   // Of that week only. The rate is whole unless a work was left for a genuine reason (`planned`); then both say so.
   const rate = cert.planned ? Math.floor((cert.tasks / cert.planned) * 100) : 100;
@@ -286,7 +292,7 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
   }
 }
 
-const fileName = (cert: Certificate, ext: string) => `DTS_Discipline_${cert.name.trim().replace(/[^\p{L}\p{M}\p{N}]+/gu, "_") || "Certificate"}_${cert.from}.${ext}`;
+const fileName = (cert: Certificate, ext: string) => `DTS_${cert.kind === "month" ? "Excellence" : "Discipline"}_${cert.name.trim().replace(/[^\p{L}\p{M}\p{N}]+/gu, "_") || "Certificate"}_${cert.from}.${ext}`;
 
 export function save(url: string, name: string) {
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
