@@ -1,5 +1,5 @@
 /** The left side of WhatsApp: title, search, filters, the chats. In "New offer" the same list is ticked. */
-import { ArrowLeft, ArrowRight, Camera, Check, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, Smartphone, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, Check, Copy, Loader2, Lock, Megaphone, MoreVertical, RefreshCw, Search, Smartphone, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { waTemplateLabel, type WaTemplate } from "@/utils/waOffers";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -27,7 +27,7 @@ interface Props {
   /** New answers in the list that is not open. */
   unreadThere: number; loading: boolean;
   /** As many are ticked as may still go out today. */
-  full: boolean; onPhoto: () => void;
+  full: boolean; onCopy: () => void; onPhoto: () => void;
   /** What the whole team may still send today, or null while nothing is sent for real. */
   left: number | null; cap: number;
   /** She says how many; `most` is how many may still get it today. */
@@ -78,7 +78,8 @@ export default function WaChatList(p: Props) {
             <h1 className="text-base font-medium">New offer</h1>
             <p data-test="wa-picked" className="text-[13px] text-[var(--wa-sub)]">{p.picked.size ? `${p.picked.size} selected${p.full ? ". That is today's limit" : p.pickedLeads && p.pickedLeads < p.picked.size ? `: ${p.picked.size - p.pickedLeads} clients, ${p.pickedLeads} leads` : ""}` : p.left ? `${p.left} of ${p.cap} left today for the team` : "Select people"}</p>
           </div>
-          {p.canPick > 0 && p.left !== 0 && <button type="button" data-test="wa-all" disabled={p.busy} onClick={p.onAll} className="h-10 shrink-0 rounded-full px-3 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">{p.allPicked ? "Clear" : p.left !== null && p.canPick > p.left ? `Select ${p.left}` : `Select all ${p.canPick}`}</button>}
+          {p.canPick > 0 && <button type="button" data-test="wa-all" disabled={p.busy} onClick={p.onAll} className="h-10 shrink-0 rounded-full px-3 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">{p.allPicked ? "Clear" : p.left && p.canPick > p.left ? `Select ${p.left}` : `Select all ${p.canPick}`}</button>}
+          <button type="button" data-test="wa-copy" aria-label="Copy names and numbers" title="Copy names and numbers" onClick={p.onCopy} className={`${WA_ICON_BUTTON} ${p.picked.size ? "text-[var(--wa-fresh)]" : "text-[var(--wa-sub)]"}`}><Copy className="h-5 w-5" /></button>
         </header>
       ) : (
         <header className="flex h-16 shrink-0 items-center gap-1 pl-5 pr-4">
