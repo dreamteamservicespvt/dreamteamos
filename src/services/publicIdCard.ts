@@ -124,9 +124,15 @@ export async function removeIdCard(uid: string): Promise<void> {
 export async function syncIdCardStatus(user: CardOwner, profile?: Partial<EmployeeProfile> | null): Promise<boolean> {
   try {
     const now = cardStatus(user, profile);
-    const behind = (await cardsOf(user.uid)).filter((d) =>
-      d.data().active !== now.active || (d.data().lastWorkingDay ?? null) !== now.lastWorkingDay);
-    await Promise.all(behind.map((d) => updateDoc(d.ref, { ...now, updatedAt: serverTimestamp() })));
+    const id = canonicalEmployeeId(user.employeeId || "");
+    await Promise.all((await cardsOf(user.uid)).map((d) => {
+      const card = d.data();
+      // A card with another number than the person's never comes back to life: it ended because the new
+      // number stood on somebody else's card, and only a card that moves (moveIdCard) is right again.
+      const active = now.active && (card.employeeId === id || card.active === true);
+      if (card.active === active && (card.lastWorkingDay ?? null) === now.lastWorkingDay) return undefined;
+      return updateDoc(d.ref, { active, lastWorkingDay: now.lastWorkingDay, updatedAt: serverTimestamp() });
+    }));
     return true;
   } catch (err) {
     return failed("could not update the status", err);

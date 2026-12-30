@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  collection, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, setDoc,
+  collection, onSnapshot, doc, updateDoc, serverTimestamp, setDoc,
 } from "firebase/firestore";
 import { sendPasswordResetEmail } from "firebase/auth";
 import { auth, db } from "@/services/firebase";
 import { createUserWithoutSignOut } from "@/services/secondaryAuth";
 import { syncPublicBadge } from "@/services/publicBadge";
-import { CARD_NOT_UPDATED, endIdCard } from "@/services/publicIdCard";
+import { CARD_NOT_UPDATED } from "@/services/publicIdCard";
+import { deleteMemberRecord } from "@/services/memberDelete";
 import { useAuthStore } from "@/store/authStore";
 import { Link, useNavigate } from "react-router-dom";
 import JoinedLine from "@/components/team/JoinedLine";
@@ -96,17 +97,10 @@ export default function TeamManagement() {
   const handleDelete = async (member: AppUser) => {
     setDeletingId(member.uid);
     try {
-      // Their printed ID card still exists; a scan must say it is no longer valid. First of all, because
-      // once the person is gone from this list nobody could try it again.
-      if (!(await endIdCard(member.uid))) {
+      // Ends both of their public ID cards first (services/memberDelete).
+      if (!(await deleteMemberRecord(member.uid))) {
         toast({ title: "Not deleted", description: `${member.name}'s public ID card could not be ended. Check your internet connection and try again.`, variant: "destructive" });
         return;
-      }
-      try {
-        await deleteDoc(doc(db, "users", member.uid));
-      } catch (err) {
-        await syncPublicBadge(member.uid); // still here, so the card counts again
-        throw err;
       }
       // A departed member's password has nobody left to send it to.
       await deleteMemberPassword(member.uid);

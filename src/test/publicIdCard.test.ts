@@ -273,6 +273,12 @@ describe("publishing", () => {
     expect(await setEmployeeId("u1", "DTS-TECH-907")).toBe(false);
     expect(at("DTS-TECH-901")?.active).toBe(false);
     expect(at("DTS-TECH-907", OTHER)).toMatchObject({ uid: "u7", active: true });
+    // Every later save syncs the status again: the ended card must not come back with it.
+    expect(await syncPublicBadge("u1")).toBe(true);
+    expect(at("DTS-TECH-901")?.active).toBe(false);
+    // Once they have a number of their own the card moves to it and counts again.
+    expect(await setEmployeeId("u1", "DTS-TECH-908")).toBe(true);
+    expect(at("DTS-TECH-908")?.active).toBe(true);
   });
 
   it("switching the login off ends the card, through the save every screen already makes", async () => {

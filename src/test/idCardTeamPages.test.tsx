@@ -21,6 +21,7 @@ import { useAuthStore } from "@/store/authStore";
 
 const CARD = "public_id_cards/DTS-TECH-901-ABCDEFGHJK";
 const active = () => memory.__read(CARD)?.active;
+const OLD_CARD = "public_badges/u1";
 const PAGES = [
   ["tech admin", TechTeam, "tech_admin", "tech_member"], ["sales admin", SalesTeam, "sales_admin", "sales_member"], ["main admin", AllTeam, "main_admin", "tech_member"],
 ] as const;
@@ -76,6 +77,29 @@ describe.each(PAGES)("the %s's team page", (_name, Page, admin, role) => {
     await confirmDelete();
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Deleted" })));
     expect(memory.__read("users/u1")).toBeUndefined();
+    expect(active()).toBe(false);
+    expect(memory.__read(OLD_CARD)).toBeUndefined(); // they had none, and get none
+  });
+
+  it("ends the old card with Delete too, and deletes nobody while either card stays valid", async () => {
+    memory.__seed(OLD_CARD, { name: "Asha Devi", active: true });
+    memory.__refuseWrites("public_badges");
+    open(Page, admin, role);
+    await confirmDelete();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Not deleted" })));
+    expect(memory.__read("users/u1")).toBeTruthy();
+    expect(active()).toBe(true); // still here, so the new card counts again
+    cleanup();
+
+    memory.__reset();
+    toast.mockClear();
+    memory.__seed(CARD, { uid: "u1", employeeId: "DTS-TECH-901", active: true, lastWorkingDay: null });
+    memory.__seed(OLD_CARD, { name: "Asha Devi", active: true });
+    open(Page, admin, role);
+    await confirmDelete();
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Deleted" })));
+    expect(memory.__read("users/u1")).toBeUndefined();
+    expect(memory.__read(OLD_CARD)).toMatchObject({ name: "Asha Devi", active: false });
     expect(active()).toBe(false);
   });
 });

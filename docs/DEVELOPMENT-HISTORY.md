@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (night) — New ID card: two review findings closed
+
+**Findings.** (1) Deleting a member left their OLD card (`/verify/:uid`) saying that they work here. (2) A card that ended because its person's new number stood on somebody else's card came back to life at the next status sync.
+**Done.** `services/memberDelete.deleteMemberRecord`, used by the three team pages: both cards end first, or nobody is deleted. `syncIdCardStatus` makes only a card with the person's own number valid again. No change of the rules. **Tested:** `idCardTeamPages`, `publicIdCard`. **Known:** members deleted before today keep an old card that says "works here", until somebody ends it by hand.
+
 ## 2026-12-30 (evening) — New ID card: the 3D page
 
 **Owner:** the scanned card very 3D, with a really good look on phone and laptop, the DTS logo, a technical feeling, front and back clear, good animations.
