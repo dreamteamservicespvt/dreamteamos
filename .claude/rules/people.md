@@ -279,7 +279,10 @@ until then `IdCardPanel` shows the old card. The document `public_id_cards/{EMPL
 what is printed, phone and emergency number too (the owner's decision). `utils/idCardArt` draws both faces on canvas in 638 × 1063 units, the one drawing for the
 page, the profile, the preview, PNG and PDF. Front: photo, name and role in CAPITALS (display only, always one line each), Code 128 of the ID (`utils/code128`, for a door reader later;
 a phone camera opens nothing from it). Back: name in normal case; a long one goes to a second line and pushes the rows down; the person's own QR
-(`cardScanUrl`, upper case so the squares stay large). `/id/<EMPLOYEE_ID>-<CODE>` (`IdCardPage`, `IdCard3D`) turns on tap, Enter or Space; **the side facing away is hidden by hand
+(`cardScanUrl`, upper case so the squares stay large). `/id/<EMPLOYEE_ID>-<CODE>` (`IdCardPage`, `IdCard3D`) shows it being built on its own plan (outline, axis, true size: "we build it"), then it turns by
+dragging, tap, Enter / Space, arrows, or the Front / Back dial. `useCardMotion` is its whole physics: one loop writes the angle on card, light, shadow, width line and dial, and stops at rest,
+where the face is flat with no light on it (the codes stay readable). An iPhone is asked for its lean only by the button; reduced motion turns at once. The page is its own scroller (the app shell never
+scrolls). My Profile shows the new card or the old one, never both (`idCardProfile.test`). **The side facing away is hidden by hand
 (`data-up`)**, because a browser without 3D layers ignores `backface-visibility` and showed the back over the front. **The code** (`newCardCode`, 10 of 31 letters and numbers) keeps strangers from
 walking through 001, 002 …: it stands only in the address and the document's id, never in a field, a log or a page title, and the ID alone gets the "not found" of an unknown card. A card
 printed outside the app: type its QR's code into "Card code" before publishing. One card per person: a new code or number removes the old document. **Cards are always found by `uid`, never by the

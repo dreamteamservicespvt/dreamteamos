@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (evening) — New ID card: the 3D page
+
+**Owner:** the scanned card very 3D, with a really good look on phone and laptop, the DTS logo, a technical feeling, front and back clear, good animations.
+**Done.** The idea is the company's own line, "Just dream big, we build it": the plan of the card is drawn, then the card is built on it. New `components/idcard/useCardMotion`, `pages/public/idCardPage.css`; `IdCard3D` and `IdCardPage` rewritten; a layout of its own for a laptop. No new library. My Profile's text no longer says that the card follows the record (a published one does not).
+**Found on the way.** The public page could not scroll, because the app shell locks `html` and `body`: the page is its own scroller now. A hard swipe made a full turn and ended where it began: it stops at the next side now.
+**Tested.** `idCardPages`, `idCardProfile` (new); Chromium and WebKit at 360, 390, 412, 430 and 1440 px, light and dark, made-up details; the QR and barcode read from the page at rest. **Known:** the barcode on a laptop screen of ordinary density (1x) is too fine for a reader; the QR is not. **Not tried:** a real iPhone (this WebKit draws no perspective), a real Android phone.
+
 ## 2026-12-30 (afternoon) — New ID card: four security findings closed
 
 **Findings** (a security review of the first version). (1) A card was looked up by the person's Employee ID, so a changed or cleared ID left it valid after they had gone. (2) "External creator" changed the status without telling the card. (3) An HR record that could not be read counted as "no record" and could make a person who left valid again. (4) IDs run in order, so anybody could open card after card and read phone numbers.

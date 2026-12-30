@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, configure, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@/services/publicIdCard", () => ({ readPublicIdCard: read }));
 // jsdom has no canvas; the drawing itself is looked at in a real browser.
-vi.mock("@/utils/idCardArt", () => ({ drawCardFront: vi.fn(async () => {}), drawCardBack: vi.fn(async () => {}) }));
+vi.mock("@/utils/idCardArt", async (original) => ({ ...(await original<object>()), drawCardFront: vi.fn(async () => {}), drawCardBack: vi.fn(async () => {}) }));
 
 import IdCardPage from "@/pages/public/IdCardPage";
+import { dialPlace, restingSide } from "@/components/idcard/useCardMotion";
 
 configure({ testIdAttribute: "data-test" });
 HTMLCanvasElement.prototype.getContext = (() => null) as never;
@@ -31,14 +32,38 @@ describe("/id/:employeeId", () => {
     show(ADDRESS);
     const el = await screen.findByTestId("id-card-3d");
     expect(screen.getByTestId("id-card-page")).toHaveAttribute("data-state", "valid");
-    for (const text of ["Asha Devi", "9000000001", "9000000002", "10 Jan 2026", "Kakinada", "DTS-TECH-901"]) expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Asha Devi" })).toBeInTheDocument();
+    for (const text of ["9000000001", "9000000002", "10 Jan 2026", "Kakinada", "DTS-TECH-901"]) expect(screen.getByText(text)).toBeInTheDocument();
     expect(el).toHaveAttribute("data-side", "front");
+    await waitFor(() => expect(el).toHaveAttribute("data-ready", "true"));
     fireEvent.click(el);
     expect(el).toHaveAttribute("data-side", "back");
     fireEvent.keyDown(el, { key: "Enter" });
     expect(el).toHaveAttribute("data-side", "front");
     fireEvent.keyDown(el, { key: " " });
     expect(el).toHaveAttribute("data-side", "back");
+  });
+
+  it("turns with its two buttons and the arrow keys, and says which side is up", async () => {
+    show(ADDRESS);
+    const el = await screen.findByTestId("id-card-3d");
+    await waitFor(() => expect(el).toHaveAttribute("data-ready", "true"));
+    const [front, back] = [screen.getByRole("button", { name: "Front" }), screen.getByRole("button", { name: "Back" })];
+    expect(front).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(back);
+    fireEvent.click(back); // already there
+    expect(back).toHaveAttribute("aria-pressed", "true");
+    expect(el).toHaveAccessibleName(/^Back of the ID card/);
+    fireEvent.keyDown(el, { key: "ArrowLeft" });
+    expect(front).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(el, { key: "ArrowRight" });
+    expect(el).toHaveAttribute("data-side", "back");
+  });
+
+  it("gives the company's phone and website, whoever's card it is", async () => {
+    show(ADDRESS);
+    expect(await screen.findByRole("link", { name: "99599 35203" })).toHaveAttribute("href", "tel:+919959935203");
+    expect(screen.getByRole("link", { name: "thedreamteamservices.com" })).toHaveAttribute("href", "https://www.thedreamteamservices.com");
   });
 
   it("is kept out of search engines while it is open", async () => {
@@ -96,5 +121,18 @@ describe("/id/:employeeId", () => {
     show(ADDRESS);
     fireEvent.click(await screen.findByText("Try again"));
     expect(await screen.findByTestId("id-card-3d")).toBeInTheDocument();
+  });
+});
+
+describe("how the card moves", () => {
+  it("comes to rest on a side, where a throw would carry it, but never past the next one", () => {
+    expect(restingSide(60, 0)).toBe(0);
+    expect(restingSide(60, 400)).toBe(1);
+    expect(restingSide(-120, 0)).toBe(-1);
+    expect(restingSide(130, 1500)).toBe(1);
+    expect(restingSide(-20, -1500)).toBe(-1);
+  });
+  it("shows the true angle on its dial, whichever way round", () => {
+    for (const [angle, degrees] of [[0, 0], [45, 45], [180, 180], [-90, 90], [270, 90], [360, 0], [-540, 180]]) expect(dialPlace(angle) * 180).toBeCloseTo(degrees);
   });
 });

@@ -33,9 +33,8 @@ export default function NewIdCardPanel({ card }: { card: PublicIdCard }) {
 
   return (
     <div data-test="new-id-card-panel">
-      <div className="flex flex-col items-center gap-3 overflow-hidden rounded-xl bg-muted/40 px-4 py-8">
+      <div className="idc-in-panel overflow-hidden rounded-2xl bg-muted/40 px-3 py-6">
         <IdCard3D card={card} ended={!valid} />
-        <p className="text-xs text-muted-foreground" aria-hidden>Tap the card to turn it</p>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button onClick={() => download("png")} disabled={!!busy} data-test="download-id-png"

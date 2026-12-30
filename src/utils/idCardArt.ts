@@ -22,8 +22,8 @@ export const CARD_ART_MM = { width: 54, height: 90 } as const;
 
 /** Printed on every card, so fixed here and not read from Settings: a card cannot change after printing. */
 const RETURN_TO = ["50-6-23, Vishnalayam", "Street, Jagannaickpur,", "Kakinada 533002"];
-const RETURN_PHONE = "99599 35203";
-const RETURN_SITE = "thedreamteamservices.com";
+export const RETURN_PHONE = "99599 35203";
+export const RETURN_SITE = "thedreamteamservices.com";
 
 const INK = "#0E0E12";
 const PURPLE = "#4B35B4";

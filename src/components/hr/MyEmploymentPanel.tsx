@@ -155,9 +155,8 @@ export default function MyEmploymentPanel() {
           icon={<BadgeCheck size={15} className="text-primary" />}
         >
           <p className="mb-3 text-xs leading-relaxed text-muted-foreground">
-            Your card is generated from your employment record, so it stays correct on its own —
-            change your photo or your details and the card follows. Download the PNG to send it to
-            anyone, or the PDF to print it at real card size.
+            Your company ID card. Download the PNG to send it to anyone, or the PDF to print it at
+            real card size. If something on it is wrong, tell your admin.
           </p>
           <IdCardPanel member={user} profile={profile} />
         </SectionCard>

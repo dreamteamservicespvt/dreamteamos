@@ -1,0 +1,83 @@
+/* The page around a scanned ID card. The card's own back gives the colours: violet and teal light on black, or on paper. */
+.idp {
+  --bg: #f3f2f8; --ink: #100d1e; --soft: #56526b; --rule: rgb(56 41 127 / 0.18);
+  --violet: rgb(95 70 214 / 0.3); --teal: rgb(20 150 168 / 0.28); --ok: #0a6b4f; --bad: #b41c1c;
+  position: relative; isolation: isolate; height: 100dvh; overflow: hidden auto;
+  display: grid; grid-template-rows: auto 1fr;
+  padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: var(--bg); color: var(--ink); font-family: Archivo, Arial, sans-serif;
+}
+.dark .idp {
+  --bg: #050409; --ink: #f6f5fb; --soft: #a9a5bf; --rule: rgb(186 180 236 / 0.2);
+  --violet: rgb(75 53 180 / 0.72); --teal: rgb(11 112 126 / 0.66); --ok: #4fd6a8; --bad: #ff8d8d;
+}
+.idp h1 { font-family: inherit; }
+/* The page scrolls by itself (the app's own shell never does); its light stays where it is. */
+.idp-sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.idp-glow { position: absolute; border-radius: 50%; }
+.idp-glow.a { left: -45%; top: 12%; width: 125vw; height: 125vw; max-width: 900px; max-height: 900px; background: radial-gradient(closest-side, var(--violet), transparent); }
+.idp-glow.b { right: -50%; bottom: -14%; width: 125vw; height: 125vw; max-width: 900px; max-height: 900px; background: radial-gradient(closest-side, var(--teal), transparent); }
+.idp[data-state="ended"] .idp-glow, .idp[data-state="unknown"] .idp-glow, .idp[data-state="failed"] .idp-glow { -webkit-filter: grayscale(0.85); filter: grayscale(0.85); }
+
+/* One file for paper and for black: the letters are a mask, the coloured line under them the picture itself. */
+.idp-logo { position: relative; display: block; aspect-ratio: 954 / 449; }
+.idp-logo::before, .idp-logo::after { content: ""; position: absolute; inset: 0; }
+.idp-logo::before {
+  background: currentColor; -webkit-clip-path: inset(0 0 11% 0); clip-path: inset(0 0 11% 0);
+  -webkit-mask: url("/id-card-logo.png") 0 0 / 100% 100% no-repeat; mask: url("/id-card-logo.png") 0 0 / 100% 100% no-repeat;
+}
+.idp-logo::after { background: url("/id-card-logo.png") 0 0 / 100% 100% no-repeat; -webkit-clip-path: inset(89% 0 0 0); clip-path: inset(89% 0 0 0); }
+.dark .idp-logo::after { -webkit-filter: brightness(1.45); filter: brightness(1.45); }
+.idp-head { display: flex; justify-content: center; }
+.idp-head .idp-logo { width: 118px; }
+
+.idp-main { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.idp-who { width: 100%; max-width: 420px; margin-top: 14px; text-align: center; }
+.idp-who h1 { margin: 0; font-size: 27px; line-height: 1.12; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
+.idp-role { margin: 6px 0 0; font-size: 16px; line-height: 1.35; color: var(--soft); }
+.idp-status { margin: 11px 0 0; font-size: 15px; line-height: 1.45; }
+.idp-status b { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--ok); }
+.idp-status[data-valid="false"] b { color: var(--bad); }
+.idp-status span { display: block; color: var(--soft); }
+.idp-call { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.idp-call a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14.5px; font-weight: 600; color: inherit; text-decoration: none; }
+.idp-call a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.idp-call a:focus-visible, .idp-again:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 8px; }
+.idp-call svg { color: var(--soft); }
+.idp-big { display: none; }
+
+.idp-note { margin: auto; max-width: 380px; text-align: center; }
+.idp-note h1 { margin: 18px 0 0; font-size: 26px; font-weight: 700; letter-spacing: -0.015em; }
+.idp-note p { margin: 10px 0 0; font-size: 16px; line-height: 1.5; color: var(--soft); }
+.idp-again { display: inline-flex; align-items: center; gap: 8px; height: 48px; margin-top: 22px; padding: 0 24px; border: 0; border-radius: 999px; background: #4b35b4; color: #fff; font: 600 16px/1 Archivo, Arial, sans-serif; }
+
+/* The words come after the card is built. */
+.idp-who > * { animation: idp-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.idp-who > :nth-child(1) { animation-delay: 0.5s; } .idp-who > :nth-child(2) { animation-delay: 0.58s; }
+.idp-who > :nth-child(3) { animation-delay: 0.66s; } .idp-who > :nth-child(4) { animation-delay: 0.74s; }
+@keyframes idp-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* ── Laptop: the words left, the card right, and the company's own letters standing behind it ── */
+@media (min-width: 960px) {
+  .idp { padding: 40px clamp(48px, 6vw, 104px) 40px; }
+  .idp-head { justify-content: flex-start; }
+  .idp-head .idp-logo { width: 176px; }
+  .idp-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 0.85fr); align-items: center; gap: 48px; margin-top: -84px; }
+  .idp-main .idc-stage { order: 2; --idc-w: min(400px, calc((100dvh - 190px) * 0.6)); }
+  .idp-who { order: 1; max-width: 620px; margin-top: 96px; text-align: left; }
+  .idp-who h1 { font-size: clamp(44px, 5.2vw, 76px); line-height: 1.02; letter-spacing: -0.03em; }
+  .idp-role { margin-top: 16px; font-size: 22px; }
+  .idp-status { margin-top: 40px; font-size: 18px; }
+  .idp-call { justify-content: flex-start; gap: 4px 36px; margin-top: 32px; padding-top: 18px; }
+  .idp-call a { font-size: 17px; }
+  .idp-glow { max-width: none; max-height: none; width: 68vw; height: 68vw; }
+  .idp-glow.a { left: 18%; top: -22%; }
+  .idp-glow.b { right: -26%; bottom: -46%; }
+  .idp-big {
+    display: block; position: absolute; right: -7vw; top: 50%; width: 82vw; aspect-ratio: 954 / 286; transform: translateY(-50%);
+    background: linear-gradient(90deg, transparent, var(--ink)); opacity: 0.055;
+    -webkit-mask: url("/id-card-logo.png") 0 0 / 100% auto no-repeat; mask: url("/id-card-logo.png") 0 0 / 100% auto no-repeat;
+  }
+  .idp-note { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .idp-who > * { animation: none; } }

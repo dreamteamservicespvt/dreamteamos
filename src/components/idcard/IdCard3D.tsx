@@ -1,66 +1,50 @@
 /**
- * The ID card as a thing in the hand: it turns in, leans a little under the finger or the mouse, and
- * shows its other side on a tap, Enter or Space.
+ * The ID card as a thing in the hand, on the sheet it is made from.
  *
- * The faces are canvases (`utils/idCardArt`), so the details also stand as text for a screen reader.
+ * ── The idea ("Just dream big, we build it") ──
+ * The company's own line stands on every card, so the page does it: first there is only the plan of the
+ * card, its outline, axis and true size (54 × 90 mm), and then the card is built on it from the bottom up
+ * under a line of light in the three colours of its foot. The plan stays behind the card and works: the
+ * width line shows how wide the card stands to you while it turns, and the dial under it is a protractor
+ * between Front and Back.
+ *
+ * Drag turns it and lets it run on, a tap or Enter / Space shows the other side, the arrows turn it left
+ * and right. The faces are canvases (`utils/idCardArt`), so the details also stand as text for a screen reader.
  */
 import { useEffect, useRef, useState } from "react";
+import { Smartphone } from "lucide-react";
 import { drawCardBack, drawCardFront, type CardFace } from "@/utils/idCardArt";
 import { prettyDate } from "@/utils/idCard";
+import { useCardMotion } from "./useCardMotion";
 import "./idCard3d.css";
 
-const LEAN = 11;
+/** The card's core, layer by layer: 0.76 mm of a 54 mm card, so about 4 px of a 300 px one. */
+const CORE = [-2, -1.33, -0.67, 0, 0.67, 1.33, 2];
 
-export default function IdCard3D({ card, ended = false, onTurn }: {
-  card: CardFace;
+type AskingEvent = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<"granted" | "denied"> };
+const phoneLean = () => (typeof DeviceOrientationEvent === "undefined" || !window.matchMedia?.("(pointer: coarse)").matches
+  || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? null : (DeviceOrientationEvent as AskingEvent));
+
+export default function IdCard3D({ card, ended = false }: {
+  /** Null while it is still being asked for: the plan stands there already. */
+  card: CardFace | null;
   /** The card is no longer valid: grey, with the words across it. */
   ended?: boolean;
-  /** Told which side is up, so the page can word its hint. */
-  onTurn?: (back: boolean) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const front = useRef<HTMLCanvasElement>(null);
   const back = useRef<HTMLCanvasElement>(null);
-  const press = useRef<{ x: number; y: number } | null>(null);
+  const press = useRef<{ x: number; y: number; id: number; dragging: boolean } | null>(null);
   const [ready, setReady] = useState(false);
-  /** Counted, not on/off: every tap turns the card on in the same direction. */
-  const [turns, setTurns] = useState(0);
-  const [held, setHeld] = useState(false);
-  const isBack = turns % 2 === 1;
+  const [side, setSide] = useState(0);
+  const isBack = Math.abs(side % 2) === 1;
+  const motion = useCardMotion(stage, setSide);
 
-  // ── Why the hidden side is switched off by hand ──
-  // `backface-visibility` alone is not enough: a browser that draws without 3D layers ignores it and
-  // showed the back, mirrored, over the front. So while the card moves, its real angle decides the side.
+  const { employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city } = card ?? ({} as Partial<CardFace>);
   useEffect(() => {
-    const el = box.current;
-    if (!el || !ready) return;
-    const layers = [...el.querySelectorAll<HTMLElement>(".idc-enter, .idc-turn")];
-    const look = () => {
-      let facing = 1;
-      if (typeof DOMMatrix !== "undefined") {
-        const angle = layers.reduce((m, layer) => {
-          const t = getComputedStyle(layer).transform;
-          return t && t !== "none" ? m.multiply(new DOMMatrix(t)) : m;
-        }, new DOMMatrix());
-        facing = angle.m33;
-      }
-      el.dataset.up = facing < 0 ? "back" : "front";
-    };
-    const until = performance.now() + 1400;
-    let frame = 0;
-    const step = () => {
-      look();
-      if (performance.now() < until) frame = requestAnimationFrame(step);
-      else el.dataset.up = isBack ? "back" : "front";
-    };
-    step();
-    return () => cancelAnimationFrame(frame);
-  }, [ready, isBack, turns]);
-
-  const { employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city } = card;
-  useEffect(() => {
+    if (!employeeId) return;
     let alive = true;
-    const face = { employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city };
+    const face = { employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city } as CardFace;
     // Drawn aside and copied over in one go: a change never shows a half-drawn card.
     void (async () => {
       const [a, b] = [document.createElement("canvas"), document.createElement("canvas")];
@@ -79,89 +63,128 @@ export default function IdCard3D({ card, ended = false, onTurn }: {
     });
     return () => { alive = false; };
   }, [employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city]);
+  useEffect(() => { if (ready) motion.build(); }, [ready, motion]);
 
-  const turn = () => {
-    setTurns(turns + 1);
-    onTurn?.(!isBack);
+  // ── The phone's own lean ──
+  // An iPhone asks the person before it tells how it is held, so that is a button and never happens by
+  // itself. Others just tell. The way the phone is held now counts as straight, slowly followed.
+  const [asks, setAsks] = useState(() => typeof phoneLean()?.requestPermission === "function");
+  const [listening, setListening] = useState(() => !!phoneLean() && !asks);
+  useEffect(() => {
+    if (!listening || !ready) return;
+    let zero: { x: number; y: number } | null = null;
+    const on = (e: DeviceOrientationEvent) => {
+      if (e.gamma === null || e.beta === null) return;
+      zero ??= { x: e.gamma, y: e.beta };
+      const [x, y] = [e.gamma - zero.x, e.beta - zero.y];
+      zero = { x: zero.x + x * 0.02, y: zero.y + y * 0.02 };
+      if (!press.current && Math.abs(x) < 60 && Math.abs(y) < 60) motion.lean(x / 24, y / 24);
+    };
+    window.addEventListener("deviceorientation", on);
+    return () => window.removeEventListener("deviceorientation", on);
+  }, [listening, ready, motion]);
+  const askPhone = () => {
+    setAsks(false);
+    phoneLean()?.requestPermission?.().then((answer) => setListening(answer === "granted")).catch(() => {});
   };
 
-  const lean = (e: React.PointerEvent) => {
-    const el = box.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-    el.style.setProperty("--tilt-y", `${((x - 0.5) * 2 * LEAN).toFixed(2)}deg`);
-    el.style.setProperty("--tilt-x", `${((0.5 - y) * 2 * LEAN * 0.7).toFixed(2)}deg`);
-    el.style.setProperty("--at-x", `${Math.round(x * 100)}%`);
-    el.style.setProperty("--at-y", `${Math.round(y * 100)}%`);
-    if (!held) setHeld(true);
-  };
-  const rest = () => {
-    box.current?.style.setProperty("--tilt-x", "0deg");
-    box.current?.style.setProperty("--tilt-y", "0deg");
-    setHeld(false);
+  const show = (toBack: boolean) => { if (toBack !== isBack) motion.turn(toBack ? 1 : -1); };
+  const release = () => {
+    if (press.current?.dragging) motion.letGo();
+    else motion.lean(0, 0);
   };
 
   return (
-    <>
-      <div
-        ref={box}
-        className="idc"
-        role="button"
-        tabIndex={0}
-        aria-label={isBack ? "Back of the ID card. Press to see the front." : "Front of the ID card. Press to see the back."}
-        data-test="id-card-3d"
-        data-ready={ready}
-        data-side={isBack ? "back" : "front"}
-        data-held={held}
-        data-ended={ended}
-        style={{ "--turn": `${turns * 180}deg` } as React.CSSProperties}
-        onPointerDown={(e) => { press.current = { x: e.clientX, y: e.clientY }; lean(e); }}
-        onPointerMove={lean}
-        onPointerLeave={rest}
-        onPointerCancel={rest}
-        onPointerUp={(e) => { if (e.pointerType !== "mouse") rest(); }}
-        onClick={(e) => {
-          // Leaning the card with a finger or a pressed mouse is not a tap.
-          const from = press.current;
-          press.current = null;
-          if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 12) return;
-          turn();
-        }}
-        onKeyDown={(e) => {
-          if (e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
-          e.preventDefault();
-          turn();
-        }}
-      >
-        <div className="idc-enter">
-          <div className="idc-tilt">
-            <div className="idc-turn">
-              <span className="idc-edge" /><span className="idc-edge" /><span className="idc-edge" />
-              <div className="idc-face idc-front">
-                <canvas ref={front} aria-hidden data-test="id-card-front" />
+    <div ref={stage} className="idc-stage" data-ready={ready} data-ended={ended} data-test="id-card-stage">
+      <div className="idc-sheet">
+        <div className="idc-plan" aria-hidden>
+          <span className="idc-axis" />
+          <span className="idc-outline"><i /><i /><i /><i /></span>
+          <span className="idc-w"><i data-part="span" /><b data-part="span-a" /><b data-part="span-b" /><em>54 mm</em></span>
+          <span className="idc-h"><i /><b /><b /><em>90 mm</em></span>
+        </div>
+        <div className="idc-floor" aria-hidden><span data-part="shadow" /></div>
+        <div
+          className="idc"
+          role="button"
+          tabIndex={ready ? 0 : -1}
+          aria-label={!ready ? "The ID card is opening." : isBack ? "Back of the ID card. Press to see the front." : "Front of the ID card. Press to see the back."}
+          data-test="id-card-3d"
+          data-ready={ready}
+          data-side={isBack ? "back" : "front"}
+          onPointerDown={(e) => {
+            if (!ready || e.button > 0 || press.current) return;
+            press.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
+          }}
+          onPointerMove={(e) => {
+            const from = press.current;
+            const box = e.currentTarget;
+            if (from && from.id === e.pointerId) {
+              const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
+              if (!from.dragging && Math.abs(dx) > 7) {
+                from.dragging = true;
+                from.x = e.clientX;
+                box.setPointerCapture?.(e.pointerId);
+                motion.grab();
+              }
+              if (from.dragging) motion.drag(e.clientX - from.x, dy, box.offsetWidth);
+            } else if (e.pointerType === "mouse") {
+              const r = box.getBoundingClientRect();
+              motion.lean(((e.clientX - r.left) / r.width - 0.5) * 2, ((e.clientY - r.top) / r.height - 0.5) * 2);
+            }
+          }}
+          onPointerUp={release}
+          onPointerCancel={() => { release(); press.current = null; }}
+          onPointerLeave={() => { if (!press.current?.dragging) { press.current = null; motion.lean(0, 0); } }}
+          onClick={(e) => {
+            const from = press.current;
+            press.current = null;
+            if (!ready || from?.dragging) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            motion.turn(e.clientX && e.clientX < r.left + r.width / 2 ? -1 : 1);
+          }}
+          onKeyDown={(e) => {
+            const way = ({ Enter: 1, " ": 1, ArrowRight: 1, ArrowLeft: -1 } as Record<string, 1 | -1>)[e.key];
+            if (!way || e.repeat || !ready) return;
+            e.preventDefault();
+            motion.turn(way);
+          }}
+        >
+          <div className="idc-body" data-part="body">
+            {CORE.map((z) => <span key={z} className="idc-core" style={{ transform: `translateZ(${z}px)` }} />)}
+            {(["front", "back"] as const).map((face) => (
+              <div key={face} className={`idc-face idc-${face}`}>
+                <canvas ref={face === "front" ? front : back} aria-hidden data-test={`id-card-${face}`} />
                 {ended && <span className="idc-ended">NO LONGER VALID</span>}
-                <span className="idc-shine" />
+                <span className="idc-shade" data-part={`${face}-shade`} />
+                <span className="idc-light" data-part={`${face}-light`} />
               </div>
-              <div className="idc-face idc-back">
-                <canvas ref={back} aria-hidden data-test="id-card-back" />
-                {ended && <span className="idc-ended">NO LONGER VALID</span>}
-                <span className="idc-shine" />
-              </div>
-            </div>
+            ))}
+            <span className="idc-scan" />
           </div>
         </div>
       </div>
-      <dl className="sr-only">
-        <dt>Employee Name</dt><dd>{name}</dd>
-        <dt>Role</dt><dd>{role}</dd>
-        <dt>Employee Code</dt><dd>{employeeId}</dd>
-        <dt>Join Date</dt><dd>{prettyDate(joiningDate)}</dd>
-        <dt>Contact No</dt><dd>{phone}</dd>
-        <dt>Emergency No</dt><dd>{emergencyPhone}</dd>
-        <dt>City</dt><dd>{city}</dd>
-      </dl>
-    </>
+
+      <div className="idc-dial" role="group" aria-label="Side of the card">
+        <button type="button" disabled={!ready} aria-pressed={!isBack} onClick={() => show(false)} data-test="card-front-button">Front</button>
+        <span className="idc-ruler" aria-hidden><span data-part="dial"><i /><em data-part="degrees">0°</em></span></span>
+        <button type="button" disabled={!ready} aria-pressed={isBack} onClick={() => show(true)} data-test="card-back-button">Back</button>
+      </div>
+      {asks && ready && (
+        <button type="button" className="idc-ask" onClick={askPhone} data-test="card-phone-lean"><Smartphone size={15} /> Move it with the phone</button>
+      )}
+
+      {card && (
+        <dl className="sr-only">
+          <dt>Employee Name</dt><dd>{name}</dd>
+          <dt>Role</dt><dd>{role}</dd>
+          <dt>Employee Code</dt><dd>{employeeId}</dd>
+          <dt>Join Date</dt><dd>{prettyDate(joiningDate)}</dd>
+          <dt>Contact No</dt><dd>{phone}</dd>
+          <dt>Emergency No</dt><dd>{emergencyPhone}</dd>
+          <dt>City</dt><dd>{city}</dd>
+        </dl>
+      )}
+    </div>
   );
 }
