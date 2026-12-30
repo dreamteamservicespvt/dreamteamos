@@ -72,7 +72,7 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
       </button>
 
       {uid && (
-        <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Complete every working day from Monday to Saturday to receive your certificate." />
+        <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Complete all 6 working days, Monday to Saturday, to receive your certificate. Only a company holiday makes it fewer." />
       )}
       {others.length > 0 && <CertificateList title="Team certificates, this week and last" list={others} onOpen={setOpen} names />}
       {preview && <CertificateDialog cert={preview} photo={avatar} preview onClose={() => setPreview(null)} />}

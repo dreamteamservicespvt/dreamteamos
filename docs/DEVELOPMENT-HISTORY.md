@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (night) — The certificate needs all 6 working days; the Tech Admin only sees the reasons
+
+**Owner:** no "at least 4 days"; Monday to Saturday, 6 working days, fewer only when a holiday is entered: it is a competition.
+**Done.** `weekEarned`: `WEEK_LEAST_DAYS` is gone and a leave day is no longer excused (it still does not break the streak). Reasons: `markers` / `markReason` give every reason to the Tech Lead, their own too; the Tech Admin sees them without buttons (marks only where a team has no active Tech Lead). **Tested:** `dailyStreakDec30`.
+
 ## 2026-12-30 (night) — New ID card: two review findings closed
 
 **Findings.** (1) Deleting a member left their OLD card (`/verify/:uid`) saying that they work here. (2) A card that ended because its person's new number stood on somebody else's card came back to life at the next status sync.

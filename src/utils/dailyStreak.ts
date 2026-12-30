@@ -4,7 +4,8 @@
  * ── What counts ─────────────────────────────────────────────────────────────────────────────────
  * One day = one streak: the plan written in the morning (by 1 PM), every work on it completed, and the report sent the same
  * day. A work not completed needs its reason accepted as genuine ("Reasons" below). A missed working day starts it again at 0. Sundays, company holidays and a person's own approved leave are
- * stepped over: they neither add nor break. Every working day of a Monday–Saturday week kept = a certificate.
+ * stepped over: they neither add nor break. All 6 working days of a Monday–Saturday week kept = a certificate; only a
+ * company holiday makes it fewer, a leave day does not.
  *
  * Only the server (`api/daily-streak`) counts, from its own clock, so nobody can write a streak for themselves.
  * Pure and alias-free: the server loads it as Node ESM (CLAUDE.md §28).
@@ -15,8 +16,6 @@ export const CERTIFICATES = "discipline_certificates";
 export const REASONS = "discipline_reasons";
 /** A plan written later than this (India time) is not a morning plan. */
 export const PLAN_BY_HOUR = 13;
-/** Fewer kept days than this is not a week of discipline, unless the company itself worked fewer. */
-export const WEEK_LEAST_DAYS = 4;
 /** How many days a record keeps. Longer than any streak that can be shown. */
 export const KEEP_DAYS = 800;
 
@@ -86,7 +85,7 @@ export interface ReasonTask { id: string; text: string; reason: string; mark: Re
 export interface ReasonDay {
   uid: string; name: string; avatar: string | null; teamAdminUid: string; date: string; month: string;
   done: number; total: number; tasks: ReasonTask[]; state: ReasonState;
-  /** The person is a Tech Lead: only the Tech Admin may mark it. */
+  /** The team has no Tech Lead, so the Tech Admin marks it. Otherwise the Tech Admin only looks on. */
   forAdmin: boolean;
   sentMs: number; markedBy: string | null; markedMs: number | null;
 }
@@ -176,14 +175,14 @@ export function todayChance(d: DayRecord, now: number): { text: string; urgent: 
 /** `planned` only when a work was left for a genuine reason: the certificate then says so many of so many. */
 export interface WeekResult { from: string; to: string; days: number; tasks: number; planned?: number }
 
-/** The week's certificate, once its last working day is kept (or the week is over). Null while it is not earned. */
+/**
+ * The week's certificate: every working day kept, 6 less the company's holidays (owner, 2026-12-30: a competition, so a leave
+ * day is not excused here, though it does not break the streak). Null while it is not earned.
+ */
 export function weekEarned(book: StreakBook, monday: string, today: string, holidays: ReadonlySet<string>): WeekResult | null {
-  const off = new Set(book.off);
   const working = [0, 1, 2, 3, 4, 5].map((n) => addDay(monday, n)).filter((d) => !holidays.has(d));
-  const own = working.filter((d) => d in book.days || !off.has(d));
-  const kept = own.filter((d) => d in book.days);
-  if (!working.length || kept.length < own.length || kept.length < Math.min(WEEK_LEAST_DAYS, working.length)) return null;
-  if (today < working[working.length - 1]) return null;
+  const kept = working.filter((d) => d in book.days);
+  if (!working.length || kept.length < working.length || today < working[working.length - 1]) return null;
   const tasks = kept.reduce((n, d) => n + (book.days[d] || 0), 0);
   const left = kept.reduce((n, d) => n + (book.left?.[d] || 0), 0);
   return { from: monday, to: addDay(monday, 5), days: kept.length, tasks, ...(left ? { planned: tasks + left } : {}) };

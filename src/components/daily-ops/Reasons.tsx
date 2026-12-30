@@ -1,6 +1,6 @@
 /**
  * Reasons for works not completed (owner, 2026-12-30; `orders-work.md` §9.29): the Tech Lead marks each one Genuine or
- * Not genuine (the Tech Admin, for a Tech Lead), and the member sees where theirs stands. Marks go through the server.
+ * Not genuine, the Tech Admin only looks on, and the member sees where theirs stands. Marks go through the server.
  */
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
@@ -19,21 +19,21 @@ const EMPTY: Record<ReasonState, string> = {
 };
 const dayWords = (date: string) => format(new Date(`${date}T00:00:00`), "EEE, d MMM");
 
-/** The reasons this login may mark, live. A Tech Lead's own go to the Tech Admin, so a Tech Lead does not see those. */
-export function useReasons(teamAdminUid: string | null, state: ReasonState, admin: boolean): SavedReason[] | null | undefined {
+/** The team's reasons in this state, live. */
+export function useReasons(teamAdminUid: string | null, state: ReasonState): SavedReason[] | null | undefined {
   const [list, setList] = useState<SavedReason[] | null | undefined>(undefined);
   useEffect(() => { setList(undefined); return teamAdminUid ? watchReasons(teamAdminUid, state, setList) : undefined; }, [teamAdminUid, state]);
-  return list && (admin ? list : list.filter((r) => !r.forAdmin));
+  return list;
 }
 
 export function ReasonsInbox({ teamAdminUid, admin }: { teamAdminUid: string; admin: boolean }) {
   const [state, setState] = useState<ReasonState>("waiting");
-  const list = useReasons(teamAdminUid, state, admin);
+  const list = useReasons(teamAdminUid, state);
   return (
     <div className="space-y-3" data-test="reasons">
       <section className="rounded-2xl border border-border bg-card p-4">
         <h2 className="font-display font-semibold text-foreground">Reasons</h2>
-        <p className="text-xs text-muted-foreground">Works not completed, and why. When every reason of a day is genuine, the day counts in the member's streak. When one is not, it does not.</p>
+        <p className="text-xs text-muted-foreground">Works not completed, and why.{admin && " The Tech Lead marks them; here you see each one."} When every reason of a day is genuine, the day counts in the member's streak. When one is not, it does not.</p>
         <div className="mt-3 flex gap-1 rounded-lg border border-border p-0.5">
           {TABS.map(([s, label]) => (
             <button key={s} type="button" aria-pressed={state === s} onClick={() => setState(s)}
@@ -44,12 +44,12 @@ export function ReasonsInbox({ teamAdminUid, admin }: { teamAdminUid: string; ad
       {list === undefined && <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>}
       {list === null && <p className="px-1 text-sm text-muted-foreground" role="alert">The reasons could not be read. Check the connection and open this again.</p>}
       {list?.length === 0 && <p className="px-1 py-4 text-sm text-muted-foreground">{EMPTY[state]}</p>}
-      {list?.map((r) => <ReasonCard key={r.id} r={r} />)}
+      {list?.map((r) => <ReasonCard key={r.id} r={r} canMark={!admin || r.forAdmin} />)}
     </div>
   );
 }
 
-function ReasonCard({ r }: { r: SavedReason }) {
+function ReasonCard({ r, canMark }: { r: SavedReason; canMark: boolean }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-4" data-test="reason-card">
       <div className="flex items-center gap-3">
@@ -61,14 +61,14 @@ function ReasonCard({ r }: { r: SavedReason }) {
         <p className="shrink-0 text-right text-xs text-muted-foreground"><span className="block font-display text-lg font-bold tabular-nums leading-tight text-foreground">{r.done} of {r.total}</span>completed</p>
       </div>
       <ul className="mt-3 divide-y divide-border border-t border-border">
-        {r.tasks.map((t) => <ReasonRow key={t.id} id={r.id} t={t} name={r.name} />)}
+        {r.tasks.map((t) => <ReasonRow key={t.id} id={r.id} t={t} name={r.name} canMark={canMark} />)}
       </ul>
-      {r.markedBy && r.state !== "waiting" && <p className="mt-1 text-xs text-muted-foreground">Marked by {r.markedBy}. You can change it.</p>}
+      {r.markedBy && r.state !== "waiting" && <p className="mt-1 text-xs text-muted-foreground">Marked by {r.markedBy}.{canMark && " You can change it."}</p>}
     </section>
   );
 }
 
-function ReasonRow({ id, t, name }: { id: string; t: ReasonTask; name: string }) {
+function ReasonRow({ id, t, name, canMark }: { id: string; t: ReasonTask; name: string; canMark: boolean }) {
   const { toast } = useToast();
   const [saving, setSaving] = useState<ReasonMark | null>(null);
   const mark = async (m: ReasonMark) => {
@@ -94,14 +94,15 @@ function ReasonRow({ id, t, name }: { id: string; t: ReasonTask; name: string })
       <p className="break-words text-sm font-semibold text-foreground">{t.text}</p>
       <p className="mt-1 text-xs text-muted-foreground">Reason</p>
       <p className="break-words text-sm text-foreground">{t.reason}</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      {canMark ? <div className="mt-3 grid grid-cols-2 gap-2">
         {button("genuine", "Genuine", CheckCircle2, "border-success bg-success text-success-foreground", "border-border text-foreground hover:border-success hover:bg-success/10")}
         {button("not_genuine", "Not genuine", XCircle, "border-destructive bg-destructive text-destructive-foreground", "border-border text-foreground hover:border-destructive hover:bg-destructive/10")}
-      </div>
+      </div> : <p data-test="reason-mark" className={cn("mt-2 text-xs font-semibold", STANDS[t.mark ?? "waiting"].look)}>{t.mark ? MARKED[t.mark] : "Waiting for the Tech Lead"}</p>}
     </li>
   );
 }
 
+const MARKED: Record<ReasonMark, string> = { genuine: "Genuine", not_genuine: "Not genuine" };
 const STANDS: Record<ReasonState, { title: (by: string) => string; body: string; Icon: typeof Clock; look: string }> = {
   waiting: { title: (by) => `Verifying by ${by}`, body: "Your streak is safe while your reason is being verified.", Icon: Clock, look: "text-primary" },
   genuine: { title: () => "Reason accepted", body: "This day is counted in your streak.", Icon: CheckCircle2, look: "text-success" },
@@ -127,7 +128,7 @@ export function ReasonStatus({ uid, date }: { uid: string; date: string }) {
         {r.tasks.map((t) => (
           <li key={t.id} className="flex items-start justify-between gap-3 text-sm">
             <span className="min-w-0 break-words text-foreground">{t.text}<span className="block text-xs text-muted-foreground">{t.reason}</span></span>
-            <span className={cn("shrink-0 text-xs font-semibold", STANDS[t.mark ?? "waiting"].look)}>{t.mark === "genuine" ? "Genuine" : t.mark === "not_genuine" ? "Not genuine" : "Verifying"}</span>
+            <span className={cn("shrink-0 text-xs font-semibold", STANDS[t.mark ?? "waiting"].look)}>{t.mark ? MARKED[t.mark] : "Verifying"}</span>
           </li>
         ))}
       </ul>

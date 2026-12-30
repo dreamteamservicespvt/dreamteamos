@@ -31,7 +31,7 @@ import type { AppUser } from "@/types";
  * and copy the report. Any past date opens from the calendar (read only). Team (team leader, tech admin):
  * everyone's plan and result for the chosen date, and who has not written one. Streak board (2026-12-30, §9.29):
  * everybody's daily streak and the weekly certificates, for the whole team; during the day My day shows the progress.
- * Reasons (team leader, tech admin): why works were not completed, marked genuine or not (`?tab=reasons`).
+ * Reasons: why works were not completed. The team leader marks each genuine or not, the tech admin sees them (`?tab=reasons`).
  * The monthly report is a page of its own for the admins (`/daily-reports`).
  */
 export default function DailyOps() {
@@ -49,7 +49,8 @@ export default function DailyOps() {
   const tab = tabs.find((t) => t[0] === params.get("tab"))?.[0] ?? tabs.find((t) => t[0] !== "board")?.[0] ?? "board";
   const setTab = (t: string) => setParams({ tab: t }, { replace: true });
 
-  const waiting = useReasons(user && overseer && access ? teamAdminUidOf(user) : null, "waiting", user?.role === "tech_admin")?.length || 0;
+  // The number on the tab is work to do, so the tech admin, who only looks on, has none.
+  const waiting = useReasons(user && overseer && access ? teamAdminUidOf(user) : null, "waiting")?.filter((r) => user?.role !== "tech_admin" || r.forAdmin).length || 0;
 
   // One person, one plan (2026-12-23): a linked Team Lead's day is the personal account's. The days written under the
   // Team Lead login before the link stay readable.

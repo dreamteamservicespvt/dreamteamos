@@ -74,14 +74,16 @@ describe("the rules", () => {
     expect(currentStreak({ ...book("2027-01-05", "2027-01-07"), off: ["2027-01-06"] }, "2027-01-07", none)).toBe(2);
     expect(currentStreak(book("2027-01-05", "2027-01-07"), "2027-01-07", none)).toBe(1);
   });
-  it("a week is earned on its last working day, never with a gap or mostly on leave", () => {
+  it("a week is earned on its last working day, 6 days less the holidays: never with a gap or a leave day", () => {
     expect(mondayOf("2027-01-10")).toBe("2027-01-04");
     expect(weekEarned(book(...WEEK), WEEK[0], WEEK[5], none)).toEqual({ from: WEEK[0], to: WEEK[5], days: 6, tasks: 18 });
     expect(weekEarned(book(...WEEK.slice(0, 5)), WEEK[0], WEEK[4], none)).toBeNull();
     expect(weekEarned(book(...WEEK.slice(0, 5)), WEEK[0], "2027-01-10", none)).toBeNull();
     expect(weekEarned(book(...WEEK.slice(0, 5)), WEEK[0], WEEK[4], new Set([WEEK[5]]))?.days).toBe(5);
-    expect(weekEarned({ ...book(...WEEK.slice(0, 5)), off: [WEEK[5]] }, WEEK[0], WEEK[5], none)?.days).toBe(5);
+    expect(weekEarned({ ...book(...WEEK.slice(0, 5)), off: [WEEK[5]] }, WEEK[0], WEEK[5], none)).toBeNull();
     expect(weekEarned({ ...book(...WEEK.slice(0, 3)), off: WEEK.slice(3) }, WEEK[0], WEEK[5], none)).toBeNull();
+    expect(weekEarned(book(...WEEK.slice(0, 3)), WEEK[0], WEEK[5], new Set(WEEK.slice(3)))?.days).toBe(3);
+    expect(weekEarned(book(), WEEK[0], WEEK[5], new Set(WEEK))).toBeNull();
   });
   it("the bar: completed = 100, the AI's reading below that; an odd answer is refused or kept in bounds", () => {
     const items = [{ id: "a", text: "Reel", status: "done" }, { id: "b", text: "Poster" }];
@@ -323,21 +325,27 @@ describe("the server", () => {
       await mark("lead", "genuine", { task: "c", reason: "Printer was down" });
       expect(row().current).toBe(2);
     });
-    it("only the Tech Lead or the Tech Admin of the team marks; a Tech Lead's own goes to the Tech Admin", async () => {
+    it("only the team's Tech Lead marks, their own too; the Tech Admin sees them, and marks only without a Tech Lead", async () => {
       await send();
       __seed("users/lead2", { ...lead, createdBy: "a9" });
       __seed("users/a9", { role: "tech_admin", name: "Other", isActive: true });
-      for (const no of ["m1", "m2", "s1", "lead2", "a9", "nobody"]) await expect(mark(no, "genuine")).rejects.toThrow("Tech Lead");
+      for (const no of ["m1", "m2", "s1", "lead2", "a9", "a1", "nobody"]) await expect(mark(no, "genuine")).rejects.toThrow("Tech Lead");
       await expect(mark("lead", "maybe")).rejects.toThrow("Choose");
-      expect((await mark("a1", "genuine")).markedBy).toBe("Admin");
+      expect((await mark("lead", "genuine")).markedBy).toBe("Lead");
       // m2 is the personal account of the Tech Lead l1.
       __seed(`daily_ops/m2_${D}`, { ...(__read(`daily_ops/${id}`) as object), uid: "m2" });
       const m2 = { id: "m2", role: "tech_member", name: "Asha", createdBy: "a1", isActive: true };
-      expect(await close(db(), m2 as never, at(`${D}T18:40`))).toMatchObject({ verdict: "verifying", verifier: "Tech Admin" });
-      expect([told("a1", "Asha sent"), told("lead", "Asha sent"), told("l1", "Asha sent")]).toEqual([1, 0, 0]);
-      for (const no of ["l1", "lead"]) await expect(mark(no, "genuine", { id: `m2_${D}` })).rejects.toThrow("Tech Admin");
-      await mark("a1", "genuine", { id: `m2_${D}` });
+      expect(await close(db(), m2 as never, at(`${D}T18:40`))).toMatchObject({ verdict: "verifying", verifier: "Tech Lead" });
+      expect([told("a1", "Asha sent"), told("lead", "Asha sent"), told("l1", "Asha sent")]).toEqual([0, 1, 1]);
+      await expect(mark("a1", "genuine", { id: `m2_${D}` })).rejects.toThrow("Tech Lead");
+      await mark("l1", "genuine", { id: `m2_${D}` });
       expect(row("m2").current).toBe(1);
+      // No Tech Lead at work any more: the next look hands a waiting reason to the Tech Admin.
+      __seed("users/lead", { ...lead, isActive: false });
+      __seed("users/l1", { ...(__read("users/l1") as object), isActive: false });
+      left(D, "Printer was down");
+      expect((await send()).verifier).toBe("Tech Admin");
+      expect((await mark("a1", "genuine", { reason: "Printer was down" })).markedBy).toBe("Admin");
     });
     it("a late plan, a late report or no reason sends nothing", async () => {
       left(D, " ");

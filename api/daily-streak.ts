@@ -77,10 +77,9 @@ const recordOf = (d: Row | undefined, date: string) => ({
 
 const leadsOf = async (db: Db): Promise<Row[]> => rows(await db.collection("users").where("role", "==", "tech_team_leader").get()).filter((l) => l.isActive !== false);
 
-/** Who marks this person's reasons: their Tech Leads; for a Tech Lead, or a team without one, the Tech Admin. */
+/** Who marks this person's reasons: the team's Tech Leads, their own too (owner); the Tech Admin only in a team without one. */
 function markers(u: Row, leads: Row[]): { forAdmin: boolean; uids: string[] } {
-  const forAdmin = u.role === "tech_team_leader" || leads.some((l) => l.personalUid === u.id);
-  const own = forAdmin ? [] : leads.filter((l) => teamOf(l) === teamOf(u)).map((l) => l.id);
+  const own = leads.filter((l) => teamOf(l) === teamOf(u)).map((l) => l.id);
   return { forAdmin: !own.length, uids: own.length ? own : [teamOf(u)].filter(Boolean) };
 }
 
@@ -90,8 +89,8 @@ async function sendReasons(db: Db, u: Row, date: string, record: Row | undefined
   const ref = db.collection(REASONS).doc(`${u.id}_${date}`);
   if (old && judgeDay(r) === "kept") { await ref.delete(); return undefined; } // finished after all
   const tasks = reasonTasks(r, old?.tasks);
-  if (!tasks || (old && JSON.stringify(old.tasks) === JSON.stringify(tasks))) return old;
   const { forAdmin, uids } = markers(u, leads);
+  if (!tasks || (old && old.forAdmin === forAdmin && JSON.stringify(old.tasks) === JSON.stringify(tasks))) return old;
   const day: ReasonDay = {
     uid: u.id, name: String(u.name || "Team member"), avatar: typeof u.avatar === "string" ? u.avatar : null, teamAdminUid: teamOf(u), date, month: date.slice(0, 7),
     ...doneCount(r.items), tasks, state: reasonState(tasks), forAdmin, sentMs: now, markedBy: old?.markedBy ?? null, markedMs: old?.markedMs ?? null,
@@ -344,9 +343,10 @@ export async function markReason(db: Db, actorUid: string, body: Record<string, 
   const me = actor.data() as Row | undefined;
   const asked = before.data() as ReasonDay | undefined;
   if (!asked) throw new Refused(404, "This reason is no longer here. The work may be completed.");
-  const lead = me?.role === "tech_team_leader" && me.createdBy === asked.teamAdminUid && me.personalUid !== asked.uid && asked.uid !== actorUid;
-  const boss = me?.role === "tech_admin" && actorUid === asked.teamAdminUid;
-  if (!me || me.isActive === false || !(boss || (lead && !asked.forAdmin))) throw new Refused(403, asked.forAdmin && me?.role === "tech_team_leader" ? "A Tech Lead's reason is marked by the Tech Admin." : "Reasons are marked by the Tech Lead.");
+  const lead = me?.role === "tech_team_leader" && me.createdBy === asked.teamAdminUid;
+  // The Tech Admin only looks on (owner), unless the team has no Tech Lead.
+  const boss = asked.forAdmin && me?.role === "tech_admin" && actorUid === asked.teamAdminUid;
+  if (!me || me.isActive === false || !(boss || lead)) throw new Refused(403, "Reasons are marked by the Tech Lead.");
 
   let day = asked;
   let changed = false;
