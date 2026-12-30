@@ -19,7 +19,7 @@ import { useMyOrders } from "@/hooks/useMyOrders";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/hooks/useConfirm";
 import { buildSalesClients } from "@/utils/salesClients";
-import { buildWaChats, filterWaChats, sortWaChats, waOfferOrder, waWhyNot, type WaFilter, type WaSort } from "@/utils/waChats";
+import { buildWaChats, filterWaChats, sortWaChats, waCopiedWhen, waOfferOrder, waWhyNot, type WaFilter, type WaSort } from "@/utils/waChats";
 import { formatPhoneDisplay } from "@/utils/phone";
 import { waLeadPeople } from "@/utils/waLeads";
 import { waLimitText, waPhone, waRenewsIn } from "@/utils/waOffers";
@@ -38,6 +38,9 @@ const JOB_CLOSED = "wa-offer-closed";
 const REREAD_MS = 60_000;
 /** The limit is the whole team's: what colleagues send shows here within a minute. */
 const COUNT_MS = 60_000;
+/** Whose numbers she copied, for which message, on this device. */
+type Copied = Record<string, Record<string, number>>;
+const readCopied = (uid: string): Copied => { try { return JSON.parse(localStorage.getItem(`wa-copied-${uid}`) || "{}") ?? {}; } catch { return {}; } };
 type Place = { chat?: string; review?: boolean } | null;
 const peopleWord = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
@@ -61,6 +64,8 @@ export default function WhatsAppOffers() {
   const [book, setBook] = useState(false);
   const [number, setNumber] = useState(false);
   const [search, setSearch] = useState("");
+  const [copied, setCopied] = useState<Copied>(() => readCopied(user?.uid ?? ""));
+  const keepCopied = (c: Copied) => { setCopied(c); try { localStorage.setItem(`wa-copied-${user?.uid ?? ""}`, JSON.stringify(c)); } catch { /* full storage: they stay marked until the page closes */ } };
   const [sort, setSort] = useState<WaSort>("chats");
   const [progress, setProgress] = useState<{ done: number; all: number } | null>(null);
   /** The number of the chat that has a ready message in its bar. */
@@ -134,7 +139,7 @@ export default function WhatsAppOffers() {
     return [...clients.filter((c) => tests.has(c.phone)), ...(sort === "new" ? [...buyers.reverse(), ...asked.reverse()] : [...buyers, ...asked])].map((c) => c.phone);
   }, [clients, people, sort, info?.tests]);
   const own = useMemo(() => new Set(order), [order]);
-  const chats = useMemo(() => buildWaChats({ tests: (info?.tests ?? []).map((t) => t.phone), clients, leads: people, stopped: info?.stopped, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }), [clients, people, info]);
+  const chats = useMemo(() => buildWaChats({ tests: (info?.tests ?? []).map((t) => t.phone), clients, leads: people, stopped: info?.stopped, sent: info?.sent ?? [], replies: info?.replies ?? [], seen: info?.seen ?? {} }).map((c) => (copied[c.phone] ? { ...c, copied: copied[c.phone] } : c)), [clients, people, info, copied]);
   const inSection = useMemo(() => chats.filter((c) => c.lead === (section === "leads")), [chats, section]);
   const visible = useMemo(() => {
     const list = filterWaChats(inSection, filter, search);
@@ -195,10 +200,22 @@ export default function WhatsAppOffers() {
     if (!chosenChats.length) { toast({ title: "Select people first" }); return; }
     try {
       await navigator.clipboard.writeText(chosenChats.map((c) => (c.name ? `${c.name} - +${c.phone}` : `+${c.phone}`)).join("\n"));
+      const at = Date.now(), next = { ...copied };
+      chosenChats.forEach((c) => { next[c.phone] = { ...next[c.phone], [chosen]: at }; });
+      keepCopied(next);
+      setPicked(new Set());
       toast({ title: `Copied ${peopleWord(chosenChats.length)}`, description: "Names and numbers. Paste them anywhere." });
     } catch {
       toast({ title: "Not copied", description: "Please try again.", variant: "destructive" });
     }
+  };
+
+  const copiedHere = selecting ? inSection.filter((c) => waCopiedWhen(c, chosen, Date.now())).length : 0;
+  /** A wrong copy, or numbers that were not used: those of the open list can be ticked again. */
+  const uncopy = () => {
+    const next = { ...copied };
+    inSection.forEach((c) => { if (waCopiedWhen(c, chosen, Date.now())) delete next[c.phone]; });
+    keepCopied(next);
   };
 
   const changeStop = async (phone: string, on: boolean) => {
@@ -312,7 +329,7 @@ export default function WhatsAppOffers() {
           job={info.job && info.job.id !== closedJob ? info.job : null} onJobClose={closeJob}
           chats={visible} total={inSection.length} unread={unreadHere} replied={replied} open={chat?.phone ?? null} notice={notice}
           section={section} setSection={setSection} counts={{ clients: chats.length - chats.filter((c) => c.lead).length, leads: people.length }} unreadThere={unread - unreadHere} loading={section === "leads" && leadsLoading}
-          full={selecting && picked.size >= pickRoom} onCopy={() => void copyPicked()} left={room === Infinity ? null : room} cap={info.dailyCap}
+          full={selecting && picked.size >= pickRoom} onCopy={() => void copyPicked()} copied={copiedHere} onUncopy={uncopy} left={room === Infinity ? null : room} cap={info.dailyCap}
           most={pool.length} onCount={(n) => setPicked(new Set(pool.slice(0, n)))} pickedLeads={chosenChats.filter((c) => c.lead).length}
           templates={info.templates} onTemplate={choose} onPhoto={() => setBook(true)}
           sort={sort} setSort={setSort} whatsapp={info.whatsapp}
