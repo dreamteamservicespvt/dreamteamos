@@ -214,6 +214,9 @@ describe("an offer she forwards from her own WhatsApp", () => {
     const text = waForwardText({ ...t, body: "Hi {{1}} 👋\n\n*Offer*\n👇 ఇప్పుడే క్లిక్ చేయండి\n👇 Click the button below" }, "919111111111");
     expect(text).toBe("Hi 👋\n\n*Offer*\n👇 వీడియో కావాలంటే ఇక్కడే *YES* అని రిప్లై ఇవ్వండి\n👇 Reply *YES* here to get your video");
   });
+  it("for one client it has the name", () => {
+    expect(waForwardText({ ...t, body: "Hi {{1}} 👋\n👇 Click" }, "", "Asha")).toBe("Hi Asha 👋\n👇 Reply *YES* here to get your video");
+  });
   it("leaves the words of a message without a button as they are", () => {
     expect(waForwardText({ ...t, linkButton: null, body: "Hi {{1}}, New Year is near!\n👇 Reply here" }, "")).toBe("Hi, New Year is near!\n👇 Reply here");
   });

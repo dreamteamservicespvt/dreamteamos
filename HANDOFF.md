@@ -23,7 +23,7 @@ What is left, in order:
 4. A video inside the message: a new `dts_` template with a video header (MP4, H.264 + AAC, 16 MB) and the video link in Sales admin → WhatsApp Offers. The owner's own words for the messages.
 5. Try the page in the logins of Kusuma, Sai Durga and Pavani, and one real handwritten page (Leads → Add leads from a photo).
 
-Done 2026-12-30: New offer has "Forward from my WhatsApp" (`WaForward.tsx`: the phone's share window with picture and words, outside the daily limit; the app cannot see who got it, so nobody fades), the list can go "Old to new" / "New to old", and an open chat has a call and a WhatsApp icon at the top (not in the list: owner). Not yet tried on a real iPhone or Android phone.
+Done 2026-12-30: New offer has "Forward from my WhatsApp" (`hooks/useWaForward.ts`; also behind the WhatsApp icon of an open chat, beside "Text only", since a wa.me link carries no picture: the phone's share window with picture and words, outside the daily limit; the app cannot see who got it, so nobody fades), the list can go "Old to new" / "New to old", and an open chat has a call and a WhatsApp icon at the top (not in the list: owner). Not yet tried on a real iPhone or Android phone.
 
 Done 2026-12-29 (night): sending runs on the server (`wa_jobs/{uid}`, `sales.md`), so it goes on with the app closed; the page shows "Sending: 30 of 50 sent". Live (a760d2d). NOT yet seen: a real bulk send on the live site, and the account's own daily message limit in WhatsApp Manager.
 

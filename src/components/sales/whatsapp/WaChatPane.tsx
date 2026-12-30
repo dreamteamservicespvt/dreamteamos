@@ -1,12 +1,15 @@
 /** The right side of WhatsApp: the chat with one client, or the new offer for many. */
-import { ArrowLeft, BellOff, Megaphone, MessageCircle, MoreVertical, Phone } from "lucide-react";
+import { ArrowLeft, BellOff, Image as ImageIcon, Megaphone, MessageCircle, MoreVertical, Phone } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatPhoneDisplay, getCallUrl, getWhatsAppUrl } from "@/utils/phone";
 import { waCanType, waDay, waTime, waWhyNot, type WaChat } from "@/utils/waChats";
-import { fillWaBody, waValues, type WaTemplate } from "@/utils/waOffers";
+import { fillWaBody, WA_TEMPLATE_IMAGES, waForwardText, waValues, type WaTemplate } from "@/utils/waOffers";
+import { useWaForward } from "@/hooks/useWaForward";
 import WaComposer from "./WaComposer";
 import { WaAvatar, WaBubble, WaChip, WA_ICON_BUTTON } from "./WaParts";
+
+const OWN_ITEM = "min-h-12 cursor-pointer gap-3 rounded-lg text-[15px] focus:bg-[var(--wa-on)] focus:text-[var(--wa-text)]";
 
 interface Props {
   /** One client's chat, or null while an offer for many is made. */
@@ -30,6 +33,10 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
   const count = chat ? 1 : many?.count ?? 0;
   const canSend = !!template && !got && count > 0 && !progress && !limit;
 
+  // From her own WhatsApp: the message she attached, else the one with the team's picture, else the first.
+  const offer = !chat ? null : template ?? templates.find((t) => WA_TEMPLATE_IMAGES[t.name]) ?? templates[0] ?? null;
+  const { forward, ready, picture } = useWaForward(offer, whatsapp);
+
   // A chat opens at its newest message, as WhatsApp does.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { const b = box.current; if (b) b.scrollTop = b.scrollHeight; }, [chat?.phone, messages.length, template?.name]);
@@ -46,7 +53,17 @@ export default function WaChatPane({ chat, many, templates, template, mediaUrl, 
         {chat && (
           <div className="flex shrink-0 items-center text-[var(--wa-text)]">
             <a data-test="wa-call" href={getCallUrl(chat.phone)} aria-label="Call" title="Call" className={WA_ICON_BUTTON}><Phone className="h-[22px] w-[22px]" /></a>
-            <a data-test="wa-own" href={getWhatsAppUrl(chat.phone)} target="_blank" rel="noreferrer" aria-label="Open in my WhatsApp" title="Open in my WhatsApp" className={WA_ICON_BUTTON}><MessageCircle className="h-[22px] w-[22px]" /></a>
+            {offer && !chat.stopped ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><button type="button" data-test="wa-own" aria-label="Send from my WhatsApp" title="Send from my WhatsApp" className={WA_ICON_BUTTON}><MessageCircle className="h-[22px] w-[22px]" /></button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="wa w-[min(300px,calc(100vw-24px))] rounded-2xl border-[var(--wa-line)] bg-[var(--wa-pop)] p-2">
+                  {picture && <DropdownMenuItem data-test="wa-own-picture" disabled={!ready} onSelect={() => void forward()} className={OWN_ITEM}><ImageIcon className="h-5 w-5 shrink-0" /><span>Picture and text<span className="block text-[13px] text-[var(--wa-sub)]">Choose this client in WhatsApp</span></span></DropdownMenuItem>}
+                  <DropdownMenuItem asChild className={OWN_ITEM}><a data-test="wa-own-text-link" href={getWhatsAppUrl(chat.phone, waForwardText(offer, whatsapp, chat.name || "Sir/Madam"))} target="_blank" rel="noreferrer"><MessageCircle className="h-5 w-5 shrink-0" /><span>Text only<span className="block text-[13px] text-[var(--wa-sub)]">Opens this client's chat</span></span></a></DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <a data-test="wa-own" href={getWhatsAppUrl(chat.phone)} target="_blank" rel="noreferrer" aria-label="Open in my WhatsApp" title="Open in my WhatsApp" className={WA_ICON_BUTTON}><MessageCircle className="h-[22px] w-[22px]" /></a>
+            )}
           </div>
         )}
         {chat && (
