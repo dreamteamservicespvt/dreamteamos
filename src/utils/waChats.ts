@@ -17,6 +17,8 @@ export interface WaChat { phone: string; name: string; messages: WaBubbleData[];
   stopped: boolean;
   /** The owner's own test phone: the same message may go to it again, to check a changed message (owner, 2026-12-29). */
   test: boolean;
+  /** Message name -> when her number was copied for it on this device: she writes to them from her own WhatsApp (owner, 2026-12-30). */
+  copied?: Record<string, number>;
 }
 export type WaFilter = "all" | "unread" | "replied";
 
@@ -75,14 +77,24 @@ export const waHasGot = (chat: WaChat, template: string): boolean => {
 };
 
 /** Why this message cannot go to this person, or null. */
-export const waWhyNot = (chat: WaChat, template: string): string | null => (chat.stopped ? "No more offers" : !chat.test && waHasGot(chat, template) ? waSentWhen(chat, template, Date.now()) : null);
+export const waWhyNot = (chat: WaChat, template: string): string | null => (chat.stopped ? "No more offers" : !chat.test && waHasGot(chat, template) ? waSentWhen(chat, template, Date.now()) : waCopiedWhen(chat, template, Date.now()));
+
+/** "Already copied today", or null. */
+export function waCopiedWhen(chat: WaChat, template: string, now: number): string | null {
+  const at = Math.max(0, ...waSameMessage(template).map((n) => chat.copied?.[n] ?? 0));
+  return !at || chat.test ? null : `Already copied ${whenWord(at, now)}`;
+}
 
 /** "Already sent yesterday": with 300 clients and 100 a day she sees which hundred went when (owner, 2026-12-29). */
 export function waSentWhen(chat: WaChat, template: string, now: number): string {
   const same = waSameMessage(template);
   const at = Math.max(...chat.messages.filter((m) => m.out && same.includes(m.template ?? "") && m.status !== "failed").map((m) => m.atMs));
+  return `Already sent ${whenWord(at, now)}`;
+}
+
+function whenWord(at: number, now: number): string {
   const ago = daysAgo(at, now);
-  return `Already sent ${ago <= 0 ? "today" : ago === 1 ? "yesterday" : `on ${fullDate(at)}`}`;
+  return ago <= 0 ? "today" : ago === 1 ? "yesterday" : `on ${fullDate(at)}`;
 }
 
 /** True while WhatsApp takes her own words to this client. */

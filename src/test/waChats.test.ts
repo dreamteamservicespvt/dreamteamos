@@ -88,3 +88,12 @@ describe("old to new, new to old", () => {
     expect(sortWaChats(chats, [B, A], "new").map((c) => c.phone)).toEqual([B, A, C]);
   });
 });
+
+describe("numbers she copied", () => {
+  it("cannot be ticked again for that message and stand below the others; another message is free", () => {
+    const chats = buildWaChats({ clients, sent: [], replies: [], seen: {} }).map((c) => (c.phone === A ? { ...c, copied: { dts_a: Date.now() } } : c));
+    expect(waWhyNot(chats[0], "dts_a")).toBe("Already copied today");
+    expect(waWhyNot(chats[0], "dts_b")).toBeNull();
+    expect(waOfferOrder(chats, [A, B, C], "dts_a").map((c) => c.phone)).toEqual([B, C, A]);
+  });
+});

@@ -27,7 +27,7 @@ interface Props {
   /** New answers in the list that is not open. */
   unreadThere: number; loading: boolean;
   /** As many are ticked as may still go out today. */
-  full: boolean; onCopy: () => void; onPhoto: () => void;
+  full: boolean; onCopy: () => void; copied: number; onUncopy: () => void; onPhoto: () => void;
   /** What the whole team may still send today, or null while nothing is sent for real. */
   left: number | null; cap: number;
   /** She says how many; `most` is how many may still get it today. */
@@ -151,6 +151,13 @@ export default function WaChatList(p: Props) {
             <button key={n} type="button" data-test={`wa-count-${n}`} aria-pressed={p.picked.size === n} disabled={p.busy} onClick={() => { setTyped(""); p.onCount(n); }}
               className={`h-10 min-w-11 rounded-full border px-3 text-sm font-medium ${p.picked.size === n ? "border-transparent bg-[var(--wa-chip)] text-[var(--wa-chip-text)]" : "border-[var(--wa-line)] text-[var(--wa-sub)] hover:bg-[var(--wa-hover)]"}`}>{n}</button>
           ))}
+        </div>
+      )}
+
+      {p.selecting && p.copied > 0 && (
+        <div data-test="wa-copied" className="flex shrink-0 items-center gap-2 px-5 pb-1 text-sm text-[var(--wa-sub)]">
+          <span className="min-w-0 flex-1">{p.copied} already copied</span>
+          <button type="button" data-test="wa-uncopy" onClick={p.onUncopy} className="h-10 rounded-full px-3 font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">Allow again</button>
         </div>
       )}
 
