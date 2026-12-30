@@ -50,6 +50,8 @@ self.addEventListener("push", (event) => {
     body: data.body || "You have a new notification",
     icon: data.icon || APP_ICON,
     badge: APP_ICON,
+    // A big picture under the words (a certificate's award); Chrome on Android and desktop show it.
+    ...(data.image ? { image: data.image } : {}),
     data: data,
     // A ringing phone has to demand attention and has to be actionable in one tap. A chat message
     // does not, and coalesces per conversation so twenty replies are not twenty notifications.

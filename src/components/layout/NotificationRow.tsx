@@ -91,6 +91,8 @@ export default function NotificationRow({ n, chipClassName, onOpen, onToggleRead
               <div className="min-w-0 flex-1">
                 <p className="break-words text-xs font-medium text-foreground">{n.title}</p>
                 <p className="truncate text-[11px] text-muted-foreground">{n.message}</p>
+                {n.image && <img src={n.image} alt={n.title} loading="lazy" draggable={false} data-test="notif-image"
+                  className="mt-2 aspect-[1684/1190] w-full rounded-md border border-border/60 bg-black object-cover" />}
               </div>
               {!n.read && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />}
             </div>

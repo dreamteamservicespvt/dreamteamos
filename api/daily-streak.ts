@@ -171,10 +171,33 @@ async function settle(
 /** A certificate is news for the whole company, whatever the role (owner). */
 async function congratulate(db: Db, c: Certificate, title: string, message: string): Promise<void> {
   const all = rows(await db.collection("users").get()).filter((p) => p.isActive !== false && !p.externalCreator);
+  // The certificate itself in the bell and on the phone (owner). Without it the words still go.
+  const image = await import("./_certificateImage.js").then((m) => m.imageUrl(docIdOf(c), c)).catch((e) => { console.warn("[daily-streak] no certificate image:", e); return undefined; });
   await Promise.all(all.map((p) => tellOnce(db, "daily-streak", {
     key: `streak_award_${c.kind || "week"}_${certificateId(c.uid, c.from)}_${p.id}`, uid: p.id, type: "daily_streak",
-    link: ["tech_admin", "tech_member", "tech_team_leader"].includes(String(p.role)) ? `${LINK}?tab=board` : "/", title, message,
+    link: ["tech_admin", "tech_member", "tech_team_leader"].includes(String(p.role)) ? `${LINK}?tab=board` : "/", title, message, image,
   })));
+}
+
+/** Where a certificate is kept: the week's under its Monday, the month's under `month_yyyy-MM`. */
+const docIdOf = (c: Pick<Certificate, "uid" | "from" | "kind">): string => (c.kind === "month" ? `${c.uid}_month_${c.from.slice(0, 7)}` : certificateId(c.uid, c.from));
+
+/** `GET ?image=<id>&sig=…`: the certificate's picture for a notification. Signed, so no sign-in is needed. */
+async function servePicture(req: VercelRequest, res: VercelResponse): Promise<unknown> {
+  const id = String(req.query.image || "");
+  const pic = await import("./_certificateImage.js");
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(id) || !pic.sigOk(id, req.query.sig)) return res.status(403).json({ error: "Not allowed" });
+  const db = database();
+  const snap = await db.collection(CERTIFICATES).doc(id).get();
+  if (!snap.exists) return res.status(404).json({ error: "Not found" });
+  const cert = snap.data() as Certificate;
+  const user = await db.collection("users").doc(cert.uid).get();
+  const avatar = user.data()?.avatar;
+  const jpeg = await pic.certificateJpeg(cert, typeof avatar === "string" ? avatar : null);
+  res.setHeader("Content-Type", "image/jpeg");
+  // The link changes (`v`) when the certificate does, so a copy may be kept.
+  res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=2592000");
+  return res.status(200).send(jpeg);
 }
 
 /**
@@ -478,6 +501,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === "OPTIONS") return res.status(204).end();
   try {
     const now = Date.now();
+    if (req.method === "GET" && req.query.image) return await servePicture(req, res);
     if (req.method === "GET") {
       // As `api/money`: with no CRON_SECRET anyone may start it, and a run anybody starts can only do what the clock does.
       const secret = process.env.CRON_SECRET;

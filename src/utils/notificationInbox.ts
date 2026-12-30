@@ -44,6 +44,8 @@ export interface AppNotification {
   message: string;
   read: boolean;
   link?: string;
+  /** A picture shown with it (a certificate's award, 2026-12-30). */
+  image?: string;
   createdAt: any;
   /**
    * The person dismissed this one row (2026-10-13): the bell no longer shows it, on any device. Set

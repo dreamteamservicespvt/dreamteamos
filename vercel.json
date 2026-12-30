@@ -1,4 +1,7 @@
 {
+  "functions": {
+    "api/daily-streak.ts": { "includeFiles": "{src/assets/fonts/*.woff2,public/white_logo.png}" }
+  },
   "redirects": [
     { "source": "/", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money", "permanent": false },
     { "source": "/index.html", "has": [{ "type": "host", "value": "dtsmoney.vercel.app" }], "destination": "/money", "permanent": false },

@@ -12,10 +12,10 @@ export const alreadyThere = (e: unknown): boolean => {
 };
 
 /** One bell and one push, once per key. */
-export async function tellOnce(db: admin.firestore.Firestore, source: string, n: { key: string; uid: string; type: string; title: string; message: string; link: string }): Promise<boolean> {
+export async function tellOnce(db: admin.firestore.Firestore, source: string, n: { key: string; uid: string; type: string; title: string; message: string; link: string; image?: string }): Promise<boolean> {
   try {
     await db.collection("notifications").doc(n.key.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 1400)).create({
-      userId: n.uid, type: n.type, title: n.title, message: n.message, link: n.link, read: false,
+      userId: n.uid, type: n.type, title: n.title, message: n.message, link: n.link, read: false, ...(n.image ? { image: n.image } : {}),
       createdAt: admin.firestore.FieldValue.serverTimestamp(), meta: { source },
     });
   } catch (e) {
@@ -27,7 +27,7 @@ export async function tellOnce(db: admin.firestore.Firestore, source: string, n:
     if (tokens.length) {
       const sent = await admin.messaging().sendEachForMulticast({
         tokens,
-        data: { title: n.title, body: n.message, type: n.type, channelId: "default", link: n.link, icon: APP_ICON },
+        data: { title: n.title, body: n.message, type: n.type, channelId: "default", link: n.link, icon: APP_ICON, ...(n.image ? { image: n.image } : {}) },
         android: { priority: "high", ttl: 86_400_000 },
         webpush: { headers: { Urgency: "normal" } },
       });

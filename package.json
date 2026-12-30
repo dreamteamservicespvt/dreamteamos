@@ -28,6 +28,7 @@
     "@fontsource/arimo": "^6.0.1",
     "@google/genai": "^1.44.0",
     "@hookform/resolvers": "^3.10.0",
+    "@napi-rs/canvas": "^0.1.100",
     "@radix-ui/react-accordion": "^1.2.11",
     "@radix-ui/react-alert-dialog": "^1.1.14",
     "@radix-ui/react-aspect-ratio": "^1.1.7",

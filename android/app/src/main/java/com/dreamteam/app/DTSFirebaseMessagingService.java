@@ -123,6 +123,15 @@ public class DTSFirebaseMessagingService extends FirebaseMessagingService {
             }
         }
 
+        // A big picture (a certificate's award): shown when the notification is opened out.
+        String imageUrl = data.get("image");
+        if (imageUrl != null && !imageUrl.isEmpty()) {
+            Bitmap picture = getBitmapFromUrl(imageUrl);
+            if (picture != null) {
+                builder.setStyle(new NotificationCompat.BigPictureStyle().bigPicture(picture).setSummaryText(body));
+            }
+        }
+
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) {
             nm.notify(notificationId, builder.build());
@@ -142,7 +151,7 @@ public class DTSFirebaseMessagingService extends FirebaseMessagingService {
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setDoInput(true);
             conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
+            conn.setReadTimeout(10000);
             conn.connect();
             InputStream input = conn.getInputStream();
             return BitmapFactory.decodeStream(input);

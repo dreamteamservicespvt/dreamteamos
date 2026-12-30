@@ -184,6 +184,22 @@ describe("the server", () => {
     await settleAll(db(), at("2027-01-02T00:40"));
     expect(news()).toHaveLength(n);
   });
+  it("the award's notification carries the certificate's own picture, signed (owner)", async () => {
+    process.env.FIREBASE_SERVICE_ACCOUNT_KEY = "{\"private_key\":\"test\"}";
+    try {
+      ["2026-12-01", "2026-12-02"].forEach((d) => kept("m1", d));
+      await settleAll(db(), at("2027-01-01T00:40"));
+      const award = __all("notifications").find((n) => JSON.stringify(n).includes("1st place")) as { image?: string };
+      const link = new URL(String(award?.image));
+      expect(link.pathname).toBe("/api/daily-streak");
+      expect(link.searchParams.get("image")).toBe("m1_month_2026-12");
+      const { sigOk } = await import("../../api/_certificateImage");
+      expect(sigOk("m1_month_2026-12", link.searchParams.get("sig"))).toBe(true);
+      expect(sigOk("m2_month_2026-12", link.searchParams.get("sig"))).toBe(false);
+    } finally {
+      delete process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+    }
+  });
   it("leave asked for keeps the streak at once, also past the paid allowance; rejected or work from home does not", async () => {
     kept("m1", WEEK[0]); kept("m1", WEEK[2]);
     const ask = (over = {}) => __seed("leave_requests/r1", { memberId: "m1", fromDate: WEEK[1], toDate: WEEK[1], status: "pending", ...over });
