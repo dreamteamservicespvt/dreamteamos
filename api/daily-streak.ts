@@ -113,7 +113,7 @@ async function settle(
   if (JSON.stringify({ ...before, id: undefined }) !== JSON.stringify({ ...row, id: undefined })) await db.collection(STREAKS).doc(u.id).set(row);
   await Promise.all(made.map((c) => tellOnce(db, "daily-streak", {
     key: `streak_cert_${certificateId(c.uid, c.from)}`, uid: u.id, type: "daily_streak", link: `${LINK}?tab=board`,
-    title: "Your certificate is ready", message: `A full week kept: ${c.days} days, ${c.tasks} works completed. Open it and download.`,
+    title: "Your certificate is ready", message: `Congratulations on a full week: ${c.days} working days and ${c.tasks} tasks completed. Open it to download.`,
   })));
   return { row, made };
 }

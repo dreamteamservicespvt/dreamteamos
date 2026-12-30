@@ -14,7 +14,7 @@ import { WeekDots } from "./StreakParts";
  * The streak board (2026-12-30): every member of the tech team, longest running streak first, for the whole team to see;
  * and the certificates. `uid` = the person this login keeps a day for (null for the tech admin).
  */
-export default function StreakBoard({ teamAdminUid, uid, name }: { teamAdminUid: string; uid: string | null; name: string }) {
+export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamAdminUid: string; uid: string | null; name: string; avatar?: string | null }) {
   const [rows, setRows] = useState<StreakRow[] | null | undefined>(undefined);
   const [mine, setMine] = useState<SavedCertificate[]>([]);
   const [team, setTeam] = useState<SavedCertificate[]>([]);
@@ -67,16 +67,16 @@ export default function StreakBoard({ teamAdminUid, uid, name }: { teamAdminUid:
         <Eye size={20} className="shrink-0 text-primary" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block font-display font-semibold text-foreground">See your certificate</span>
-          <span className="block text-xs text-muted-foreground">A preview with your name on it. A full week makes it yours.</span>
+          <span className="block text-xs text-muted-foreground">A preview with your name and profile photo. Complete a full week to receive it.</span>
         </span>
       </button>
 
       {uid && (
-        <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Keep every working day from Monday to Saturday and your certificate is made by itself." />
+        <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Complete every working day from Monday to Saturday to receive your certificate." />
       )}
       {others.length > 0 && <CertificateList title="Team certificates, this week and last" list={others} onOpen={setOpen} names />}
-      {preview && <CertificateDialog cert={preview} preview onClose={() => setPreview(null)} />}
-      {open && <CertificateDialog cert={open} onClose={() => setOpen(null)} />}
+      {preview && <CertificateDialog cert={preview} photo={avatar} preview onClose={() => setPreview(null)} />}
+      {open && <CertificateDialog cert={open} photo={open.uid === uid ? avatar : rows?.find((r) => r.uid === open.uid)?.avatar} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -93,7 +93,7 @@ function CertificateList({ title, list, onOpen, empty, names }: { title: string;
               <Award size={20} className="shrink-0 text-primary" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-foreground">{names ? c.name : weekWords(c.from, c.to)}</span>
-                <span className="block text-xs text-muted-foreground">{names ? weekWords(c.from, c.to) : `${c.days} days kept, ${c.tasks} works completed`}</span>
+                <span className="block text-xs text-muted-foreground">{names ? weekWords(c.from, c.to) : `${c.days} working days, ${c.tasks} tasks completed`}</span>
               </span>
               <span className="text-xs font-semibold text-primary">Open</span>
             </button>

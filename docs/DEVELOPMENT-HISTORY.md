@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (evening) — The certificate as a formal award
+
+**Owner:** "kept" is not professional, "days in a row" must be weekly, the member's profile photo belongs on it, no streak symbol, a better design.
+**Done.** `certificateArt`: profile photo (cut around the face by Cloudinary, else as it is, else initials), "in recognition of" wording, that week's days, tasks and completion rate, folded corners, a seal, issuer, date and number. No signature: none was given.
+
 ## 2026-12-30 (later) — Real fire, black certificate, office-hours clock, monthly report
 
 **Owner:** the streak icon should make people want to keep it: real orange fire in a fire symbol; the certificate black with a professional font; time left in office hours (10 to 7); a monthly PDF report of each person's works with holidays, only for the tech admin, the sales admin and the CEO.

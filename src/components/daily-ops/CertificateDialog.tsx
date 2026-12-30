@@ -6,7 +6,7 @@ import { ART, downloadCertificate, drawCertificate, weekWords } from "@/utils/ce
 import type { Certificate } from "@/utils/dailyStreak";
 
 /** One certificate, seen and downloaded (2026-12-30). The picture on screen and the file are the same drawing. */
-export default function CertificateDialog({ cert, onClose, preview = false }: { cert: Certificate; onClose: () => void; preview?: boolean }) {
+export default function CertificateDialog({ cert, photo = null, onClose, preview = false }: { cert: Certificate; photo?: string | null; onClose: () => void; preview?: boolean }) {
   const { toast } = useToast();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"drawing" | "ready" | "failed">("drawing");
@@ -16,7 +16,7 @@ export default function CertificateDialog({ cert, onClose, preview = false }: { 
     let live = true;
     // Drawn apart and copied when whole, so a second opening never paints over the first.
     const own = document.createElement("canvas");
-    drawCertificate(own, cert, 1.5, preview).then(() => {
+    drawCertificate(own, cert, photo, 1.5, preview).then(() => {
       const el = canvas.current;
       if (!live || !el) return;
       el.width = own.width;
@@ -25,11 +25,11 @@ export default function CertificateDialog({ cert, onClose, preview = false }: { 
       setState("ready");
     }).catch(() => live && setState("failed"));
     return () => { live = false; };
-  }, [cert, preview]);
+  }, [cert, photo, preview]);
 
   const get = async (as: "png" | "pdf") => {
     setSaving(as);
-    try { await downloadCertificate(cert, as); } catch { toast({ title: "Not downloaded", description: "Please try again.", variant: "destructive" }); } finally { setSaving(null); }
+    try { await downloadCertificate(cert, as, photo); } catch { toast({ title: "Not downloaded", description: "Please try again.", variant: "destructive" }); } finally { setSaving(null); }
   };
 
   return (
@@ -37,11 +37,11 @@ export default function CertificateDialog({ cert, onClose, preview = false }: { 
       <DialogContent className="max-h-[92dvh] w-[calc(100vw-1.5rem)] max-w-4xl gap-3 overflow-y-auto rounded-2xl p-4 sm:p-5" data-test="certificate-dialog">
         <div className="pr-8">
           <DialogTitle className="font-display text-lg">{cert.name}</DialogTitle>
-          <DialogDescription>{preview ? "Preview. Keep every working day this week and yours is made with your own figures." : `Certificate of Discipline, ${weekWords(cert.from, cert.to)}`}</DialogDescription>
+          <DialogDescription>{preview ? "Preview. Complete every working day this week to receive yours." : `Certificate of Discipline, ${weekWords(cert.from, cert.to)}`}</DialogDescription>
         </div>
         <div className="relative overflow-hidden rounded-lg border border-border" style={{ aspectRatio: `${ART.w} / ${ART.h}` }}>
           <canvas ref={canvas} role="img" className="block h-full w-full"
-            aria-label={`${preview ? "Preview of the " : ""}Certificate of Discipline for ${cert.name}: ${cert.days} days kept, ${cert.tasks} works completed, number ${cert.number}`} />
+            aria-label={`${preview ? "Preview of the " : ""}Certificate of Discipline for ${cert.name}: ${cert.days} working days and ${cert.tasks} tasks completed, number ${cert.number}`} />
           {state !== "ready" && (
             <div className="absolute inset-0 flex items-center justify-center bg-muted text-sm text-muted-foreground">
               {state === "failed" ? "The certificate could not be drawn. Close and open it again." : <Loader2 className="animate-spin" />}

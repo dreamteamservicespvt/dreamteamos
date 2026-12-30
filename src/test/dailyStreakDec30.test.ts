@@ -44,7 +44,7 @@ import { close, remind, report, settleAll, update } from "../../api/daily-streak
 import {
   certificateNumber, currentStreak, dayPercent, fireOf, nextFire, todayChance, judgeDay, mondayOf, rankBoard, readProgress, reminderFor, weekEarned, type ReminderFacts, type StreakRow,
 } from "@/utils/dailyStreak";
-import { weekWords } from "@/utils/certificateArt";
+import { certificateWords, facePhoto, weekWords } from "@/utils/certificateArt";
 
 const at = (s: string) => Date.parse(`${s}:00+05:30`);
 const stamp = (s: string) => Timestamp.fromMillis(at(s));
@@ -183,6 +183,11 @@ describe("the server", () => {
     expect(dayPercent(d.items as never, d.progress)).toBe(75);
     expect(d.aiChecks).toBe(1);
     await expect(update(db(), user as never, "again", now + 1000, silent)).rejects.toThrow("One moment");
+  });
+  it("the certificate: formal words for the week, the photo cut around the face only where that is possible", () => {
+    expect(certificateWords({ from: "2027-01-04", to: "2027-01-09" })).toBe("in recognition of exemplary discipline, consistency and commitment throughout the week of 4 to 9 January 2027.");
+    expect(facePhoto("https://res.cloudinary.com/x/image/upload/v1/a.png")).toBe("https://res.cloudinary.com/x/image/upload/c_fill,g_face,w_840,h_1050,q_auto:best,f_jpg/v1/a.png");
+    expect(facePhoto("https://example.com/a.png")).toBe("https://example.com/a.png");
   });
   it("the fire grows at 1, 7 and 30 days and says what comes next", () => {
     expect([0, 1, 6, 7, 29, 30].map(fireOf)).toEqual(["ember", "lit", "lit", "big", "big", "huge"]);

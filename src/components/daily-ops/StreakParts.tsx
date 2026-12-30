@@ -102,7 +102,7 @@ export function StreakResult({ result }: { result: CloseResult | "later" | null 
       <p className="font-display text-2xl font-bold text-foreground">{days(result.current)} in a row</p>
       <p className="text-sm text-muted-foreground">{result.current === BIG_FROM ? "Your fire just grew" : result.current === HUGE_FROM ? "You reached the biggest fire" : nextFire(result.current)}</p>
       {result.certificate && (
-        <Link to="/daily-ops?tab=board" className="flex min-h-[32px] items-center gap-2 text-sm font-semibold text-primary hover:underline"><Award size={16} aria-hidden /> Full week kept. Open your certificate</Link>
+        <Link to="/daily-ops?tab=board" className="flex min-h-[32px] items-center gap-2 text-sm font-semibold text-primary hover:underline"><Award size={16} aria-hidden /> Full week completed. Open your certificate</Link>
       )}
     </div>
   );

@@ -108,7 +108,7 @@ export default function DailyOps() {
         </div>
       )}
 
-      {tab === "board" ? <StreakBoard teamAdminUid={teamAdminUidOf(user)} uid={writer ? (writesFor || user).uid : null} name={(writesFor || user).name} />
+      {tab === "board" ? <StreakBoard teamAdminUid={teamAdminUidOf(user)} uid={writer ? (writesFor || user).uid : null} name={(writesFor || user).name} avatar={(writesFor || user).avatar} />
         : tab === "mine" && writer ? <MyDay user={wroteAsLead || !writesFor ? user : writesFor} date={date} today={today} /> : <TeamDay user={user} date={date} />}
     </div>
   );
