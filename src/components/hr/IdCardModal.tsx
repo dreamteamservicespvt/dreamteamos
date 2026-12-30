@@ -4,17 +4,27 @@
  * The card itself lives in IdCardPanel, which the member's own profile renders inline — so the
  * two of them are looking at the same card, not at two things that resemble each other.
  */
+import { useState } from "react";
 import { IdCard, X } from "lucide-react";
 import { buildIdCard } from "@/utils/idCard";
 import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
+import { useAuthStore } from "@/store/authStore";
 import IdCardPanel from "./IdCardPanel";
+import NewIdCardForm from "./NewIdCardForm";
 
-export default function IdCardModal({ member, profile, onClose }: {
+/** The same three the rules let write a public card (`docs/firestore-rules.md`, isAdmin). */
+const CARD_ADMINS = ["main_admin", "tech_admin", "sales_admin"];
+
+export default function IdCardModal({ member: given, profile, onClose }: {
   member: AppUser;
   profile?: EmployeeProfile | null;
   onClose: () => void;
 }) {
+  const viewer = useAuthStore((s) => s.user);
+  /** The number may be corrected in the form below; the list behind this dialog may still hold the old one. */
+  const [employeeId, setEmployeeId] = useState(given.employeeId);
+  const member = { ...given, employeeId };
   const data = buildIdCard(member, profile);
 
   return (
@@ -43,6 +53,10 @@ export default function IdCardModal({ member, profile, onClose }: {
           profile={profile}
           provisionalHint="Set the real one on the Overview tab and it will replace this everywhere."
         />
+
+        {viewer && CARD_ADMINS.includes(viewer.role) && (
+          <NewIdCardForm member={member} profile={profile} onPublished={setEmployeeId} />
+        )}
       </div>
     </div>
   );

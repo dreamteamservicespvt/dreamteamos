@@ -19,9 +19,28 @@ import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
 import QRCode from "qrcode";
 import { watchCompanyAssets, type CompanyAssets } from "@/services/companyAssets";
+import { watchCardOf } from "@/services/publicIdCard";
+import type { PublicIdCard } from "@/utils/publicIdCard";
 import { IdCardBack, IdCardFront, type CardMarks } from "./IdCardView";
+import NewIdCardPanel from "./NewIdCardPanel";
 
-export default function IdCardPanel({ member, profile, provisionalHint }: {
+/**
+ * The new card (2026-12-30) where an admin has published this person's, the old one until then. The
+ * published document itself is the switch, so nobody's card changes before their details are checked.
+ */
+export default function IdCardPanel(props: Parameters<typeof OldIdCardPanel>[0]) {
+  const { uid, employeeId } = props.member;
+  /** undefined = still asking: showing the old card for a moment first would look like a fault. */
+  const [card, setCard] = useState<PublicIdCard | null | undefined>(undefined);
+  useEffect(() => watchCardOf({ uid, employeeId }, setCard), [uid, employeeId]);
+
+  if (card === undefined) {
+    return <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={22} /></div>;
+  }
+  return card ? <NewIdCardPanel card={card} /> : <OldIdCardPanel {...props} />;
+}
+
+function OldIdCardPanel({ member, profile, provisionalHint }: {
   member: AppUser;
   /** Absent for a member with no HR record — the card falls back to the user record. */
   profile?: EmployeeProfile | null;

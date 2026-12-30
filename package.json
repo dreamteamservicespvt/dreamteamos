@@ -24,6 +24,8 @@
     "@capacitor/push-notifications": "^8.0.3",
     "@capacitor/splash-screen": "^8.0.1",
     "@capacitor/status-bar": "^8.0.2",
+    "@fontsource/archivo": "^6.0.1",
+    "@fontsource/arimo": "^6.0.1",
     "@google/genai": "^1.44.0",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-accordion": "^1.2.11",

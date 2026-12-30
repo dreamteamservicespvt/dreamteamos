@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { syncPublicBadge } from "@/services/publicBadge";
+import { endIdCard } from "@/services/publicIdCard";
 import { createUserWithoutSignOut } from "@/services/secondaryAuth";
 import ProfilePromptToggle from "@/components/team/ProfilePromptToggle";
 import { saveMemberPassword, deleteMemberPassword, fetchMemberPassword, buildCredentialsMessage } from "@/services/memberCredentials";
@@ -156,6 +157,8 @@ export default function MyTeam() {
     setDeletingId(member.uid);
     try {
       await deleteDoc(doc(db, "users", member.uid));
+      // Their printed ID card still exists; a scan must say it is no longer valid.
+      await endIdCard(member);
       // A departed member's password has nobody left to send it to.
       await deleteMemberPassword(member.uid);
       setMembers((prev) => prev.filter((m) => m.uid !== member.uid));

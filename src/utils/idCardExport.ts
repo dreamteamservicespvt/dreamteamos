@@ -144,9 +144,11 @@ export function idCardFilename(name: string, extension: string): string {
  */
 export async function downloadIdCardPng(front: HTMLElement, back: HTMLElement | null, name: string): Promise<void> {
   const scale = 3;
-  const frontCanvas = await capture(front, scale);
-  const backCanvas = back ? await capture(back, scale) : null;
+  savePng(await capture(front, scale), back ? await capture(back, scale) : null, name, scale);
+}
 
+/** The PNG of two finished drawings; the new card (`idCardArt`) comes here without html2canvas. */
+export function savePng(frontCanvas: HTMLCanvasElement, backCanvas: HTMLCanvasElement | null, name: string, scale: number): void {
   const gap = backCanvas ? GAP * scale : 0;
   const sheet = document.createElement("canvas");
   sheet.width = frontCanvas.width + gap + (backCanvas?.width || 0);
@@ -164,21 +166,28 @@ export async function downloadIdCardPng(front: HTMLElement, back: HTMLElement | 
 
 /** Both sides on one A4 page, at print size, centred with a cutting gap between them. */
 export async function downloadIdCardPdf(front: HTMLElement, back: HTMLElement | null, name: string): Promise<void> {
-  const frontCanvas = await capture(front, 3);
-  const backCanvas = back ? await capture(back, 3) : null;
+  savePdf(await capture(front, 3), back ? await capture(back, 3) : null, name);
+}
 
+/** The PDF of two finished drawings, at the card's real size. */
+export function savePdf(
+  frontCanvas: HTMLCanvasElement,
+  backCanvas: HTMLCanvasElement | null,
+  name: string,
+  mm: { width: number; height: number } = CARD_MM,
+): void {
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const pageW = pdf.internal.pageSize.getWidth();
   const gapMm = 8;
-  const totalW = CARD_MM.width * (backCanvas ? 2 : 1) + (backCanvas ? gapMm : 0);
+  const totalW = mm.width * (backCanvas ? 2 : 1) + (backCanvas ? gapMm : 0);
   const x = (pageW - totalW) / 2;
   const y = 24;
 
-  pdf.addImage(frontCanvas.toDataURL("image/png"), "PNG", x, y, CARD_MM.width, CARD_MM.height, undefined, "FAST");
+  pdf.addImage(frontCanvas.toDataURL("image/png"), "PNG", x, y, mm.width, mm.height, undefined, "FAST");
   if (backCanvas) {
     pdf.addImage(
       backCanvas.toDataURL("image/png"), "PNG",
-      x + CARD_MM.width + gapMm, y, CARD_MM.width, CARD_MM.height, undefined, "FAST",
+      x + mm.width + gapMm, y, mm.width, mm.height, undefined, "FAST",
     );
   }
 
@@ -186,7 +195,7 @@ export async function downloadIdCardPdf(front: HTMLElement, back: HTMLElement | 
   pdf.setTextColor(120, 120, 120);
   pdf.text(
     `${name} — employee ID card. Print at 100% (no "fit to page") and cut along the card edges.`,
-    pageW / 2, y + CARD_MM.height + 8, { align: "center" },
+    pageW / 2, y + mm.height + 8, { align: "center" },
   );
 
   pdf.save(idCardFilename(name, "pdf"));

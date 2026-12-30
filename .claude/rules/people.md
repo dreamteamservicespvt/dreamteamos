@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/components/{hr,agreement,payroll,attendance,onboarding,profile}/**"
+  - "src/components/{hr,agreement,payroll,attendance,onboarding,profile,idcard}/**"
   - "src/components/{MyIdCardCard,SalaryTimeline,ImageCropper}.tsx"
   - "src/pages/shared/{HrCenter,SendAgreement,Payroll,TeamAttendance,MySalary,MemberProfileDetail}.tsx"
   - "src/pages/accounts-admin/**"
@@ -12,12 +12,12 @@ paths:
   - "src/pages/sales-admin/{Payroll,Settlements}.tsx"
   - "src/pages/sales-member/{MySalary,Settlements,MyProfile}.tsx"
   - "src/pages/tech-member/{MySalaryDashboard,MyProfile}.tsx"
-  - "src/services/{hr,hrDocuments,agreements,companyAssets,publicBadge,onboarding,onboardingGuest,payroll,payrollRun,leave,settlements,techAttendance,salesCheckin,employment,salaryReceipts}.ts"
+  - "src/services/{hr,hrDocuments,agreements,companyAssets,publicBadge,publicIdCard,onboarding,onboardingGuest,payroll,payrollRun,leave,settlements,techAttendance,salesCheckin,employment,salaryReceipts}.ts"
   - "src/hooks/{useAttendancePerson,useLeaveToday,useMonthPayroll,useSalaryMonth,useSalesEarnings,useSalesMemberPay,useTechProductivity,useEmployeeProfile,useCompany,useCompanyLogo,usePrintDocument,useToday,usePayrollConfig,useSalaryPayments}.ts"
   - "src/types/{hr,payroll,onboarding}.ts"
   - "api/onboarding.ts"
   - "docs/firestore-rules-onboarding.md"
-  - "src/utils/{agreementPdf,agreementPrint,agreementTokens,attendance,documentPages,documentRef,documentSubject,employeeId,employmentDefaults,company,hrPolicy,hrTemplates,idCard,idCardExport,leaveAllowance,onboardingLetters,payrollEngine,payslipPdf,performanceCycle,profitAnalytics,roleLadder,salesIncentive,salesPay,salesRevenue,salesTargets,signatureImage,techProductivity,imageCrop,missingLetters}.ts"
+  - "src/utils/{agreementPdf,agreementPrint,agreementTokens,attendance,documentPages,documentRef,documentSubject,employeeId,employmentDefaults,company,hrPolicy,hrTemplates,idCard,idCardArt,idCardExport,publicIdCard,code128,leaveAllowance,onboardingLetters,payrollEngine,payslipPdf,performanceCycle,profitAnalytics,roleLadder,salesIncentive,salesPay,salesRevenue,salesTargets,signatureImage,techProductivity,imageCrop,missingLetters}.ts"
 ---
 
 # People: attendance & leave, payroll & commission, HR & documents, finance — DTS-OS module context
@@ -272,6 +272,18 @@ notice_period → exited`. **India day (2026-10-15):** `api/onboarding.ts`' `tod
 in UTC, so between 00:00 and 05:30 IST it was yesterday): `offerAcceptedOn`, `joiningAcceptedOn`, the starting stage
 (joining today → probation), both letters' `signedDate` and the offer-expiry check; the DEV twin
 (`services/onboardingGuest`) uses the local `hrPolicy.todayIso()`.
+
+**The new ID card (2026-12-30)** ✅ built, rules not published yet. It looks like the printed card and lives beside the old one:
+a person has it once an admin (main, tech, sales) published it in the ID card dialog (`NewIdCardForm`: prefilled, every printed field editable);
+until then `IdCardPanel` shows the old card. The document `public_id_cards/{EMPLOYEE_ID}` (`services/publicIdCard`, `utils/publicIdCard`) holds only
+what is printed, phone and emergency number too (the owner's decision). `utils/idCardArt` draws both faces on canvas in 638 × 1063 units, the one drawing for the
+page, the profile, the preview, PNG and PDF. Front: photo, name and role in CAPITALS (display only, always one line each), Code 128 of the ID (`utils/code128`, for a door reader later;
+a phone camera opens nothing from it). Back: name in normal case; a long one goes to a second line and pushes the rows down; the person's own QR
+(`cardScanUrl`, upper case so the squares stay large). `/id/:employeeId` (`IdCardPage`, `IdCard3D`) turns on tap, Enter or Space; **the side facing away is hidden by hand
+(`data-up`)**, because a browser without 3D layers ignores `backface-visibility` and showed the back over the front. Deactivating, an exit, or deleting the member ends the card
+("no longer valid", `syncIdCardStatus` / `endIdCard`); a changed Employee ID moves it (`moveIdCard`), and then a printed QR no longer opens. `/verify/:uid` and `public_badges` are unchanged.
+**Employee IDs** (`utils/employeeId`): three series, `DTS-035`, `DTS-TECH-001`, `DTS-BD-001`; the next number offered follows the department, above every number on users, open invites
+and the floors (35 / 13 / 4: lower ones are given out on paper); a number in use is refused.
 
 **9.16 Finance** ✅ (basic). `pages/accounts-admin/*`, `pages/main-admin/Accounts.tsx`,
 `RevenueOverview.tsx`, `pages/shared/Profit.tsx`, `utils/profitAnalytics.ts`. Collections
