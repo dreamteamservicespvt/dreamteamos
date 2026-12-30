@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { loadTeamReport, type TeamReport } from "@/services/dailyStreak";
 import { watchHolidayRecordsInRange } from "@/services/techAttendance";
-import { buildMonthReport, holidaysUntil, KIND_WORDS, monthGrid, nextHolidays, shiftMonth, statusWords, type ReportDay } from "@/utils/monthReport";
+import { buildMonthReport, holidaysUntil, KIND_WORDS, monthGrid, nextHolidays, remarkWords, shiftMonth, statusWords, type ReportDay } from "@/utils/monthReport";
 import { downloadMonthReport, monthWords } from "@/utils/monthReportArt";
 
 const at = (d: string) => new Date(`${d}T00:00:00`);
@@ -154,7 +154,7 @@ function DayRow({ d }: { d: ReportDay }) {
               {i.status === "done" ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-success" aria-label={statusWords(i)} />
                 : i.status === "not_done" ? <XCircle size={16} className="mt-0.5 shrink-0 text-destructive" aria-label={statusWords(i)} />
                   : <Circle size={16} className="mt-0.5 shrink-0 text-muted-foreground" aria-label={statusWords(i)} />}
-              <span className="min-w-0 flex-1 break-words text-foreground">{i.text}{i.remark && <span className="block text-xs text-muted-foreground">{i.remark}</span>}</span>
+              <span className="min-w-0 flex-1 break-words text-foreground">{i.text}{i.remark && <span className="block text-xs text-muted-foreground">{remarkWords(i)}</span>}</span>
             </li>
           ))}
         </ul>

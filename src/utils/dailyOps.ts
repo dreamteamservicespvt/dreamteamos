@@ -13,6 +13,7 @@
 import { format } from "date-fns";
 import type { UserRole } from "@/types";
 import type { WorkArrangement } from "@/types/hr";
+import type { ReasonState } from "@/utils/dailyStreak";
 import { mayHaveDailyOps } from "@/utils/dailyOpsAccess";
 
 export type DailyOpsItemStatus = "done" | "not_done";
@@ -23,6 +24,8 @@ export interface DailyOpsItem {
   /** Set at the end of the day. Absent = not reported yet. */
   status?: DailyOpsItemStatus | null;
   remark?: string | null;
+  /** Only in the monthly report: what became of the reason (`discipline_reasons`). */
+  reasonMark?: ReasonState;
 }
 
 /** The roles that write a daily plan. The tech admin only reads (owner, 2026-12-05). */

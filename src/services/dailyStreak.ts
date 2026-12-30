@@ -6,10 +6,13 @@ import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { auth, db } from "@/services/firebase";
 import type { DailyOpsDay } from "@/services/dailyOps";
 import { isNative } from "@/utils/platform";
-import { addDay, CERTIFICATES, mondayOf, STREAKS, type Certificate, type DayProgress, type DayVerdict, type StreakRow } from "@/utils/dailyStreak";
+import { addDay, CERTIFICATES, mondayOf, REASONS, STREAKS, type Certificate, type DayProgress, type DayVerdict, type ReasonDay, type ReasonMark, type ReasonState, type ReasonTask, type StreakRow } from "@/utils/dailyStreak";
 
 export type SavedCertificate = Certificate & { id: string };
-export interface CloseResult { verdict: DayVerdict; current: number; best: number; certificate: string | null }
+export interface CloseResult { verdict: DayVerdict; current: number; best: number; certificate: string | null;
+  /** Who reads the reasons sent with this report ("Tech Lead"), or null when there are none. */
+  verifier?: string | null }
+export type SavedReason = ReasonDay & { id: string };
 
 export function watchStreak(uid: string, cb: (row: StreakRow | null) => void): () => void {
   return onSnapshot(doc(db, STREAKS, uid), (s) => cb(s.exists() ? (s.data() as StreakRow) : null), () => cb(null));
@@ -39,6 +42,23 @@ export function watchRecentCertificates(teamAdminUid: string, today: string, cb:
   );
 }
 
+/** One person's reasons of one day. */
+export function watchReason(uid: string, date: string, cb: (r: ReasonDay | null) => void): () => void {
+  return onSnapshot(doc(db, REASONS, `${uid}_${date}`), (s) => cb(s.exists() ? (s.data() as ReasonDay) : null), () => cb(null));
+}
+
+/** The team's reasons: every one still waiting (oldest first), or those marked, of this month and the last (newest first). */
+export function watchReasons(teamAdminUid: string, state: ReasonState, cb: (list: SavedReason[] | null) => void): () => void {
+  const month = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 7);
+  const mine = [where("teamAdminUid", "==", teamAdminUid), where("state", "==", state)];
+  const sign = state === "waiting" ? 1 : -1;
+  return onSnapshot(
+    query(collection(db, REASONS), ...mine, ...(state === "waiting" ? [] : [where("month", "in", [month, addDay(`${month}-01`, -1).slice(0, 7)])])),
+    (s) => cb(s.docs.map((d) => ({ ...(d.data() as ReasonDay), id: d.id })).sort((a, b) => sign * (a.sentMs - b.sentMs))),
+    () => cb(null),
+  );
+}
+
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Please sign in again.");
@@ -55,6 +75,8 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 export const sendProgressUpdate = (uid: string, text: string) => call<DayProgress>({ action: "update", uid, text });
 /** Counts today, once the report is saved. */
 export const closeDay = (uid: string) => call<CloseResult>({ action: "close", uid });
+/** The Tech Lead's word on one reason; `t.reason` goes along so that they mark what they read. */
+export const markReason = (id: string, t: ReasonTask, mark: ReasonMark) => call<ReasonDay>({ action: "mark", id, task: t.id, reason: t.reason, mark });
 export interface TeamReport { people: { uid: string; name: string }[]; row: StreakRow | null; days: DailyOpsDay[] }
 /** One person's month, for the tech admin, the sales admin and the CEO; the server checks who asks. */
 export const loadTeamReport = (month: string, person: string | null) => call<TeamReport>({ action: "report", month, person });

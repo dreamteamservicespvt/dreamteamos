@@ -90,7 +90,8 @@ export function ReportEditor({ items, onChange }: { items: DailyOpsItem[]; onCha
           <input
             value={it.remark || ""}
             onChange={(e) => patch(it.id, { remark: e.target.value })}
-            placeholder={it.status === "not_done" ? "Remarks — why not completed? (required)" : "Remarks (optional)"}
+            placeholder={it.status === "not_done" ? "Reason: why is it not completed? (required)" : "Remarks (optional)"}
+            maxLength={600}
             className={`mt-2 h-9 w-full rounded-lg border bg-card px-3 text-xs text-foreground outline-none focus:border-primary ${it.status === "not_done" && !it.remark?.trim() ? "border-destructive/60" : "border-border"}`}
           />
         </li>

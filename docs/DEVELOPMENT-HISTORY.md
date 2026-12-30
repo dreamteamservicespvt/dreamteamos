@@ -4,6 +4,12 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (night) — Reasons: a work left for a genuine reason still counts
+
+**Owner:** a member who completes 2 of 3 works and writes why should not lose the streak: a Reasons section for the Tech Lead with Genuine / Not genuine, "Verifying by Tech Lead" for the member meanwhile, and a genuine day counts.
+**Done.** `discipline_reasons`, `api/daily-streak` `mark`, `Reasons.tsx` (`/daily-ops?tab=reasons`), notifications both ways, the mark in the monthly report, the true task figures on the certificate (`orders-work.md` §9.29).
+**Tested.** `dailyStreakDec30` (24 tests), whole suite, typecheck, build; the screens and the marking in Chromium and WebKit, 360 to 1440 px, light and dark, made-up data. **Not tried:** real logins, a real notification; the new Firestore rule is not published.
+
 ## 2026-12-30 (evening) — The certificate as a formal award
 
 **Owner:** "kept" is not professional, "days in a row" must be weekly, the member's profile photo belongs on it, no streak symbol, a better design.

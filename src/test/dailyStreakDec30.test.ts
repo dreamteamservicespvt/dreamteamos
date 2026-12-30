@@ -40,7 +40,7 @@ vi.mock("firebase-admin", async () => {
 
 import admin from "firebase-admin";
 import { buildMonthReport, monthGrid, nextHolidays, shiftMonth } from "@/utils/monthReport";
-import { close, remind, report, settleAll, update } from "../../api/daily-streak";
+import { close, markReason, remind, report, settleAll, update } from "../../api/daily-streak";
 import {
   certificateNumber, currentStreak, dayPercent, fireOf, nextFire, todayChance, judgeDay, mondayOf, rankBoard, readProgress, reminderFor, weekEarned, type ReminderFacts, type StreakRow,
 } from "@/utils/dailyStreak";
@@ -150,7 +150,7 @@ describe("the server", () => {
     await settleAll(db(), at("2027-01-09T00:40"));
     kept("m1", WEEK[5]);
     const done = await close(db(), user as never, at("2027-01-09T18:31"));
-    expect(done).toEqual({ verdict: "kept", current: 6, best: 6, certificate: "m1_2027-01-04" });
+    expect(done).toEqual({ verdict: "kept", current: 6, best: 6, certificate: "m1_2027-01-04", verifier: null });
     expect(__read("discipline_certificates/m1_2027-01-04")).toMatchObject({ name: "Ravi Kumar", days: 6, tasks: 12, streak: 6, from: WEEK[0], to: WEEK[5] });
     expect(row().certificates).toBe(1);
     expect((await close(db(), user as never, at("2027-01-09T18:40"))).certificate).toBeNull();
@@ -255,5 +255,112 @@ describe("the server", () => {
     __seed("attendance/m1_2027-01-04", { memberId: "m1", date: WEEK[0], status: "leave" });
     expect(await remind(db(), at("2027-01-04T16:10"), silent)).toBe(0);
     expect(await remind(db(), at("2027-01-10T11:00"), silent)).toBe(0); // Sunday
+  });
+  describe("a work left for a reason", () => {
+    const D = WEEK[0];
+    const id = `m1_${D}`;
+    const lead = { role: "tech_team_leader", name: "Lead", createdBy: "a1", isActive: true };
+    const left = (d: string, reason = "Client has not sent the photos", extra: object[] = []) => __seed(`daily_ops/m1_${d}`, {
+      uid: "m1", date: d, items: [{ id: "a", text: "Silks reel", status: "done" }, { id: "b", text: "Poster", status: "not_done", remark: reason }, ...extra], plannedAt: stamp(`${d}T10:00`), reportSubmittedAt: stamp(`${d}T18:30`) });
+    const send = (d = D) => close(db(), user as never, at(`${d}T18:31`));
+    const mark = (by: string, m: string, over = {}, when = `${D}T19:00`) => markReason(db(), by, { id, task: "b", reason: "Client has not sent the photos", mark: m, ...over }, at(when));
+    const told = (uid: string, words: string) => __all("notifications").filter((n) => JSON.stringify(n).includes(`"userId":"${uid}"`) && JSON.stringify(n).includes(words)).length;
+    beforeEach(async () => {
+      __seed("users/lead", lead);
+      __seed("users/a1", { role: "tech_admin", name: "Admin", isActive: true });
+      kept("m1", "2027-01-02"); // Saturday
+      await settleAll(db(), at(`${D}T00:40`));
+      left(D);
+    });
+
+    it("waits without breaking the streak, and the Tech Lead is told once", async () => {
+      expect(await send()).toMatchObject({ verdict: "verifying", current: 1, verifier: "Tech Lead" });
+      await send();
+      await settleAll(db(), at("2027-01-05T00:40"));
+      expect(row()).toMatchObject({ current: 1, held: [D] });
+      expect(__read(`discipline_reasons/${id}`)).toMatchObject({ state: "waiting", done: 1, total: 2, forAdmin: false, tasks: [{ id: "b", text: "Poster", mark: null }] });
+      expect(told("lead", "sent a reason")).toBe(1);
+      expect(told("a1", "sent a reason")).toBe(0);
+      // Still held days later, and the Tech Lead is reminded once a day.
+      await remind(db(), at("2027-01-05T11:10"), silent);
+      await remind(db(), at("2027-01-05T13:40"), silent);
+      expect(told("lead", "waiting for you")).toBe(1);
+    });
+    it("genuine counts the day, not genuine takes it back, and the member is told", async () => {
+      await send();
+      await mark("lead", "genuine");
+      expect(row()).toMatchObject({ current: 2, best: 2, total: 2, held: [], left: { [D]: 1 } });
+      expect(row().days[D]).toBe(1);
+      expect(told("m1", "is accepted")).toBe(1);
+      await mark("lead", "not_genuine", {}, `${D}T19:05`);
+      expect(told("m1", "not accepted")).toBe(1);
+      // Today is still open, so the run from Saturday stands until midnight.
+      expect(row()).toMatchObject({ current: 1, best: 1, total: 1, left: {} });
+      await settleAll(db(), at("2027-01-05T00:40"));
+      expect(row()).toMatchObject({ current: 0, best: 1 });
+    });
+    it("finished after all the same day: counted, and nothing is left to mark", async () => {
+      await send();
+      kept("m1", D);
+      expect(await send()).toMatchObject({ verdict: "kept", current: 2 });
+      expect(__read(`discipline_reasons/${id}`)).toBeUndefined();
+      await expect(mark("lead", "genuine")).rejects.toThrow("no longer here");
+    });
+    it("two works left need two genuine reasons; a reason written again is read again", async () => {
+      left(D, "Client has not sent the photos", [{ id: "c", text: "Banner", status: "not_done", remark: "Forgot" }]);
+      await send();
+      expect((await mark("lead", "genuine")).state).toBe("waiting");
+      expect(row().held).toEqual([D]);
+      expect((await mark("lead", "not_genuine", { task: "c", reason: "Forgot" })).state).toBe("not_genuine");
+      expect(row().held).toEqual([]);
+      left(D, "Client has not sent the photos", [{ id: "c", text: "Banner", status: "not_done", remark: "Printer was down" }]);
+      expect((await send()).verdict).toBe("verifying");
+      await expect(mark("lead", "genuine", { task: "c", reason: "Forgot" })).rejects.toThrow("just changed");
+      await mark("lead", "genuine", { task: "c", reason: "Printer was down" });
+      expect(row().current).toBe(2);
+    });
+    it("only the Tech Lead or the Tech Admin of the team marks; a Tech Lead's own goes to the Tech Admin", async () => {
+      await send();
+      __seed("users/lead2", { ...lead, createdBy: "a9" });
+      __seed("users/a9", { role: "tech_admin", name: "Other", isActive: true });
+      for (const no of ["m1", "m2", "s1", "lead2", "a9", "nobody"]) await expect(mark(no, "genuine")).rejects.toThrow("Tech Lead");
+      await expect(mark("lead", "maybe")).rejects.toThrow("Choose");
+      expect((await mark("a1", "genuine")).markedBy).toBe("Admin");
+      // m2 is the personal account of the Tech Lead l1.
+      __seed(`daily_ops/m2_${D}`, { ...(__read(`daily_ops/${id}`) as object), uid: "m2" });
+      const m2 = { id: "m2", role: "tech_member", name: "Asha", createdBy: "a1", isActive: true };
+      expect(await close(db(), m2 as never, at(`${D}T18:40`))).toMatchObject({ verdict: "verifying", verifier: "Tech Admin" });
+      expect([told("a1", "Asha sent"), told("lead", "Asha sent"), told("l1", "Asha sent")]).toEqual([1, 0, 0]);
+      for (const no of ["l1", "lead"]) await expect(mark(no, "genuine", { id: `m2_${D}` })).rejects.toThrow("Tech Admin");
+      await mark("a1", "genuine", { id: `m2_${D}` });
+      expect(row("m2").current).toBe(1);
+    });
+    it("a late plan, a late report or no reason sends nothing", async () => {
+      left(D, " ");
+      expect((await send()).verdict).toBe("not_all_done");
+      left(D);
+      __seed(`daily_ops/${id}`, { ...(__read(`daily_ops/${id}`) as object), plannedAt: stamp(`${D}T14:00`) });
+      expect((await send()).verdict).toBe("late_plan");
+      left(D);
+      __seed(`daily_ops/${id}`, { ...(__read(`daily_ops/${id}`) as object), reportSubmittedAt: stamp("2027-01-05T09:00") });
+      await settleAll(db(), at("2027-01-05T10:40"));
+      expect(__all("discipline_reasons")).toHaveLength(0);
+      expect(row().current).toBe(0);
+    });
+    it("the week's certificate waits for the reason, says what was really completed, and goes when the mark is changed", async () => {
+      await send();
+      WEEK.slice(1).forEach((d) => kept("m1", d));
+      await settleAll(db(), at("2027-01-10T00:40"));
+      expect(__read(`discipline_certificates/${id}`)).toBeUndefined();
+      // Marked two weeks later: the week is still made good.
+      await mark("lead", "genuine", {}, "2027-01-20T11:00");
+      expect(__read(`discipline_certificates/${id}`)).toMatchObject({ days: 6, tasks: 11, planned: 12 });
+      expect(row().certificates).toBe(1);
+      const boss = await report(db(), "a1", "2027-01", "m1");
+      expect(JSON.stringify(boss.days)).toContain('"reasonMark":"genuine"');
+      await mark("lead", "not_genuine", {}, "2027-01-20T11:05");
+      expect(__read(`discipline_certificates/${id}`)).toBeUndefined();
+      expect(row()).toMatchObject({ certificates: 0, best: 5 });
+    });
   });
 });

@@ -4,7 +4,7 @@
  */
 import { format } from "date-fns";
 import { BLACK, brandFonts, ORANGE, picture, QUIET, RULE, SANS, SOFT, WHITE, WIDE, wrap } from "@/utils/certificateArt";
-import { KIND_WORDS, monthGrid, statusWords, type MonthReport, type ReportDay } from "@/utils/monthReport";
+import { KIND_WORDS, monthGrid, remarkWords, statusWords, type MonthReport, type ReportDay } from "@/utils/monthReport";
 
 const W = 1190, H = 1684, M = 84;
 const PANEL = "#17171B";
@@ -119,7 +119,7 @@ export async function drawMonthReport(r: MonthReport, who: string, coming: reado
       c.font = `400 25px ${SANS}`;
       const words = lines(c, it.text, W - M * 2 - 250);
       c.font = `400 22px ${SANS}`;
-      const said = it.remark ? lines(c, it.remark, W - M * 2 - 250) : [];
+      const said = it.remark ? lines(c, remarkWords(it), W - M * 2 - 250) : [];
       const need = words.length * 34 + said.length * 30 + 12;
       if (y + need > bottom && y > 300) { start(); head(d, true); }
       const color = it.status === "done" ? GREEN : it.status === "not_done" ? RED : QUIET;

@@ -3,7 +3,7 @@
  *
  * ── What counts ─────────────────────────────────────────────────────────────────────────────────
  * One day = one streak: the plan written in the morning (by 1 PM), every work on it completed, and the report sent the same
- * day. A missed working day starts it again at 0. Sundays, company holidays and a person's own approved leave are
+ * day. A work not completed needs its reason accepted as genuine ("Reasons" below). A missed working day starts it again at 0. Sundays, company holidays and a person's own approved leave are
  * stepped over: they neither add nor break. Every working day of a Monday–Saturday week kept = a certificate.
  *
  * Only the server (`api/daily-streak`) counts, from its own clock, so nobody can write a streak for themselves.
@@ -12,6 +12,7 @@
 
 export const STREAKS = "discipline_streaks";
 export const CERTIFICATES = "discipline_certificates";
+export const REASONS = "discipline_reasons";
 /** A plan written later than this (India time) is not a morning plan. */
 export const PLAN_BY_HOUR = 13;
 /** Fewer kept days than this is not a week of discipline, unless the company itself worked fewer. */
@@ -59,23 +60,63 @@ export function dayPercent(items: readonly StreakItem[], progress?: DayProgress 
 export const doneCount = (items: readonly StreakItem[]) => ({ done: real(items).filter((i) => i.status === "done").length, total: real(items).length });
 
 export interface DayRecord { date: string; items: readonly StreakItem[]; plannedMs: number | null; reportedMs: number | null }
-export type DayVerdict = "kept" | "no_plan" | "late_plan" | "not_all_done" | "no_report";
+export type DayVerdict = "kept" | "no_plan" | "late_plan" | "not_all_done" | "no_report" | "verifying" | "not_accepted";
 
-export function judgeDay(d: DayRecord): DayVerdict {
+/** `reason`: what the Tech Lead made of the reasons for the works left (`discipline_reasons`), when they were sent. */
+export function judgeDay(d: DayRecord, reason?: ReasonState | null): DayVerdict {
   const { done, total } = doneCount(d.items);
   if (!total || d.plannedMs === null || dayOf(d.plannedMs) !== d.date) return "no_plan";
   if (minuteOf(d.plannedMs) > PLAN_BY_HOUR * 60) return "late_plan";
-  if (done < total) return "not_all_done";
+  if (done < total) {
+    if (!reason || d.reportedMs === null || dayOf(d.reportedMs) !== d.date) return "not_all_done";
+    return reason === "genuine" ? "kept" : reason === "waiting" ? "verifying" : "not_accepted";
+  }
   if (d.reportedMs === null || dayOf(d.reportedMs) !== d.date) return "no_report";
   return "kept";
 }
 
-/** `days`: each kept day and how many works it had. `off`: the person's own leave days. */
-export interface StreakBook { days: Record<string, number>; off: string[] }
+// ── Reasons (owner, 2026-12-30): a work left with a genuine reason still counts ─────────────────
 
-/** The run of kept days up to today. Today still open does not break it. */
+/** Reasons are read from this day's reports on; older reports were sent before the rule. */
+export const REASONS_FROM = "2026-12-30";
+export type ReasonMark = "genuine" | "not_genuine";
+export type ReasonState = "waiting" | ReasonMark;
+export interface ReasonTask { id: string; text: string; reason: string; mark: ReasonMark | null }
+/** `discipline_reasons/{uid}_{date}`: one person's works left on one day. Written by the server only. */
+export interface ReasonDay {
+  uid: string; name: string; avatar: string | null; teamAdminUid: string; date: string; month: string;
+  done: number; total: number; tasks: ReasonTask[]; state: ReasonState;
+  /** The person is a Tech Lead: only the Tech Admin may mark it. */
+  forAdmin: boolean;
+  sentMs: number; markedBy: string | null; markedMs: number | null;
+}
+
+/** One reason not genuine = the day is not; all genuine = it counts; else it waits. */
+export const reasonState = (tasks: readonly ReasonTask[]): ReasonState =>
+  tasks.some((t) => t.mark === "not_genuine") ? "not_genuine" : tasks.length > 0 && tasks.every((t) => t.mark === "genuine") ? "genuine" : "waiting";
+
+/** The works left and why, or null when the day has nothing to verify. A mark stays while its reason stays the same. */
+export function reasonTasks(d: DayRecord, before?: readonly ReasonTask[] | null): ReasonTask[] | null {
+  if (d.date < REASONS_FROM || judgeDay(d, "waiting") !== "verifying") return null;
+  const left = real(d.items).filter((i) => i.status !== "done");
+  if (left.some((i) => !i.id || !i.remark?.trim())) return null;
+  return left.map((i) => {
+    const t = { id: String(i.id), text: String(i.text).trim().slice(0, 300), reason: String(i.remark).trim().slice(0, 600) };
+    return { ...t, mark: before?.find((b) => b.id === t.id && b.text === t.text && b.reason === t.reason)?.mark ?? null };
+  });
+}
+
+export const verifierOf = (r: Pick<ReasonDay, "forAdmin">): string => (r.forAdmin ? "Tech Admin" : "Tech Lead");
+
+/**
+ * `days`: each kept day and how many works were completed. `left`: on such a day, works not completed for a genuine reason.
+ * `held`: days whose reason is being verified. `off`: the person's own leave days.
+ */
+export interface StreakBook { days: Record<string, number>; off: string[]; left?: Record<string, number>; held?: string[] }
+
+/** The run of kept days up to today. Today still open does not break it, nor does a day being verified. */
 export function currentStreak(book: StreakBook, today: string, holidays: ReadonlySet<string>): number {
-  const off = new Set(book.off);
+  const off = new Set([...book.off, ...(book.held || [])]);
   let n = 0;
   let day = today in book.days ? today : addDay(today, -1);
   for (let i = 0; i < KEEP_DAYS; i++, day = addDay(day, -1)) {
@@ -83,6 +124,11 @@ export function currentStreak(book: StreakBook, today: string, holidays: Readonl
     else if (!(isSunday(day) || holidays.has(day) || off.has(day))) break;
   }
   return n;
+}
+
+/** The longest run in the record. Asked only when a counted day is taken back; else the best is simply kept. */
+export function longestStreak(book: StreakBook, today: string, holidays: ReadonlySet<string>): number {
+  return Object.keys(book.days).reduce((best, d) => Math.max(best, d <= today ? currentStreak(book, d, holidays) : 0), 0);
 }
 
 // ── The fire (2026-12-30): real orange fire that grows with the streak, so there is always a bigger one to reach ──
@@ -127,7 +173,8 @@ export function todayChance(d: DayRecord, now: number): { text: string; urgent: 
   return { text: `${clock(OFFICE_TO * 60 - Math.max(minute, OFFICE_FROM * 60))} left to ${what}`, urgent: minute >= (OFFICE_TO - 2) * 60 };
 }
 
-export interface WeekResult { from: string; to: string; days: number; tasks: number }
+/** `planned` only when a work was left for a genuine reason: the certificate then says so many of so many. */
+export interface WeekResult { from: string; to: string; days: number; tasks: number; planned?: number }
 
 /** The week's certificate, once its last working day is kept (or the week is over). Null while it is not earned. */
 export function weekEarned(book: StreakBook, monday: string, today: string, holidays: ReadonlySet<string>): WeekResult | null {
@@ -137,26 +184,29 @@ export function weekEarned(book: StreakBook, monday: string, today: string, holi
   const kept = own.filter((d) => d in book.days);
   if (!working.length || kept.length < own.length || kept.length < Math.min(WEEK_LEAST_DAYS, working.length)) return null;
   if (today < working[working.length - 1]) return null;
-  return { from: monday, to: addDay(monday, 5), days: kept.length, tasks: kept.reduce((n, d) => n + (book.days[d] || 0), 0) };
+  const tasks = kept.reduce((n, d) => n + (book.days[d] || 0), 0);
+  const left = kept.reduce((n, d) => n + (book.left?.[d] || 0), 0);
+  return { from: monday, to: addDay(monday, 5), days: kept.length, tasks, ...(left ? { planned: tasks + left } : {}) };
 }
 
 /** Oldest days fall off; the record never grows without end. */
 export function trimBook(book: StreakBook, today: string): StreakBook {
   const since = addDay(today, -KEEP_DAYS);
-  return {
-    days: Object.fromEntries(Object.entries(book.days).filter(([d]) => d >= since)),
-    off: [...new Set(book.off)].filter((d) => d >= since).sort(),
-  };
+  const days = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).filter(([d]) => d >= since));
+  const list = (l: string[]) => [...new Set(l)].filter((d) => d >= since).sort();
+  return { days: days(book.days), off: list(book.off), left: days(book.left || {}), held: list(book.held || []) };
 }
 
 export interface StreakRow {
   uid: string; name: string; avatar?: string | null; role: string; teamAdminUid: string; active: boolean;
   current: number; best: number; total: number; certificates: number; lastDay: string | null;
   days: Record<string, number>; off: string[];
+  /** Absent on a row last written before 2026-12-30's second release. */
+  left?: Record<string, number>; held?: string[];
 }
 
 export interface Certificate {
-  uid: string; name: string; teamAdminUid: string; from: string; to: string; days: number; tasks: number; streak: number; number: string; createdMs: number;
+  uid: string; name: string; teamAdminUid: string; from: string; to: string; days: number; tasks: number; planned?: number; streak: number; number: string; createdMs: number;
 }
 
 export const certificateId = (uid: string, monday: string) => `${uid}_${monday}`;

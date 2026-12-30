@@ -242,12 +242,14 @@ export async function drawCertificate(canvas: HTMLCanvasElement, cert: Certifica
   c.font = `400 30px ${SANS}`;
   evenly(c, certificateWords(cert), width).forEach((l, n) => c.fillText(l, x, 700 + n * 44));
 
-  // Of that week only. Every task is completed on every counted day (`judgeDay`), so the rate is always whole.
-  const facts: [string, string][] = [[String(cert.days), cert.days === 1 ? "Working day completed" : "Working days completed"], [String(cert.tasks), cert.tasks === 1 ? "Task completed" : "Tasks completed"], ["100%", "Task completion rate"]];
+  // Of that week only. The rate is whole unless a work was left for a genuine reason (`planned`); then both say so.
+  const rate = cert.planned ? Math.floor((cert.tasks / cert.planned) * 100) : 100;
+  const facts: [string, string][] = [[String(cert.days), cert.days === 1 ? "Working day completed" : "Working days completed"], [cert.planned ? `${cert.tasks}/${cert.planned}` : String(cert.tasks), cert.tasks === 1 && !cert.planned ? "Task completed" : "Tasks completed"], [`${rate}%`, "Task completion rate"]];
   facts.forEach(([n, label], at) => {
     const fx = x + [0, 340, 600][at];
     c.fillStyle = WHITE;
-    c.font = `700 52px ${WIDE}`;
+    let figure = 52;
+    do { c.font = `700 ${figure}px ${WIDE}`; figure -= 2; } while (c.measureText(n).width > 205 && figure > 24);
     c.fillText(n, fx - 2, 880);
     c.fillStyle = QUIET;
     c.font = `400 25px ${SANS}`;

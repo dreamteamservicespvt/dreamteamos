@@ -67,3 +67,5 @@ export const KIND_WORDS: Record<Exclude<ReportKind, "worked">, string> = {
   holiday: "Holiday", sunday: "Sunday", leave: "On leave", none: "No plan written", ahead: "Still to come", before: "Before the first plan",
 };
 export const statusWords = (i: DailyOpsItem): string => (i.status === "done" ? "Completed" : i.status === "not_done" ? "Not completed" : "Not reported");
+/** The remark; for a work left, with what became of the reason. */
+export const remarkWords = (i: DailyOpsItem): string => `${i.remark || ""}${i.remark && i.reasonMark ? { genuine: " (genuine reason)", not_genuine: " (reason not genuine)", waiting: " (reason being verified)" }[i.reasonMark] : ""}`;
