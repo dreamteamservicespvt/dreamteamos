@@ -4,6 +4,12 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (later) — Real fire, black certificate, office-hours clock, monthly report
+
+**Owner:** the streak icon should make people want to keep it: real orange fire in a fire symbol; the certificate black with a professional font; time left in office hours (10 to 7); a monthly PDF report of each person's works with holidays, only for the tech admin, the sales admin and the CEO.
+**Done.** `StreakFire`, `certificateArt` redrawn, `todayChance`, `/daily-reports` with `api/daily-streak` `report` and a notification when a month ends (`orders-work.md` §9.29).
+**Tested.** `dailyStreakDec30` (16 tests), whole suite, typecheck, build; screens, certificate and report files in Chromium and WebKit, 360 to 1440 px, light and dark, made-up data. **Not tried:** real logins, the real notification.
+
 ## 2026-12-30 — Daily streak, AI progress, reminders, board and weekly certificate (tech team)
 
 **Owner:** the tech members' daily tasks should have an AI that checks progress, a progress bar, reminders by progress, a Snapchat-like streak (morning plan and evening report completed = one day), a board everybody sees, and a DTS certificate after a full week.

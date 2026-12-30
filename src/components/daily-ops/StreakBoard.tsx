@@ -1,23 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Award, Flame, Loader2 } from "lucide-react";
+import { Award, Eye, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MemberAvatar from "@/components/MemberAvatar";
 import { openBoard, watchBoard, watchMyCertificates, watchRecentCertificates, type SavedCertificate } from "@/services/dailyStreak";
 import { weekWords } from "@/utils/certificateArt";
-import { rankBoard, type StreakRow } from "@/utils/dailyStreak";
+import { addDay, mondayOf, rankBoard, type Certificate, type StreakRow } from "@/utils/dailyStreak";
 import CertificateDialog from "./CertificateDialog";
+import StreakFire from "./StreakFire";
 import { WeekDots } from "./StreakParts";
 
 /**
  * The streak board (2026-12-30): every member of the tech team, longest running streak first, for the whole team to see;
  * and the certificates. `uid` = the person this login keeps a day for (null for the tech admin).
  */
-export default function StreakBoard({ teamAdminUid, uid }: { teamAdminUid: string; uid: string | null }) {
+export default function StreakBoard({ teamAdminUid, uid, name }: { teamAdminUid: string; uid: string | null; name: string }) {
   const [rows, setRows] = useState<StreakRow[] | null | undefined>(undefined);
   const [mine, setMine] = useState<SavedCertificate[]>([]);
   const [team, setTeam] = useState<SavedCertificate[]>([]);
   const [open, setOpen] = useState<SavedCertificate | null>(null);
+  const [preview, setPreview] = useState<Certificate | null>(null);
   const today = format(new Date(), "yyyy-MM-dd");
   useEffect(() => watchBoard(teamAdminUid, setRows), [teamAdminUid]);
   useEffect(() => watchRecentCertificates(teamAdminUid, today, setTeam), [teamAdminUid, today]);
@@ -27,6 +29,11 @@ export default function StreakBoard({ teamAdminUid, uid }: { teamAdminUid: strin
 
   const board = useMemo(() => rankBoard(rows || []), [rows]);
   const others = team.filter((c) => c.uid !== uid);
+
+  const showPreview = () => {
+    const from = mondayOf(today);
+    setPreview({ uid: uid || "", name, teamAdminUid, from, to: addDay(from, 5), days: 6, tasks: 18, streak: 6, number: "PREVIEW", createdMs: Date.now() });
+  };
 
   return (
     <div className="space-y-4" data-test="streak-board">
@@ -48,17 +55,27 @@ export default function StreakBoard({ teamAdminUid, uid }: { teamAdminUid: strin
               <div className="hidden sm:block"><WeekDots row={r} today={today} /></div>
               <span className={cn("flex shrink-0 items-center gap-1 font-display text-lg font-bold tabular-nums", r.current ? "text-foreground" : "text-muted-foreground")}
                 aria-label={`${r.current} days in a row`}>
-                <Flame size={18} fill={today in r.days ? "currentColor" : "none"} className={r.current ? "text-primary" : ""} aria-hidden /> {r.current}
+                <StreakFire streak={r.current} size={r.place === 1 && r.current ? 48 : 34} still={!(r.place === 1 && r.current)} /> <span className="min-w-[1.25rem] text-right">{r.current}</span>
               </span>
             </li>
           ))}
         </ol>
       </section>
 
+      <button type="button" onClick={showPreview} data-test="preview-certificate"
+        className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left hover:border-primary/50">
+        <Eye size={20} className="shrink-0 text-primary" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-display font-semibold text-foreground">See your certificate</span>
+          <span className="block text-xs text-muted-foreground">A preview with your name on it. A full week makes it yours.</span>
+        </span>
+      </button>
+
       {uid && (
         <CertificateList title="My certificates" list={mine} onOpen={setOpen} empty="Keep every working day from Monday to Saturday and your certificate is made by itself." />
       )}
       {others.length > 0 && <CertificateList title="Team certificates, this week and last" list={others} onOpen={setOpen} names />}
+      {preview && <CertificateDialog cert={preview} preview onClose={() => setPreview(null)} />}
       {open && <CertificateDialog cert={open} onClose={() => setOpen(null)} />}
     </div>
   );

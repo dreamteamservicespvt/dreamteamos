@@ -4,6 +4,7 @@
  */
 import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
 import { auth, db } from "@/services/firebase";
+import type { DailyOpsDay } from "@/services/dailyOps";
 import { isNative } from "@/utils/platform";
 import { addDay, CERTIFICATES, mondayOf, STREAKS, type Certificate, type DayProgress, type DayVerdict, type StreakRow } from "@/utils/dailyStreak";
 
@@ -54,5 +55,8 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 export const sendProgressUpdate = (uid: string, text: string) => call<DayProgress>({ action: "update", uid, text });
 /** Counts today, once the report is saved. */
 export const closeDay = (uid: string) => call<CloseResult>({ action: "close", uid });
+export interface TeamReport { people: { uid: string; name: string }[]; row: StreakRow | null; days: DailyOpsDay[] }
+/** One person's month, for the tech admin, the sales admin and the CEO; the server checks who asks. */
+export const loadTeamReport = (month: string, person: string | null) => call<TeamReport>({ action: "report", month, person });
 /** Settles the days that ended when the nightly run has not. */
 export const openBoard = () => call<null>({ action: "open" });

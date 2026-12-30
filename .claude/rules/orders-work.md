@@ -83,7 +83,10 @@ On top of Daily Operations, for the same people. Rules in `utils/dailyStreak` (p
 - **After the report** `closeDay` counts today at once; when the server cannot be reached the nightly run does. A report with works left can be updated the same day ("Finished the rest?").
 - **Reminders**: `reminderFor` decides who gets one (no plan, behind pace, last work, report not sent, streak at risk); somebody on pace gets none. The AI only words it; ready words stand in. Runs at about 11:00, 13:30, 16:00, 18:00, 20:00 and settles at about 0:30 India time (`vercel.json`; Vercel may be up to an hour late). `app_settings/daily_streak` holds `doneDay` / `lastSlot`.
 - **Board** (`StreakBoard`, `/daily-ops?tab=board`): every active person with Daily Operations, open to the whole tech team. A linked Team Lead is the personal account.
-- **Certificate**: every working day of a Monday–Saturday week kept, at least 4 (fewer only when the company worked fewer). Drawn on a canvas (`utils/certificateArt`), the same drawing on screen, as PNG and as PDF. No signature: it is made by itself.
+- **Certificate**: every working day of a Monday–Saturday week kept, at least 4 (fewer only when the company worked fewer). Drawn on a canvas (`utils/certificateArt`), the same drawing on screen, as PNG and as PDF. No signature: it is made by itself. **All black, wide letters, no light side and no serif** (owner turned the first one down); its two fonts are in `src/assets/fonts`. "See your certificate" on the board shows a watermarked preview.
+- **The fire** (`StreakFire`, `src/assets/streak`): real orange fire in a fire-symbol shape, always orange, bigger from day 1, 7 and 30 (`fireOf`). Rendered films, no 3D code in the app. A glossy 3D flame and blue or violet ones were turned down.
+- **Time left** (`todayChance`) counts office time, 10 AM to 7 PM, never to midnight; a report sent later the same day still counts.
+- **Monthly report** (`/daily-reports`, `MonthReport`, `utils/monthReport`, `monthReportArt`): one person's month, every work and how it ended, holidays marked, PDF. Tech admin (own team), sales admin and CEO only, never a team leader or member; read through `api/daily-streak` `report`, which checks the role. They get a notification in the first days of the next month.
 
 ## 16. TASK MANAGEMENT (work assignments + orders)
 

@@ -45,6 +45,8 @@ const DEV_OS_NAV: NavItem = { title: "Development OS", path: "/dev-os", icon: Br
 /** Daily Operations + AI Influencers & Products (2026-12-05): full-time, on-site tech people only (`requiresDailyOps`). */
 const DAILY_OPS_NAV: NavItem = { title: "Daily Operations", path: "/daily-ops", icon: ListChecks, requiresDailyOps: true };
 const AI_INFLUENCERS_NAV: NavItem = { title: "AI Influencers & Products", path: "/ai-influencers", icon: Sparkles, requiresDailyOps: true };
+/** The tech team's month, person by person, as a PDF (2026-12-30): tech admin, sales admin and CEO only. */
+const DAILY_REPORTS_NAV: NavItem = { title: "Daily Reports", path: "/daily-reports", icon: FileCheck };
 /** Late Work (2026-12-24): counts for late work and the work waiting for a client. Never switched off for a leader. */
 const LATE_WORK_NAV: NavItem = { title: "Late Work", path: "/late-work", icon: TimerReset };
 
@@ -55,6 +57,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { title: "Team Management", path: "/main-admin/team", icon: Users },
     { title: "Revenue Overview", path: "/main-admin/revenue", icon: TrendingUp },
     { title: "Tech Department", path: "/main-admin/tech", icon: Code },
+    DAILY_REPORTS_NAV,
     { title: "Business Development", path: "/main-admin/sales", icon: Phone },
     { title: "Clients", path: "/main-admin/clients", icon: Contact },
     // Monthly retainers. A top-level link for every role that touches one: a month that is
@@ -83,6 +86,7 @@ const NAV: Record<UserRole, NavItem[]> = {
       title: "More", icon: LayoutGrid,
       children: [
         DAILY_OPS_NAV,
+        DAILY_REPORTS_NAV,
         LATE_WORK_NAV,
         // A month that is behind is only fixed by somebody noticing it: keep Social Media high in the list.
         { title: "Social Media", path: "/smm", icon: Megaphone },
@@ -121,6 +125,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     DEV_OS_NAV,
     { title: "My Team", path: "/sales-admin/team", icon: Users },
     { title: "Sales Approvals", path: "/sales-admin/approvals", icon: FileCheck },
+    DAILY_REPORTS_NAV,
     { title: "Clients", path: "/sales-admin/clients", icon: Contact },
     INVOICES_NAV,
     // Monthly retainers. A top-level link for every role that touches one: a month that is

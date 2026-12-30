@@ -30,6 +30,7 @@ import type { AppUser } from "@/types";
  * and copy the report. Any past date opens from the calendar (read only). Team (team leader, tech admin):
  * everyone's plan and result for the chosen date, and who has not written one. Streak board (2026-12-30, §9.29):
  * everybody's daily streak and the weekly certificates, for the whole team; during the day My day shows the progress.
+ * The monthly report is a page of its own for the admins (`/daily-reports`).
  */
 export default function DailyOps() {
   const user = useAuthStore((s) => s.user);
@@ -97,17 +98,17 @@ export default function DailyOps() {
       </div>
 
       {tabs.length > 1 && (
-        <div className="inline-flex rounded-lg border border-border p-0.5">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-lg border border-border p-0.5">
           {tabs.map(([t, label]) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t}
-              className={`h-8 rounded-md px-3 text-sm font-medium ${tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              className={`h-8 shrink-0 whitespace-nowrap rounded-md px-3 text-sm font-medium ${tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
               {label}
             </button>
           ))}
         </div>
       )}
 
-      {tab === "board" ? <StreakBoard teamAdminUid={teamAdminUidOf(user)} uid={writer ? (writesFor || user).uid : null} />
+      {tab === "board" ? <StreakBoard teamAdminUid={teamAdminUidOf(user)} uid={writer ? (writesFor || user).uid : null} name={(writesFor || user).name} />
         : tab === "mine" && writer ? <MyDay user={wroteAsLead || !writesFor ? user : writesFor} date={date} today={today} /> : <TeamDay user={user} date={date} />}
     </div>
   );

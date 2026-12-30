@@ -93,6 +93,7 @@ const Clients = lazy(() => import("@/pages/shared/Clients"));
 const FeedbackUpsell = lazy(() => import("@/pages/shared/FeedbackUpsell"));
 const MemberAssignments = lazy(() => import("@/pages/tech-admin/MemberAssignments"));
 const LateWorkPage = lazy(() => import("@/pages/shared/LateWork"));
+const DailyReports = lazy(() => import("@/pages/shared/DailyReports"));
 const DailyOpsPage = lazy(() => import("@/pages/shared/DailyOps"));
 const AiInfluencersPage = lazy(() => import("@/pages/shared/AiInfluencers"));
 const TeamLeaderWorkAssign = lazy(() => import("@/pages/tech-team-leader/WorkAssign"));
@@ -255,6 +256,10 @@ const App = () => (
             and the tech admin. The role guard is here; each page also checks the full-time / on-site rule
             (hooks/useDailyOpsAccess) and sends anyone else home.
           */}
+          {/* The tech team's monthly report (2026-12-30): these three only; the server checks again. */}
+          <Route element={<AppLayout allowedRoles={["main_admin", "sales_admin", "tech_admin"]} />}>
+            <Route path="/daily-reports" element={<DailyReports />} />
+          </Route>
           <Route element={<AppLayout allowedRoles={["tech_admin", "tech_member", "tech_team_leader"]} />}>
             <Route path="/daily-ops" element={<DailyOpsPage />} />
             {/* Late Work (2026-12-24): a member's own counts; the team's for the leader and the admin. */}

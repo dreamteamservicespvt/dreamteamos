@@ -5,7 +5,8 @@
  *        the daytime runs send each person the reminder their own progress asks for, or none.
  *   POST {action, uid?, …} by a signed-in tech person:
  *        `update` reads their progress note with AI and stores how far each work is; `close` counts today once the
- *        report is in; `open` settles the days if no run has done it yet.
+ *        report is in; `open` settles the days if no run has done it yet; `report` is the month
+ *        report of the tech admin, the sales admin and the CEO, who are also told when a month is finished.
  *
  * Only this file writes `discipline_streaks` and `discipline_certificates`. Every write has an id of its own, so a
  * second run changes nothing. Runtime relative imports end in `.js` (CLAUDE.md §28).
@@ -117,6 +118,18 @@ async function settle(
   return { row, made };
 }
 
+/** In the first days of a month: last month's report is ready. Once each, whichever day the run comes. */
+async function tellReport(db: Db, today: string): Promise<void> {
+  if (Number(today.slice(8)) > 3) return;
+  const month = addDay(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+  const name = new Date(`${month}-01T00:00:00Z`).toLocaleString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  const admins = rows(await db.collection("users").where("role", "in", REPORT_ROLES).get()).filter((u) => u.isActive !== false);
+  await Promise.all(admins.map((u) => tellOnce(db, "daily-streak", {
+    key: `tech_report_${month}_${u.id}`, uid: u.id, type: "daily_streak", link: `/daily-reports?month=${month}`,
+    title: `${name} report is ready`, message: "Each tech member's works, day by day, with holidays marked. Open it and download the PDF.",
+  })));
+}
+
 /** The days that ended, for everybody, once a day. */
 export async function settleAll(db: Db, now: number): Promise<{ people: number; certificates: number } | null> {
   const today = dayOf(now);
@@ -139,6 +152,7 @@ export async function settleAll(db: Db, now: number): Promise<{ people: number; 
   }
   const ids = new Set(team.map((u) => u.id));
   for (const r of oldBy.values()) if (!ids.has(r.id) && r.active !== false) await db.collection(STREAKS).doc(r.id).set({ active: false }, { merge: true });
+  await tellReport(db, today);
   await settings.set({ doneDay: today }, { merge: true });
   return { people: team.length, certificates };
 }
@@ -250,6 +264,28 @@ export async function close(db: Db, u: Row, now: number): Promise<{ verdict: Day
 
 const ALLOWED = [/^https:\/\/dreamteamos\.vercel\.app$/, /^https:\/\/dreamteamos-[a-z0-9-]+\.vercel\.app$/, /^https:\/\/localhost$/, /^http:\/\/localhost(:\d+)?$/];
 
+/** Who gets the monthly report (owner, 2026-12-30). A team leader does not. */
+const REPORT_ROLES = ["main_admin", "sales_admin", "tech_admin"];
+
+/** Everybody with a streak record (the tech admin: their own team), and one person's days of one month. */
+export async function report(db: Db, uid: string, month: unknown, person: unknown) {
+  const role = ((await db.collection("users").doc(uid).get()).data() as { role?: string } | undefined)?.role;
+  if (!REPORT_ROLES.includes(role || "")) throw new Refused(403, "This report is for the admins and the CEO.");
+  if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Refused(400, "Choose a month.");
+  const all = rows(await db.collection(STREAKS).get()) as unknown as StreakRow[];
+  const team = all.filter((r) => r.active !== false && (role !== "tech_admin" || r.teamAdminUid === uid)).sort((a, b) => a.name.localeCompare(b.name));
+  const who = team.find((r) => r.uid === person) ?? team[0] ?? null;
+  // By person only (no composite index): one person's days are a few hundred small documents at most.
+  const days = who ? rows(await db.collection("daily_ops").where("uid", "==", who.uid).get()) : [];
+  return {
+    people: team.map((r) => ({ uid: r.uid, name: r.name })),
+    row: who,
+    // The earliest day tells a missed day from one before the person began.
+    days: days.filter((d) => String(d.date).startsWith(month) || d.date === days.map((x) => String(x.date)).sort()[0])
+      .map((d) => ({ id: d.id, date: String(d.date), items: d.items, removed: d.removed ?? [], reportSubmittedAt: ms(d.reportSubmittedAt) })),
+  };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader("Cache-Control", "no-store");
   const origin = String(req.headers.origin ?? "");
@@ -283,6 +319,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await settleAll(db, now);
       return res.status(200).json({ ok: true, result: null });
     }
+    if (body.action === "report") return res.status(200).json({ ok: true, result: await report(db, uid, body.month, body.person) });
     const u = await target(db, uid, body.uid);
     if (body.action === "update") return res.status(200).json({ ok: true, result: await update(db, u, body.text, now, askGemini(db)) });
     if (body.action === "close") return res.status(200).json({ ok: true, result: await close(db, u, now) });

@@ -85,6 +85,48 @@ export function currentStreak(book: StreakBook, today: string, holidays: Readonl
   return n;
 }
 
+// ── The fire (2026-12-30): real orange fire that grows with the streak, so there is always a bigger one to reach ──
+
+export type FireKind = "ember" | "lit" | "big" | "huge";
+export const BIG_FROM = 7;
+export const HUGE_FROM = 30;
+export const fireOf = (streak: number): FireKind => (streak >= HUGE_FROM ? "huge" : streak >= BIG_FROM ? "big" : streak > 0 ? "lit" : "ember");
+
+/** "3 more days to a bigger fire", or null when the biggest is reached. */
+export function nextFire(streak: number): string | null {
+  if (streak >= HUGE_FROM) return null;
+  if (streak < 1) return "One full day makes this fire grow";
+  const left = (streak < BIG_FROM ? BIG_FROM : HUGE_FROM) - streak;
+  return `${left} more ${left === 1 ? "day" : "days"} to ${streak < BIG_FROM ? "a bigger fire" : "the biggest fire"}`;
+}
+
+/** Office hours, India time (owner, 2026-12-30): the time left is counted in these, not to midnight. */
+export const OFFICE_FROM = 10;
+export const OFFICE_TO = 19;
+
+const clock = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`);
+
+/**
+ * What today still needs, with the office time left. Only ever true: no clock runs on a day that can no longer count,
+ * and none on a Sunday; after 7 PM it says so, and that a report sent the same day is still counted (`judgeDay`).
+ */
+export function todayChance(d: DayRecord, now: number): { text: string; urgent: boolean } | null {
+  const minute = minuteOf(now);
+  const verdict = judgeDay(d);
+  if (verdict === "kept") return { text: "Today is counted", urgent: false };
+  if (isSunday(d.date)) return null;
+  if (verdict === "late_plan" || (verdict === "no_plan" && minute > PLAN_BY_HOUR * 60)) return { text: "Today can no longer count. Plan before 1 PM on the next working day", urgent: false };
+  if (verdict === "no_plan") {
+    return minute < OFFICE_FROM * 60 ? { text: "Write today's plan by 1 PM", urgent: false }
+      : { text: `${clock(PLAN_BY_HOUR * 60 - minute + 1)} left to write today's plan`, urgent: minute >= 12 * 60 };
+  }
+  const { done, total } = doneCount(d.items);
+  const left = total - done;
+  const what = left ? `finish ${left} ${left === 1 ? "work" : "works"} and send the report` : "send the report";
+  if (minute >= OFFICE_TO * 60) return { text: `Office time is over. To count today, ${what} tonight`, urgent: true };
+  return { text: `${clock(OFFICE_TO * 60 - Math.max(minute, OFFICE_FROM * 60))} left to ${what}`, urgent: minute >= (OFFICE_TO - 2) * 60 };
+}
+
 export interface WeekResult { from: string; to: string; days: number; tasks: number }
 
 /** The week's certificate, once its last working day is kept (or the week is over). Null while it is not earned. */

@@ -39,9 +39,10 @@ vi.mock("firebase-admin", async () => {
 });
 
 import admin from "firebase-admin";
-import { close, remind, settleAll, update } from "../../api/daily-streak";
+import { buildMonthReport, monthGrid, nextHolidays, shiftMonth } from "@/utils/monthReport";
+import { close, remind, report, settleAll, update } from "../../api/daily-streak";
 import {
-  certificateNumber, currentStreak, dayPercent, judgeDay, mondayOf, rankBoard, readProgress, reminderFor, weekEarned, type ReminderFacts, type StreakRow,
+  certificateNumber, currentStreak, dayPercent, fireOf, nextFire, todayChance, judgeDay, mondayOf, rankBoard, readProgress, reminderFor, weekEarned, type ReminderFacts, type StreakRow,
 } from "@/utils/dailyStreak";
 import { weekWords } from "@/utils/certificateArt";
 
@@ -182,6 +183,63 @@ describe("the server", () => {
     expect(dayPercent(d.items as never, d.progress)).toBe(75);
     expect(d.aiChecks).toBe(1);
     await expect(update(db(), user as never, "again", now + 1000, silent)).rejects.toThrow("One moment");
+  });
+  it("the fire grows at 1, 7 and 30 days and says what comes next", () => {
+    expect([0, 1, 6, 7, 29, 30].map(fireOf)).toEqual(["ember", "lit", "lit", "big", "big", "huge"]);
+    expect([0, 4, 6, 7, 30].map(nextFire)).toEqual(["One full day makes this fire grow", "3 more days to a bigger fire", "1 more day to a bigger fire", "23 more days to the biggest fire", null]);
+  });
+  it("the time left is said only while today can still count", () => {
+    const day = (t: string, plan: string | null, status: string | null, report: string | null = null, date = WEEK[0]) =>
+      todayChance({ date, items: plan ? works(status) as never : [], plannedMs: plan ? at(`${date}T${plan}`) : null, reportedMs: report ? at(`${date}T${report}`) : null }, at(`${date}T${t}`));
+    expect(day("11:30", null, null)).toEqual({ text: "1h 31m left to write today's plan", urgent: false });
+    expect(day("13:00", null, null)?.text).toBe("1m left to write today's plan");
+    expect(day("13:01", null, null)?.text).toContain("can no longer count");
+    expect(day("15:00", "14:00", null)?.text).toContain("can no longer count");
+    expect(day("15:00", "10:00", null)).toEqual({ text: "4h 0m left to finish 2 works and send the report", urgent: false });
+    expect(day("09:30", "09:20", null)?.text).toBe("9h 0m left to finish 2 works and send the report");
+    expect(day("09:30", null, null)?.text).toBe("Write today's plan by 1 PM");
+    expect(day("18:59", "10:00", "done")).toEqual({ text: "1m left to send the report", urgent: true });
+    expect(day("23:30", "10:00", "done")).toEqual({ text: "Office time is over. To count today, send the report tonight", urgent: true });
+    expect(day("19:00", "10:00", "done", "18:30")?.text).toBe("Today is counted");
+    expect(day("11:00", null, null, null, "2027-01-10")).toBeNull();
+  });
+  it("the month report: works, holidays, leave, missed days and what is still ahead", () => {
+    const item = (id: string, status: string | null) => ({ id, text: id, status }) as never;
+    const r = buildMonthReport("2027-01", [
+      { date: "2027-01-04", items: [item("a", "done"), item("b", "done")], reportSubmittedAt: {} },
+      { date: "2027-01-05", items: [item("c", "done"), item("d", "not_done")], removed: ["x"] },
+      { date: "2026-12-30", items: [item("z", "done")] },
+    ], "2027-01-08", new Map([["2027-01-14", "Sankranti"], ["2027-01-15", "Kanuma"], ["2027-01-01", "New Year"]]), { days: { "2027-01-04": 2 }, off: ["2027-01-06"] });
+    const kind = (n: number) => r.days[n - 1].kind;
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 14].map(kind)).toEqual(["holiday", "none", "sunday", "worked", "worked", "leave", "none", "ahead", "holiday"]);
+    expect(r).toMatchObject({ planned: 2, works: 4, completed: 3, percent: 75, kept: 1, missed: 2 });
+    expect(r.days).toHaveLength(31);
+    expect(monthGrid("2027-01").slice(0, 5)).toEqual([null, null, null, null, "2027-01-01"]);
+    expect(nextHolidays(new Map([["2027-01-15", "Kanuma"], ["2027-01-01", "New Year"], ["2027-01-14", "Sankranti"]]), "2027-01-08").map((h) => h.label)).toEqual(["Sankranti", "Kanuma"]);
+    expect([shiftMonth("2026-12", 1), shiftMonth("2027-01", -1)]).toEqual(["2027-01", "2026-12"]);
+  });
+  it("the month report: admins and CEO only, one person's month; they are told once when a month ends", async () => {
+    kept("m1", WEEK[0]);
+    __seed("daily_ops/m1_2026-12-30", { uid: "m1", date: "2026-12-30", items: works("done") });
+    __seed("daily_ops/m1_2026-12-31", { uid: "m1", date: "2026-12-31", items: works("done") });
+    await settleAll(db(), at("2027-01-05T00:40"));
+    __seed("users/boss", { role: "main_admin", name: "Boss" });
+    __seed("users/lead", { role: "tech_team_leader", name: "Lead" });
+    __seed("users/other", { role: "tech_admin", name: "Another team" });
+    for (const no of ["m1", "lead"]) await expect(report(db(), no, "2027-01", null)).rejects.toThrow("CEO");
+    expect((await report(db(), "other", "2027-01", "m1")).people).toEqual([]);
+    await expect(report(db(), "boss", "2027-13", null)).rejects.toThrow("month");
+    const r = await report(db(), "boss", "2027-01", "m1");
+    expect(r.people.map((p) => p.uid)).toContain("m1");
+    expect(r.row?.uid).toBe("m1");
+    expect(r.days.map((d) => d.date).sort()).toEqual(["2026-12-30", WEEK[0]]);
+    const told = () => __all("notifications").filter((n) => JSON.stringify(n).includes("report is ready"));
+    expect(told()).toHaveLength(0);
+    await settleAll(db(), at("2027-02-01T00:40"));
+    await settleAll(db(), at("2027-02-02T00:40"));
+    expect(told().filter((n) => JSON.stringify(n).includes("boss"))).toHaveLength(1);
+    expect(JSON.stringify(told())).toContain("January 2027 report is ready");
+    expect(JSON.stringify(told())).not.toContain('"lead"');
   });
   it("reminders: once per hour slot, none on leave or before check-in, the AI's words when usable", async () => {
     __seed("daily_ops/m1_2027-01-04", { uid: "m1", date: WEEK[0], items: works(null), plannedAt: stamp("2027-01-04T10:00") });

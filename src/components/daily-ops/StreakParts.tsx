@@ -2,10 +2,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
-import { Award, ChevronRight, Flame } from "lucide-react";
+import { Award, ChevronRight, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { watchStreak, type CloseResult } from "@/services/dailyStreak";
-import { addDay, mondayOf, type StreakRow } from "@/utils/dailyStreak";
+import { watchDailyOpsDay, type DailyOpsDay } from "@/services/dailyOps";
+import { addDay, BIG_FROM, HUGE_FROM, mondayOf, nextFire, todayChance, type StreakRow } from "@/utils/dailyStreak";
+import StreakFire from "./StreakFire";
 
 const LETTERS = ["M", "T", "W", "T", "F", "S"];
 const NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -35,23 +37,43 @@ export function WeekDots({ row, today }: { row: Pick<StreakRow, "days" | "off"> 
   );
 }
 
+const msOf = (t: { toDate?: () => Date } | null | undefined) => t?.toDate?.().getTime() ?? null;
+
+/** Today's record and a clock that moves, for the time left. `undefined` while the day is being read. */
+function useTodayChance(uid: string, today: string) {
+  const [day, setDay] = useState<DailyOpsDay | null | undefined>(undefined);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { setDay(undefined); return watchDailyOpsDay(uid, today, setDay); }, [uid, today]);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 20_000); return () => clearInterval(t); }, []);
+  if (day === undefined) return null;
+  // A time just sent is empty until the server fills it; the plan is there, so it counts as now.
+  const planned = day ? msOf(day.plannedAt) ?? msOf(day.planSubmittedAt) ?? now : null;
+  return todayChance({ date: today, items: day?.items || [], plannedMs: planned, reportedMs: msOf(day?.reportSubmittedAt) }, now);
+}
+
 /** One person's streak. With `to` the whole strip is a link (the attendance page). */
 export function StreakStrip({ uid, to }: { uid: string; to?: string }) {
   const [row, setRow] = useState<StreakRow | null | undefined>(undefined);
   useEffect(() => watchStreak(uid, setRow), [uid]);
   const today = format(new Date(), "yyyy-MM-dd");
-  if (row === undefined) return <div className="h-[84px] animate-pulse rounded-2xl bg-muted" />;
+  const chance = useTodayChance(uid, today);
+  if (row === undefined) return <div className="h-[180px] animate-pulse rounded-2xl bg-muted" />;
   const n = row?.current || 0;
   const safe = !!row && today in row.days;
   const body = (
     <>
-      <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-full", n ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
-        <Flame size={26} fill={safe ? "currentColor" : "none"} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1 basis-[200px]">
-        <span className="block font-display text-lg font-bold leading-tight text-foreground" data-test="streak-count">{n ? `${days(n)} in a row` : "Start your streak today"}</span>
-        <span className="block text-xs text-muted-foreground">
-          {safe ? "Today is counted." : "Complete every work and send the report to count today."}{row && row.best > n ? ` Best: ${days(row.best)}.` : ""}
+      <StreakFire streak={n} size={136} className="-mb-1 -mt-3" />
+      <span className="min-w-0 flex-1 basis-[150px]">
+        <span className="block font-display font-bold leading-tight text-foreground" data-test="streak-count">
+          {n ? <><span className="text-4xl tabular-nums">{n}</span> <span className="text-lg">{n === 1 ? "day" : "days"} in a row</span></> : <span className="text-xl">Start your streak today</span>}
+        </span>
+        {(safe || chance) && (
+          <span className={cn("mt-1 flex items-start gap-1.5 text-sm font-semibold", !safe && chance?.urgent ? "text-destructive" : "text-foreground")} data-test="streak-chance">
+            {!safe && <Clock size={15} className="mt-0.5 shrink-0" aria-hidden />}{safe ? "Today is counted" : chance?.text}
+          </span>
+        )}
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          {[nextFire(n), row && row.best > n ? `Best: ${days(row.best)}` : null].filter(Boolean).join(". ")}
         </span>
       </span>
       <WeekDots row={row} today={today} />
@@ -75,8 +97,10 @@ export function StreakResult({ result }: { result: CloseResult | "later" | null 
   if (result === "later") return <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground" role="status">The report is saved. Your streak will be counted tonight.</p>;
   if (result.verdict !== "kept") return <p className="rounded-xl bg-muted p-3 text-xs text-foreground" role="status">{WHY[result.verdict]}</p>;
   return (
-    <div className="space-y-2 rounded-xl border border-primary/40 bg-primary/10 p-3" role="status" data-test="streak-result">
-      <p className="flex items-center gap-2 font-display font-bold text-foreground"><Flame size={20} fill="currentColor" className="text-primary" aria-hidden /> {days(result.current)} in a row</p>
+    <div className="flex flex-col items-center gap-1 rounded-2xl border border-primary/40 bg-primary/10 p-4 text-center" role="status" data-test="streak-result">
+      <StreakFire streak={result.current} size={150} className="motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:duration-500" />
+      <p className="font-display text-2xl font-bold text-foreground">{days(result.current)} in a row</p>
+      <p className="text-sm text-muted-foreground">{result.current === BIG_FROM ? "Your fire just grew" : result.current === HUGE_FROM ? "You reached the biggest fire" : nextFire(result.current)}</p>
       {result.certificate && (
         <Link to="/daily-ops?tab=board" className="flex min-h-[32px] items-center gap-2 text-sm font-semibold text-primary hover:underline"><Award size={16} aria-hidden /> Full week kept. Open your certificate</Link>
       )}
