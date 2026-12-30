@@ -8,6 +8,7 @@ import { useConfirm } from "@/hooks/useConfirm";
 import {
   acknowledgeSeparation, completeSeparation, submitSeparation, updateSeparation, withdrawSeparation,
 } from "@/services/hr";
+import { CARD_NOT_UPDATED } from "@/services/publicIdCard";
 import type { Actor } from "@/services/hr";
 import {
   MISCONDUCT_NOTE, daysBetween, lastWorkingDayFor, noticePeriodFor, todayIso,
@@ -59,13 +60,13 @@ export default function SeparationPanel({ profile, actor, mode, onIssueRelieving
     }
     setSaving(true);
     try {
-      await submitSeparation(profile, {
+      const { cardDone } = await submitSeparation(profile, {
         type,
         reason: reason.trim(),
         submittedOn,
         lastWorkingDay: lastWorkingDay || null,
       }, actor);
-      toast({
+      toast(!cardDone && isAdmin ? CARD_NOT_UPDATED : {
         title: isAdmin ? "Separation recorded" : "Resignation submitted",
         description: `Last working day ${lastWorkingDay || proposedLwd}. ${isAdmin ? "" : "Your admin will acknowledge it."}`,
       });
@@ -78,11 +79,12 @@ export default function SeparationPanel({ profile, actor, mode, onIssueRelieving
     }
   };
 
-  const step = async (key: string, run: () => Promise<void>, done: string) => {
+  const step = async (key: string, run: () => Promise<boolean>, done: string) => {
     setBusy(key);
     try {
-      await run();
-      toast({ title: done });
+      const cardDone = await run();
+      // An employee's own save may never write the card, so only an admin is told.
+      toast(cardDone === false && isAdmin ? CARD_NOT_UPDATED : { title: done });
     } catch {
       toast({ title: "Error", description: "Could not update the exit record.", variant: "destructive" });
     } finally {

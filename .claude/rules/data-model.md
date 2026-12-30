@@ -92,8 +92,8 @@ KYC docs, assets, separation; the most sensitive collection) · `hr_documents/{a
 type, bodyText, `signatories[]`, status `issued`/`signed`/`declined`, view/download stats) ·
 `hr_counters/{year}` · `agreements/{auto}` · `agreement_templates/{adminUid}_{category}` ·
 `company_settings/main` (identity, logo, officer signatures, stamp) · `public_badges/{uid}`
-(card-face only) · `public_id_cards/{EMPLOYEE_ID}` (the new ID card, 2026-12-30: `uid`, `employeeId`, `name`, `role`, `photoUrl`, `joiningDate`, `phone`,
-`emergencyPhone`, `city`, `active`, `lastWorkingDay`, `updatedAt`; one readable by anybody who knows the ID, list and write for admins) · `onboarding_invites/{10-char id}` (terms, frozen letters, signatures, access
+(card-face only) · `public_id_cards/{EMPLOYEE_ID}-{10-letter code}` (the new ID card, 2026-12-30: `uid`, `employeeId`, `name`, `role`, `photoUrl`, `joiningDate`, `phone`,
+`emergencyPhone`, `city`, `active`, `lastWorkingDay`, `updatedAt`; one readable by anybody who has the whole address, list and write for admins, a member lists only their own; the code is in no field) · `onboarding_invites/{10-char id}` (terms, frozen letters, signatures, access
 code, generated password after completion) · `member_credentials/{uid}` (**readable passwords**)
 · `daily_checkins/{uid}_{date}` (this id since 2026-12-23, so a day has one; older ones have an auto id) · `attendance/{memberId}_{date}` (`status` full / half / absent / leave / holiday, and since
 2026-10-10 `holiday_work` (HW since 2026-11-30, was W) / `comp_off` (C) — comp-off, `people.md` §9.13; since 2026-10-12 `half_leave` (HL, half-day

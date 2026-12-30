@@ -35,7 +35,7 @@ const TEXT = (px: number, weight = 500) => `${weight} ${px}px Archivo, Arial, sa
 const MIDDLE = 318.7;
 
 type Ctx = CanvasRenderingContext2D;
-export type CardFace = Pick<PublicIdCard, "employeeId" | "name" | "role" | "photoUrl" | "joiningDate" | "phone" | "emergencyPhone" | "city">;
+export type CardFace = Pick<PublicIdCard, "employeeId" | "code" | "name" | "role" | "photoUrl" | "joiningDate" | "phone" | "emergencyPhone" | "city">;
 
 const pictures = new Map<string, Promise<HTMLImageElement | null>>();
 /**
@@ -271,7 +271,8 @@ export async function drawCardBack(canvas: HTMLCanvasElement, card: CardFace, sc
   c.fillStyle = "#FFFFFF";
   rounded(c, 56.5, 757.5, 220, 220, 20);
   c.fill();
-  if (card.employeeId) drawQr(c, cardScanUrl(card.employeeId), scale);
+  const address = cardScanUrl(card);
+  if (address) drawQr(c, address, scale);
 
   c.fillStyle = "#FFFFFF";
   c.font = TEXT(24.6);

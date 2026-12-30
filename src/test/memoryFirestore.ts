@@ -52,7 +52,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Test helpers. */
 export function __reset() { docs.clear(); listeners.clear(); failing.clear(); refusing.clear(); unindexed.clear(); unanswered.clear(); autoId = 0; }
 /**
- * Make every listener opened from now on for this collection (or document) path fail, the way a
+ * Make every listener and every read from now on of this collection (or document) path fail, the way a
  * denied or broken read does — its error callback is called and it never delivers.
  */
 export function __failReads(path: string) { failing.add(path); }
@@ -186,7 +186,10 @@ const querySnap = (q: Query, seen: Map<string, string> = new Map(), unknown = fa
   return { now, docChanges: () => changes, metadata: unknown ? { ...metadata, fromCache: true } : metadata, docs: found, empty: found.length === 0, size: found.length, forEach: (cb: (d: (typeof found)[number]) => void) => found.forEach(cb) };
 };
 
-export const getDoc = async (ref: DocRef) => docSnap(ref, docs.get(ref.path));
+export const getDoc = async (ref: DocRef) => {
+  if (failing.has(ref.path)) throw new Error("permission-denied (memoryFirestore.__failReads)");
+  return docSnap(ref, docs.get(ref.path));
+};
 export const getDocFromServer = getDoc;
 export const getDocFromCache = getDoc;
 export const getDocs = async (q: Query | CollectionRef) => {

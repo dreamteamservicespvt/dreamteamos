@@ -23,7 +23,7 @@ import { Input } from "./ui";
 const PHOTO_PIXELS = 1040;
 const MAX_BYTES = 10 * 1024 * 1024;
 
-const FIELDS: { key: keyof CardFields; label: string; type?: string; placeholder?: string }[] = [
+const FIELDS: { key: keyof CardFields; label: string; type?: string; placeholder?: string; hint?: string }[] = [
   { key: "name", label: "Name" },
   { key: "role", label: "Role", placeholder: "AI Software Engineer" },
   { key: "employeeId", label: "Employee ID", placeholder: "DTS-TECH-001" },
@@ -31,11 +31,12 @@ const FIELDS: { key: keyof CardFields; label: string; type?: string; placeholder
   { key: "phone", label: "Contact number", type: "tel" },
   { key: "emergencyPhone", label: "Emergency number", type: "tel" },
   { key: "city", label: "City", placeholder: "Kakinada" },
+  { key: "code", label: "Card code", hint: "The last 10 letters of the address in the QR. A card printed outside the app needs the code of its own QR here." },
 ];
 
 const pick = (card: PublicIdCard): CardFields => ({
   employeeId: card.employeeId, name: card.name, role: card.role, photoUrl: card.photoUrl,
-  joiningDate: card.joiningDate, phone: card.phone, emergencyPhone: card.emergencyPhone, city: card.city,
+  joiningDate: card.joiningDate, phone: card.phone, emergencyPhone: card.emergencyPhone, city: card.city, code: card.code,
 });
 
 export default function NewIdCardForm({ member, profile, onPublished }: {
@@ -52,8 +53,8 @@ export default function NewIdCardForm({ member, profile, onPublished }: {
   const [busy, setBusy] = useState<"photo" | "publish" | "remove" | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  const { uid, employeeId } = member;
-  useEffect(() => watchCardOf({ uid, employeeId }, setPublished), [uid, employeeId]);
+  const { uid } = member;
+  useEffect(() => watchCardOf(uid, setPublished), [uid]);
 
   const open = () => { setTried(false); setDraft(published ? pick(published) : prefillCard(member, profile)); };
 
@@ -97,7 +98,7 @@ export default function NewIdCardForm({ member, profile, onPublished }: {
     if (Object.keys(problems).length > 0) return;
     setBusy("publish");
     try {
-      const card = await publishIdCard(draft, member, profile);
+      const card = await publishIdCard(draft, member);
       toast({ title: "ID card published", description: `${card.name} · ${card.employeeId}` });
       onPublished(card.employeeId);
       setDraft(null);
@@ -123,7 +124,7 @@ export default function NewIdCardForm({ member, profile, onPublished }: {
     if (!confirmed) return;
     setBusy("remove");
     try {
-      await removeIdCard(published.employeeId);
+      await removeIdCard(uid);
       toast({ title: "Public card removed" });
       setDraft(null);
     } catch {

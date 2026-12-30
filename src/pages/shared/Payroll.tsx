@@ -13,6 +13,7 @@ import { formatCurrency } from "@/utils/formatters";
 import { uploadToCloudinary } from "@/services/cloudinary";
 import { isBankComplete, isBankVerified, payoutMethodOf, payoutSummary, verifyEmployeeBank } from "@/services/payroll";
 import { setEmployeeId } from "@/services/employment";
+import { CARD_NOT_UPDATED } from "@/services/publicIdCard";
 import { earlyPayDays, isLinePaid, markSalaryPaid, undoSalaryPayment } from "@/services/payrollRun";
 import { downloadPayslip } from "@/utils/payslipPdf";
 import {
@@ -734,8 +735,8 @@ function EmployeeIdField({ member }: { member: AppUser }) {
     if (!dirty || saving) return;
     setSaving(true);
     try {
-      await setEmployeeId(member.uid, value);
-      toast({ title: "Employee ID saved", description: `${member.name} · ${value.trim().toUpperCase() || "cleared"}` });
+      const cardDone = await setEmployeeId(member.uid, value);
+      toast(cardDone === false ? CARD_NOT_UPDATED : { title: "Employee ID saved", description: `${member.name} · ${value.trim().toUpperCase() || "cleared"}` });
     } catch {
       toast({ title: "Could not save employee ID", variant: "destructive" });
       setValue(saved);

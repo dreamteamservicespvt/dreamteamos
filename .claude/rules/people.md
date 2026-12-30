@@ -275,13 +275,18 @@ in UTC, so between 00:00 and 05:30 IST it was yesterday): `offerAcceptedOn`, `jo
 
 **The new ID card (2026-12-30)** ✅ built, rules not published yet. It looks like the printed card and lives beside the old one:
 a person has it once an admin (main, tech, sales) published it in the ID card dialog (`NewIdCardForm`: prefilled, every printed field editable);
-until then `IdCardPanel` shows the old card. The document `public_id_cards/{EMPLOYEE_ID}` (`services/publicIdCard`, `utils/publicIdCard`) holds only
+until then `IdCardPanel` shows the old card. The document `public_id_cards/{EMPLOYEE_ID}-{CODE}` (`services/publicIdCard`, `utils/publicIdCard`) holds only
 what is printed, phone and emergency number too (the owner's decision). `utils/idCardArt` draws both faces on canvas in 638 × 1063 units, the one drawing for the
 page, the profile, the preview, PNG and PDF. Front: photo, name and role in CAPITALS (display only, always one line each), Code 128 of the ID (`utils/code128`, for a door reader later;
 a phone camera opens nothing from it). Back: name in normal case; a long one goes to a second line and pushes the rows down; the person's own QR
-(`cardScanUrl`, upper case so the squares stay large). `/id/:employeeId` (`IdCardPage`, `IdCard3D`) turns on tap, Enter or Space; **the side facing away is hidden by hand
-(`data-up`)**, because a browser without 3D layers ignores `backface-visibility` and showed the back over the front. Deactivating, an exit, or deleting the member ends the card
-("no longer valid", `syncIdCardStatus` / `endIdCard`); a changed Employee ID moves it (`moveIdCard`), and then a printed QR no longer opens. `/verify/:uid` and `public_badges` are unchanged.
+(`cardScanUrl`, upper case so the squares stay large). `/id/<EMPLOYEE_ID>-<CODE>` (`IdCardPage`, `IdCard3D`) turns on tap, Enter or Space; **the side facing away is hidden by hand
+(`data-up`)**, because a browser without 3D layers ignores `backface-visibility` and showed the back over the front. **The code** (`newCardCode`, 10 of 31 letters and numbers) keeps strangers from
+walking through 001, 002 …: it stands only in the address and the document's id, never in a field, a log or a page title, and the ID alone gets the "not found" of an unknown card. A card
+printed outside the app: type its QR's code into "Card code" before publishing. One card per person: a new code or number removes the old document. **Cards are always found by `uid`, never by the
+number** (it can change or be cleared). Deactivating, "external creator", an exit, or deleting the member ends the card ("no longer valid", `syncIdCardStatus` / `endIdCard`, both answer false when
+they could not, and the admin's screen says so with `CARD_NOT_UPDATED`; a member whose card could not be ended is not deleted). An HR record that could not be READ is not a missing one:
+`syncPublicBadge` then only ends, it never makes valid or clears a last working day. A changed Employee ID moves the card with its code (`moveIdCard`), and then a printed QR no longer opens. A team
+leader looking at a member still sees the old card (the rules give the list to admins and the person). `/verify/:uid` and `public_badges` are unchanged.
 **Employee IDs** (`utils/employeeId`): three series, `DTS-035`, `DTS-TECH-001`, `DTS-BD-001`; the next number offered follows the department, above every number on users, open invites
 and the floors (35 / 13 / 4: lower ones are given out on paper); a number in use is refused.
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ProfilePromptToggle from "@/components/team/ProfilePromptToggle";
 import { syncPublicBadge } from "@/services/publicBadge";
+import { CARD_NOT_UPDATED } from "@/services/publicIdCard";
 import { savePayTerms } from "@/services/payroll";
 import { useAuthStore } from "@/store/authStore";
 import { normalizePhone, formatPhoneDisplay } from "@/utils/phone";
@@ -91,7 +92,7 @@ export default function EditMemberModal({ member, onClose, onUpdated, variant }:
         other,
       );
       // The name and employee number are printed on the ID card, so the public badge follows.
-      await syncPublicBadge(member.uid);
+      const cardDone = await syncPublicBadge(member.uid);
 
       const updated: AppUser = {
         ...member,
@@ -104,7 +105,7 @@ export default function EditMemberModal({ member, onClose, onUpdated, variant }:
       };
       onUpdated(updated);
       onClose();
-      toast({ title: "Updated", description: `${name.trim()} details saved.` });
+      toast(cardDone === false ? CARD_NOT_UPDATED : { title: "Updated", description: `${name.trim()} details saved.` });
     } catch {
       toast({ title: "Error", description: "Failed to update member.", variant: "destructive" });
     } finally {

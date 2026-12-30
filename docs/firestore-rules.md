@@ -17,7 +17,7 @@ Everything else requires a signed-in account.
 |---|---|---|
 | `/c/{chatId}` — client chat | `order_chats/{id}`, `company_settings/main` | The link **is** the credential: `chatId` is a 20-character Firestore auto-id (of the *order* for sold work, of the assignment for jobs created directly — see `utils/orderChatId`), and `/api/order-chat` exchanges it for a token scoped by an `orderChat` claim to that one room. A room opens with the **sale**, before anyone is assigned; `/api/order-chat` refuses to mint a token for one until `clientReady` is set, so that early window stays the team's own. Same model as an unlisted document link, and the exposure is one customer's own conversation about their own order. There is deliberately no code to type — see the header of `api/order-chat.ts`. The guest token is a signed-in identity, so `company_settings` is readable too: it holds the company's public face — the address and phone number already printed on every invoice that customer has been sent — and the chat reads the phone number as the fallback for "ask about another ad". |
 | `/verify/{uid}` — ID card QR | `public_badges/{uid}` | Holds only what is already printed on the card in the scanner's hand: name, employee ID, designation, department, photo, joining date, active. **Never** the HR record. |
-| `/id/{employeeId}` — the new ID card (2026-12-30) | `public_id_cards/{EMPLOYEE_ID}` | Everything printed on the card and nothing else, for the person an admin has published. **It includes the person's phone and emergency number, by the owner's decision.** IDs run in order (DTS-TECH-001, 002 …), so somebody who guesses can open one card after another; the list itself is closed. |
+| `/id/{EMPLOYEE_ID}-{CODE}` — the new ID card (2026-12-30) | `public_id_cards/{EMPLOYEE_ID}-{CODE}` | Everything printed on the card and nothing else, for the person an admin has published. **It includes the person's phone and emergency number, by the owner's decision.** The address in the QR **is** the credential: IDs run in order (DTS-TECH-001, 002 …), so ten random letters and numbers follow them (about 50 bits). The ID alone opens nothing and gives no hint, the list is closed to strangers, and the code stands in no field, log or page title. |
 | `/join/{inviteId}` — hiring | via `/api/onboarding` | The candidate has no account yet; the serverless endpoint checks their code. The collection itself stays closed. |
 
 ```
@@ -50,15 +50,18 @@ service cloud.firestore {
     }
 
     // ── The new ID card (2026-12-30), what the QR on its back opens ─────────────────────────
-    // Everything printed on the card, the two phone numbers too: the owner's decision. Whoever knows an ID may read
-    // that one card; nobody outside the admins may ask for the list. Only the fields of utils/publicIdCard get in,
-    // under the person's own ID. `public_id_cards` stands in the catch-all's list too, or any staff could write it.
-    match /public_id_cards/{employeeId} {
+    // Everything printed on the card, the two phone numbers too: the owner's decision. The document's id is
+    // <EMPLOYEE_ID>-<CODE>: whoever has the whole address may read that one card, and the ten random letters keep
+    // everybody else from walking through the numbers. Admins may ask for the list; a member only for their own card
+    // (their profile finds it by uid, since they do not know the code). Only the fields of utils/publicIdCard get in.
+    // `public_id_cards` stands in the catch-all's list too, or any staff could write it.
+    match /public_id_cards/{cardId} {
       function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
       function validCard(d) {
         return d.keys().hasOnly(['uid', 'employeeId', 'name', 'role', 'photoUrl', 'joiningDate', 'phone', 'emergencyPhone',
                                  'city', 'active', 'lastWorkingDay', 'updatedAt'])
-          && employeeId.matches('^DTS-((TECH|BD)-)?[0-9]{3,5}$') && d.employeeId == employeeId
+          && d.employeeId is string && d.employeeId.matches('^DTS-((TECH|BD)-)?[0-9]{3,5}$')
+          && cardId.matches('^' + d.employeeId + '-[A-HJKMNP-Z2-9]{10}$')
           && text(d.uid, 128) && text(d.name, 60) && text(d.role, 60) && text(d.city, 40)
           && text(d.photoUrl, 500) && d.photoUrl.matches('https://.*')
           && d.joiningDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
@@ -66,7 +69,8 @@ service cloud.firestore {
           && d.active is bool && (d.lastWorkingDay == null || d.lastWorkingDay.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
       }
       allow get:            if true;
-      allow list, delete:   if isAdmin();
+      allow list:           if isAdmin() || (isStaff() && resource.data.uid == request.auth.uid);
+      allow delete:         if isAdmin();
       allow create, update: if isAdmin() && validCard(request.resource.data);
     }
 
@@ -751,7 +755,7 @@ service cloud.firestore {
 
 ## Status
 
-**NOT PUBLISHED YET (written 2026-12-30):** `public_id_cards` (the new ID card) and its entry in the catch-all's list. Until it is published, `/id/...` says "The card did not open", admins cannot publish a card, and everybody keeps the old card; nothing else changes. Checked on the local Firestore emulator (44 of 44: one card by ID yes, the list no, only the three admin roles write, wrong or extra fields refused, `public_badges` as before).
+**NOT PUBLISHED YET (written 2026-12-30):** `public_id_cards` (the new ID card) and its entry in the catch-all's list. Until it is published, `/id/...` says "The card did not open", admins cannot publish a card, and everybody keeps the old card; nothing else changes. Checked on the local Firestore emulator (65 of 65: one card by its whole address yes, by the ID alone no; the list for admins only, a member's own card for that member; only the three admin roles write; a wrong code, wrong or extra fields refused; `public_badges` as before).
 
 **Published 2026-12-26 (16:02 IST), by the Firebase CLI as manaclgs@gmail.com (live compared with this file first: only this line differed; anonymous `wa_messages`, `wa_members`, `orders` → 403; not tried with real logins):** the `wa_.*` exclusion in the catch-all (WhatsApp offers: server only).
 

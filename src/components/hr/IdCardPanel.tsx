@@ -29,10 +29,10 @@ import NewIdCardPanel from "./NewIdCardPanel";
  * published document itself is the switch, so nobody's card changes before their details are checked.
  */
 export default function IdCardPanel(props: Parameters<typeof OldIdCardPanel>[0]) {
-  const { uid, employeeId } = props.member;
+  const { uid } = props.member;
   /** undefined = still asking: showing the old card for a moment first would look like a fault. */
   const [card, setCard] = useState<PublicIdCard | null | undefined>(undefined);
-  useEffect(() => watchCardOf({ uid, employeeId }, setCard), [uid, employeeId]);
+  useEffect(() => watchCardOf(uid, setCard), [uid]);
 
   if (card === undefined) {
     return <div className="flex justify-center py-24"><Loader2 className="animate-spin text-primary" size={22} /></div>;

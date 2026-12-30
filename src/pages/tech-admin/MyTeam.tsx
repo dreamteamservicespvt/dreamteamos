@@ -4,7 +4,7 @@ import { filterTeam, teamFilterCounts, teamFiltersFromParams, isDefaultTeamFilte
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, serverTimestamp, query, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { syncPublicBadge } from "@/services/publicBadge";
-import { endIdCard } from "@/services/publicIdCard";
+import { CARD_NOT_UPDATED, endIdCard } from "@/services/publicIdCard";
 import { setSmmTeamLead } from "@/services/smm";
 import { createUserWithoutSignOut } from "@/services/secondaryAuth";
 import ProfilePromptToggle from "@/components/team/ProfilePromptToggle";
@@ -216,9 +216,9 @@ export default function TechAdminMyTeam() {
     try {
       await updateDoc(doc(db, "users", member.uid), { isActive: !member.isActive, updatedAt: serverTimestamp() });
       // A card scanned after this must say so, which is the entire reason the QR exists.
-      await syncPublicBadge(member.uid);
+      const cardDone = await syncPublicBadge(member.uid);
       setMembers((prev) => prev.map((m) => m.uid === member.uid ? { ...m, isActive: !m.isActive } : m));
-      toast({ title: member.isActive ? "Deactivated" : "Activated" });
+      toast(cardDone === false ? CARD_NOT_UPDATED : { title: member.isActive ? "Deactivated" : "Activated" });
     } catch {
       toast({ title: "Error", description: "Failed to update.", variant: "destructive" });
     }
@@ -260,8 +260,10 @@ export default function TechAdminMyTeam() {
     const next = !member.externalCreator;
     try {
       await updateDoc(doc(db, "users", member.uid), { externalCreator: next, updatedAt: serverTimestamp() });
+      // An outside creator carries no valid ID card of ours.
+      const cardDone = await syncPublicBadge(member.uid);
       setMembers((prev) => prev.map((m) => m.uid === member.uid ? { ...m, externalCreator: next } : m));
-      toast({
+      toast(cardDone === false ? CARD_NOT_UPDATED : {
         title: next ? "Marked as external creator" : "Marked as team member",
         description: next
           ? `${member.name} now only creates ads — removed from all team lists and payroll.`
@@ -281,9 +283,18 @@ export default function TechAdminMyTeam() {
   const handleDelete = async (member: AppUser) => {
     setDeletingId(member.uid);
     try {
-      await deleteDoc(doc(db, "users", member.uid));
-      // Their printed ID card still exists; a scan must say it is no longer valid.
-      await endIdCard(member);
+      // Their printed ID card still exists; a scan must say it is no longer valid. First of all, because
+      // once the person is gone from this list nobody could try it again.
+      if (!(await endIdCard(member.uid))) {
+        toast({ title: "Not deleted", description: `${member.name}'s public ID card could not be ended. Check your internet connection and try again.`, variant: "destructive" });
+        return;
+      }
+      try {
+        await deleteDoc(doc(db, "users", member.uid));
+      } catch (err) {
+        await syncPublicBadge(member.uid); // still here, so the card counts again
+        throw err;
+      }
       // A departed member's password has nobody left to send it to.
       await deleteMemberPassword(member.uid);
       setMembers((prev) => prev.filter((m) => m.uid !== member.uid));

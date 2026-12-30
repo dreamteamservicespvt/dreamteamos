@@ -13,7 +13,7 @@ const secondary = "inline-flex h-10 items-center gap-1.5 rounded-lg border borde
 export default function NewIdCardPanel({ card }: { card: PublicIdCard }) {
   const { toast } = useToast();
   const [busy, setBusy] = useState<"png" | "pdf" | null>(null);
-  const url = `${ID_VERIFY_ORIGIN}${cardPath(card.employeeId)}`;
+  const url = `${ID_VERIFY_ORIGIN}${cardPath(card)}`;
   const valid = isCardValid(card, indiaToday());
 
   const download = async (kind: "png" | "pdf") => {

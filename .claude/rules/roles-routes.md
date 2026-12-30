@@ -92,8 +92,8 @@ tech admin). Filters like `u.createdBy === teamAdminUid` recur across pages.
   (i.e. assigned).
 - **Candidate**: opens `/join/:inviteId`, enters a 4-digit code, signs the offer then the joining
   letter, and receives a login. All steps go through `api/onboarding`.
-- **Public verifier**: opens `/verify/:uid` and reads `public_badges/{uid}` (card-face data only); since 2026-12-30 also `/id/:employeeId`,
-  the new 3D ID card (`public_id_cards/{EMPLOYEE_ID}`: one card by its ID, never the list; `people.md` §9.15).
+- **Public verifier**: opens `/verify/:uid` and reads `public_badges/{uid}` (card-face data only); since 2026-12-30 also `/id/<EMPLOYEE_ID>-<CODE>`,
+  the new 3D ID card (`public_id_cards/{EMPLOYEE_ID}-{CODE}`: one card by its whole address, never the list; `people.md` §9.15).
 
 **Deactivation:** `users.isActive === false` blocks login (`Login.tsx`) and signs out a live
 session (`useAuth` onSnapshot, confirmed against the server). A strict `=== false` check keeps
@@ -225,7 +225,7 @@ is lazy. Chunk loading shows `PageFallback` inside the shell (app pages) or `Rou
 | `/c/:chatId` | `client/ClientChat.tsx` | Client's order chat (no login, notification permission step, calls, review) |
 | `/c`, `/c/` | `ClientChatResume` | Start URL of the installed chat PWA → last opened chat |
 | `/verify/:uid` | `public/VerifyEmployee.tsx` | ID-card QR target, reads `public_badges` |
-| `/id/:employeeId` (`/ID/…` too) | `public/IdCardPage.tsx` | the new ID card in 3D, the QR on its back; no login, noindex |
+| `/id/:employeeId` (`/ID/…` too; the parameter is `<EMPLOYEE_ID>-<CODE>`) | `public/IdCardPage.tsx` | the new ID card in 3D, the QR on its back; no login, noindex; the ID without its code = "No ID card found" |
 | `/join/:inviteId` | `onboarding/JoinOnboarding.tsx` | Hiring link: code gate → offer → joining letter → credentials |
 | `*` | `NotFound.tsx` | 404 |
 

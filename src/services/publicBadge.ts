@@ -18,7 +18,8 @@ import { db } from "@/services/firebase";
 import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
 import { orgUnitLabel } from "@/types/hr";
-import { syncIdCardStatus } from "@/services/publicIdCard";
+import { endIdCard, syncIdCardStatus } from "@/services/publicIdCard";
+import { loginEnded } from "@/utils/publicIdCard";
 
 export const PUBLIC_BADGES = "public_badges";
 
@@ -73,28 +74,39 @@ export function buildPublicBadge(
  * Refresh one person's badge from whatever the records say now.
  *
  * Best effort throughout: a failed badge write must never take down the save that triggered it.
- * The badge is a projection, and the records it is built from remain the truth.
+ * The badge is a projection, and the records it is built from remain the truth. The answer is false
+ * when something was not written, so an admin's screen can say that a scan may still show the old status.
+ *
+ * ── A record that could not be read is not a missing record (2026-12-30) ──
+ * An admin has no HR record, and that is fine. But when the read itself fails, the exit and the last
+ * working day are only unknown: writing then once could have made a person who left valid again.
  */
-export async function syncPublicBadge(uid: string): Promise<void> {
-  if (!uid) return;
+export async function syncPublicBadge(uid: string): Promise<boolean> {
+  if (!uid) return true;
   try {
     const [userSnap, profileSnap] = await Promise.all([
       getDoc(doc(db, "users", uid)),
-      getDoc(doc(db, "employee_profiles", uid)).catch(() => null),
+      getDoc(doc(db, "employee_profiles", uid)).catch(() => "unread" as const),
     ]);
-    if (!userSnap.exists()) return;
+    if (!userSnap.exists()) return true;
 
     const user = { uid, ...(userSnap.data() as Partial<AppUser>) };
-    const profile = profileSnap?.exists() ? (profileSnap.data() as Partial<EmployeeProfile>) : null;
+    if (profileSnap === "unread") {
+      if (!loginEnded(user)) return false;
+      const ended = await endIdCard(uid);
+      await setDoc(doc(db, PUBLIC_BADGES, uid), { active: false, updatedAt: serverTimestamp() }, { merge: true });
+      return ended;
+    }
+    const profile = profileSnap.exists() ? (profileSnap.data() as Partial<EmployeeProfile>) : null;
 
     // The new ID card (services/publicIdCard) follows the same saves: only whether it is still valid.
-    await syncIdCardStatus(user, profile);
+    const cardDone = await syncIdCardStatus(user, profile);
 
     // Outside creators are not employees; publishing a badge for one would let a card be
     // "verified" for somebody the company never employed.
     if (user.externalCreator) {
       await setDoc(doc(db, PUBLIC_BADGES, uid), { active: false, updatedAt: serverTimestamp() }, { merge: true });
-      return;
+      return cardDone;
     }
 
     await setDoc(
@@ -102,8 +114,10 @@ export async function syncPublicBadge(uid: string): Promise<void> {
       { ...buildPublicBadge(user, profile), updatedAt: serverTimestamp() },
       { merge: true },
     );
+    return cardDone;
   } catch (err) {
     console.error("[publicBadge] could not sync", uid, err);
+    return false;
   }
 }
 
@@ -111,8 +125,7 @@ export async function syncPublicBadge(uid: string): Promise<void> {
 export async function syncPublicBadges(uids: string[]): Promise<number> {
   let done = 0;
   for (const uid of [...new Set(uids)].filter(Boolean)) {
-    await syncPublicBadge(uid);
-    done += 1;
+    if (await syncPublicBadge(uid)) done += 1;
   }
   return done;
 }

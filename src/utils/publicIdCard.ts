@@ -1,10 +1,13 @@
 /**
  * The new ID card (2026-12-30): what it says, and when it stops being valid.
  *
- * Any phone camera that reads the QR on its back opens `/ID/{EMPLOYEE_ID}`, and that page shows this
- * one document, `public_id_cards/{EMPLOYEE_ID}`, which anybody may read without a login. The owner decided that
- * everything printed on the card is shown, the phone numbers too, and nothing that is not printed
+ * Any phone camera that reads the QR on its back opens `/ID/{EMPLOYEE_ID}-{CODE}`, and that page shows this
+ * one document, `public_id_cards/{EMPLOYEE_ID}-{CODE}`, which anybody may read without a login. The owner decided
+ * that everything printed on the card is shown, the phone numbers too, and nothing that is not printed
  * may ever get in. The list of fields is therefore written once, here, and tested.
+ *
+ * The code is what keeps strangers out: IDs run 001, 002 …, so without it anybody could walk through
+ * them and read the phone numbers. It stands only in the address: never in a stored field, a log or a page title.
  */
 import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
@@ -24,10 +27,12 @@ export interface CardFields {
   phone: string;
   emergencyPhone: string;
   city: string;
+  /** The random part of the address in the QR (`CARD_CODE`). The document's id holds it, no field does. */
+  code: string;
 }
 
 /** The public document: the printed fields, whose they are, and whether the card still counts. */
-export interface PublicIdCard extends CardFields {
+export interface StoredIdCard extends Omit<CardFields, "code"> {
   uid: string;
   active: boolean;
   /** yyyy-MM-dd; the card stops being valid after this day even if nobody opens the app. */
@@ -35,8 +40,45 @@ export interface PublicIdCard extends CardFields {
   updatedAt?: unknown;
 }
 
+/** A card as the app holds it: the document and the code out of its id. */
+export type PublicIdCard = StoredIdCard & Pick<CardFields, "code">;
+
 /** The longest each text may be. `docs/firestore-rules.md` refuses the same lengths. */
 export const CARD_LIMITS = { name: 60, role: 60, photoUrl: 500, city: 40 } as const;
+
+/** No 0 O 1 I L: the code is also typed by hand from a printed card. */
+const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CODE_LENGTH = 10;
+const CODE = `[${CODE_LETTERS}]{${CODE_LENGTH}}`;
+const CARD_CODE = new RegExp(`^${CODE}$`);
+const ADDRESS = new RegExp(`^(DTS-(?:(?:TECH|BD)-)?\\d{3,5})-(${CODE})$`);
+
+/** A new code from the browser's own secure random numbers (31^10, about 50 bits). */
+export function newCardCode(): string {
+  let out = "";
+  while (out.length < CODE_LENGTH) {
+    // 248 = 8 × 31: a byte above that is thrown away, or the first letters would come more often.
+    for (const n of crypto.getRandomValues(new Uint8Array(16))) {
+      if (n < 248 && out.length < CODE_LENGTH) out += CODE_LETTERS[n % CODE_LETTERS.length];
+    }
+  }
+  return out;
+}
+
+const cleanCode = (raw: string) => raw.trim().toUpperCase();
+
+/** The document's id and the last part of the address. "" when the ID or the code is not a whole one. */
+export function cardDocId(card: Pick<CardFields, "employeeId" | "code">): string {
+  const id = canonicalEmployeeId(card.employeeId);
+  const code = cleanCode(card.code);
+  return id && CARD_CODE.test(code) ? `${id}-${code}` : "";
+}
+
+/** Takes an address or a document id apart, in any letter case. Null for anything else, an ID without its code too. */
+export function parseCardId(raw: string): { employeeId: string; code: string } | null {
+  const match = ADDRESS.exec(raw.trim().toUpperCase());
+  return match && canonicalEmployeeId(match[1]) === match[1] ? { employeeId: match[1], code: match[2] } : null;
+}
 
 export type CardOwner = Partial<AppUser> & { uid: string };
 
@@ -59,6 +101,7 @@ export function prefillCard(user: CardOwner, profile?: Partial<EmployeeProfile> 
     emergencyPhone: cardPhone(profile?.emergencyContact?.phone),
     // "Kakinada, Andhra Pradesh" → the city alone, which is what the card has room for.
     city: (profile?.workLocation || "").split(",")[0].trim(),
+    code: newCardCode(),
   };
 }
 
@@ -79,17 +122,21 @@ export function cardProblems(card: CardFields): Partial<Record<keyof CardFields,
   if (!isDay(card.joiningDate)) out.joiningDate = "Choose the join date.";
   if (!cardPhone(card.phone)) out.phone = "Enter a 10 digit number.";
   if (!cardPhone(card.emergencyPhone)) out.emergencyPhone = "Enter a 10 digit number.";
+  if (!CARD_CODE.test(cleanCode(card.code))) out.code = "Use 10 letters and numbers, without 0, O, 1, I and L.";
   return out;
 }
 
-/** Whether the person still works here, from the same two records the old badge reads. */
+/** Switched off, or not one of the employees: true whatever the HR record says. */
+export const loginEnded = (user: Partial<AppUser>) => user.isActive === false || !!user.externalCreator;
+
+/** Whether the person still works here, from the same two records the old badge reads. A card without a number is none. */
 export function cardStatus(
   user: CardOwner,
   profile?: Partial<EmployeeProfile> | null,
 ): Pick<PublicIdCard, "active" | "lastWorkingDay"> {
   const separation = profile?.separation?.status === "withdrawn" ? null : profile?.separation;
   return {
-    active: user.isActive !== false && !user.externalCreator && profile?.stage !== "exited",
+    active: !loginEnded(user) && profile?.stage !== "exited" && !!canonicalEmployeeId(user.employeeId),
     lastWorkingDay: separation?.lastWorkingDay || null,
   };
 }
@@ -102,10 +149,11 @@ export function buildPublicIdCard(
   fields: CardFields,
   user: CardOwner,
   profile?: Partial<EmployeeProfile> | null,
-): PublicIdCard {
+): StoredIdCard {
+  const employeeId = canonicalEmployeeId(fields.employeeId) ?? "";
   return {
     uid: user.uid,
-    employeeId: canonicalEmployeeId(fields.employeeId) ?? "",
+    employeeId,
     name: fields.name.trim().replace(/\s+/g, " "),
     role: fields.role.trim().replace(/\s+/g, " "),
     photoUrl: fields.photoUrl,
@@ -113,7 +161,7 @@ export function buildPublicIdCard(
     phone: cardPhone(fields.phone),
     emergencyPhone: cardPhone(fields.emergencyPhone),
     city: fields.city.trim().replace(/\s+/g, " "),
-    ...cardStatus(user, profile),
+    ...cardStatus({ ...user, employeeId }, profile),
   };
 }
 
@@ -127,11 +175,17 @@ export function indiaToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-/** Where a card opens. */
-export const cardPath = (employeeId: string) => `/id/${employeeId}`;
+/** Where a card opens. "" while it has no whole ID and code. */
+export function cardPath(card: Pick<CardFields, "employeeId" | "code">): string {
+  const id = cardDocId(card);
+  return id && `/id/${id}`;
+}
 
 /**
  * What the QR on the back says. All capitals on purpose: a QR stores capitals in far less room, which
  * keeps its squares large enough to read at 1 cm. Never change it: it is printed on people's cards.
  */
-export const cardScanUrl = (employeeId: string) => `${ID_VERIFY_ORIGIN}${cardPath(employeeId)}`.toUpperCase();
+export function cardScanUrl(card: Pick<CardFields, "employeeId" | "code">): string {
+  const path = cardPath(card);
+  return path && `${ID_VERIFY_ORIGIN}${path}`.toUpperCase();
+}

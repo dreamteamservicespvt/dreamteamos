@@ -11,17 +11,20 @@ import {
   canonicalEmployeeId, employeeIdNumber, employeeIdSeriesFor, formatEmployeeId, nextEmployeeId, parseEmployeeId,
 } from "@/utils/employeeId";
 import {
-  buildPublicIdCard, cardPhone, cardScanUrl, cardProblems, cardStatus, indiaToday, isCardValid, prefillCard, type CardFields,
+  buildPublicIdCard, cardDocId, cardPath, cardPhone, cardScanUrl, cardProblems, cardStatus, indiaToday, isCardValid, newCardCode, parseCardId, prefillCard,
+  type CardFields,
 } from "@/utils/publicIdCard";
 import {
-  endIdCard, IdTakenError, moveIdCard, publishIdCard, readPublicIdCard, removeIdCard, syncIdCardStatus,
+  endIdCard, IdTakenError, moveIdCard, publishIdCard, readPublicIdCard, removeIdCard, syncIdCardStatus, watchCardOf,
 } from "@/services/publicIdCard";
 import { syncPublicBadge } from "@/services/publicBadge";
 import { setEmployeeId } from "@/services/employment";
 import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
 
-/** Made-up people only: this repository is public. */
+/** Made-up people and codes only: this repository is public. */
+const CODE = "ABCDEFGHJK";
+const OTHER = "MNPQRSTUVW";
 const user = (over: Partial<AppUser> = {}) => ({
   uid: "u1", name: "Asha Devi", role: "tech_member", employeeId: "DTS-TECH-901", isActive: true, phone: "+919000000001",
   email: "asha@company.test", salary: 24000, avatar: "https://cdn.test/avatar.jpg", ...over,
@@ -34,7 +37,7 @@ const profile = (over: Partial<EmployeeProfile> = {}) => ({
   ...over,
 } as Partial<EmployeeProfile>);
 
-const fields = (over: Partial<CardFields> = {}): CardFields => ({ ...prefillCard(user(), profile()), ...over });
+const fields = (over: Partial<CardFields> = {}): CardFields => ({ ...prefillCard(user(), profile()), code: CODE, ...over });
 
 describe("employee ID series", () => {
   it("reads the three series, and the ways people type them", () => {
@@ -68,10 +71,34 @@ describe("employee ID series", () => {
 
 describe("the codes on the card", () => {
   it("says the live address in capitals, in the smallest QR that keeps level Q", () => {
-    expect(cardScanUrl("DTS-TECH-901")).toBe("HTTPS://DREAMTEAMOS.VERCEL.APP/ID/DTS-TECH-901");
-    const qr = QRCode.create(cardScanUrl("DTS-TECH-901"), { errorCorrectionLevel: "Q" });
-    expect(qr.version).toBe(3);
-    expect(qr.modules.size).toBe(29);
+    const url = cardScanUrl({ employeeId: "DTS-TECH-901", code: CODE });
+    expect(url).toBe("HTTPS://DREAMTEAMOS.VERCEL.APP/ID/DTS-TECH-901-ABCDEFGHJK");
+    const qr = QRCode.create(url, { errorCorrectionLevel: "Q" });
+    expect(qr.version).toBe(4);
+    expect(qr.modules.size).toBe(33);
+  });
+
+  it("has no address without a whole ID and a whole code", () => {
+    expect(cardPath({ employeeId: "dts tech 901", code: "abcdefghjk" })).toBe("/id/DTS-TECH-901-ABCDEFGHJK");
+    for (const [employeeId, code] of [["DTS-TECH-901", ""], ["DTS-TECH-901", "ABCDEFGHJ"], ["DTS-TECH-901", "ABCDEFGHJ0"], ["", CODE]]) {
+      expect(cardDocId({ employeeId, code })).toBe("");
+      expect(cardPath({ employeeId, code })).toBe("");
+      expect(cardScanUrl({ employeeId, code })).toBe("");
+    }
+  });
+
+  it("takes an address apart, and nothing that is not one", () => {
+    expect(parseCardId("dts-bd-901-abcdefghjk")).toEqual({ employeeId: "DTS-BD-901", code: CODE });
+    expect(parseCardId("DTS-035-ABCDEFGHJK")).toEqual({ employeeId: "DTS-035", code: CODE });
+    for (const bad of ["", "DTS-TECH-901", "DTS-TECH-901-", "DTS-TECH-901-ABCDEFGHJ", "DTS-TECH-901-ABCDEFGHJKM", "DTS-TECH-901-ABCDEFGHJ1", "DTS-TECH-901-ABCDEFGHIO",
+      "DTS-TECH-000-ABCDEFGHJK", "DTS-HR-901-ABCDEFGHJK", "X/DTS-TECH-901-ABCDEFGHJK"]) expect(parseCardId(bad)).toBeNull();
+  });
+
+  it("makes codes nobody can guess, from the allowed letters only", () => {
+    const codes = Array.from({ length: 400 }, newCardCode);
+    expect(new Set(codes).size).toBe(400);
+    for (const code of codes) expect(code).toMatch(/^[A-HJKMNP-Z2-9]{10}$/);
+    expect(new Set(codes.join("")).size).toBe(31);
   });
 
   it("has a barcode in Code 128 B with the right check symbol", () => {
@@ -101,21 +128,23 @@ describe("what the public card holds", () => {
       "active", "city", "emergencyPhone", "employeeId", "joiningDate", "lastWorkingDay", "name", "phone", "photoUrl", "role", "uid",
     ]);
     const text = JSON.stringify(card);
-    for (const secret of ["24000", "ABCDE1234F", "111122223333", "MG Road", "asha@", "1996-08-02", "Ravi"]) expect(text).not.toContain(secret);
+    for (const secret of [CODE, "24000", "ABCDE1234F", "111122223333", "MG Road", "asha@", "1996-08-02", "Ravi"]) expect(text).not.toContain(secret);
   });
 
   it("starts from the records", () => {
     expect(fields()).toEqual({
       employeeId: "DTS-TECH-901", name: "Asha Devi", role: "AI Software Engineer", photoUrl: "https://cdn.test/photo.jpg",
-      joiningDate: "2026-01-10", phone: "9000000001", emergencyPhone: "9000000002", city: "Kakinada",
+      joiningDate: "2026-01-10", phone: "9000000001", emergencyPhone: "9000000002", city: "Kakinada", code: CODE,
     });
-    expect(prefillCard({ uid: "x" })).toEqual({ employeeId: "", name: "", role: "", photoUrl: "", joiningDate: "", phone: "", emergencyPhone: "", city: "" });
+    expect(prefillCard({ uid: "x" })).toEqual({ code: expect.stringMatching(/^[A-HJKMNP-Z2-9]{10}$/), employeeId: "", name: "", role: "", photoUrl: "", joiningDate: "", phone: "", emergencyPhone: "", city: "" });
   });
 
   it("says which printed field is missing or wrong", () => {
     expect(cardProblems(fields())).toEqual({});
     const bad = cardProblems(fields({ employeeId: "17", name: " ", photoUrl: "", joiningDate: "2026-02-31", phone: "123", emergencyPhone: "", city: "x".repeat(41) }));
     expect(Object.keys(bad).sort()).toEqual(["city", "emergencyPhone", "employeeId", "joiningDate", "name", "phone", "photoUrl"]);
+    for (const code of ["", "ABCDEFGHJ", "ABCDEFGHJ0", "ABCDE FGHJ"]) expect(cardProblems(fields({ code })).code).toBeTruthy();
+    expect(cardProblems(fields({ code: " abcdefghjk " }))).toEqual({});
     expect(cardProblems(fields({ photoUrl: "javascript:alert(1)" })).photoUrl).toBeTruthy();
   });
 
@@ -131,6 +160,8 @@ describe("validity", () => {
     expect(cardStatus(user(), profile())).toEqual({ active: true, lastWorkingDay: null });
     expect(cardStatus(user({ isActive: false }), profile()).active).toBe(false);
     expect(cardStatus(user(), profile({ stage: "exited" })).active).toBe(false);
+    expect(cardStatus(user({ externalCreator: true }), profile()).active).toBe(false);
+    expect(cardStatus(user({ employeeId: "" }), profile()).active).toBe(false);
     const leaving = cardStatus(user(), profile({ stage: "notice_period", separation: { status: "acknowledged", lastWorkingDay: "2026-06-30" } as never }));
     expect(leaving).toEqual({ active: true, lastWorkingDay: "2026-06-30" });
     expect(isCardValid(leaving, "2026-06-30")).toBe(true);
@@ -160,56 +191,94 @@ describe("long names", () => {
 });
 
 describe("publishing", () => {
-  const at = (id: string) => memory.__read(`public_id_cards/${id}`);
+  const cards = () => Object.fromEntries(memory.__all("public_id_cards").map((d) => [d.id, d as Record<string, unknown>]));
+  const at = (employeeId: string, code = CODE) => memory.__read(`public_id_cards/${employeeId}-${code}`);
   beforeEach(() => {
     memory.__reset();
     memory.__seed("users/u1", user() as never);
     memory.__seed("employee_profiles/u1", profile() as never);
   });
 
-  it("writes the card under the ID, and the page reads it", async () => {
-    await publishIdCard(fields(), user(), profile() as never);
-    expect((await readPublicIdCard("DTS-TECH-901"))?.name).toBe("Asha Devi");
-    expect(await readPublicIdCard("DTS-TECH-902")).toBeNull();
-    await removeIdCard("DTS-TECH-901");
-    expect(at("DTS-TECH-901")).toBeUndefined();
+  it("writes the card under the ID and the code, and only the whole address reads it", async () => {
+    const card = await publishIdCard(fields(), user());
+    expect(card.code).toBe(CODE);
+    expect((await readPublicIdCard("DTS-TECH-901-ABCDEFGHJK"))).toMatchObject({ name: "Asha Devi", code: CODE });
+    expect(await readPublicIdCard("DTS-TECH-901")).toBeNull();
+    expect(JSON.stringify(at("DTS-TECH-901"))).not.toContain(CODE);
+    await removeIdCard("u1");
+    expect(cards()).toEqual({});
   });
 
-  it("refuses a number that is on another record or another card", async () => {
+  it("refuses a number that is on another record or another card, whatever its code", async () => {
     memory.__seed("users/u2", { name: "Ravi", employeeId: "DTS-TECH-902" });
-    await expect(publishIdCard(fields({ employeeId: "DTS-TECH-902" }), user(), null)).rejects.toThrow(IdTakenError);
-    memory.__seed("public_id_cards/DTS-TECH-903", { uid: "u3", name: "Mina" });
-    await expect(publishIdCard(fields({ employeeId: "DTS-TECH-903" }), user(), null)).rejects.toThrow(/Mina/);
+    await expect(publishIdCard(fields({ employeeId: "DTS-TECH-902" }), user())).rejects.toThrow(IdTakenError);
+    memory.__seed(`public_id_cards/DTS-TECH-903-${OTHER}`, { uid: "u3", name: "Mina", employeeId: "DTS-TECH-903" });
+    await expect(publishIdCard(fields({ employeeId: "DTS-TECH-903" }), user())).rejects.toThrow(/Mina/);
     expect(memory.__read("users/u1")?.employeeId).toBe("DTS-TECH-901");
   });
 
   it("lets the two linked logins of one person share a number", async () => {
     memory.__seed("users/lead", { name: "Asha Lead", employeeId: "DTS-TECH-901", personalUid: "u1" });
-    await publishIdCard(fields(), user(), null);
+    await publishIdCard(fields(), user());
     expect(at("DTS-TECH-901")?.uid).toBe("u1");
   });
 
   it("a corrected number moves the card and the record together", async () => {
-    await publishIdCard(fields(), user(), null);
-    await publishIdCard(fields({ employeeId: "dts tech 904" }), user(), null);
-    expect(at("DTS-TECH-901")).toBeUndefined();
-    expect(at("DTS-TECH-904")?.name).toBe("Asha Devi");
+    await publishIdCard(fields(), user());
+    await publishIdCard(fields({ employeeId: "dts tech 904" }), user());
+    expect(Object.keys(cards())).toEqual(["DTS-TECH-904-ABCDEFGHJK"]);
     expect(memory.__read("users/u1")?.employeeId).toBe("DTS-TECH-904");
   });
 
-  it("a number changed on the record takes the card with it", async () => {
-    await publishIdCard(fields(), user(), null);
-    await setEmployeeId("u1", "DTS-TECH-905");
-    expect(at("DTS-TECH-901")).toBeUndefined();
+  it("a new code closes the old address", async () => {
+    await publishIdCard(fields(), user());
+    await publishIdCard(fields({ code: OTHER.toLowerCase() }), user());
+    expect(Object.keys(cards())).toEqual([`DTS-TECH-901-${OTHER}`]);
+  });
+
+  it("publishes nothing without a whole code, or when the records cannot be read", async () => {
+    await expect(publishIdCard(fields({ code: "ABC" }), user())).rejects.toThrow();
+    memory.__failReads("employee_profiles/u1");
+    await expect(publishIdCard(fields(), user())).rejects.toThrow();
+    expect(cards()).toEqual({});
+  });
+
+  it("takes the status from the records, not from the dialog that was open before", async () => {
+    memory.__seed("employee_profiles/u1", profile({ stage: "exited" }) as never);
+    await publishIdCard(fields(), user());
+    expect(at("DTS-TECH-901")?.active).toBe(false);
+  });
+
+  it("a number changed on the record takes the card with it, the code too", async () => {
+    await publishIdCard(fields(), user());
+    expect(await setEmployeeId("u1", "DTS-TECH-905")).toBe(true);
+    expect(Object.keys(cards())).toEqual(["DTS-TECH-905-ABCDEFGHJK"]);
     expect(at("DTS-TECH-905")).toMatchObject({ uid: "u1", employeeId: "DTS-TECH-905", name: "Asha Devi" });
-    await moveIdCard("nobody", "DTS-TECH-906");
+    expect(await moveIdCard("nobody", "DTS-TECH-906")).toBe(true);
     expect(at("DTS-TECH-906")).toBeUndefined();
   });
 
+  it("a cleared number ends the card, and a new one brings it back at the same code", async () => {
+    await publishIdCard(fields(), user());
+    await setEmployeeId("u1", "");
+    expect(at("DTS-TECH-901")?.active).toBe(false);
+    await setEmployeeId("u1", "DTS-TECH-906");
+    expect(Object.keys(cards())).toEqual(["DTS-TECH-906-ABCDEFGHJK"]);
+    expect(at("DTS-TECH-906")?.active).toBe(true);
+  });
+
+  it("a number that is on somebody else's card ends this one and says so", async () => {
+    await publishIdCard(fields(), user());
+    memory.__seed(`public_id_cards/DTS-TECH-907-${OTHER}`, { uid: "u7", name: "Mina", employeeId: "DTS-TECH-907", active: true });
+    expect(await setEmployeeId("u1", "DTS-TECH-907")).toBe(false);
+    expect(at("DTS-TECH-901")?.active).toBe(false);
+    expect(at("DTS-TECH-907", OTHER)).toMatchObject({ uid: "u7", active: true });
+  });
+
   it("switching the login off ends the card, through the save every screen already makes", async () => {
-    await publishIdCard(fields(), user(), null);
+    await publishIdCard(fields(), user());
     memory.__seed("users/u1", user({ isActive: false }) as never);
-    await syncPublicBadge("u1");
+    expect(await syncPublicBadge("u1")).toBe(true);
     expect(at("DTS-TECH-901")?.active).toBe(false);
     expect(memory.__read("public_badges/u1")?.active).toBe(false);
     memory.__seed("users/u1", user() as never);
@@ -217,17 +286,97 @@ describe("publishing", () => {
     expect(at("DTS-TECH-901")?.active).toBe(true);
   });
 
+  it("ends every card of the person, also when the number on the record is another or gone", async () => {
+    await publishIdCard(fields(), user());
+    memory.__seed(`public_id_cards/DTS-TECH-950-${OTHER}`, { uid: "u1", employeeId: "DTS-TECH-950", active: true, lastWorkingDay: null });
+    for (const employeeId of ["", "DTS-TECH-999"]) {
+      memory.__seed("users/u1", user({ isActive: false, employeeId }) as never);
+      await syncPublicBadge("u1");
+      expect(Object.values(cards()).map((c) => c.active)).toEqual([false, false]);
+      for (const id of Object.keys(cards())) memory.__seed(`public_id_cards/${id}`, { ...cards()[id], active: true });
+    }
+    expect(await endIdCard("u1")).toBe(true);
+    expect(Object.values(cards()).map((c) => c.active)).toEqual([false, false]);
+  });
+
+  it("an outside creator's card ends", async () => {
+    await publishIdCard(fields(), user());
+    memory.__seed("users/u1", user({ externalCreator: true }) as never);
+    await syncPublicBadge("u1");
+    expect(at("DTS-TECH-901")?.active).toBe(false);
+  });
+
   it("deleting the person ends the card and keeps the last working day", async () => {
-    await publishIdCard(fields(), user(), profile({ separation: { status: "acknowledged", lastWorkingDay: "2026-06-30" } as never }) as never);
-    await endIdCard(user());
+    memory.__seed("employee_profiles/u1", profile({ separation: { status: "acknowledged", lastWorkingDay: "2026-06-30" } as never }) as never);
+    await publishIdCard(fields(), user());
+    await endIdCard("u1");
     expect(at("DTS-TECH-901")).toMatchObject({ active: false, lastWorkingDay: "2026-06-30" });
+  });
+
+  it("says so when a card could not be ended, without the code in the log", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await publishIdCard(fields(), user());
+    memory.__refuseWrites("public_id_cards");
+    expect(await endIdCard("u1")).toBe(false);
+    expect(await syncIdCardStatus(user({ isActive: false }))).toBe(false);
+    memory.__seed("users/u1", user({ isActive: false }) as never);
+    expect(await syncPublicBadge("u1")).toBe(false);
+    expect(memory.__read("public_badges/u1")?.active).toBe(false);
+    expect(JSON.stringify(log.mock.calls.map((c) => c.map(String)))).not.toContain(CODE);
+    log.mockRestore();
   });
 
   it("never makes a card for somebody who has none, and never touches another person's", async () => {
     await syncIdCardStatus(user({ isActive: false }));
-    expect(at("DTS-TECH-901")).toBeUndefined();
-    memory.__seed("public_id_cards/DTS-TECH-901", { uid: "u9", active: true });
+    expect(cards()).toEqual({});
+    memory.__seed(`public_id_cards/DTS-TECH-901-${CODE}`, { uid: "u9", employeeId: "DTS-TECH-901", active: true });
     await syncIdCardStatus(user({ isActive: false }));
+    await endIdCard("u1");
     expect(at("DTS-TECH-901")?.active).toBe(true);
+  });
+
+  it("shows a person their valid card, or none", async () => {
+    const seen: unknown[] = [];
+    const stop = watchCardOf("u1", (c) => seen.push(c && [c.employeeId, c.code]));
+    await publishIdCard(fields(), user());
+    stop();
+    expect(seen[0]).toBeNull();
+    expect(seen[seen.length - 1]).toEqual(["DTS-TECH-901", CODE]);
+  });
+});
+
+describe("an HR record that could not be read", () => {
+  const card = () => memory.__read(`public_id_cards/DTS-TECH-901-${CODE}`);
+  const over = { active: false, lastWorkingDay: "2026-06-30" };
+  beforeEach(() => {
+    memory.__reset();
+    memory.__seed("users/u1", user() as never);
+    memory.__seed(`public_id_cards/DTS-TECH-901-${CODE}`, { uid: "u1", employeeId: "DTS-TECH-901", ...over });
+    memory.__seed("public_badges/u1", { name: "Asha Devi", ...over });
+    memory.__failReads("employee_profiles/u1");
+  });
+
+  it("never makes a person who left valid again, and never clears their last day", async () => {
+    expect(await syncPublicBadge("u1")).toBe(false);
+    expect(card()).toMatchObject(over);
+    expect(memory.__read("public_badges/u1")).toMatchObject({ name: "Asha Devi", ...over });
+  });
+
+  it("still ends both when the login itself says so", async () => {
+    for (const ended of [{ isActive: false }, { externalCreator: true }]) {
+      memory.__seed("users/u1", user(ended) as never);
+      memory.__seed(`public_id_cards/DTS-TECH-901-${CODE}`, { uid: "u1", employeeId: "DTS-TECH-901", active: true, lastWorkingDay: "2026-06-30" });
+      memory.__seed("public_badges/u1", { name: "Asha Devi", active: true, lastWorkingDay: "2026-06-30" });
+      expect(await syncPublicBadge("u1")).toBe(true);
+      expect(card()).toMatchObject(over);
+      expect(memory.__read("public_badges/u1")).toMatchObject({ name: "Asha Devi", ...over });
+    }
+  });
+
+  it("a record that does not exist is another matter: the badge is made from the login", async () => {
+    memory.__reset();
+    memory.__seed("users/u1", user() as never);
+    expect(await syncPublicBadge("u1")).toBe(true);
+    expect(memory.__read("public_badges/u1")).toMatchObject({ active: true, lastWorkingDay: null });
   });
 });

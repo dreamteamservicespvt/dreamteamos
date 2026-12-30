@@ -14,6 +14,7 @@ import MemberAvatar from "@/components/MemberAvatar";
 import JoinedLine from "@/components/team/JoinedLine";
 import MemberStatistics from "@/components/team/MemberStatistics";
 import { setEmployeeId } from "@/services/employment";
+import { CARD_NOT_UPDATED } from "@/services/publicIdCard";
 import { watchEmployeeProfile } from "@/services/hr";
 import { watchMemberDocuments } from "@/services/hrDocuments";
 import { watchEmployeeBank, accountSummary } from "@/services/payroll";
@@ -153,8 +154,8 @@ export default function MemberProfileDetail() {
     if (empIdDraft === null || !memberId) return;
     setSavingEmpId(true);
     try {
-      await setEmployeeId(memberId, empIdDraft);
-      toast({ title: "Saved", description: `Employee ID set to ${empIdDraft.trim().toUpperCase()}.` });
+      const cardDone = await setEmployeeId(memberId, empIdDraft);
+      toast(cardDone === false ? CARD_NOT_UPDATED : { title: "Saved", description: `Employee ID set to ${empIdDraft.trim().toUpperCase()}.` });
       setEmpIdDraft(null);
     } catch {
       toast({ title: "Error", description: "Could not save the employee ID.", variant: "destructive" });

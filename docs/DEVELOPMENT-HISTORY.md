@@ -4,6 +4,12 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-30 (afternoon) — New ID card: four security findings closed
+
+**Findings** (a security review of the first version). (1) A card was looked up by the person's Employee ID, so a changed or cleared ID left it valid after they had gone. (2) "External creator" changed the status without telling the card. (3) An HR record that could not be read counted as "no record" and could make a person who left valid again. (4) IDs run in order, so anybody could open card after card and read phone numbers.
+**Done.** Cards are found by `uid`, every one of them; a failed end is told to the admin, and nobody is deleted while their card stays valid. `toggleExternalCreator` syncs; publishing takes the status from the records as they are then. A failed read only ever ends. The address is now `<ID>-<10 random letters>`, checked by the rules; the ID alone answers like an unknown card. The form has "Card code", for cards printed outside the app. Details in `people.md` §9.15.
+**Tested.** `publicIdCard`, `idCardPages`, `idCardTeamPages` (new); the rules on the local emulator (65 checks); whole suite, typecheck, build. **Not tried:** real logins, a printed QR with a real phone.
+
 ## 2026-12-30 — New ID card: 3D page behind the QR, published per person
 
 **Owner:** a scan must open the person's ID card in a new window, in 3D, tap for the back, tap for the front, nothing hidden. The barcode on the front stays for an office door later; the QR on the back opens the card. One person first.

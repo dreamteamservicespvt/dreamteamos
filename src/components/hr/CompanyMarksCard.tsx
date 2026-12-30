@@ -41,11 +41,13 @@ export default function CompanyMarksCard() {
       const uids = snap.docs
         .filter((d) => d.data().isActive !== false && !d.data().externalCreator)
         .map((d) => d.id);
+      let missed = 0;
       for (const uid of uids) {
-        await syncPublicBadge(uid);
+        if ((await syncPublicBadge(uid)) === false) missed += 1;
         setPublished((n) => n + 1);
       }
-      toast({ title: "Badges published", description: `${uids.length} ID cards will now verify.` });
+      if (missed > 0) toast({ title: "Not all badges were updated", description: `${missed} of ${uids.length} failed. Check your internet connection and publish again.`, variant: "destructive" });
+      else toast({ title: "Badges published", description: `${uids.length} ID cards will now verify.` });
     } catch {
       toast({ title: "Error", description: "Could not publish the badges.", variant: "destructive" });
     } finally {

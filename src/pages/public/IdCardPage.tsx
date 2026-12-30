@@ -2,10 +2,11 @@
  * `/id/:employeeId`: what a scanned ID card opens. The person's card in 3D, exactly as it is printed,
  * and one line above it that the plastic cannot say: whether it is valid today.
  *
- * The QR on the back of the card says `/ID/DTS-TECH-001` in capitals; both spellings land here.
+ * The QR on the back of the card says `/ID/<EMPLOYEE_ID>-<CODE>` in capitals; both spellings land here. The ID
+ * alone gets the same answer as a card that never was: a hint would help somebody who is guessing.
  *
  * No login: the people who check a card are outside the company. It reads one document,
- * `public_id_cards/{ID}`, which holds only what is printed (`utils/publicIdCard`).
+ * `public_id_cards/{EMPLOYEE_ID}-{CODE}`, which holds only what is printed (`utils/publicIdCard`).
  */
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
@@ -14,15 +15,15 @@ import IdCard3D from "@/components/idcard/IdCard3D";
 import { usePublicPage } from "@/hooks/usePublicPage";
 import { readPublicIdCard } from "@/services/publicIdCard";
 import { COMPANY } from "@/utils/company";
-import { canonicalEmployeeId } from "@/utils/employeeId";
 import { prettyDate } from "@/utils/idCard";
-import { cardPath, indiaToday, isCardValid, type PublicIdCard } from "@/utils/publicIdCard";
+import { cardDocId, cardPath, indiaToday, isCardValid, parseCardId, type PublicIdCard } from "@/utils/publicIdCard";
 
 type Result = { state: "loading" | "unknown" | "failed" } | { state: "found"; card: PublicIdCard };
 
 export default function IdCardPage() {
   const { employeeId = "" } = useParams();
-  const id = canonicalEmployeeId(employeeId);
+  const address = parseCardId(employeeId);
+  const id = address ? cardDocId(address) : "";
   const [result, setResult] = useState<Result>({ state: "loading" });
   const [isBack, setIsBack] = useState(false);
   usePublicPage(result.state === "found" ? `${result.card.name} · ${COMPANY.name}` : `ID card · ${COMPANY.name}`);
@@ -38,7 +39,7 @@ export default function IdCardPage() {
   }, [id]);
   useEffect(load, [load]);
 
-  if (id && id !== employeeId) return <Navigate to={cardPath(id)} replace />;
+  if (address && id !== employeeId) return <Navigate to={cardPath(address)} replace />;
 
   const card = result.state === "found" ? result.card : null;
   const valid = !!card && isCardValid(card, indiaToday());
@@ -79,8 +80,8 @@ export default function IdCardPage() {
               <ShieldX className="mx-auto h-11 w-11 text-destructive" />
               <h1 className="mt-4 text-xl font-bold text-foreground">No ID card found</h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                {COMPANY.name} has no card with the number <span className="inline-block max-w-full break-all font-semibold text-foreground">{(id ?? employeeId).slice(0, 40)}</span>.
-                Check the number under the barcode. If it is the same, do not accept this card.
+                {COMPANY.name} has no card at this address. Scan the QR on the back of the card once more.
+                If this page comes again, do not accept the card.
               </p>
             </>
           )}

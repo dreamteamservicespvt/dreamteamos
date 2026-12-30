@@ -129,12 +129,14 @@ export function watchTeamProfiles(
  *
  * `merge: true` throughout: two admins editing different tabs of the same profile must not
  * overwrite each other's section.
+ *
+ * False: saved, but the public ID card may still show the old status (`syncPublicBadge`).
  */
 export async function saveEmployeeProfile(
   uid: string,
   patch: Partial<EmployeeProfile>,
   actor: Actor,
-): Promise<void> {
+): Promise<boolean> {
   await setDoc(
     doc(db, COLLECTION, uid),
     {
@@ -161,7 +163,7 @@ export async function saveEmployeeProfile(
    * Only the fields printed on the ID card are published, and only when one of them could have
    * changed — a saved address or PAN must not cost a write to a document the whole internet reads.
    */
-  if (BADGE_FIELDS.some((f) => f in patch)) await syncPublicBadge(uid);
+  return BADGE_FIELDS.some((f) => f in patch) ? syncPublicBadge(uid) : true;
 }
 
 /** The parts of the HR record that appear on the ID card, and therefore on the public badge. */
@@ -498,7 +500,7 @@ export async function submitSeparation(
   profile: EmployeeProfile,
   input: { type: SeparationType; reason: string; submittedOn: string; lastWorkingDay?: string | null },
   actor: Actor,
-): Promise<SeparationRecord> {
+): Promise<{ record: SeparationRecord; cardDone: boolean }> {
   const notice = noticePeriodFor(profile, { separationType: input.type });
   const defaultLwd = lastWorkingDayFor(input.submittedOn, notice.days) || input.submittedOn;
   const lastWorkingDay = input.lastWorkingDay || defaultLwd;
@@ -520,8 +522,8 @@ export async function submitSeparation(
     finalSettlementOn: null,
     completedOn: null,
   };
-  await saveEmployeeProfile(profile.uid, { separation: record, stage: "notice_period" }, actor);
-  return record;
+  const cardDone = await saveEmployeeProfile(profile.uid, { separation: record, stage: "notice_period" }, actor);
+  return { record, cardDone };
 }
 
 /** Update the live separation record — acknowledgement, handover, assets, access, settlement. */
@@ -529,11 +531,11 @@ export async function updateSeparation(
   profile: EmployeeProfile,
   patch: Partial<SeparationRecord>,
   actor: Actor,
-): Promise<void> {
-  if (!profile.separation) return;
+): Promise<boolean> {
+  if (!profile.separation) return true;
   const next: SeparationRecord = { ...profile.separation, ...patch };
   const stage: EmploymentStage = next.status === "completed" ? "exited" : "notice_period";
-  await saveEmployeeProfile(profile.uid, { separation: next, stage }, actor);
+  return saveEmployeeProfile(profile.uid, { separation: next, stage }, actor);
 }
 
 /** HR confirms the last working day. Acknowledging is the step the employee is waiting on. */
@@ -541,13 +543,13 @@ export async function acknowledgeSeparation(
   profile: EmployeeProfile,
   lastWorkingDay: string,
   actor: Actor,
-): Promise<void> {
-  if (!profile.separation) return;
+): Promise<boolean> {
+  if (!profile.separation) return true;
   const original = lastWorkingDayFor(profile.separation.submittedOn, profile.separation.noticeDays) || lastWorkingDay;
   const waived = Math.max(0, Math.round(
     (new Date(original).getTime() - new Date(lastWorkingDay).getTime()) / 86_400_000,
   ));
-  await updateSeparation(
+  const cardDone = await updateSeparation(
     profile,
     {
       status: "acknowledged" as SeparationStatus,
@@ -568,11 +570,12 @@ export async function acknowledgeSeparation(
       dedupeKey: `hr_sep_ack_${profile.uid}_${lastWorkingDay}`,
     });
   } catch { /* notification is best-effort */ }
+  return cardDone;
 }
 
 /** Close the exit. Everything on the checklist should be done before this is allowed. */
-export async function completeSeparation(profile: EmployeeProfile, actor: Actor): Promise<void> {
-  await updateSeparation(profile, { status: "completed", completedOn: todayIso() }, actor);
+export async function completeSeparation(profile: EmployeeProfile, actor: Actor): Promise<boolean> {
+  return updateSeparation(profile, { status: "completed", completedOn: todayIso() }, actor);
 }
 
 /** Resignation pulled back before the last working day — the employee simply stays. */
@@ -580,15 +583,15 @@ export async function withdrawSeparation(
   profile: EmployeeProfile,
   reason: string,
   actor: Actor,
-): Promise<void> {
-  if (!profile.separation) return;
+): Promise<boolean> {
+  if (!profile.separation) return true;
   const next: SeparationRecord = {
     ...profile.separation,
     status: "withdrawn",
     withdrawnOn: todayIso(),
     withdrawnReason: reason || null,
   };
-  await saveEmployeeProfile(
+  return saveEmployeeProfile(
     profile.uid,
     { separation: next, stage: profile.confirmedOn ? "confirmed" : "probation" },
     actor,

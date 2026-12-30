@@ -57,10 +57,10 @@ export default function IdCard3D({ card, ended = false, onTurn }: {
     return () => cancelAnimationFrame(frame);
   }, [ready, isBack, turns]);
 
-  const { employeeId, name, role, photoUrl, joiningDate, phone, emergencyPhone, city } = card;
+  const { employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city } = card;
   useEffect(() => {
     let alive = true;
-    const face = { employeeId, name, role, photoUrl, joiningDate, phone, emergencyPhone, city };
+    const face = { employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city };
     // Drawn aside and copied over in one go: a change never shows a half-drawn card.
     void (async () => {
       const [a, b] = [document.createElement("canvas"), document.createElement("canvas")];
@@ -78,7 +78,7 @@ export default function IdCard3D({ card, ended = false, onTurn }: {
       if (alive) setReady(true);
     });
     return () => { alive = false; };
-  }, [employeeId, name, role, photoUrl, joiningDate, phone, emergencyPhone, city]);
+  }, [employeeId, code, name, role, photoUrl, joiningDate, phone, emergencyPhone, city]);
 
   const turn = () => {
     setTurns(turns + 1);
