@@ -141,13 +141,13 @@ const stopRef = (db: Db, phone: string) => db.collection("wa_stops").doc(phone);
 async function overview(db: Db, me: Person) {
   const acc = await seeAccount();
   const mine = await kit(db, me.uid, acc.templates);
-  const [sent, replies, seen, today, stops, job] = await Promise.all([
+  const [sent, replies, seen, today, stops, job, copies] = await Promise.all([
     sentBy(db, me.uid, mine.names), db.collection("wa_replies").where("ownerUid", "==", me.uid).get(), db.collection("wa_seen").doc(me.uid).get(), sentToday(db),
-    db.collection("wa_stops").where("byUid", "==", me.uid).get(), lookAtJob(db, me.uid),
+    db.collection("wa_stops").where("byUid", "==", me.uid).get(), lookAtJob(db, me.uid), db.collection("wa_copies").doc(me.uid).get(),
   ]);
   return {
     live: isLive(), connected: acc.connected, quality: acc.quality, sentToday: today, dailyCap: dailyCap(), whatsapp: mine.whatsapp,
-    tests: testPhones(me).map((phone) => ({ phone, name: TEST_NAME })), mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {}, job,
+    tests: testPhones(me).map((phone) => ({ phone, name: TEST_NAME })), mediaUrl: mine.mediaUrl, templates: templatesFor(acc.templates, mine.names), sent, seen: seen.data() ?? {}, job, copies: { log: copies.data()?.log ?? [], phones: copies.data()?.phones ?? {} },
     stopped: list(stops).filter((s) => s.on).map((s) => s.id),
     replies: list(replies).map((r) => ({ id: r.id, phone: r.phone, name: r.name, text: r.text, atMs: r.atMs })).sort((a, b) => b.atMs - a.atMs).slice(0, 200),
   };
@@ -161,6 +161,20 @@ async function markSeen(db: Db, me: Person, body: any) {
   const phone = waPhone(String(body.phone ?? ""));
   if (!phone) throw new Refusal(400, "Wrong number");
   await db.collection("wa_seen").doc(me.uid).set({ [phone]: Date.now() }, { merge: true });
+  return { ok: true };
+}
+
+/** She copied a range of serial numbers (owner, 2026-12-31): kept so that she does not take the same ones again, on any device. Nothing is sent. */
+async function keepCopy(db: Db, me: Person, body: any) {
+  const [from, to] = [Number(body.from), Number(body.to)];
+  const phones = (Array.isArray(body.phones) ? body.phones.slice(0, 20_000) : []).map((p: unknown) => waPhone(String(p))).filter(Boolean) as string[];
+  if (!["clients", "leads"].includes(body.list) || !Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || !phones.length) throw new Refusal(400, "Wrong range");
+  const ref = db.collection("wa_copies").doc(me.uid);
+  const atMs = Date.now();
+  await db.runTransaction(async (t) => {
+    const old = (await t.get(ref)).data() ?? {};
+    t.set(ref, { log: [{ list: body.list, from, to, count: phones.length, atMs }, ...(old.log ?? [])].slice(0, 300), phones: { ...old.phones, ...Object.fromEntries(phones.map((p) => [p, atMs])) } });
+  });
   return { ok: true };
 }
 
@@ -589,6 +603,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (body.action === "overview") return res.status(200).json(await overview(db, me));
       if (body.action === "today") return res.status(200).json(await dayCount(db));
       if (body.action === "seen") return res.status(200).json(await markSeen(db, me, body));
+      if (body.action === "copied") return res.status(200).json(await keepCopy(db, me, body));
       if (body.action === "stop") return res.status(200).json(await markStop(db, me, body));
       if (body.action === "text") return res.status(200).json(await typed(db, me, body));
       if (body.action === "job") return res.status(200).json({ job: await lookAtJob(db, me.uid) });

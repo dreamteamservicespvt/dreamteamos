@@ -1,4 +1,5 @@
 /** The app's side of `api/whatsapp`. The browser reads no WhatsApp record by itself: the server gives a member only their own. */
+import type { WaCopies, WaCopy } from "@/utils/waRange";
 import { auth } from "@/services/firebase";
 import { isNative } from "@/utils/platform";
 import type { WaRecipient, WaStatus, WaTemplate } from "@/utils/waOffers";
@@ -15,6 +16,8 @@ export interface WaOverview {
   stopped?: string[];
   /** Her last offer to many; absent from a server older than this page. */
   job?: WaJob | null;
+  /** What she copied by serial number; absent from a server older than this page. */
+  copies?: WaCopies;
   /** Client's number → when she last opened that chat. */
   seen: Record<string, number>;
 }
@@ -46,6 +49,8 @@ export const loadWaOverview = () => call<WaOverview>("overview");
 /** The whole team's messages of today, and how many may go. */
 export const loadWaToday = () => call<{ sentToday: number; dailyCap: number }>("today");
 export const markWaSeen = (phone: string) => call<{ ok: true }>("seen", { phone });
+/** Keeps "copied 1 to 200" for every device of hers. */
+export const keepWaCopy = (entry: Omit<WaCopy, "atMs">, phones: string[]) => call<{ ok: true }>("copied", { ...entry, phones });
 export const markWaStop = (phone: string, on: boolean) => call<{ ok: true }>("stop", { phone, on });
 /** Hands the whole list over; the server goes on without the page. */
 export const startWaOffer = (template: string, phones: string[]) => call<{ job: WaJob }>("start", { template, phones }).then((r) => r.job);

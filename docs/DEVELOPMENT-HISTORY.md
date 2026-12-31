@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2026-12-31 — WhatsApp: serial numbers, copy from – to, copy history
+
+**Owner:** copy numbers regardless of the daily limit, by serial number (1 to 200, then 201 to 400), and see what was copied.
+**Done.** `WaNumbers`, `utils/waRange`, action `copied`, `wa_copies`. "Old to new" now goes by the first purchase, not the last, so serial numbers stay. **Tested:** `waRange`, `waOffersApi`.
+
 ## 2026-12-30 (night) — Applying for leave keeps the streak
 
 **Owner:** when somebody applies for leave, do not break the streak. **Found:** only the attendance marks were read, so a request still waiting broke it, and so did approved leave past the paid allowance (written "absent").

@@ -40,6 +40,8 @@ interface Props {
   selecting: boolean; picked: ReadonlySet<string>; template: string; busy: boolean;
   onOpen: (phone: string) => void; onToggle: (phone: string) => void; onAll: () => void; allPicked: boolean; canPick: number;
   onStart: () => void; onCancel: () => void; onReview: () => void; onRefresh: () => void;
+  /** Phone → serial number while the list stands old to new or new to old, else null. */
+  serials: ReadonlyMap<string, number> | null;
   /** Shows the number a client reaches from her offers. */
   onNumber: () => void;
 }
@@ -79,11 +81,12 @@ export default function WaChatList(p: Props) {
             <p data-test="wa-picked" className="text-[13px] text-[var(--wa-sub)]">{p.picked.size ? `${p.picked.size} selected${p.full ? ". That is today's limit" : p.pickedLeads && p.pickedLeads < p.picked.size ? `: ${p.picked.size - p.pickedLeads} clients, ${p.pickedLeads} leads` : ""}` : p.left ? `${p.left} of ${p.cap} left today for the team` : "Select people"}</p>
           </div>
           {p.canPick > 0 && <button type="button" data-test="wa-all" disabled={p.busy} onClick={p.onAll} className="h-10 shrink-0 rounded-full px-3 text-sm font-medium text-[var(--wa-fresh)] hover:bg-[var(--wa-hover)]">{p.allPicked ? "Clear" : p.left && p.canPick > p.left ? `Select ${p.left}` : `Select all ${p.canPick}`}</button>}
-          <button type="button" data-test="wa-copy" aria-label="Copy names and numbers" title="Copy names and numbers" onClick={p.onCopy} className={`${WA_ICON_BUTTON} ${p.picked.size ? "text-[var(--wa-fresh)]" : "text-[var(--wa-sub)]"}`}><Copy className="h-5 w-5" /></button>
+          <button type="button" data-test="wa-copy" aria-label="Copy numbers" title="Copy numbers" onClick={p.onCopy} className={`${WA_ICON_BUTTON} ${p.picked.size ? "text-[var(--wa-fresh)]" : "text-[var(--wa-sub)]"}`}><Copy className="h-5 w-5" /></button>
         </header>
       ) : (
         <header className="flex h-16 shrink-0 items-center gap-1 pl-5 pr-4">
           <h1 className="min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight">WhatsApp</h1>
+          <button type="button" data-test="wa-numbers-open" aria-label="Copy numbers" title="Copy numbers" onClick={p.onCopy} className={WA_ICON_BUTTON}><Copy className="h-5 w-5" /></button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><button type="button" data-test="wa-menu" aria-label="Menu" className={WA_ICON_BUTTON}><MoreVertical className="h-6 w-6" /></button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="wa min-w-48 rounded-2xl border-[var(--wa-line)] bg-[var(--wa-pop)] p-2">
@@ -194,6 +197,7 @@ export default function WaChatList(p: Props) {
                   <WaAvatar phone={c.phone} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
+                      {p.serials?.has(c.phone) && <span data-test="wa-serial" className="shrink-0 text-sm tabular-nums text-[var(--wa-sub)]">{p.serials.get(c.phone)}</span>}
                       <span className="min-w-0 flex-1 truncate text-base">{c.name || (c.lead ? formatPhoneDisplay(c.phone) : "Client")}</span>
                       {last && <span className={`shrink-0 text-xs ${c.unread ? "font-medium text-[var(--wa-fresh)]" : "text-[var(--wa-sub)]"}`}>{waListTime(last.atMs, now)}</span>}
                     </span>

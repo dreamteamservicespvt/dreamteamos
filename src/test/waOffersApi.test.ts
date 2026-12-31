@@ -299,6 +299,18 @@ describe("events", () => {
     expect((await say("key-000003")).status).toBe(409);
     expect(posts()).toHaveLength(2);
   });
+  it("keeps what she copied, the newest first, for her alone; nothing is sent", async () => {
+    const before = __all("wa_messages").length;
+    const copy = (over = {}) => hit({ as: "k", body: { action: "copied", list: "clients", from: 1, to: 2, phones: [A, B], ...over } });
+    expect((await copy()).status).toBe(200);
+    expect((await copy({ from: 3, to: 3, phones: [A] })).status).toBe(200);
+    for (const bad of [{ from: 0 }, { to: 0 }, { list: "all" }, { phones: ["12"] }]) expect((await copy(bad)).status).toBe(400);
+    const { copies } = (await hit({ as: "k", body: { action: "overview" } })).json;
+    expect(copies.log).toMatchObject([{ from: 3, to: 3, count: 1 }, { list: "clients", from: 1, to: 2, count: 2 }]);
+    expect(Object.keys(copies.phones).sort()).toEqual([A, B].sort());
+    expect((await hit({ as: "s", body: { action: "overview" } })).json.copies).toEqual({ log: [], phones: {} });
+    expect(__all("wa_messages")).toHaveLength(before);
+  });
   it("remembers which chat she opened, only for her", async () => {
     expect((await hit({ as: "k", body: { action: "seen", phone: "12" } })).status).toBe(400);
     await hit({ as: "k", body: { action: "seen", phone: A } });
