@@ -211,6 +211,8 @@ export interface StreakRow {
   days: Record<string, number>; off: string[];
   /** Absent on a row last written before 2026-12-30's second release. */
   left?: Record<string, number>; held?: string[];
+  /** Minute of the day (India) each counted day's plan was first written (2026-12-31): the board's last tie-break. */
+  plan?: Record<string, number>;
 }
 
 export interface Certificate {
@@ -233,15 +235,39 @@ export function certificateNumber(uid: string, monday: string): string {
   return `DTS-DC-${monday.replace(/-/g, "")}-${(h >>> 0).toString(16).toUpperCase().padStart(8, "0").slice(-4)}`;
 }
 
-/** Longest running streak first; then best, then days in all, then the name. The same figures share a place. */
-export function rankBoard<T extends Pick<StreakRow, "current" | "best" | "total" | "name">>(rows: readonly T[]): (T & { place: number })[] {
-  const sorted = [...rows].sort((a, b) => b.current - a.current || b.best - a.best || b.total - a.total || a.name.localeCompare(b.name));
-  let place = 0;
-  return sorted.map((r, i) => {
-    const p = sorted[i - 1];
-    if (!p || p.current !== r.current || p.best !== r.best || p.total !== r.total) place = i + 1;
-    return { ...r, place };
+/** The month's figures of one row: counted days, works completed on them, works left on them (genuine reasons). */
+export function monthFigures(row: Pick<StreakRow, "days" | "left" | "plan">, month: string): { days: number; tasks: number; rate: number; planMinute: number } {
+  const kept = Object.keys(row.days || {}).filter((d) => d.startsWith(month) && !isSunday(d));
+  const tasks = kept.reduce((n, d) => n + (row.days[d] || 0), 0);
+  const left = kept.reduce((n, d) => n + (row.left?.[d] || 0), 0);
+  const mins = kept.map((d) => row.plan?.[d]).filter((m): m is number => Number.isFinite(m));
+  return {
+    days: kept.length, tasks, rate: tasks + left ? tasks / (tasks + left) : 0,
+    planMinute: mins.length ? mins.reduce((a, b) => a + b, 0) / mins.length : Number.POSITIVE_INFINITY,
+  };
+}
+
+/**
+ * The board's order (owner, 2026-12-31): every place its own number, 1, 2, 3, 4, 5, never 1, 1, 1, 5. Equal streaks go by
+ * the month's days, then the month's works completed, then the completion rate, then the best streak, then who wrote the
+ * plan earlier (the average time of the month's plans), and last the name. `by: "month"` puts the month's days first.
+ */
+export const RANK_NOTE = "Same streak? Then more days this month, more works completed this month, a higher completion rate, a longer best streak, and an earlier plan decide the place.";
+export const RANK_NOTE_MONTH = "Same days? Then more works completed this month, a higher completion rate, a longer streak, a longer best streak, and an earlier plan decide the place.";
+export function rankBoard<T extends Pick<StreakRow, "current" | "best" | "name" | "days"> & Partial<Pick<StreakRow, "left" | "plan">>>(
+  rows: readonly T[], month: string, by: "streak" | "month" = "streak",
+): (T & { place: number; month: ReturnType<typeof monthFigures> })[] {
+  const withMonth = rows.map((r) => ({ ...r, month: monthFigures({ days: r.days || {}, left: r.left, plan: r.plan }, month) }));
+  type R = (typeof withMonth)[number];
+  const keys: ((r: R) => number)[] = [
+    ...(by === "month" ? [(r: R) => r.month.days, (r: R) => r.current] : [(r: R) => r.current, (r: R) => r.month.days]),
+    (r) => r.month.tasks, (r) => r.month.rate, (r) => r.best, (r) => -r.month.planMinute,
+  ];
+  const sorted = withMonth.sort((x, y) => {
+    for (const k of keys) { const d = k(y) - k(x); if (d) return d > 0 ? 1 : -1; }
+    return x.name.localeCompare(y.name);
   });
+  return sorted.map((r, i) => ({ ...r, place: i + 1 }));
 }
 
 // ── Reminders ───────────────────────────────────────────────────────────────────────────────────

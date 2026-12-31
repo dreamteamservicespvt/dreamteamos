@@ -116,6 +116,7 @@ async function settle(
   const today = dayOf(now);
   const kept = { ...(before?.days || {}) };
   const left = { ...(before?.left || {}) };
+  const plan: Record<string, number> = { ...(before?.plan || {}) };
   const held = new Set(before?.held || []);
   const off = new Set(before?.off || []);
   let takenBack = false;
@@ -126,6 +127,7 @@ async function settle(
     if (verdict === "kept") {
       const { done, total } = doneCount(r.items);
       kept[d.date] = done;
+      if (r.plannedMs !== null) plan[d.date] = minuteOf(r.plannedMs);
       if (done < total) left[d.date] = total - done; else delete left[d.date];
     } else if (d.reason && d.date in kept) {
       // Counted for a genuine reason, and the Tech Lead changed the mark.
@@ -161,6 +163,7 @@ async function settle(
     certificates: made.length || takenBack || before?.certificates === undefined
       ? (await db.collection(CERTIFICATES).where("uid", "==", u.id).get()).docs.length : before.certificates,
     lastDay: Object.keys(book.days).sort().pop() || null, days: book.days, off: book.off, left: book.left, held: book.held,
+    plan: Object.fromEntries(Object.entries(plan).filter(([d]) => d in book.days)),
   };
   if (JSON.stringify({ ...before, id: undefined }) !== JSON.stringify({ ...row, id: undefined })) await db.collection(STREAKS).doc(u.id).set(row);
   await Promise.all(made.map((c) => congratulate(db, c, `Congratulations ${c.name}!`,

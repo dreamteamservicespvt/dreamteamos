@@ -111,9 +111,9 @@ describe("the rules", () => {
     expect(reminderFor(f({ minute: 18 * 60, percent: 100, done: 4, reported: true, open: [] }))).toBeNull();
     expect(reminderFor(f({ minute: 23 * 60 }))).toBeNull();
   });
-  it("the board shares a place between equals; the certificate's words and number", () => {
-    const r = (name: string, current: number, best = current) => ({ name, current, best, total: best });
-    expect(rankBoard([r("B", 2), r("A", 2), r("C", 5), r("D", 0)]).map((x) => [x.name, x.place])).toEqual([["C", 1], ["A", 2], ["B", 2], ["D", 4]]);
+  it("the board gives every place its own number; the certificate's words and number", () => {
+    const r = (name: string, current: number, best = current) => ({ name, current, best, total: best, days: {} });
+    expect(rankBoard([r("B", 2), r("A", 2), r("C", 5), r("D", 0)], "2027-01").map((x) => [x.name, x.place])).toEqual([["C", 1], ["A", 2], ["B", 3], ["D", 4]]);
     expect(weekWords("2026-12-28", "2027-01-02")).toBe("28 December 2026 to 2 January 2027");
     expect(weekWords("2027-01-04", "2027-01-09")).toBe("4 to 9 January 2027");
     expect(certificateNumber("m1", WEEK[0])).toMatch(/^DTS-DC-20270104-[0-9A-F]{4}$/);

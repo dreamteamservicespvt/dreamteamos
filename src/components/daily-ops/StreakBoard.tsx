@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import MemberAvatar from "@/components/MemberAvatar";
 import { openBoard, watchBoard, watchMyCertificates, watchRecentCertificates, type SavedCertificate } from "@/services/dailyStreak";
 import { weekWords } from "@/utils/certificateArt";
-import { addDay, mondayOf, monthScore, rankBoard, type Certificate, type StreakRow } from "@/utils/dailyStreak";
+import { addDay, mondayOf, RANK_NOTE, RANK_NOTE_MONTH, rankBoard, type Certificate, type StreakRow } from "@/utils/dailyStreak";
 import CertificateDialog from "./CertificateDialog";
 import StreakFire from "./StreakFire";
 import { WeekDots } from "./StreakParts";
@@ -30,8 +30,8 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
   const [view, setView] = useState<"streak" | "month">("streak");
   const month = today.slice(0, 7);
   const monthly = view === "month";
-  // The month's board starts at 0 on the 1st; the figure is the counted working days since then.
-  const board = useMemo(() => rankBoard((rows || []).map((r) => (monthly ? { ...r, current: monthScore(r.days, month), best: 0, total: 0 } : r))), [rows, monthly, month]);
+  // Every place its own number (owner, 2026-12-31). The month's board starts at 0 on the 1st: its figure is the counted working days since then.
+  const board = useMemo(() => rankBoard(rows || [], month, view).map((r) => ({ ...r, figure: monthly ? r.month.days : r.current })), [rows, month, view, monthly]);
   const monthEnd = addDay(`${addDay(`${month}-01`, 31).slice(0, 7)}-01`, -1);
   const others = team.filter((c) => c.uid !== uid);
 
@@ -52,23 +52,24 @@ export default function StreakBoard({ teamAdminUid, uid, name, avatar }: { teamA
               className={cn("h-9 flex-1 rounded-md text-sm font-medium", view === v ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}>{label}</button>
           ))}
         </div>
-        {monthly && <p className="mt-2 text-xs text-muted-foreground">Days counted, {weekWords(`${month}-01`, monthEnd)}. First place receives the monthly certificate; equal scores share it.</p>}
+        {monthly && <p className="mt-2 text-xs text-muted-foreground">Days counted, {weekWords(`${month}-01`, monthEnd)}. First place receives the monthly certificate; equal days share it.</p>}
+        <p className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-test="rank-note"><span className="font-semibold text-foreground">How places are decided: </span>{monthly ? RANK_NOTE_MONTH : RANK_NOTE}</p>
         {rows === undefined && <div className="flex justify-center p-8"><Loader2 className="animate-spin text-muted-foreground" /></div>}
         {rows === null && <p className="mt-4 text-sm text-muted-foreground">The board could not be read. Check the connection and open it again.</p>}
         {rows && !board.length && <p className="mt-4 text-sm text-muted-foreground">Names appear here after the first count, tonight.</p>}
         <ol className="mt-3 divide-y divide-border">
           {board.map((r) => (
             <li key={r.uid} data-test="streak-row" className={cn("flex items-center gap-3 py-3", r.uid === uid && "-mx-2 rounded-xl bg-primary/10 px-2")}>
-              <span className={cn("w-6 shrink-0 text-center font-display text-lg font-bold tabular-nums", r.place <= 3 && r.current ? "text-primary" : "text-muted-foreground")}>{r.place}</span>
+              <span className={cn("w-6 shrink-0 text-center font-display text-lg font-bold tabular-nums", r.place <= 3 && r.figure ? "text-primary" : "text-muted-foreground")}>{r.place}</span>
               <MemberAvatar name={r.name} avatar={r.avatar} size={38} />
               <div className="min-w-0 flex-1">
                 <p className="flex gap-1 text-sm font-semibold text-foreground"><span className="truncate">{r.name}</span>{r.uid === uid && <span className="shrink-0 font-normal text-muted-foreground">(you)</span>}</p>
-                <p className="text-xs text-muted-foreground">{monthly ? `${r.current} ${r.current === 1 ? "day" : "days"} this month` : `Best ${r.best}, total ${r.total}`}{r.certificates > 0 && `, ${r.certificates} ${r.certificates === 1 ? "certificate" : "certificates"}`}</p>
+                <p className="text-xs text-muted-foreground">{monthly ? `${r.figure} ${r.figure === 1 ? "day" : "days"}, ${r.month.tasks} ${r.month.tasks === 1 ? "work" : "works"} this month` : `Best ${r.best}, total ${r.total}, ${r.month.days} this month`}{r.certificates > 0 && `, ${r.certificates} ${r.certificates === 1 ? "certificate" : "certificates"}`}</p>
               </div>
               <div className="hidden sm:block"><WeekDots row={r} today={today} /></div>
-              <span className={cn("flex shrink-0 items-center gap-1 font-display text-lg font-bold tabular-nums", r.current ? "text-foreground" : "text-muted-foreground")}
-                aria-label={`${r.current} days ${monthly ? "this month" : "in a row"}`}>
-                <StreakFire streak={r.current} size={r.place === 1 && r.current ? 48 : 34} still={!(r.place === 1 && r.current)} /> <span className="min-w-[1.25rem] text-right">{r.current}</span>
+              <span className={cn("flex shrink-0 items-center gap-1 font-display text-lg font-bold tabular-nums", r.figure ? "text-foreground" : "text-muted-foreground")}
+                aria-label={`${r.figure} days ${monthly ? "this month" : "in a row"}`}>
+                <StreakFire streak={r.figure} size={r.place === 1 && r.figure ? 48 : 34} still={!(r.place === 1 && r.figure)} /> <span className="min-w-[1.25rem] text-right">{r.figure}</span>
               </span>
             </li>
           ))}
