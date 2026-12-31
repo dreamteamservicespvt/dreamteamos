@@ -5,10 +5,10 @@
  * Reads are scoped (read quota, §28): a person's own days by `uid`; the team view by `teamAdminUid` + `date`
  * (two equalities, no composite index needed).
  */
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import type { AppUser } from "@/types";
-import { dailyOpsDocId, teamAdminUidOf, usableItems, type DailyOpsItem } from "@/utils/dailyOps";
+import { dailyOpsDocId, teamAdminUidOf, usableItems, withJobs, type DailyOpsItem, type JobLike } from "@/utils/dailyOps";
 import type { DayProgress } from "@/utils/dailyStreak";
 
 export const DAILY_OPS = "daily_ops";
@@ -60,36 +60,90 @@ export function watchTeamDailyOps(teamAdminUid: string, date: string, cb: (days:
   );
 }
 
-/** Saves the morning plan (again, when edited: `before` = the plan as it was). Statuses already given are kept for items that stay. */
+// ── Writes (2026-12-31) ─────────────────────────────────────────────────────────────────────────
+// Every write reads the day as it is NOW on the server and changes it work by work (by id). Before, each one wrote back the
+// whole list from the copy on that screen: a stale copy (another device, the check-out's first look, an old tab, the
+// morning popup over a plan written elsewhere) silently dropped works and moved the plan's time, so a day of 3 works
+// was reported as 2 and its streak was not counted (Anjali, 2026-12-30).
+
+/** Today's plan was already written (on another device, or a moment ago): nothing was overwritten. */
+export class PlanExistsError extends Error { constructor() { super("Today's plan is already saved. It is open in Daily Operations."); } }
+/** The plan changed while the report was open: the report shows the new list; nothing was saved. */
+export class PlanChangedError extends Error { constructor() { super("Your plan changed while this was open. Check the list again and send it."); } }
+
+const clean = (i: DailyOpsItem) => ({ id: i.id, text: i.text, status: i.status ?? null, remark: i.remark ?? null, ...(i.jobId ? { jobId: i.jobId } : {}) });
+const live = (d: Record<string, unknown> | undefined) => usableItems(((d?.items as DailyOpsItem[]) || []));
+
+/**
+ * Saves the morning plan, or an edit of it (`before` = the plan as the editor opened it). A new plan never replaces one that
+ * is already there (`PlanExistsError`). Statuses already given stay with their works; works taken off go to `removed`;
+ * `plannedAt`, the time the streak goes by, is set once and never moved.
+ */
 export async function saveDailyPlan(user: AppUser, date: string, items: DailyOpsItem[], before?: DailyOpsDay | null): Promise<void> {
-  const list = usableItems(items).map((i) => ({ id: i.id, text: i.text, status: i.status ?? null, remark: i.remark ?? null }));
-  await setDoc(doc(db, DAILY_OPS, dailyOpsDocId(user.uid, date)), {
-    uid: user.uid,
-    name: user.name,
-    role: user.role,
-    teamAdminUid: teamAdminUidOf(user),
-    date,
-    items: list,
-    planSubmittedAt: serverTimestamp(),
-    ...(before && usableItems(before.items).length ? { removed: [...(before.removed || []), ...usableItems(before.items).filter((b) => !list.some((i) => i.id === b.id)).map((b) => b.text)] } : { plannedAt: serverTimestamp() }),
-  }, { merge: true });
+  const ref = doc(db, DAILY_OPS, dailyOpsDocId(user.uid, date));
+  await runTransaction(db, async (t) => {
+    const snap = await t.get(ref);
+    const data = snap.exists() ? snap.data() : undefined;
+    const now = live(data);
+    if (now.length && !(before && usableItems(before.items).length)) throw new PlanExistsError();
+    const list = usableItems(items).map((i) => clean({ ...i, status: i.status ?? now.find((n) => n.id === i.id)?.status ?? null, remark: i.remark ?? now.find((n) => n.id === i.id)?.remark ?? null, jobId: i.jobId ?? now.find((n) => n.id === i.id)?.jobId }));
+    // A work added elsewhere after this editor opened (a job, another device) is kept, not dropped.
+    const opened = new Set(usableItems(before?.items || []).map((i) => i.id));
+    for (const n of now) if (!opened.has(n.id) && !list.some((i) => i.id === n.id)) list.push(clean(n));
+    const gone = now.filter((n) => opened.has(n.id) && !list.some((i) => i.id === n.id)).map((n) => n.text);
+    t.set(ref, {
+      uid: user.uid, name: user.name, role: user.role, teamAdminUid: teamAdminUidOf(user), date, items: list,
+      planSubmittedAt: serverTimestamp(),
+      ...(data?.plannedAt ? {} : { plannedAt: serverTimestamp() }),
+      ...(gone.length ? { removed: [...((data?.removed as string[]) || []), ...gone] } : {}),
+    }, { merge: true });
+  });
 }
 
-/** Works ticked during the day. */
-export async function saveDailyTicks(id: string, items: DailyOpsItem[]): Promise<void> {
-  await updateDoc(doc(db, DAILY_OPS, id), { items: items.map((i) => ({ id: i.id, text: i.text, status: i.status ?? null, remark: i.remark ?? null })) });
+/** A work ticked (or unticked) during the day. Only that work changes. */
+export async function toggleDailyTick(id: string, itemId: string): Promise<void> {
+  const ref = doc(db, DAILY_OPS, id);
+  await runTransaction(db, async (t) => {
+    const snap = await t.get(ref);
+    if (!snap.exists()) return;
+    const items = ((snap.data().items as DailyOpsItem[]) || []).map((i) => (i.id === itemId ? { ...i, status: i.status === "done" ? null : "done" } : i));
+    t.update(ref, { items: items.map(clean) });
+  });
 }
 
-/** Saves the end-of-day report: every item's done / not done and remark. */
+/** Today's jobs into the plan, and a completed job's work completed (`withJobs`). Not once the report is sent. */
+export async function syncJobItems(id: string, jobs: readonly JobLike[]): Promise<boolean> {
+  const ref = doc(db, DAILY_OPS, id);
+  return runTransaction(db, async (t) => {
+    const snap = await t.get(ref);
+    if (!snap.exists()) return false;
+    const d = snap.data();
+    if (d.reportSubmittedAt || !live(d).length) return false;
+    const next = withJobs((d.items as DailyOpsItem[]) || [], jobs, (d.removed as string[]) || []);
+    if (!next) return false;
+    t.update(ref, { items: next.map(clean) });
+    return true;
+  });
+}
+
+/**
+ * Saves the end-of-day report: each work's done / not done and remark, by id, on the plan as it is now. A work on the plan
+ * that the report did not show refuses it (`PlanChangedError`), so a work can never disappear from a report.
+ */
 export async function saveDailyReport(user: AppUser, date: string, items: DailyOpsItem[]): Promise<void> {
-  const list = usableItems(items).map((i) => ({ id: i.id, text: i.text, status: i.status ?? null, remark: i.remark?.trim() || null }));
-  await setDoc(doc(db, DAILY_OPS, dailyOpsDocId(user.uid, date)), {
-    uid: user.uid,
-    name: user.name,
-    role: user.role,
-    teamAdminUid: teamAdminUidOf(user),
-    date,
-    items: list,
-    reportSubmittedAt: serverTimestamp(),
-  }, { merge: true });
+  const ref = doc(db, DAILY_OPS, dailyOpsDocId(user.uid, date));
+  const marks = new Map(usableItems(items).map((i) => [i.id, i]));
+  await runTransaction(db, async (t) => {
+    const snap = await t.get(ref);
+    const now = live(snap.exists() ? snap.data() : undefined);
+    if (now.some((n) => !marks.has(n.id))) throw new PlanChangedError();
+    const list = (now.length ? now : usableItems(items)).map((n) => {
+      const m = marks.get(n.id);
+      return clean({ ...n, status: m?.status ?? n.status ?? null, remark: m?.remark?.trim() || null });
+    });
+    t.set(ref, {
+      uid: user.uid, name: user.name, role: user.role, teamAdminUid: teamAdminUidOf(user), date, items: list,
+      reportSubmittedAt: serverTimestamp(),
+    }, { merge: true });
+  });
 }

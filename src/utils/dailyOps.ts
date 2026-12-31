@@ -15,6 +15,7 @@ import type { UserRole } from "@/types";
 import type { WorkArrangement } from "@/types/hr";
 import type { ReasonState } from "@/utils/dailyStreak";
 import { mayHaveDailyOps } from "@/utils/dailyOpsAccess";
+import { dayOf, minuteOf } from "@/utils/dailyStreak";
 
 export type DailyOpsItemStatus = "done" | "not_done";
 
@@ -26,6 +27,8 @@ export interface DailyOpsItem {
   remark?: string | null;
   /** Only in the monthly report: what became of the reason (`discipline_reasons`). */
   reasonMark?: ReasonState;
+  /** A job assigned to this person today (`work_assignments` id, 2026-12-31): added by itself, completed with the job. */
+  jobId?: string | null;
 }
 
 /** The roles that write a daily plan. The tech admin only reads (owner, 2026-12-05). */
@@ -142,4 +145,55 @@ export function buildReportMessage(name: string, date: string, items: readonly D
   if (notDone.length) out.push("", "⏳ *Not completed yet:*", ...notDone.map(line));
   out.push("", `📊 Completed ${done.length} of ${total} ${total === 1 ? "task" : "tasks"}.`, "🙏 Thank you!");
   return out.join("\n");
+}
+
+// ── Jobs assigned today (owner, 2026-12-31) ─────────────────────────────────────────────────────
+// An ad the Tech Lead or the tech admin assigns comes into the person's Daily Operations by itself, and is completed there
+// the moment the job is marked complete. Only jobs assigned TODAY from 10 AM (India) on: yesterday's and the night's
+// are not (owner, same day). A job the person took off the plan is not put back.
+
+/** Assigned from this hour of the day on. */
+export const JOBS_FROM_HOUR = 10;
+
+export interface JobLike {
+  id: string; assignedTo?: string; assignedBy?: string; status?: string;
+  businessName?: string; uniqueId?: string; displayTitle?: string;
+  /** When it was assigned, ms. */
+  assignedMs: number | null;
+}
+
+export const jobDone = (status: string | undefined) => status === "completed" || status === "verified";
+export const jobText = (j: Pick<JobLike, "businessName" | "uniqueId" | "displayTitle">): string =>
+  cleanItemText([j.businessName || j.displayTitle || j.uniqueId || "Assigned job", j.uniqueId && (j.businessName || j.displayTitle) ? `(${j.uniqueId})` : ""].filter(Boolean).join(" "));
+
+/** The jobs others assigned to `uid` on `date`, from 10 AM. Oldest first, so the list keeps the order they came in. */
+export function todaysJobs(jobs: readonly JobLike[], uid: string, date: string): JobLike[] {
+  return jobs
+    .filter((j) => j.assignedTo === uid && j.assignedBy !== uid && j.assignedMs !== null
+      && dayOf(j.assignedMs) === date && minuteOf(j.assignedMs) >= JOBS_FROM_HOUR * 60)
+    .sort((a, b) => (a.assignedMs || 0) - (b.assignedMs || 0));
+}
+
+const same = (a: string, b: string) => cleanItemText(a).toLowerCase() === cleanItemText(b).toLowerCase();
+
+/**
+ * The plan with today's jobs in it: a job not on it is added at the end (a work typed with the same words is that job);
+ * a job marked complete completes its work. `null` = nothing to change.
+ */
+export function withJobs(items: readonly DailyOpsItem[], jobs: readonly JobLike[], removed: readonly string[] = []): DailyOpsItem[] | null {
+  const next = items.map((i) => ({ ...i }));
+  let changed = false;
+  for (const j of jobs) {
+    const text = jobText(j);
+    const at = next.find((i) => i.jobId === j.id) ?? next.find((i) => !i.jobId && same(i.text, text));
+    if (!at) {
+      if (removed.some((r) => same(r, text))) continue;
+      next.push({ id: `job_${j.id}`, text, jobId: j.id, status: jobDone(j.status) ? "done" : null, remark: null });
+      changed = true;
+      continue;
+    }
+    if (at.jobId !== j.id) { at.jobId = j.id; changed = true; }
+    if (jobDone(j.status) && at.status !== "done") { at.status = "done"; at.remark = null; changed = true; }
+  }
+  return changed ? next : null;
 }

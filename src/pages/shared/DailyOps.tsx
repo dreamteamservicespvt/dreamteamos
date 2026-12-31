@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { saveDailyPlan, watchDailyOpsDay, watchMyDailyOps, watchTeamDailyOps, type DailyOpsDay } from "@/services/dailyOps";
+import { PlanExistsError, saveDailyPlan, watchDailyOpsDay, watchMyDailyOps, watchTeamDailyOps, type DailyOpsDay } from "@/services/dailyOps";
 import {
   DAILY_OPS_WRITER_ROLES, buildPlanMessage, buildReportMessage, longDate, priorityBadge, reportCount, teamAdminUidOf,
   usableItems, type DailyOpsItem,
@@ -156,7 +156,8 @@ function MyDay({ user, date, today }: { user: AppUser; date: string; today: stri
         await saveDailyPlan(user, date, items, day);
         setJustSaved(buildPlanMessage(user.name, date, items));
         setEditing(false);
-      } catch {
+      } catch (e) {
+        if (e instanceof PlanExistsError) { setEditing(false); toast({ title: "Plan already saved", description: e.message }); return; }
         toast({ title: "Not saved", description: "Check the connection and try again.", variant: "destructive" });
       } finally {
         setSaving(false);

@@ -61,7 +61,9 @@ export default function CheckoutModal({ user, todayCheckin, assignments, onClose
   const [opsDone, setOpsDone] = useState(false);
   useEffect(() => {
     if (opsAccess !== true) return;
-    return watchDailyOpsDay(user.uid, todayStr, (d) => setOpsDay((prev) => prev ?? (d && !d.reportSubmittedAt && usableItems(d.items).length ? d : null)));
+    // Follows the plan while it is not reported (2026-12-31: the first look, often the device's old copy, was kept, and a work
+    // added later was missing from the report). Once reported here it stays, so the report's message can show.
+    return watchDailyOpsDay(user.uid, todayStr, (d) => setOpsDay((prev) => (d && !d.reportSubmittedAt && usableItems(d.items).length ? d : prev)));
   }, [opsAccess, user.uid, todayStr]);
 
   const inMs = todayCheckin.checkedInAt?.toDate?.()?.getTime?.() || 0;

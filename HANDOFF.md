@@ -1,3 +1,10 @@
+# HANDOFF: Daily Ops fixes 2026-12-31 (pushed)
+
+`orders-work.md` §9.29. Done in code: works saved by id (Anjali's lost work), board places 1..N + note, today's jobs from 10 AM, report review screen.
+**Left:** (1) Anjali's 30 Dec day in Firestore (`daily_ops/<uid>_2026-12-30`) still holds the wrong list/time: needs a Firestore console login of project `dts-manager` (none on this laptop) — put her 3 works back, done, `plannedAt` the morning time, then open `/daily-ops?tab=board` once (the 7-day look-back recounts). (2) Check with real logins: a job assigned after 10 AM appears in the member's plan; completing it ticks the work; report Review -> Confirm.
+
+---
+
 # HANDOFF: Daily streak (live since 2026-12-30; rules published the same day)
 
 `orders-work.md` §9.29. Left: with real logins, write one progress update, send one report with a work left, mark its reason from a Tech Lead login, open `/daily-reports` as a Tech Lead and as an admin. Then delete this section.

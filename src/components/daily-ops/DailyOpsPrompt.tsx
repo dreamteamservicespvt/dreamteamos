@@ -8,8 +8,8 @@ import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
 import { usePopupClaim } from "@/hooks/usePopupClaim";
 import { useDailyOpsAccess } from "@/hooks/useDailyOpsAccess";
-import { saveDailyPlan, watchDailyOpsDay, type DailyOpsDay } from "@/services/dailyOps";
-import { buildPlanMessage, longDate, usableItems, type DailyOpsItem } from "@/utils/dailyOps";
+import { PlanExistsError, saveDailyPlan, syncJobItems, watchDailyOpsDay, type DailyOpsDay } from "@/services/dailyOps";
+import { buildPlanMessage, jobDone, jobText, longDate, todaysJobs, usableItems, type DailyOpsItem, type JobLike } from "@/utils/dailyOps";
 import { MessageCopy, PlanEditor, blankItems } from "./DailyOpsParts";
 import type { AppUser, WorkAssignment } from "@/types";
 
@@ -33,6 +33,12 @@ export function assignmentSuggestions(assignments: WorkAssignment[]): string[] {
     .filter((a) => a.status === "assigned" || a.status === "in_progress" || a.status === "editing")
     .map((a) => [a.businessName || a.uniqueId, a.uniqueId && a.businessName ? `(${a.uniqueId})` : ""].filter(Boolean).join(" "))
     .slice(0, 8);
+}
+
+/** A job as the Daily Operations rules read it. */
+export function jobOf(a: WorkAssignment): JobLike {
+  const t = a.assignedAt?.toMillis?.() ?? (a.assignedAtIso ? Date.parse(a.assignedAtIso) : NaN);
+  return { id: a.id, assignedTo: a.assignedTo, assignedBy: a.assignedBy, status: a.status, businessName: a.businessName, uniqueId: a.uniqueId, displayTitle: a.displayTitle, assignedMs: Number.isFinite(t) ? t : null };
 }
 
 export default function DailyOpsPrompt() {
@@ -72,15 +78,34 @@ function PlanPrompt({ user }: { user: AppUser }) {
         query(collection(db, "daily_checkins"), where("memberId", "==", user.uid), where("date", "==", today)),
         (s) => setCheckedIn(!s.empty), () => setCheckedIn(false),
       ));
-      unsubs.push(onSnapshot(
-        query(collection(db, "work_assignments"), where("assignedTo", "==", user.uid)),
-        (s) => setAssignments(s.docs.map((d) => ({ id: d.id, ...d.data() } as WorkAssignment))), () => undefined,
-      ));
     }
+    // A Team Lead can be given jobs too: today's come into their plan the same way (2026-12-31).
+    unsubs.push(onSnapshot(
+      query(collection(db, "work_assignments"), where("assignedTo", "==", user.uid)),
+      (s) => setAssignments(s.docs.map((d) => ({ id: d.id, ...d.data() } as WorkAssignment))), () => undefined,
+    ));
     return () => unsubs.forEach((u) => u());
   }, [writer, user?.uid, today, isSunday, isMember]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const suggestions = useMemo(() => assignmentSuggestions(assignments), [assignments]);
+  // Jobs the Tech Lead or the tech admin assigned today from 10 AM: in the plan by themselves, completed with the job (owner, 2026-12-31).
+  const jobs = useMemo(() => todaysJobs(assignments.map(jobOf), user.uid, today), [assignments, user.uid, today]);
+  const jobKey = jobs.map((j) => `${j.id}:${jobDone(j.status) ? 1 : 0}`).join("|");
+  const dayKey = day ? `${day.id}:${day.reportSubmittedAt ? 1 : 0}:${usableItems(day.items).map((i) => `${i.id}${i.jobId || ""}${i.status || ""}`).join(",")}` : "";
+  useEffect(() => {
+    if (!day || day.reportSubmittedAt || !jobs.length || !usableItems(day.items).length) return;
+    syncJobItems(day.id, jobs).catch(() => undefined);
+  }, [jobKey, dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // No plan yet: today's jobs are already in the editor; the person adds the rest.
+  useEffect(() => {
+    if (day !== null || !jobs.length) return;
+    setItems((now) => {
+      const fresh = jobs.filter((j) => !now.some((i) => i.jobId === j.id)).map((j) => ({ id: `job_${j.id}`, text: jobText(j), jobId: j.id, status: jobDone(j.status) ? ("done" as const) : null }));
+      if (!fresh.length) return now;
+      const typed = now.filter((i) => i.text.trim());
+      return [...typed, ...fresh, { id: Math.random().toString(36).slice(2, 10), text: "" }];
+    });
+  }, [jobKey, day === null]); // eslint-disable-line react-hooks/exhaustive-deps
   const needed = writer && !isSunday && isHoliday === false && checkedIn === true && day === null && !later;
   const show = needed || !!sent;
   usePopupClaim("daily_ops", show);
@@ -93,7 +118,9 @@ function PlanPrompt({ user }: { user: AppUser }) {
     try {
       await saveDailyPlan(user, today, items);
       setSent(buildPlanMessage(user.name, today, items));
-    } catch {
+    } catch (e) {
+      // Written on another device a moment ago: that plan stays, this popup goes.
+      if (e instanceof PlanExistsError) { toast({ title: "Plan already saved", description: e.message }); close(); return; }
       toast({ title: "Not saved", description: "Check the connection and try again.", variant: "destructive" });
     } finally {
       setSaving(false);

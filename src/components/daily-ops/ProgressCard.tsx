@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
-import { saveDailyTicks, type DailyOpsDay } from "@/services/dailyOps";
+import { toggleDailyTick, type DailyOpsDay } from "@/services/dailyOps";
 import { sendProgressUpdate } from "@/services/dailyStreak";
 import { usableItems } from "@/utils/dailyOps";
 import { dayPercent, doneCount, itemPercent } from "@/utils/dailyStreak";
@@ -30,7 +30,7 @@ export default function ProgressCard({ day, onEnd }: { day: DailyOpsDay; onEnd: 
 
   const tick = async (id: string) => {
     try {
-      await saveDailyTicks(day.id, items.map((i) => (i.id === id ? { ...i, status: i.status === "done" ? null : "done" } : i)));
+      await toggleDailyTick(day.id, id);
     } catch {
       toast({ title: "Not saved", description: "Check the connection and try again.", variant: "destructive" });
     }

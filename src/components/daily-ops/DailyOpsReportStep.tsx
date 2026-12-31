@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { ListChecks, Loader2 } from "lucide-react";
+import { CheckCircle2, ListChecks, Loader2, Pencil, XCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { saveDailyReport, type DailyOpsDay } from "@/services/dailyOps";
+import { PlanChangedError, saveDailyReport, type DailyOpsDay } from "@/services/dailyOps";
 import { buildReportMessage, longDate, reportCount, reportReady, usableItems, type DailyOpsItem } from "@/utils/dailyOps";
 import type { AppUser } from "@/types";
 import { closeDay, type CloseResult } from "@/services/dailyStreak";
@@ -25,14 +25,26 @@ export function DailyOpsReportForm({ user, day, onDone, onSkip, skipLabel = "Ski
   const { toast } = useToast();
   const [items, setItems] = useState<DailyOpsItem[]>(() => usableItems(day.items));
   const [saving, setSaving] = useState(false);
+  /** Final check before it is sent (owner, 2026-12-31): everything read once more, any of it can still be changed. */
+  const [reviewing, setReviewing] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [streak, setStreak] = useState<CloseResult | "later" | null>(null);
-  useEffect(() => { if (!sent) setItems(usableItems(day.items)); }, [day.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The plan as it is NOW (2026-12-31): a work added since the form opened (a job assigned, another device) comes in, one
+  // taken off goes; what was already marked here stays. Before, the form kept its first copy and a work went missing.
+  const planKey = usableItems(day.items).map((i) => `${i.id}:${i.status ?? ""}`).join("|");
+  useEffect(() => {
+    if (sent) return;
+    setItems((mine) => usableItems(day.items).map((n) => {
+      const m = mine.find((i) => i.id === n.id);
+      return m && (m.status || m.remark) ? { ...n, status: m.status, remark: m.remark } : n;
+    }));
+  }, [day.id, planKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only today can still count; a report written later for a past day is just the record.
   const isToday = day.date === format(new Date(), "yyyy-MM-dd");
   const ready = reportReady(items);
   const { done, total } = reportCount(items);
+  const left = items.filter((i) => i.status !== "done");
 
   const submit = async () => {
     if (!ready || saving) return;
@@ -42,7 +54,8 @@ export function DailyOpsReportForm({ user, day, onDone, onSkip, skipLabel = "Ski
       setSent(buildReportMessage(user.name, day.date, items));
       // The report is saved either way; a day the server could not count now is counted by its nightly run.
       if (isToday) closeDay(user.uid).then(setStreak, () => setStreak("later"));
-    } catch {
+    } catch (e) {
+      if (e instanceof PlanChangedError) { setReviewing(false); toast({ title: "Plan changed", description: e.message }); return; }
       toast({ title: "Not saved", description: "Check the connection and try again.", variant: "destructive" });
     } finally {
       setSaving(false);
@@ -59,6 +72,40 @@ export function DailyOpsReportForm({ user, day, onDone, onSkip, skipLabel = "Ski
       </div>
     );
   }
+  if (reviewing && ready) {
+    return (
+      <div className="space-y-3" data-test="daily-ops-report-review">
+        <div>
+          <p className="font-display text-base font-semibold text-foreground">Check your report before you send it</p>
+          <p className="text-xs text-muted-foreground">{longDate(day.date)} · {done} of {total} completed. Once sent, it is final for the streak.</p>
+        </div>
+        <ul className="space-y-1.5 rounded-lg border border-border bg-background p-3">
+          {items.map((it, n) => (
+            <li key={it.id} className="flex gap-2 text-sm" data-test="review-item">
+              {it.status === "done" ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-success" aria-label="Completed" /> : <XCircle size={16} className="mt-0.5 shrink-0 text-destructive" aria-label="Not completed" />}
+              <span className="min-w-0 flex-1 break-words">
+                <span className="text-muted-foreground">{n + 1}. </span><span className="text-foreground">{it.text}</span>
+                {it.status !== "done" && it.remark?.trim() && <span className="block text-xs text-muted-foreground">Reason: {it.remark.trim()}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {left.length > 0 && <p className="text-[11px] text-muted-foreground">{left.length === 1 ? "The reason goes" : `The ${left.length} reasons go`} to the Tech Lead, who marks {left.length === 1 ? "it" : "each"} Genuine or Not genuine.</p>}
+        <details>
+          <summary className="cursor-pointer text-xs font-medium text-primary">The WhatsApp message</summary>
+          <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-3 text-xs text-foreground">{buildReportMessage(user.name, day.date, items)}</pre>
+        </details>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setReviewing(false)} data-test="report-edit"
+            className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-muted"><Pencil size={14} /> Edit</button>
+          <button type="button" onClick={submit} disabled={saving} data-test="report-confirm"
+            className="flex h-10 flex-[2] items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+            {saving && <Loader2 size={14} className="animate-spin" />} Confirm and send
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -69,9 +116,9 @@ export function DailyOpsReportForm({ user, day, onDone, onSkip, skipLabel = "Ski
       {!ready && <p className="text-[11px] text-muted-foreground">Mark every work; a work not completed needs its reason, which the Tech Lead verifies.</p>}
       <div className="flex gap-2">
         {onSkip && <button type="button" onClick={onSkip} className="h-10 flex-1 rounded-lg border border-border text-sm text-muted-foreground hover:bg-muted">{skipLabel}</button>}
-        <button type="button" onClick={submit} disabled={!ready || saving}
+        <button type="button" onClick={() => ready && setReviewing(true)} disabled={!ready} data-test="report-review"
           className="flex h-10 flex-[2] items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-          {saving && <Loader2 size={14} className="animate-spin" />} Submit
+          Review report
         </button>
       </div>
     </div>
