@@ -2,6 +2,10 @@ import { collection, doc, getDoc, getDocs, query, serverTimestamp, Timestamp, up
 import { db } from "@/services/firebase";
 import { normalizePhone } from "@/utils/phone";
 import type { Lead, LeadStatus } from "@/types";
+import {
+  duplicateScanMemoryKey, nextDuplicateScanMemory, planDuplicateScan, readDuplicateScanMemory, scanDay,
+  type DuplicateScanMemory,
+} from "@/utils/duplicateScanMemory";
 
 export interface DuplicateHolder {
   leadId: string;
@@ -49,13 +53,94 @@ export async function isDuplicateSale(phone: string, excludeMemberId: string): P
 export const DUPLICATE_SCAN_CONCURRENCY = 6;
 
 /**
+ * Who else holds each of `phones` (normalised): phone → the other members' live leads on it.
+ * Batches the lookups into `in` queries (≤10 each), DUPLICATE_SCAN_CONCURRENCY at a time. THROWS on
+ * a failed read, so a caller never mistakes "could not ask" for "nobody else has it".
+ */
+async function otherHoldersByPhone(phones: string[], memberId: string): Promise<Record<string, DuplicateHolder[]>> {
+  const othersByPhone: Record<string, DuplicateHolder[]> = {};
+  if (phones.length === 0) return othersByPhone;
+  const batches: string[][] = [];
+  for (let i = 0; i < phones.length; i += 10) batches.push(phones.slice(i, i + 10));
+  /*
+    A few at a time, not all at once (2026-10-19). A member with 2,000 leads fired ~200 queries in
+    the same instant every time My Leads opened; on a phone that queue took the whole connection,
+    so the page — and "Create Lead", whose transaction waited behind it — crawled. Six in flight
+    keeps the scan quick and leaves room for the member's own reads and writes.
+  */
+  const snaps: Awaited<ReturnType<typeof getDocs>>[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < batches.length) {
+      const i = next++;
+      snaps[i] = await getDocs(query(collection(db, "leads"), where("phone", "in", batches[i])));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(DUPLICATE_SCAN_CONCURRENCY, batches.length) }, worker));
+
+  snaps.forEach((snap) => {
+    snap.docs.forEach((d) => {
+      const data = d.data() as Lead;
+      if (data.assignedTo === memberId || data.frozen || data.duplicateCleared) return;
+      const np = normalizePhone(data.phone);
+      if (!othersByPhone[np]) othersByPhone[np] = [];
+      othersByPhone[np].push({
+        leadId: d.id,
+        memberId: data.assignedTo,
+        saleDone: !!data.saleDone,
+        status: data.status,
+        createdAtSeconds: (data.createdAt as any)?.seconds || 0,
+      });
+    });
+  });
+  return othersByPhone;
+}
+
+function loadScanMemory(memberId: string): DuplicateScanMemory | null {
+  try {
+    return readDuplicateScanMemory(localStorage.getItem(duplicateScanMemoryKey(memberId)));
+  } catch {
+    return null; // no storage (private window): a full scan, as before
+  }
+}
+
+function saveScanMemory(memberId: string, memory: DuplicateScanMemory): void {
+  try {
+    localStorage.setItem(duplicateScanMemoryKey(memberId), JSON.stringify(memory));
+  } catch {
+    /* storage full or blocked: the next session simply runs a full scan */
+  }
+}
+
+export interface DuplicateScanOptions {
+  /**
+   * Use and update this device's memory of today's scan (utils/duplicateScanMemory, 2027-01-02):
+   * after the day's first full scan, a later session asks only about new numbers and the numbers
+   * that already had another holder. Without it (the default) every number is asked and nothing is
+   * remembered — the behaviour before.
+   */
+  remember?: boolean;
+  /** Ask about every number even when the memory would allow less ("Recheck"); the memory is renewed. */
+  full?: boolean;
+  /** The moment that decides "today" (tests). */
+  now?: Date;
+}
+
+/**
  * For a member's own leads, find which ones are duplicates — i.e. another member also holds the
  * same number. Returns a map of the member's leadId → the other members' holdings on that number.
  * Batches phone lookups into `in` queries (≤10 each), run DUPLICATE_SCAN_CONCURRENCY at a time.
+ *
+ * With `remember` (My Leads, 2027-01-02) a number already found clean by today's scans on this
+ * device is not asked again, so the map is the one a full scan gives for every number except a
+ * number ANOTHER member got after it was found clean today — that one shows from the next day's full
+ * scan or on Recheck (utils/duplicateScanMemory explains why that is safe). A failed read returns {}
+ * as before and leaves the memory untouched, so a failure is never remembered as "clean".
  */
 export async function findMemberDuplicates(
   memberLeads: { id: string; phone: string; frozen?: boolean }[],
   memberId: string,
+  options: DuplicateScanOptions = {},
 ): Promise<Record<string, DuplicateHolder[]>> {
   const phoneToLeadIds = new Map<string, string[]>();
   for (const l of memberLeads) {
@@ -69,41 +154,18 @@ export async function findMemberDuplicates(
   const result: Record<string, DuplicateHolder[]> = {};
   if (phones.length === 0) return result;
 
-  try {
-    const batches: string[][] = [];
-    for (let i = 0; i < phones.length; i += 10) batches.push(phones.slice(i, i + 10));
-    /*
-      A few at a time, not all at once (2026-10-19). A member with 2,000 leads fired ~200 queries in
-      the same instant every time My Leads opened; on a phone that queue took the whole connection,
-      so the page — and "Create Lead", whose transaction waited behind it — crawled. Six in flight
-      keeps the scan quick and leaves room for the member's own reads and writes.
-    */
-    const snaps: Awaited<ReturnType<typeof getDocs>>[] = [];
-    let next = 0;
-    const worker = async () => {
-      while (next < batches.length) {
-        const i = next++;
-        snaps[i] = await getDocs(query(collection(db, "leads"), where("phone", "in", batches[i])));
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(DUPLICATE_SCAN_CONCURRENCY, batches.length) }, worker));
+  const today = scanDay(options.now ?? new Date());
+  const memory = options.remember ? loadScanMemory(memberId) : null;
+  const plan = options.remember
+    ? planDuplicateScan(phones, memory, today, !!options.full)
+    : { full: true, query: phones };
 
-    const othersByPhone: Record<string, DuplicateHolder[]> = {};
-    snaps.forEach((snap) => {
-      snap.docs.forEach((d) => {
-        const data = d.data() as Lead;
-        if (data.assignedTo === memberId || data.frozen || data.duplicateCleared) return;
-        const np = normalizePhone(data.phone);
-        if (!othersByPhone[np]) othersByPhone[np] = [];
-        othersByPhone[np].push({
-          leadId: d.id,
-          memberId: data.assignedTo,
-          saleDone: !!data.saleDone,
-          status: data.status,
-          createdAtSeconds: (data.createdAt as any)?.seconds || 0,
-        });
-      });
-    });
+  try {
+    const othersByPhone = await otherHoldersByPhone(plan.query, memberId);
+    if (options.remember) {
+      const found = plan.query.filter((p) => (othersByPhone[p]?.length ?? 0) > 0);
+      saveScanMemory(memberId, nextDuplicateScanMemory(plan, phones, memory, today, found));
+    }
     for (const [np, leadIds] of phoneToLeadIds) {
       const holders = othersByPhone[np];
       if (holders && holders.length > 0) {

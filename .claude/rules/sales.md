@@ -34,6 +34,9 @@ ONE ref-counted listener per ordered member-id list for all sales-admin pages (l
 the last page leaves, keeps unchanged lead objects through `docChanges`; the list is read-only:
 never sort or mutate it in place). Long lists (My Clients, Clients, tech-admin Orders) draw 20 at a
 time (`hooks/useShowMore`, `components/common/ShowMoreButton`) with counts over all matches.
+The duplicate scan remembers the day per device (`utils/duplicateScanMemory`, `dts_dup_scan_<uid>`):
+a full scan once a day or on Recheck, otherwise only new numbers and numbers with another holder.
+For a sales member the orders listener waits for the leads (or 4 s, or a screen that reads orders).
 **My Leads speed and search (owner, 2026-10-19, Kusuma: 2,173 leads, 1,739 sales).** (1) A SEARCH covers every day
 (and a picked date): the day window is skipped while the box has text ("Searching all days"); same on the Sales tab.
 (2) One filter layout on every tab (`FilterBar` / `StatusSelect` / `DaySelect`, `data-test` `leads-filter-bar` /

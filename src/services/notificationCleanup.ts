@@ -34,6 +34,14 @@ const LOOKED_KEY = "dts_notification_cleanup_day";
 
 /** How long after sign-in the sweep waits, so it never competes with the first page's own reads. */
 export const CLEANUP_DELAY_MS = 30_000;
+/**
+ * After that delay the sweep also waits for the browser to be idle (2027-01-02), at most this much
+ * longer, so it never takes the main thread from a screen being drawn (hooks/useNotifications). Only
+ * some roles run it at all: utils/notificationInbox.mayRunNotificationCleanup.
+ */
+export const CLEANUP_IDLE_TIMEOUT_MS = 10_000;
+/** Where there is no `requestIdleCallback` (Safari), a short plain wait instead. */
+export const CLEANUP_IDLE_FALLBACK_MS = 2_000;
 
 const today = (now: Date) => format(now, "yyyy-MM-dd");
 

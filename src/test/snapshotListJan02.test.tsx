@@ -123,6 +123,8 @@ describe("useMyLeadsSync on the in-memory Firestore", () => {
 describe("useMyOrdersSync on the in-memory Firestore", () => {
   it("keeps unchanged orders and equals a full rebuild", async () => {
     for (let i = 1; i <= 3; i++) mem.__seed(`orders/o${i}`, { soldBy: UID, status: "unassigned", amount: i * 1000 });
+    // The orders listener starts once the leads have answered (ordersAfterLeadsJan02.test.tsx).
+    useSalesLeadsStore.getState().setLeads(UID, []);
 
     renderHook(() => useMyOrdersSync());
     await waitFor(() => expect(useSalesOrdersStore.getState().loading).toBe(false));

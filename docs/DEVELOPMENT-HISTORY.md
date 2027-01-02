@@ -4,6 +4,11 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2027-01-02 (evening) — Sales login: orders after leads, no clean-up on sales phones, duplicate scan remembers the day
+
+**Owner:** "Claude decides; the app, above all the sales login, must be fast." **Done.** (1) The orders listener starts after the leads' first answer, 4 s after login, or at once when a screen reads orders (`useMyOrders` demand counter, `salesOrdersStore`); those screens keep `loading` until orders arrive. (2) The daily notification clean-up runs only from main/tech/accounts roles (`mayRunNotificationCleanup`), when the browser is idle; never on a sales login. (3) The duplicate scan keeps `dts_dup_scan_<uid>` (numbers only): later the same day only new numbers and numbers with another holder are asked; a full scan on a new day, on Recheck, or when the memory is missing or broken (`utils/duplicateScanMemory`). Known gap: a number another member takes later today shows at the next day's full scan or on Recheck (claim-time locking in `numberLock.claimNumber` still refuses a reserved number). **Not done, on purpose:** new indexes (no Firebase access on this laptop; admin pages only) and server counts on the member dashboard (Step 1 already shows it at once).
+**Tested:** `ordersAfterLeadsJan02`, `notificationCleanupRolesJan02`, `duplicateScanMemoryJan02`, full vitest, build, tsc 0.
+
 ## 2027-01-02 — Speed for big sales logins (Step 1 of the performance audit)
 
 **Owner:** salespeople with 1,000-3,000 leads see slow login, dashboard and pages; same stack, data and UI. **Found:** whole-collection reads (`processScheduledPools` read every lead in the company on each sales-admin dashboard open; ScheduleNumbers; main-admin `work_assignments`), five sales-admin pages each opening their own team-leads listener, every snapshot rebuilding all objects, a member dashboard hidden until all leads arrived, lists drawing every card, docx and firebase/messaging on the first load.

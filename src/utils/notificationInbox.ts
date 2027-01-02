@@ -242,6 +242,24 @@ export const NOTIFICATION_KEEP_DAYS = 90;
  */
 export const CLEANUP_DAILY_MAX = 2000;
 
+/**
+ * Whose app may run the daily clean-up (2027-01-02, owner: "sales login must be very fast").
+ *
+ * ── Why not the sales side ──
+ * The sweep used to run 30 s after ANY sign-in, and the first app of the day is very often a
+ * salesperson's phone at 9:30 — so up to 2,000 reads and 2,000 deletes ran on a phone on mobile
+ * data, while the member was loading their own leads and starting calls. The sales admin is on the
+ * sales side too (usually a phone, and their Dashboard runs the number-pool release at open). Now
+ * only the other staff roles sweep: main / accounts / tech admins, tech team leaders and tech
+ * members, who mostly work at a desk. An external creator (an outside person, `AppUser.externalCreator`)
+ * never deletes the company's rows. The once-a-day claim is unchanged; a day on which none of these
+ * roles opens the app simply waits for the next one (at most `CLEANUP_DAILY_MAX` a day either way).
+ */
+export function mayRunNotificationCleanup(role: string | null | undefined, externalCreator?: boolean): boolean {
+  if (!role || externalCreator) return false;
+  return role !== "sales_member" && role !== "sales_admin";
+}
+
 /** Rows written before this moment are old enough to delete. */
 export function cleanupCutoff(now: Date, keepDays = NOTIFICATION_KEEP_DAYS): Date {
   return new Date(now.getTime() - keepDays * 24 * 60 * 60 * 1000);

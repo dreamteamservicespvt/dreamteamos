@@ -423,8 +423,13 @@ export default function MyLeads() {
   // lead change. Keying it on a changing value (e.g. the phone set) caused a feedback loop —
   // resolveNonSaleDuplicates freezes leads, which changed the key, which re-ran the scan — burning
   // through the Firestore daily read quota. A manual "Recheck" button lets the member refresh on demand.
+  //
+  // Since 2027-01-02 the device also remembers today's scan (`remember`, utils/duplicateScanMemory):
+  // the day's first session asks about every number; a later session that day asks only about new
+  // numbers and the ones that already had another holder (~300 queries → a handful for a member with
+  // 3,000 leads). "Recheck" (`full`) always asks about every number, as before.
   const dupRanRef = useRef(false);
-  const runDuplicateScan = async () => {
+  const runDuplicateScan = async (full = false) => {
     if (!user) return;
     // Exclude frozen (taken-over) and admin-cleared ("separate sales") leads from detection.
     const nonFrozen = leads.filter((l) => !l.frozen && !l.duplicateCleared);
@@ -434,6 +439,7 @@ export default function MyLeads() {
       const map = await findMemberDuplicates(
         nonFrozen.map((l) => ({ id: l.id, phone: l.phone, frozen: l.frozen })),
         user.uid,
+        { remember: true, full },
       );
       // Old admin-added duplicates with no sale on either side get auto-resolved:
       // first member to engage (status ≠ not_called) keeps the number, otherwise first added wins.
@@ -1005,7 +1011,7 @@ export default function MyLeads() {
         </button>
         {viewTab === "duplicates" && (
           <button
-            onClick={() => { if (!dupLoading) runDuplicateScan(); }}
+            onClick={() => { if (!dupLoading) runDuplicateScan(true); }}
             disabled={dupLoading}
             title="Re-scan for duplicate numbers"
             className="h-8 md:h-9 px-3 rounded-lg text-xs md:text-sm font-medium bg-card border border-border text-muted-foreground hover:bg-accent transition-colors flex items-center gap-1.5 disabled:opacity-50"

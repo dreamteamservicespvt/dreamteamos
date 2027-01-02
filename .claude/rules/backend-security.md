@@ -258,7 +258,7 @@ setupSaleMonth / applyMonthSetup`, `smmAssign.fetchMyMonthJobs`, `workDrive.mark
   (older rows lack the field), so when dismissed rows fill the loaded window and the panel shows fewer than 20,
   the listener asks for 50 more, up to 200 (`nextInboxWindow`). Desktop panel 24rem (was 20rem) for the two 28px
   buttons. The badge: 14px, text 9px, on the bell's top-right corner with a ring (it was 16px over the icon).
-- **The 90-day clean-up** (owner, 2026-10-13; `services/notificationCleanup.ts`). 30 s after the bell mounts, the
+- **The 90-day clean-up** (owner, 2026-10-13; `services/notificationCleanup.ts`). 30 s after the bell mounts (since 2027-01-02 only for main/tech/accounts roles, never a sales login, and when the browser is idle: `mayRunNotificationCleanup`), the
   first app of the day (claimed in a transaction on `app_settings/notification_cleanup`; a device that looked
   today skips, `localStorage`) deletes every `notifications` row older than 90 days, for everybody, oldest first,
   in batches of 400, at most 2,000 a day (the rest on later days). Safe: every `once` key carries its day. Never

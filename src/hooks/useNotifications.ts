@@ -5,9 +5,12 @@ import {
   clearNotifications, dismissNotification, markAllNotificationsRead, markNotificationRead, markNotificationUnread,
   undoClearNotifications, undoDismissNotification, watchInboxState, watchNotifications, type ClearReceipt,
 } from "@/services/notificationInbox";
-import { CLEANUP_DELAY_MS, cleanUpOldNotificationsOnOpen } from "@/services/notificationCleanup";
 import {
-  INBOX_WINDOW, freshArrivals, inboxTimeKey, inboxView, newestCreatedAt, nextInboxWindow, type AppNotification,
+  CLEANUP_DELAY_MS, CLEANUP_IDLE_FALLBACK_MS, CLEANUP_IDLE_TIMEOUT_MS, cleanUpOldNotificationsOnOpen,
+} from "@/services/notificationCleanup";
+import {
+  INBOX_WINDOW, freshArrivals, inboxTimeKey, inboxView, mayRunNotificationCleanup, newestCreatedAt, nextInboxWindow,
+  type AppNotification,
 } from "@/utils/notificationInbox";
 
 export type { AppNotification } from "@/utils/notificationInbox";
@@ -54,12 +57,41 @@ export function useNotifications() {
     return watchInboxState(uid, (clearedUpTo) => setInbox({ loaded: true, clearedUpTo }));
   }, [uid]);
 
-  // Now and then: notifications older than 90 days, company-wide, once a day (services/notificationCleanup).
+  /*
+    Now and then: notifications older than 90 days, company-wide, once a day (services/notificationCleanup).
+
+    ── Why only some roles, and only when the browser is idle (2027-01-02, owner: fast sales login) ──
+    It used to start 30 s after ANY sign-in, so the day's first app — often a salesperson's phone —
+    did up to 2,000 reads and deletes in the middle of loading its leads. Now only the roles in
+    `utils/notificationInbox.mayRunNotificationCleanup` (not sales members, not the sales admin, not
+    an external creator) run it, and after the same 30 s it still waits for the browser to be idle
+    (`requestIdleCallback`, at most `CLEANUP_IDLE_TIMEOUT_MS` more; a plain timeout where there is
+    none, e.g. Safari), so it never takes the main thread from a screen being drawn. The daily claim
+    in the service is unchanged: still one sweep a day for the whole company.
+  */
+  const role = useAuthStore((s) => s.user?.role ?? null);
+  const externalCreator = useAuthStore((s) => !!s.user?.externalCreator);
+  const mayClean = !!uid && mayRunNotificationCleanup(role, externalCreator);
   useEffect(() => {
-    if (!uid) return;
-    const timer = setTimeout(() => { void cleanUpOldNotificationsOnOpen(uid); }, CLEANUP_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [uid]);
+    if (!uid || !mayClean) return;
+    let idle: number | null = null;
+    let fallback: ReturnType<typeof setTimeout> | null = null;
+    const run = () => { void cleanUpOldNotificationsOnOpen(uid); };
+    const timer = setTimeout(() => {
+      if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+        idle = window.requestIdleCallback(run, { timeout: CLEANUP_IDLE_TIMEOUT_MS });
+      } else {
+        fallback = setTimeout(run, CLEANUP_IDLE_FALLBACK_MS);
+      }
+    }, CLEANUP_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      if (fallback) clearTimeout(fallback);
+      if (idle !== null && typeof window !== "undefined" && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idle);
+      }
+    };
+  }, [uid, mayClean]);
 
   const clearedKey = inboxTimeKey(inbox.clearedUpTo);
   useEffect(() => {
