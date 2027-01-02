@@ -169,7 +169,8 @@ Key architectural facts:
   The Firestore rules in `docs/firestore-rules.md` are coarse (any signed-in staff can read and
   write almost everything), and were **recorded as not yet published** (§14, §27).
 - **Free-tier (Spark) read quota drives design.** Examples: one session-long "my leads" / "my
-  orders" listener in `AppLayout`, team-scoped queries (`services/teamLeads.ts`), denormalized
+  orders" listener in `AppLayout` (they keep unchanged objects through `utils/snapshotList`, so
+  memos keyed on the list do not rerun), team-scoped queries (`services/teamLeads.ts`), denormalized
   mirrors on orders, and on-demand history pages. The project exceeded the 50K reads/day quota in
   the past (352K in one day, fixed 2026-09-12).
 - **No scheduler or cron — except two** (2026-10-15: `api/smm-monitor`, SMM Delivery Control's checker, woken by

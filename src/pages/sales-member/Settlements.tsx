@@ -1,8 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
-import { collection, query, where } from "firebase/firestore";
-import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { useFirestoreQuery } from "@/hooks/useFirestore";
+import { useMyLeads } from "@/hooks/useMyLeads";
 import { useToday } from "@/hooks/useToday";
 import { formatCurrency } from "@/utils/formatters";
 import { format, parseISO } from "date-fns";
@@ -17,7 +16,7 @@ import { commissionTermsFor } from "@/utils/payTerms";
 import { payPeriodLabel } from "@/utils/payrollEngine";
 import { useToast } from "@/hooks/use-toast";
 import CommissionPeriodList from "@/components/sales/CommissionPeriodList";
-import type { CommissionSettlement, Lead } from "@/types";
+import type { CommissionSettlement } from "@/types";
 import type { PayrollLine } from "@/types/payroll";
 
 /**
@@ -43,10 +42,13 @@ export default function SalesMemberSettlements() {
     useMemo(() => (user ? memberPendingRequestsQuery(user.uid) : null), [user?.uid]),
     [user?.uid],
   );
-  const { data: leads, loading: leadsLoading } = useFirestoreQuery<Lead>(
-    useMemo(() => (user ? query(collection(db, "leads"), where("assignedTo", "==", user.uid)) : null), [user?.uid]),
-    [user?.uid],
-  );
+  /*
+    The member's own leads come from the ONE session listener (hooks/useMyLeads, mounted in AppLayout)
+    — the same query (`leads` where `assignedTo` == uid) and the same `{ id, ...data }` rows this page
+    used to read with a listener of its own (2027-01-02). Opening Settlements re-read the member's whole
+    lead history every visit for data the session already held.
+  */
+  const { leads, loading: leadsLoading } = useMyLeads();
   // The periods paid with the salary in Sales Payroll — their incentive went there.
   useEffect(() => {
     if (!user?.uid) return;

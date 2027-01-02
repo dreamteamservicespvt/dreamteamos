@@ -47,8 +47,12 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Space Grotesk + Inter carry the AdGen.ai studio (src/components/ai-platform/adgen.css); the rest of the app uses Syne + DM Sans. -->
-    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <!-- Space Grotesk + Inter carry the AdGen.ai studio (src/components/ai-platform/adgen.css); the rest of the app uses Syne + DM Sans.
+         Only weights something asks for (2027-01-02): nothing sets DM Sans lighter than 400 (no font-light/thin/extralight, no
+         300 in any style), and Space Grotesk is only .ag-h2 / .ag-num / .ag-display (600) plus one font-normal span inside an
+         .ag-h2 (drawn with 500, the nearest). Dropping DM Sans 300 and Space Grotesk 700 changes no glyph on any screen.
+         A weight added to a style later must be added here too, or the browser draws the nearest one. -->
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="root"></div>

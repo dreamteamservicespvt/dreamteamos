@@ -95,16 +95,11 @@ export interface IdCardData {
 }
 
 /**
- * Where the card's QR points.
- *
- * A printed badge proves nothing on its own — anyone can laminate a rectangle. The QR resolves to
- * a page served by the company that says whether this person is currently employed here, which is
- * the question somebody scanning a badge is actually asking.
- *
- * Always the production origin: a card is printed once and carried for years, and a QR baked
- * against `localhost` on the day it was generated is a dead square of ink forever.
+ * Where the card's QR points — always the production origin. It lives in utils/idCardOrigin (the
+ * reasons are there, with why it left this file) and is re-exported so every import keeps working.
  */
-export const ID_VERIFY_ORIGIN = "https://dreamteamos.vercel.app";
+import { ID_VERIFY_ORIGIN } from "@/utils/idCardOrigin";
+export { ID_VERIFY_ORIGIN };
 
 export function idCardVerifyUrl(uid: string): string {
   return `${ID_VERIFY_ORIGIN}/verify/${uid}`;

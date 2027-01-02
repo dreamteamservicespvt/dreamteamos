@@ -4,7 +4,6 @@
  */
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
-import { deleteFCMToken } from "@/services/fcm";
 import { clearWorkUnlocks } from "@/utils/workUnlock";
 
 /** Closes the person's open `sessions` rows and takes this device's push registration away from them. */
@@ -25,7 +24,9 @@ export async function endSessionOnThisDevice(uid: string): Promise<void> {
   // The push registration goes BEFORE sign-out: removing this device's `fcmTokens` rows is a read + delete that needs
   // the member still signed in. After sign-out it was refused (once the rules are published) and swallowed, so a shared
   // Android phone kept the departed person's row — and their sales, chat, call and SMM pushes (2026-10-18 rules audit).
-  await deleteFCMToken(uid).catch(() => {});
+  // Fetched here, not imported at the top: services/fcm carries firebase/messaging, and this file is on the
+  // first paint (the sidebar's Logout). A failed fetch is swallowed like a failed cleanup always was.
+  await import("@/services/fcm").then(({ deleteFCMToken }) => deleteFCMToken(uid)).catch(() => {});
 }
 
 /** The bookkeeping row of a new sign-in. Never awaited by a screen: a missing row is not worth blocking anybody for. */

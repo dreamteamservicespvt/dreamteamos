@@ -72,7 +72,17 @@ export default function LeadsManagement() {
     return subscribeAdminNumberRequests(currentUser.uid, setNumberRequests);
   }, [currentUser?.uid]);
 
-  const getLeadsForMember = (uid: string) => leads.filter((l) => l.assignedTo === uid);
+  // Grouped once per snapshot (2027-01-02, speed audit): the member cards filtered the whole team's leads once per
+  // member on every render. Same leads, same order.
+  const leadsByMember = useMemo(() => {
+    const map = new Map<string, typeof leads>();
+    for (const l of leads) {
+      const list = map.get(l.assignedTo);
+      if (list) list.push(l); else map.set(l.assignedTo, [l]);
+    }
+    return map;
+  }, [leads]);
+  const getLeadsForMember = (uid: string) => leadsByMember.get(uid) ?? [];
 
   // A "number search" is any query with 4+ digits — switches the view to the number-lookup panel.
   const searchDigits = search.replace(/[^0-9]/g, "");

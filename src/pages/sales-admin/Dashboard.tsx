@@ -76,8 +76,15 @@ export default function SalesAdminDashboard() {
     }).catch(() => { /* silent fail */ });
   }, [currentUser?.uid]);
 
-  const memberIds = teamMembers.map((m) => m.uid);
-  const teamLeads = leads.filter((l: any) => memberIds.includes(l.assignedTo));
+  /*
+    ── Worked out once per change, not on every render (2027-01-02, read-quota / speed audit) ──
+    `teamLeads` was a NEW array on every render, so every memo below it (the period filter, the sale items, the
+    per-member table) ran again on each keystroke or toast, over the whole team's leads. Now it changes only when
+    the leads or the team change, and the per-member loops read each member's group instead of filtering the
+    team's list once per member. Same leads, same order, same numbers.
+  */
+  const memberIdSet = useMemo(() => new Set(teamMembers.map((m) => m.uid)), [teamMembers]);
+  const teamLeads = useMemo(() => leads.filter((l: any) => memberIdSet.has(l.assignedTo)), [leads, memberIdSet]);
 
   // Career / This Month / Day / Range — the same control the tech dashboard uses, so a period
   // means the same span on both sides of the business.
@@ -97,16 +104,34 @@ export default function SalesAdminDashboard() {
     return ts ? format(new Date(ts * 1000), "yyyy-MM-dd") : null;
   };
   // REJECTED sales are failed sales — they must never count toward sales/revenue numbers.
-  const teamSaleItems = teamLeads.flatMap((l: any) =>
+  const teamSaleItems = useMemo(() => teamLeads.flatMap((l: any) =>
     (l.saleItems || (l.saleDetails ? [l.saleDetails] : []))
       .filter((item: any) => item.verificationStatus !== "rejected")
       .map((item: any) => ({ item, lead: l }))
-  );
+  ), [teamLeads]);
   const dateSaleItems = useMemo(
     () => teamSaleItems.filter(({ item, lead }: any) => withinPeriod(saleItemDate(item, lead) ?? undefined, period)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [teamLeads, period],
+    [teamSaleItems, period],
   );
+
+  // Each member's leads of the period and sale items of the period, grouped once (same order as the lists).
+  const periodLeadsByMember = useMemo(() => {
+    const map = new Map<string, any[]>();
+    for (const l of filteredLeads as any[]) {
+      const list = map.get(l.assignedTo);
+      if (list) list.push(l); else map.set(l.assignedTo, [l]);
+    }
+    return map;
+  }, [filteredLeads]);
+  const periodItemsByMember = useMemo(() => {
+    const map = new Map<string, { item: any; lead: any }[]>();
+    for (const entry of dateSaleItems as { item: any; lead: any }[]) {
+      const list = map.get(entry.lead.assignedTo);
+      if (list) list.push(entry); else map.set(entry.lead.assignedTo, [entry]);
+    }
+    return map;
+  }, [dateSaleItems]);
 
   // Sales Closed = sale items SUBMITTED in the period (not leads whose lastUpdated happens
   // to fall in it — approval bumps lastUpdated and was shifting yesterday's sales to today).
@@ -129,8 +154,8 @@ export default function SalesAdminDashboard() {
   const pendingApprovals = dateSaleItems.filter(({ item }: any) => item.verificationStatus === "pending").length;
 
   const chartData = members.map((m) => {
-    const mLeads = filteredLeads.filter((l: any) => l.assignedTo === m.uid);
-    const mItems = dateSaleItems.filter(({ lead }: any) => lead.assignedTo === m.uid);
+    const mLeads = periodLeadsByMember.get(m.uid) ?? [];
+    const mItems = periodItemsByMember.get(m.uid) ?? [];
     return {
       name: m.name?.split(" ")[0] || "?",
       leads: mLeads.length,
@@ -152,8 +177,8 @@ export default function SalesAdminDashboard() {
 
     return members.map((m) => {
       const dailyTarget = m.dailyTarget || m.target || 10000;
-      const memberLeads = filteredLeads.filter((l: any) => l.assignedTo === m.uid);
-      const memberItems = dateSaleItems.filter(({ lead }: any) => lead.assignedTo === m.uid);
+      const memberLeads = periodLeadsByMember.get(m.uid) ?? [];
+      const memberItems = periodItemsByMember.get(m.uid) ?? [];
 
       const allItems = memberItems.map(({ item }: any) => item);
       // Revenue = approved sales (2026-10-18); what is still waiting is its own figure.
@@ -194,7 +219,7 @@ export default function SalesAdminDashboard() {
         conversionRate: memberLeads.length > 0 ? ((saleLeadCount / memberLeads.length) * 100) : 0,
       };
     });
-  }, [members, filteredLeads, dateSaleItems, period]);
+  }, [members, periodLeadsByMember, periodItemsByMember, period]);
 
   if (loading) {
     return (
@@ -370,7 +395,7 @@ export default function SalesAdminDashboard() {
               <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No team members yet.</td></tr>
             ) : (
               memberPerformance.map((mp, i) => {
-                const mLeads = filteredLeads.filter((l: any) => l.assignedTo === mp.member.uid);
+                const mLeads = periodLeadsByMember.get(mp.member.uid) ?? [];
                 const mCalled = mLeads.filter((l: any) => l.status !== "not_called").length;
                 return (
                   <tr key={mp.member.uid} className={`border-b border-border/50 hover:bg-accent/30 transition-colors ${i % 2 === 1 ? "bg-elevated/20" : ""}`}>

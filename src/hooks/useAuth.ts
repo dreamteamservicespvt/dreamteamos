@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { doc, getDocFromServer, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/services/firebase";
@@ -32,7 +33,14 @@ import type { AppUser } from "@/types";
  * cache miss, listener error, offline — leaves the session alone and is retried against the server.
  */
 export function useAuth() {
-  const { user, loading, setUser, setLoading } = useAuthStore();
+  /*
+    Picked, not the whole store (2027-01-02): `useAuthStore()` with no selector re-renders its caller on
+    ANY change to the store — and the callers are App's RootRedirect, AppLayout (the whole shell) and
+    the money app. The two values are compared shallowly; the two setters never change.
+  */
+  const { user, loading } = useAuthStore(useShallow((s) => ({ user: s.user, loading: s.loading })));
+  const setUser = useAuthStore((s) => s.setUser);
+  const setLoading = useAuthStore((s) => s.setLoading);
 
   useEffect(() => {
     let docUnsub: (() => void) | null = null;

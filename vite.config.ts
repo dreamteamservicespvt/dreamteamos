@@ -125,7 +125,11 @@ export default defineConfig(({ mode }) => ({
           // places a library in the lazy route chunk that actually uses it, so a member who never
           // opens a chart never downloads one.
           "vendor-react": ["react", "react-dom", "react-router-dom"],
-          "vendor-firebase": ["firebase/app", "firebase/auth", "firebase/firestore", "firebase/messaging"],
+          //
+          // `firebase/messaging` left this list on 2027-01-02: services/fcm (AppLayout, services/session)
+          // is fetched after the shell now, and everything in a named chunk is downloaded on the first
+          // paint. Rollup puts it with the push code that uses it (DTS Money still loads it at start).
+          "vendor-firebase": ["firebase/app", "firebase/auth", "firebase/firestore"],
         },
       },
     },

@@ -29,11 +29,14 @@ export default function ActivityHistory() {
   const [filterType, setFilterType] = useState<FilterType>("all");
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
 
+  // Keyed on the uid, not the user object (2027-01-02, read-quota audit): a new `user` object arrives on every
+  // profile snapshot, and each one tore this listener down and read every log of the team again.
+  const uid = currentUser?.uid;
   useEffect(() => {
-    if (!currentUser) return;
+    if (!uid) return;
     const q = query(
       collection(db, "activityLogs"),
-      where("adminId", "==", currentUser.uid)
+      where("adminId", "==", uid)
     );
     const unsub = onSnapshot(q, (snap) => {
       const entries = snap.docs.map((d) => ({ id: d.id, ...d.data() } as ActivityLog));
@@ -42,7 +45,7 @@ export default function ActivityHistory() {
       setLoading(false);
     });
     return unsub;
-  }, [currentUser]);
+  }, [uid]);
 
   const dateStr = selectedDate ? format(selectedDate, "yyyy-MM-dd") : null;
 

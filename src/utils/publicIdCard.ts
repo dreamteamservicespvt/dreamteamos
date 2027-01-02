@@ -13,7 +13,9 @@ import type { AppUser } from "@/types";
 import type { EmployeeProfile } from "@/types/hr";
 import { getRoleLabel } from "@/utils/roleHelpers";
 import { canonicalEmployeeId } from "@/utils/employeeId";
-import { ID_VERIFY_ORIGIN } from "@/utils/idCard";
+// From its own file, not utils/idCard: this module is on every member's first screen (Sidebar → useMyDesignation →
+// services/hr → publicBadge → services/publicIdCard → here), and utils/idCard carries the card builder and date-fns parse.
+import { ID_VERIFY_ORIGIN } from "@/utils/idCardOrigin";
 import { normalizePhone } from "@/utils/phone";
 
 /** Everything printed on the card. All of it is typed or checked by an admin before it goes out. */

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, onSnapshot } from "firebase/firestore";
+import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { normalizePhone, formatPhoneDisplay } from "@/utils/phone";
@@ -225,10 +225,11 @@ export default function ScheduleNumbers() {
 
     // Check yesterday's completion
     const yesterdayStr = format(subDays(new Date(), 1), "yyyy-MM-dd");
-    const leadsSnap = await getDocs(collection(db, "leads"));
-    const memberLeads = leadsSnap.docs
-      .map((d) => ({ id: d.id, ...d.data() }) as any)
-      .filter((l: any) => l.assignedTo === memberId);
+    // Only this member's leads (2027-01-02, read-quota audit): it read the WHOLE `leads` collection — every
+    // member of every team — and kept `assignedTo === memberId` in JS. The same filter as a query (single-field
+    // equality, no composite index) gives the same completion % and the same "C<n>" count.
+    const leadsSnap = await getDocs(query(collection(db, "leads"), where("assignedTo", "==", memberId)));
+    const memberLeads = leadsSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as any);
 
     // Yesterday's leads
     const yesterdayLeads = memberLeads.filter((l: any) => {

@@ -29,7 +29,8 @@ import {
   Check,
 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
-import { generateSalesScriptDocx, type TabDownloadData } from "@/utils/salesScriptDocx";
+// Type only: the Word writer (the `docx` library) is fetched when Download is pressed — see handleDownload.
+import type { TabDownloadData } from "@/utils/salesScriptDocx";
 
 /* ─────────────── helpers ─────────────── */
 function getGreeting(): string {
@@ -1882,6 +1883,15 @@ export default function SalesScripts() {
     const prevActiveTab = activeTab;
     const prevOpenSections = { ...openSections };
 
+    /*
+      The Word writer, fetched only now (2027-01-02): it carries the `docx` library, which made this page's
+      first download about twice what it needed to be for people who only read the scripts. Started here,
+      so it arrives while the tabs below are drawn (300 ms each); a failed fetch lands in the same catch
+      as a failed document. The no-op catch only keeps the browser from reporting it before it is awaited.
+    */
+    const docxWriter = import("@/utils/salesScriptDocx");
+    docxWriter.catch(() => undefined);
+
     const selectedTabs = tabs.filter((t) => selectedDownloadTabs.has(t.id));
     const tabsData: TabDownloadData[] = [];
 
@@ -1909,6 +1919,7 @@ export default function SalesScripts() {
 
     // Generate and download
     try {
+      const { generateSalesScriptDocx } = await docxWriter;
       await generateSalesScriptDocx(tabsData, { greeting, userName, festivalName });
     } catch (err) {
       console.error("Failed to generate docx:", err);

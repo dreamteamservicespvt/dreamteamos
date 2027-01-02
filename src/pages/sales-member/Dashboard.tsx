@@ -1,5 +1,5 @@
 import SalaryCreditedBanner from "@/components/payroll/SalaryCreditedBanner";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "@/store/authStore";
 import { useToast } from "@/hooks/use-toast";
@@ -27,6 +27,17 @@ const statVariant = (i: number) => ({
   animate: { opacity: 1, y: 0, transition: { delay: i * 0.08 } },
 });
 
+/**
+ * A figure made from the member's leads, or — until the leads have arrived — a small grey bar in its
+ * place (2027-01-02). The bar is 1em tall and sits on the text's own line, so the card keeps its size
+ * and nothing jumps when the number lands. Everything else on the page shows at once. `bg-foreground/10`,
+ * not `bg-muted`: in the dark theme `--muted` equals `--card`, so the bar was invisible.
+ */
+function LeadFigure({ loading, width = "w-10", children }: { loading: boolean; width?: string; children: ReactNode }) {
+  if (!loading) return <>{children}</>;
+  return <span aria-hidden data-test="lead-figure-loading" className={`inline-block h-[1em] ${width} rounded bg-foreground/10 align-middle animate-pulse`} />;
+}
+
 export default function SalesMemberDashboard() {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
@@ -46,52 +57,71 @@ export default function SalesMemberDashboard() {
     payHistory: user?.payHistory,
   });
 
-  // Filter by date
+  /*
+    ── Every figure below, computed once per snapshot (2027-01-02, performance audit) ────────────
+    About twelve filter / reduce passes over the member's whole lead list (~3,000 for a long-serving
+    member) ran on EVERY render — a toast, the check-in card ticking, the earnings card arriving — and
+    each pass formatted each lead's date again. They are now memoized on the leads, the picked day and
+    today's date (all primitives or the store's own array, which keeps its identity between snapshots
+    that did not touch a lead, see utils/snapshotList), and each lead's / sale's day is formatted once.
+    The rules are unchanged: the same filters, the same sums, the same order.
+  */
   const dateStr = selectedDate ? format(selectedDate, "yyyy-MM-dd") : null;
-  const filtered = dateStr
-    ? leads.filter((l) => {
-        const ts = l.lastUpdated?.seconds || l.createdAt?.seconds;
-        if (!ts) return false;
-        return format(new Date(ts * 1000), "yyyy-MM-dd") === dateStr;
-      })
-    : leads;
-
-  // A sale belongs to the day the MEMBER SUBMITTED it — never lead.lastUpdated, which the
-  // admin's approve/reject bumps (that made a yesterday sale show up as today's sale once
-  // verified today). Same submittedAt-first rule the leaderboard and settlements use.
-  const saleItemDate = (item: { submittedAt?: any }, lead: Lead): string | null => {
-    const ts = item.submittedAt?.seconds ?? lead.createdAt?.seconds;
-    return ts ? format(new Date(ts * 1000), "yyyy-MM-dd") : null;
-  };
-  // Rejected sales are failed sales — excluded from every revenue/target figure (matches
-  // the sales admin dashboard, so both sides always show the same numbers).
-  const allSaleItems = leads.flatMap((l) =>
-    (l.saleItems || (l.saleDetails ? [l.saleDetails] : []))
-      .filter((item) => item.verificationStatus !== "rejected")
-      .map((item) => ({ item, lead: l }))
-  );
-
-  const total = filtered.length;
-  const called = filtered.filter((l) => l.status !== "not_called").length;
-  const answered = filtered.filter((l) => l.status === "answered").length;
-  const buyers = filtered.filter((l) => l.saleDone).length;
-  // Revenue for the selected day = items SUBMITTED that day (all items when no date picked).
-  const revenueItems = dateStr
-    ? allSaleItems.filter(({ item, lead }) => saleItemDate(item, lead) === dateStr)
-    : allSaleItems;
-  // Sales, not customers who bought: the number the sales admin's dashboard shows for this member.
-  const salesDone = revenueItems.length;
-  const pendingVerification = revenueItems.filter(({ item }) => item.verificationStatus === "pending").length;
-  const totalRevenue = revenueItems.reduce((sum, { item }) => sum + (item.amount || 0), 0);
-  const conversionRate = total > 0 ? ((buyers / total) * 100).toFixed(1) : "0";
-  // Both derived from the one stored figure — see utils/salesTargets.
-  const dailyTarget = dailyTargetOf(user);
-  const monthlyTarget = monthlyTargetOf(user);
-
+  const todayStr = format(new Date(), "yyyy-MM-dd");
   // Monthly target runs on the business pay cycle — 10th → 9th of next month (the same cycle the
   // leaderboard and every salary screen use), NOT all-time and NOT the calendar month. Taken from
   // the one pay-period function rather than rebuilt here, so it cannot drift from the rest.
   const { start: cycleStart, end: cycleEnd } = payPeriodForDate(new Date());
+
+  /**
+   * Each lead's day and each sale with its day — formatted once per snapshot, not once per pass.
+   *
+   * A lead's day for the date filter is `lastUpdated`, else `createdAt` (unchanged). A sale belongs to
+   * the day the MEMBER SUBMITTED it — never lead.lastUpdated, which the admin's approve/reject bumps
+   * (that made a yesterday sale show up as today's sale once verified today). Same submittedAt-first
+   * rule the leaderboard and settlements use.
+   *
+   * Rejected sales are failed sales — excluded from every revenue/target figure (matches the sales
+   * admin dashboard, so both sides always show the same numbers).
+   */
+  const { leadDays, allSaleItems } = useMemo(() => {
+    const dayOf = (seconds?: number) => (seconds ? format(new Date(seconds * 1000), "yyyy-MM-dd") : null);
+    return {
+      leadDays: leads.map((l) => ({ lead: l, day: dayOf(l.lastUpdated?.seconds || l.createdAt?.seconds) })),
+      allSaleItems: leads.flatMap((l) =>
+        (l.saleItems || (l.saleDetails ? [l.saleDetails] : []))
+          .filter((item) => item.verificationStatus !== "rejected")
+          .map((item) => ({ item, lead: l, day: dayOf(item.submittedAt?.seconds ?? l.createdAt?.seconds) })),
+      ),
+    };
+  }, [leads]);
+
+  /** The picked day's leads and sales (everything when no day is picked). */
+  const dayFigures = useMemo(() => {
+    const filtered = dateStr ? leadDays.filter((r) => r.day === dateStr).map((r) => r.lead) : leads;
+    const countStatus = (status: Lead["status"]) => filtered.filter((l) => l.status === status).length;
+    // Revenue for the selected day = items SUBMITTED that day (all items when no date picked).
+    const revenueItems = dateStr ? allSaleItems.filter((r) => r.day === dateStr) : allSaleItems;
+    return {
+      total: filtered.length,
+      called: filtered.filter((l) => l.status !== "not_called").length,
+      answered: countStatus("answered"),
+      buyers: filtered.filter((l) => l.saleDone).length,
+      notCalled: countStatus("not_called"),
+      notAnswered: countStatus("not_answered"),
+      callLater: countStatus("call_later"),
+      notInterested: countStatus("not_interested"),
+      // Sales, not customers who bought: the number the sales admin's dashboard shows for this member.
+      salesDone: revenueItems.length,
+      pendingVerification: revenueItems.filter(({ item }) => item.verificationStatus === "pending").length,
+      totalRevenue: revenueItems.reduce((sum, { item }) => sum + (item.amount || 0), 0),
+    };
+  }, [leads, leadDays, allSaleItems, dateStr]);
+  const { total, called, answered, buyers, salesDone, pendingVerification, totalRevenue } = dayFigures;
+  const conversionRate = total > 0 ? ((buyers / total) * 100).toFixed(1) : "0";
+  // Both derived from the one stored figure — see utils/salesTargets.
+  const dailyTarget = dailyTargetOf(user);
+  const monthlyTarget = monthlyTargetOf(user);
 
   /**
    * Target progress counts VERIFIED sales, with anything still waiting shown beside it.
@@ -104,20 +134,7 @@ export default function SalesMemberDashboard() {
    *
    * The pending figure is not hidden: it is what turns "why is my progress lower than my sales?"
    * into a reason to chase the admin, so it is shown as its own number rather than folded in.
-   */
-  const inCycle = (item: { submittedAt?: any }, lead: Lead) => {
-    const d = saleItemDate(item, lead);
-    return d !== null && d >= cycleStart && d <= cycleEnd;
-  };
-  const cycleVerified = allSaleItems
-    .filter(({ item }) => item.verificationStatus === "verified")
-    .reduce((sum, { item, lead }) => sum + collectedInRange(item, lead, cycleStart, cycleEnd), 0);
-  const cyclePending = allSaleItems
-    .filter(({ item }) => item.verificationStatus !== "verified")
-    .reduce((sum, { item, lead }) => sum + collectedInRange(item, lead, cycleStart, cycleEnd), 0);
-  const monthlyProgress = monthlyTarget > 0 ? Math.min((cycleVerified / monthlyTarget) * 100, 100) : 0;
-
-  /**
+   *
    * Today's number, counted exactly as the leaderboard counts it.
    *
    * Two things had to change to make the two screens agree, and both were wrong here rather than
@@ -133,12 +150,18 @@ export default function SalesMemberDashboard() {
    *     which is worse than no card at all. The verified basis belongs to the incentive gate,
    *     where the money is decided; it does not belong here.
    */
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  const todayRevenue = allSaleItems
-    .reduce((sum, { item, lead }) => sum + collectedInRange(item, lead, todayStr, todayStr), 0);
-  const todayPending = allSaleItems
-    .filter(({ item }) => item.verificationStatus !== "verified")
-    .reduce((sum, { item, lead }) => sum + collectedInRange(item, lead, todayStr, todayStr), 0);
+  const { cycleVerified, cyclePending, todayRevenue, todayPending } = useMemo(() => {
+    let cycleVerified = 0, cyclePending = 0, todayRevenue = 0, todayPending = 0;
+    for (const { item, lead } of allSaleItems) {
+      const inCycle = collectedInRange(item, lead, cycleStart, cycleEnd);
+      const today = collectedInRange(item, lead, todayStr, todayStr);
+      if (item.verificationStatus === "verified") cycleVerified += inCycle;
+      else { cyclePending += inCycle; todayPending += today; }
+      todayRevenue += today;
+    }
+    return { cycleVerified, cyclePending, todayRevenue, todayPending };
+  }, [allSaleItems, cycleStart, cycleEnd, todayStr]);
+  const monthlyProgress = monthlyTarget > 0 ? Math.min((cycleVerified / monthlyTarget) * 100, 100) : 0;
   const dailyProgress = dailyTarget > 0 ? Math.min((todayRevenue / dailyTarget) * 100, 100) : 0;
 
   const stats = [
@@ -163,25 +186,20 @@ export default function SalesMemberDashboard() {
   ];
 
   const statusBreakdown = [
-    { label: "Not Called", count: filtered.filter((l) => l.status === "not_called").length, color: "bg-muted-foreground" },
+    { label: "Not Called", count: dayFigures.notCalled, color: "bg-muted-foreground" },
     { label: "Answered", count: answered, color: "bg-info" },
-    { label: "Not Answered", count: filtered.filter((l) => l.status === "not_answered").length, color: "bg-warning" },
-    { label: "Call Later", count: filtered.filter((l) => l.status === "call_later").length, color: "bg-role-main-admin" },
-    { label: "Not Interested", count: filtered.filter((l) => l.status === "not_interested").length, color: "bg-destructive" },
+    { label: "Not Answered", count: dayFigures.notAnswered, color: "bg-warning" },
+    { label: "Call Later", count: dayFigures.callLater, color: "bg-role-main-admin" },
+    { label: "Not Interested", count: dayFigures.notInterested, color: "bg-destructive" },
   ];
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-8 w-48 bg-muted rounded animate-pulse" />
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="bg-card border border-border rounded-xl p-4 h-24 animate-pulse" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  /*
+    No whole-page skeleton any more (2027-01-02). The page used to show only grey boxes until EVERY
+    lead had arrived — hiding the check-in button, the SMM renewals and the earnings card, none of
+    which read the leads. Now the page is there at once and only the figures made from the leads wait,
+    each as a small grey bar in its own place and size (`<LeadFigure>`), so nothing moves when they
+    land. Check Out waits for the leads too: its WhatsApp report is built from them.
+  */
 
   return (
     <div className="space-y-6">
@@ -204,7 +222,7 @@ export default function SalesMemberDashboard() {
       </div>
 
       {/* Daily check-in / check-out — drives monthly attendance */}
-      {user && <CheckinCard user={{ uid: user.uid, name: user.name }} leads={leads} />}
+      {user && <CheckinCard user={{ uid: user.uid, name: user.name }} leads={leads} leadsLoading={loading} />}
 
       {/* Their social media clients and the money in renewing them — renewing is the salesperson's job. */}
       {user && <SmmRenewalsCard user={user} />}
@@ -234,7 +252,7 @@ export default function SalesMemberDashboard() {
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                 <h2 className="font-display font-semibold text-foreground text-sm">Daily Target</h2>
                 <span className="font-mono text-xs text-muted-foreground">
-                  {formatCurrency(todayRevenue)} / {formatCurrency(dailyTarget)}
+                  <LeadFigure loading={loading} width="w-14">{formatCurrency(todayRevenue)}</LeadFigure> / {formatCurrency(dailyTarget)}
                 </span>
               </div>
               <div className="h-2 bg-border rounded-full overflow-hidden">
@@ -246,7 +264,7 @@ export default function SalesMemberDashboard() {
                 />
               </div>
               <p className="mt-1.5 text-[10px] text-muted-foreground">
-                {dailyProgress.toFixed(0)}% achieved
+                <LeadFigure loading={loading} width="w-6">{dailyProgress.toFixed(0)}%</LeadFigure> achieved
                 {todayPending > 0 && (
                   <span className="text-warning"> · {formatCurrency(todayPending)} still to be approved</span>
                 )}
@@ -274,7 +292,7 @@ export default function SalesMemberDashboard() {
                   </span>
                 </h2>
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                  {formatCurrency(cycleVerified)} / {formatCurrency(monthlyTarget)}
+                  <LeadFigure loading={loading} width="w-14">{formatCurrency(cycleVerified)}</LeadFigure> / {formatCurrency(monthlyTarget)}
                 </span>
               </div>
               <div className="h-2 bg-border rounded-full overflow-hidden">
@@ -286,7 +304,7 @@ export default function SalesMemberDashboard() {
                 />
               </div>
               <p className="mt-1.5 text-[10px] leading-relaxed text-muted-foreground">
-                {monthlyProgress.toFixed(0)}% achieved · cycle {format(new Date(cycleStart), "dd MMM")} → {format(new Date(cycleEnd), "dd MMM")}
+                <LeadFigure loading={loading} width="w-6">{monthlyProgress.toFixed(0)}%</LeadFigure> achieved · cycle {format(new Date(cycleStart), "dd MMM")} → {format(new Date(cycleEnd), "dd MMM")}
                 {cyclePending > 0 && (
                   <span className="text-warning"> · {formatCurrency(cyclePending)} awaiting approval, not counted yet</span>
                 )}
@@ -304,7 +322,7 @@ export default function SalesMemberDashboard() {
               <s.icon size={16} className={s.color} />
               <span className="text-xs text-muted-foreground">{s.label}</span>
             </div>
-            <p className="font-display font-bold text-xl text-foreground">{s.value}</p>
+            <p className="font-display font-bold text-xl text-foreground"><LeadFigure loading={loading} width="w-12">{s.value}</LeadFigure></p>
           </motion.div>
         ))}
       </div>
@@ -317,7 +335,7 @@ export default function SalesMemberDashboard() {
               <div key={s.label} className="flex items-center gap-3">
                 <div className={`w-3 h-3 rounded-full ${s.color}`} />
                 <span className="text-sm text-foreground flex-1">{s.label}</span>
-                <span className="text-sm font-mono text-muted-foreground">{s.count}</span>
+                <span className="text-sm font-mono text-muted-foreground"><LeadFigure loading={loading} width="w-6">{s.count}</LeadFigure></span>
                 <div className="w-24 h-2 bg-border rounded-full overflow-hidden">
                   <div className={`h-full rounded-full ${s.color}`} style={{ width: `${total > 0 ? (s.count / total) * 100 : 0}%` }} />
                 </div>
@@ -331,18 +349,18 @@ export default function SalesMemberDashboard() {
           <div className="space-y-4">
             <div className="flex justify-between items-center">
               <span className="text-sm text-muted-foreground">Conversion Rate</span>
-              <span className="font-display font-bold text-foreground text-lg">{conversionRate}%</span>
+              <span className="font-display font-bold text-foreground text-lg"><LeadFigure loading={loading} width="w-12">{conversionRate}%</LeadFigure></span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-sm text-muted-foreground">Avg Sale Value</span>
               <span className="font-display font-bold text-foreground text-lg">
-                {salesDone > 0 ? formatCurrency(totalRevenue / salesDone) : "—"}
+                <LeadFigure loading={loading} width="w-16">{salesDone > 0 ? formatCurrency(totalRevenue / salesDone) : "—"}</LeadFigure>
               </span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-sm text-muted-foreground">Call Rate</span>
               <span className="font-display font-bold text-foreground text-lg">
-                {total > 0 ? ((called / total) * 100).toFixed(0) : 0}%
+                <LeadFigure loading={loading} width="w-10">{total > 0 ? ((called / total) * 100).toFixed(0) : 0}%</LeadFigure>
               </span>
             </div>
           </div>
@@ -359,7 +377,12 @@ function fmtTs(ts: any): string {
   return s ? format(new Date(s * 1000), "hh:mm a") : "—";
 }
 
-function CheckinCard({ user, leads }: { user: { uid: string; name: string }; leads: Lead[] }) {
+/**
+ * `leadsLoading`: the page no longer waits for the leads before drawing this card (2027-01-02), but
+ * the check-out report IS built from them — so Check Out (and a Resend that has no saved report to
+ * send) waits until they are in, rather than sending "0 sales today" to the group.
+ */
+function CheckinCard({ user, leads, leadsLoading }: { user: { uid: string; name: string }; leads: Lead[]; leadsLoading: boolean }) {
   const { toast } = useToast();
   const [checkin, setCheckin] = useState<SalesCheckin | null>(null);
   const [busy, setBusy] = useState<"in" | "out" | null>(null);
@@ -436,7 +459,7 @@ function CheckinCard({ user, leads }: { user: { uid: string; name: string }; lea
         {checkedIn && !checkedOut && (
           <button
             onClick={handleCheckOut}
-            disabled={busy !== null}
+            disabled={busy !== null || leadsLoading}
             className="h-9 px-4 rounded-lg bg-primary text-primary-foreground font-display font-semibold text-xs flex items-center gap-1.5 hover:bg-primary/90 disabled:opacity-50 transition-colors"
           >
             {busy === "out" ? <Loader2 size={14} className="animate-spin" /> : <LogOut size={14} />} Check Out
@@ -445,7 +468,8 @@ function CheckinCard({ user, leads }: { user: { uid: string; name: string }; lea
         {checkedOut && (
           <button
             onClick={resendReport}
-            className="h-9 px-4 rounded-lg bg-accent border border-border text-foreground font-medium text-xs flex items-center gap-1.5 hover:bg-accent/80 transition-colors"
+            disabled={!checkin?.reportText && leadsLoading}
+            className="h-9 px-4 rounded-lg bg-accent border border-border text-foreground font-medium text-xs flex items-center gap-1.5 hover:bg-accent/80 disabled:opacity-50 transition-colors"
           >
             <Send size={13} /> Resend report
           </button>

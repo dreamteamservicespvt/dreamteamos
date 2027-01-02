@@ -27,7 +27,13 @@ paths:
 **24h**, then another member may take it over (the previous lead is frozen). A sold number can be
 **sale-frozen 1–7 days**. Admins can override or release. Pools release `dailyLimit` numbers per day
 if yesterday's completion ≥ `minCompletionPercent`. The release runs only when the sales admin
-opens their Dashboard.
+opens their Dashboard. Since 2027-01-02 it reads only that admin's active pools (`createdBy` +
+`isActive`), reads no lead when no pool is due, reads only the due members' leads (`assignedTo`),
+and writes with `writeBatch` (≤500, the pool update in the last batch). `subscribeTeamLeads` keeps
+ONE ref-counted listener per ordered member-id list for all sales-admin pages (lingers 2 min after
+the last page leaves, keeps unchanged lead objects through `docChanges`; the list is read-only:
+never sort or mutate it in place). Long lists (My Clients, Clients, tech-admin Orders) draw 20 at a
+time (`hooks/useShowMore`, `components/common/ShowMoreButton`) with counts over all matches.
 **My Leads speed and search (owner, 2026-10-19, Kusuma: 2,173 leads, 1,739 sales).** (1) A SEARCH covers every day
 (and a picked date): the day window is skipped while the box has text ("Searching all days"); same on the Sales tab.
 (2) One filter layout on every tab (`FilterBar` / `StatusSelect` / `DaySelect`, `data-test` `leads-filter-bar` /

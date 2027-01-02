@@ -4,11 +4,15 @@ import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { useSalesOrdersStore } from "@/store/salesOrdersStore";
 import type { Order } from "@/types";
+import { listFromSnapshot } from "@/utils/snapshotList";
 
 /**
  * Owns the ONE live "my sold orders" listener for a signed-in sales member. Mount exactly once —
  * in AppLayout, next to `useMyLeadsSync` — never inside an individual page. See
  * store/salesOrdersStore.ts for why this exists.
+ *
+ * Like `useMyLeadsSync`, a snapshot after the first only rebuilds the orders Firestore says changed
+ * (utils/snapshotList, 2027-01-02); the rest keep their object, in the same order as before.
  */
 export function useMyOrdersSync() {
   const uid = useAuthStore((s) => s.user?.uid);
@@ -22,9 +26,13 @@ export function useMyOrdersSync() {
       return;
     }
     const q = query(collection(db, "orders"), where("soldBy", "==", uid));
+    let last: Order[] | null = null;
     const unsub = onSnapshot(
       q,
-      (snap) => setOrders(uid, snap.docs.map((d) => ({ id: d.id, ...d.data() } as Order))),
+      (snap) => {
+        last = listFromSnapshot(last, snap, (d) => ({ id: d.id, ...d.data() } as Order));
+        setOrders(uid, last);
+      },
       () => setOrders(uid, []),
     );
     return () => {

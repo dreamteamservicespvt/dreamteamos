@@ -12,8 +12,9 @@
  * of fifteen would each get fifteen copies.
  *
  * ── What it costs ─────────────────────────────────────────────────────────────────────────────
- * One read of the active team, once per session, and only on a day that actually has a birthday do
- * any writes happen at all. On most days this does nothing.
+ * One read of the active team per tab per day (kept in sessionStorage under the day, see
+ * `fetchTeamForBirthdays`), and only on a day that actually has a birthday do any writes happen at
+ * all. On most days this does nothing.
  */
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
@@ -26,11 +27,58 @@ function isTeammate(u: AppUser): boolean {
   return u.isActive !== false && !u.externalCreator;
 }
 
-/** The team, once. Fetched rather than subscribed — this runs at most once a session. */
-export async function fetchTeamForBirthdays(): Promise<AppUser[]> {
+/**
+ * What the birthday screens need of a teammate: who they are, when they were born, how to wish them.
+ * Nothing else of the user record is read by the strip, the greeting or the sweep below.
+ */
+export type BirthdayTeammate = Pick<AppUser, "uid" | "name" | "dob" | "avatar" | "phone">;
+
+const TEAM_KEPT_PREFIX = "dts_birthday_team_";
+
+/** The team kept for `day`, or null when this tab has not read it today (or the copy is unreadable). */
+function keptTeam(day: string): BirthdayTeammate[] | null {
+  try {
+    const raw = sessionStorage.getItem(TEAM_KEPT_PREFIX + day);
+    const list = raw ? JSON.parse(raw) : null;
+    return Array.isArray(list) ? (list as BirthdayTeammate[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps today's team and drops any earlier day's copy (a tab left open past midnight). Best-effort. */
+function keepTeam(day: string, team: BirthdayTeammate[]): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith(TEAM_KEPT_PREFIX) && key !== TEAM_KEPT_PREFIX + day) sessionStorage.removeItem(key);
+    }
+    sessionStorage.setItem(TEAM_KEPT_PREFIX + day, JSON.stringify(team));
+  } catch { /* storage full or blocked — the next open simply reads the team again */ }
+}
+
+/**
+ * The team, once a day per tab. Fetched rather than subscribed.
+ *
+ * ── Why it is kept under the day (2027-01-02) ────────────────────────────────────────────────
+ * AppLayout mounts BirthdayGreeting again whenever the shell is re-created (a sign-in, a role's
+ * layout giving way to another), and every mount read EVERY active user — the whole team, for a
+ * strip that is empty on almost every day. Whose birthday it is changes only with the day, so the
+ * answer is kept in sessionStorage under `day` (the reader's own day, utils/birthdays `isoDay`);
+ * a new day, or a new tab, reads the team afresh. Only the fields above are kept — no other part
+ * of anyone's user record sits in storage. A failed read is not kept, so the next open tries again.
+ */
+export async function fetchTeamForBirthdays(day: string = isoDay(new Date())): Promise<BirthdayTeammate[]> {
+  const kept = keptTeam(day);
+  if (kept) return kept;
   try {
     const snap = await getDocs(query(collection(db, "users"), where("isActive", "==", true)));
-    return snap.docs.map((d) => ({ uid: d.id, ...d.data() } as AppUser)).filter(isTeammate);
+    const team = snap.docs
+      .map((d) => ({ uid: d.id, ...d.data() } as AppUser))
+      .filter(isTeammate)
+      .map(({ uid, name, dob, avatar, phone }) => ({ uid, name, dob, avatar, phone }));
+    keepTeam(day, team);
+    return team;
   } catch (err) {
     console.error("[birthdays] could not read the team:", err);
     return [];
@@ -44,7 +92,7 @@ export async function fetchTeamForBirthdays(): Promise<AppUser[]> {
  * The birthday people are not notified about themselves; they get the greeting instead.
  */
 export async function notifyBirthdaysOnOpen(
-  team: AppUser[],
+  team: BirthdayTeammate[],
   today: Date = new Date(),
 ): Promise<void> {
   const celebrating = birthdaysOn(team.map((u) => ({ ...u, dob: u.dob })), today);
@@ -55,8 +103,10 @@ export async function notifyBirthdaysOnOpen(
   const message = birthdayNoticeMessage(celebrating);
   const key = celebrating.map((p) => p.uid).join("-");
 
-  for (const member of team) {
-    if (celebratingIds.has(member.uid)) continue;
+  // All at once rather than one after another (2027-01-02): each row has its own recipient and its own
+  // dedupe key, so nothing here depends on another row's write, and a team of thirty was thirty
+  // round-trips in a row on the opener's phone. Each failure is still caught and logged by itself.
+  await Promise.all(team.filter((member) => !celebratingIds.has(member.uid)).map(async (member) => {
     try {
       await sendNotification({
         userId: member.uid,
@@ -71,5 +121,5 @@ export async function notifyBirthdaysOnOpen(
     } catch (err) {
       console.error("[birthdays] could not notify a teammate:", err);
     }
-  }
+  }));
 }

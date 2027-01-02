@@ -94,11 +94,27 @@ function offerUndoDismiss(n: AppNotification, undo: (n: AppNotification) => Prom
   });
 }
 
+/**
+ * The clock in the bar, ticking by itself.
+ *
+ * ── Why it is its own component (2027-01-02) ─────────────────────────────────────────────────
+ * The second-by-second state used to live in Topbar, so every tick re-rendered the whole bar: the
+ * breadcrumb, the bell and its open list of notifications, the avatar — sixty times a minute, on
+ * every screen, for one changing string. Kept here, a tick re-renders this span and nothing else.
+ */
+function TopbarClock() {
+  const [time, setTime] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <span className="font-mono text-xs md:text-sm text-muted-foreground hidden sm:block">{formatTime(time)}</span>;
+}
+
 export default function Topbar({ onMenuClick }: TopbarProps) {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const navigate = useNavigate();
-  const [time, setTime] = useState(new Date());
   const isMobile = useIsMobile();
   const {
     notifications, unreadCount, busy, markAsRead, markAsUnread, dismiss, undoDismiss, markAllAsRead, clearAll, undoClear,
@@ -146,11 +162,6 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   /* At component level, not inside the badge below — that block only renders when there is a user,
      and a hook called conditionally is a hook called in a different order next render. */
   const designation = useMyDesignation(user);
-
-  useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Close on outside click — except the Undo of a clear, so the notifications it brings back are seen.
   useEffect(() => {
@@ -276,7 +287,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
 
       {/* Right side */}
       <div className="flex items-center gap-2 md:gap-4">
-        <span className="font-mono text-xs md:text-sm text-muted-foreground hidden sm:block">{formatTime(time)}</span>
+        <TopbarClock />
 
         {/* Notification Bell */}
         <div className="relative" ref={notifRef}>

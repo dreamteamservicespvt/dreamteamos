@@ -58,6 +58,12 @@ interface PeerState {
 
 export default function MeetingRoom({ meetingId, meetingCode, onLeave }: Props) {
   const user = useAuthStore((s) => s.user);
+  /*
+    The callbacks below key on the uid, not the user object (2027-01-02): a new object arrives with every
+    snapshot of the person's own users row, and each one re-made the peer-connection, offer, answer and
+    leave handlers although they read nothing of it but the uid.
+  */
+  const uid = user?.uid;
   const [participants, setParticipants] = useState<MeetingParticipant[]>([]);
   const [isMuted, setIsMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
@@ -124,9 +130,9 @@ export default function MeetingRoom({ meetingId, meetingCode, onLeave }: Props) 
 
     // ICE candidates → Firestore signal
     pc.onicecandidate = (e) => {
-      if (e.candidate && user) {
+      if (e.candidate && uid) {
         addDoc(collection(db, "meetings", meetingId, "signals"), {
-          from: user.uid,
+          from: uid,
           to: remoteUid,
           type: "candidate",
           candidate: e.candidate.toJSON(),
@@ -149,11 +155,11 @@ export default function MeetingRoom({ meetingId, meetingCode, onLeave }: Props) 
     };
 
     return { pc, remoteStream };
-  }, [user, meetingId]);
+  }, [uid, meetingId]);
 
   // ── Send offer to a remote participant ──
   const sendOffer = useCallback(async (remoteUid: string, remoteName: string, remoteAvatar?: string) => {
-    if (!user || peersRef.current[remoteUid]) return;
+    if (!uid || peersRef.current[remoteUid]) return;
 
     const { pc, remoteStream } = createPeerConnection(remoteUid);
     const peerState: PeerState = { pc, stream: remoteStream, name: remoteName, avatar: remoteAvatar };
@@ -164,17 +170,17 @@ export default function MeetingRoom({ meetingId, meetingCode, onLeave }: Props) 
     await pc.setLocalDescription(offer);
 
     await addDoc(collection(db, "meetings", meetingId, "signals"), {
-      from: user.uid,
+      from: uid,
       to: remoteUid,
       type: "offer",
       sdp: offer.sdp,
       createdAt: serverTimestamp(),
     });
-  }, [user, meetingId, createPeerConnection]);
+  }, [uid, meetingId, createPeerConnection]);
 
   // ── Handle incoming offer ──
   const handleOffer = useCallback(async (fromUid: string, sdp: string, fromName: string, fromAvatar?: string) => {
-    if (!user) return;
+    if (!uid) return;
 
     // Close existing connection if any
     if (peersRef.current[fromUid]) {
@@ -195,13 +201,13 @@ export default function MeetingRoom({ meetingId, meetingCode, onLeave }: Props) 
     await pc.setLocalDescription(answer);
 
     await addDoc(collection(db, "meetings", meetingId, "signals"), {
-      from: user.uid,
+      from: uid,
       to: fromUid,
       type: "answer",
       sdp: answer.sdp,
       createdAt: serverTimestamp(),
     });
-  }, [user, meetingId, createPeerConnection]);
+  }, [uid, meetingId, createPeerConnection]);
 
   // ── Handle incoming answer ──
   const handleAnswer = useCallback(async (fromUid: string, sdp: string) => {
@@ -338,17 +344,17 @@ export default function MeetingRoom({ meetingId, meetingCode, onLeave }: Props) 
     screenStreamRef.current = null;
 
     // Remove self from meeting
-    if (user) {
+    if (uid) {
       try {
-        await deleteDoc(doc(db, "meetings", meetingId, "participants", user.uid));
+        await deleteDoc(doc(db, "meetings", meetingId, "participants", uid));
         await updateDoc(doc(db, "meetings", meetingId), {
-          participantUids: arrayRemove(user.uid),
+          participantUids: arrayRemove(uid),
         });
         // If last participant, end meeting
         const meetSnap = await getDoc(doc(db, "meetings", meetingId));
         if (meetSnap.exists()) {
           const data = meetSnap.data();
-          const remaining = (data.participantUids ?? []).filter((u: string) => u !== user.uid);
+          const remaining = (data.participantUids ?? []).filter((u: string) => u !== uid);
           if (remaining.length === 0) {
             await updateDoc(doc(db, "meetings", meetingId), {
               status: "ended",
@@ -365,7 +371,7 @@ export default function MeetingRoom({ meetingId, meetingCode, onLeave }: Props) 
       KeepAwake.allowSleep().catch(() => {});
     }
     onLeave();
-  }, [user, meetingId, onLeave]);
+  }, [uid, meetingId, onLeave]);
 
   // Cleanup on unmount
   useEffect(() => {

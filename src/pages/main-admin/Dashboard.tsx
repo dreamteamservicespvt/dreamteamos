@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
 import { formatCurrency, formatRupeeAxis } from "@/utils/formatters";
@@ -33,9 +33,20 @@ export default function MainAdminDashboard() {
     unsubs.push(onSnapshot(collection(db, "users"), (snap) => {
       setUsers(snap.docs.map((d) => ({ uid: d.id, ...d.data() } as AppUser)));
     }));
-    unsubs.push(onSnapshot(collection(db, "work_assignments"), (snap) => {
-      setTodayAssignments(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a: any) => a.date === today));
+    // Today's jobs only (2027-01-02, read-quota audit): this listened to EVERY job ever made and kept
+    // `a.date === today` in JS. `where date == today` is that filter on the server (a single-field equality,
+    // no composite index); `today` is the same local `yyyy-MM-dd` the jobs are written with, and the effect
+    // re-subscribes at midnight through `useToday`, as before.
+    unsubs.push(onSnapshot(query(collection(db, "work_assignments"), where("date", "==", today)), (snap) => {
+      setTodayAssignments(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     }));
+    /*
+      ── Why `leads` is still the whole collection (2027-01-02, read-quota audit) ──
+      The sold-in-a-window query (`saleDone == true` + `lastUpdated >=`, the money book's index) cannot give the same
+      page: Recent Activity lists the 10 NEWEST sales ever, with no window (a quiet week shows older sales there), and a
+      sale's day is its `submittedAt` — the salesperson's device clock — while `lastUpdated` is the server's, so a
+      sale made just after midnight on a fast clock can carry a `lastUpdated` of the day before. Left as it is.
+    */
     unsubs.push(onSnapshot(collection(db, "leads"), (snap) => {
       setLeads(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Lead)));
       setLoading(false);

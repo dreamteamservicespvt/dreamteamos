@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { memo, useCallback, useDeferredValue, useState, useMemo, useEffect } from "react";
 import { isActiveUser } from "@/utils/roleHelpers";
 import {
   Users, Search, Loader2, MessageCircle, X, Save, Mail, Globe, MapPin, Image as ImageIcon,
@@ -18,6 +18,8 @@ import {
 } from "@/services/clients";
 import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
 import ViewToggle from "@/components/common/ViewToggle";
+import ShowMoreButton from "@/components/common/ShowMoreButton";
+import { useShowMore } from "@/hooks/useShowMore";
 import { useViewMode } from "@/hooks/useViewMode";
 import { clientTotal, workAmount } from "@/utils/clientValue";
 import { defaultPeriodFilter, periodLabel, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
@@ -140,18 +142,28 @@ export default function Clients() {
   };
 
   // Sales members this admin can assign upsell/review work to.
+  // Keyed on the uid and role (2027-01-02), not the `user` object: that object is new on every
+  // emission of the user-doc listener (CLAUDE.md §28, read quota), and each one re-read the team.
   const [salesMembers, setSalesMembers] = useState<AppUser[]>([]);
+  const uid = user?.uid;
+  const role = user?.role;
   useEffect(() => {
-    if (!user || !canManage) return;
-    const qy = user.role === "sales_admin"
-      ? query(collection(db, "users"), where("role", "==", "sales_member"), where("createdBy", "==", user.uid))
+    if (!uid || !canManage) return;
+    const qy = role === "sales_admin"
+      ? query(collection(db, "users"), where("role", "==", "sales_member"), where("createdBy", "==", uid))
       : query(collection(db, "users"), where("role", "==", "sales_member"));
     // The salespeople offered for an upsell / review — active people only (owner, 2026-10-10).
     getDocs(qy).then((snap) => setSalesMembers(snap.docs.map((d) => ({ uid: d.id, ...d.data() } as AppUser)).filter(isActiveUser))).catch(() => {});
-  }, [user, canManage]);
+  }, [uid, role, canManage]);
 
+  /*
+    The list follows the search a beat behind the keystroke and draws 20 cards at a time (2027-01-02,
+    My Leads' pattern): every card used to be filtered, sorted and drawn again on each key. The count
+    above the list still counts EVERY matching client.
+  */
+  const searchQuery = useDeferredValue(search.trim().toLowerCase());
   const visible = useMemo(() => {
-    const s = search.trim().toLowerCase();
+    const s = searchQuery;
     const sDigits = s.replace(/\D/g, "");
     const filtered = clients.filter((c) => {
       // Period filter matches on delivery, not on when the record was last touched: "July"
@@ -177,7 +189,9 @@ export default function Clients() {
     };
 
     return [...filtered].sort(compare[sort]);
-  }, [clients, search, period, sort]);
+  }, [clients, searchQuery, period, sort]);
+  const { count: shownCount, showMore } = useShowMore(20, `${searchQuery}|${sort}|${JSON.stringify(period)}`);
+  const openClient = useCallback((c: Client) => setActive(c), []);
 
   if (loading) {
     return (
@@ -288,53 +302,16 @@ export default function Clients() {
           )}
         </div>
       ) : (
-        <div className={view === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" : "grid grid-cols-1 gap-2"}>
-          {visible.map((c, i) => (
-            <button key={c.phoneId} onClick={() => setActive(c)}
-              className="text-left bg-card border border-border rounded-xl p-4 hover:border-primary/40 hover:shadow-md transition-all">
-              <div className="flex items-center gap-3 mb-3">
-                {/* Serial number — makes the running total legible without counting cards. */}
-                <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground/70">
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                {isImageUrl(c.logoUrl) ? (
-                  <img src={c.logoUrl!} alt="" className="w-10 h-10 rounded-lg object-cover" />
-                ) : (
-                  <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center font-display font-bold text-primary">{c.name?.charAt(0) || "?"}</div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground truncate">{c.name || "Unnamed"}</p>
-                  <p className="text-xs text-muted-foreground truncate">{c.businessCategory || formatPhoneDisplay(c.phone)}</p>
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">{c.workCount} {c.workCount === 1 ? "service" : "services"}</span>
-                <span className="font-semibold text-primary">{formatCurrency(clientTotal(c))}</span>
-              </div>
-              {/* Client since (first job) + last job — together they say how long this customer
-                  has been with us and whether we've worked for them recently, without opening the
-                  card. "Client since" is the date we first delivered anything for them. */}
-              {firstWorkSeconds(c) > 0 && (
-                <p className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <UserPlus size={10} className="shrink-0" />
-                  Client since {format(new Date(firstWorkSeconds(c) * 1000), "dd MMM yyyy")}
-                </p>
-              )}
-              {lastWorkSeconds(c) > 0 && (
-                <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <CalendarDays size={10} className="shrink-0" />
-                  Last work {format(new Date(lastWorkSeconds(c) * 1000), "dd MMM yyyy")}
-                </p>
-              )}
-              {(c.loyaltyDiscountPercent || gapCategories((c.works || []).map((w) => w.category)).length > 0) && (
-                <div className="flex flex-wrap gap-1 mt-2">
-                  {!!c.loyaltyDiscountPercent && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 inline-flex items-center gap-0.5"><Star size={9} /> {c.loyaltyDiscountPercent}% loyalty</span>}
-                  {gapCategories((c.works || []).map((w) => w.category)).length > 0 && <span className="text-[10px] px-1.5 py-0.5 rounded bg-info/15 text-info inline-flex items-center gap-0.5"><TrendingUp size={9} /> {gapCategories((c.works || []).map((w) => w.category)).length} upsell</span>}
-                </div>
-              )}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className={view === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" : "grid grid-cols-1 gap-2"}>
+            {visible.slice(0, shownCount).map((c, i) => (
+              <ClientTile key={c.phoneId} c={c} index={i} onOpen={openClient} />
+            ))}
+          </div>
+          {visible.length > shownCount && (
+            <ShowMoreButton remaining={visible.length - shownCount} step={20} onClick={showMore} />
+          )}
+        </>
       )}
 
       {active && (
@@ -351,6 +328,62 @@ export default function Clients() {
     </div>
   );
 }
+
+/**
+ * One client's card in the grid / list. `memo` with a client-taking `onOpen` (2027-01-02): typing in
+ * the search, opening a client or paging no longer re-draws every card on screen. The logo loads
+ * lazily — a page of client logos was fetched at once, most of them below the fold.
+ */
+const ClientTile = memo(function ClientTile({ c, index, onOpen }: { c: Client; index: number; onOpen: (c: Client) => void }) {
+  const gapCount = gapCategories((c.works || []).map((w) => w.category)).length;
+  const firstSeconds = firstWorkSeconds(c);
+  const lastSeconds = lastWorkSeconds(c);
+  return (
+    <button onClick={() => onOpen(c)}
+      className="text-left bg-card border border-border rounded-xl p-4 hover:border-primary/40 hover:shadow-md transition-all">
+      <div className="flex items-center gap-3 mb-3">
+        {/* Serial number — makes the running total legible without counting cards. */}
+        <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground/70">
+          {String(index + 1).padStart(2, "0")}
+        </span>
+        {isImageUrl(c.logoUrl) ? (
+          <img src={c.logoUrl!} alt="" loading="lazy" decoding="async" className="w-10 h-10 rounded-lg object-cover" />
+        ) : (
+          <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center font-display font-bold text-primary">{c.name?.charAt(0) || "?"}</div>
+        )}
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground truncate">{c.name || "Unnamed"}</p>
+          <p className="text-xs text-muted-foreground truncate">{c.businessCategory || formatPhoneDisplay(c.phone)}</p>
+        </div>
+      </div>
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">{c.workCount} {c.workCount === 1 ? "service" : "services"}</span>
+        <span className="font-semibold text-primary">{formatCurrency(clientTotal(c))}</span>
+      </div>
+      {/* Client since (first job) + last job — together they say how long this customer
+          has been with us and whether we've worked for them recently, without opening the
+          card. "Client since" is the date we first delivered anything for them. */}
+      {firstSeconds > 0 && (
+        <p className="mt-1.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+          <UserPlus size={10} className="shrink-0" />
+          Client since {format(new Date(firstSeconds * 1000), "dd MMM yyyy")}
+        </p>
+      )}
+      {lastSeconds > 0 && (
+        <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+          <CalendarDays size={10} className="shrink-0" />
+          Last work {format(new Date(lastSeconds * 1000), "dd MMM yyyy")}
+        </p>
+      )}
+      {(c.loyaltyDiscountPercent || gapCount > 0) && (
+        <div className="flex flex-wrap gap-1 mt-2">
+          {!!c.loyaltyDiscountPercent && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 inline-flex items-center gap-0.5"><Star size={9} /> {c.loyaltyDiscountPercent}% loyalty</span>}
+          {gapCount > 0 && <span className="text-[10px] px-1.5 py-0.5 rounded bg-info/15 text-info inline-flex items-center gap-0.5"><TrendingUp size={9} /> {gapCount} upsell</span>}
+        </div>
+      )}
+    </button>
+  );
+});
 
 // ── Detail / edit modal ───────────────────────────────────────────────────
 function ClientDetail({ client, salesMembers, canManage, admin, onClose, onSaved, toast }: {

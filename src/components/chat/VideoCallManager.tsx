@@ -55,7 +55,10 @@ interface FloatingReaction {
 
 export default function VideoCallManager() {
   const user = useAuthStore((s) => s.user);
-  const { pendingCall, clearPendingCall } = useCallStore();
+  // Selected one by one, not `useCallStore()`: the whole store re-rendered the call manager (and its
+  // open call screen) whenever a meeting was queued or cleared, which it does not read here.
+  const pendingCall = useCallStore((s) => s.pendingCall);
+  const clearPendingCall = useCallStore((s) => s.clearPendingCall);
   const setPendingMeeting = useCallStore((s) => s.setPendingMeeting);
   const navigate = useNavigate();
   const location = useLocation();

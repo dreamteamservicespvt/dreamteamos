@@ -29,6 +29,7 @@ export default function Login() {
   const [profileFailed, setProfileFailed] = useState(false);
   const navigate = useNavigate();
   const setUser = useAuthStore((s) => s.setUser);
+  const setAuthLoading = useAuthStore((s) => s.setLoading);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,6 +82,14 @@ export default function Login() {
       }
 
       setUser(userData);
+      /*
+        The profile is in hand — read from the server just above and checked for deactivation — so the
+        store stops "loading" now (2027-01-02). Opened straight at /login, nothing had run useAuth yet:
+        the store's `loading` was still its initial `true`, and the page this navigates to sat on
+        "Loading workspace..." until AppLayout's own listener had read the same users row again.
+        That listener still starts and keeps the profile live; it just no longer holds the screen.
+      */
+      setAuthLoading(false);
 
       // Session tracking is bookkeeping, not part of signing in. Awaiting it meant a Firestore
       // write failing — offline, rules, a broken local cache — threw into the catch below and told

@@ -7,7 +7,6 @@ import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import { Loader2 } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { initFCM, onForegroundMessage } from "@/services/fcm";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
 /**
  * The overlays, fetched after the page they sit on top of.
@@ -78,12 +77,32 @@ export default function AppLayout({ allowedRoles }: AppLayoutProps) {
   useMyOrdersSync();
   useStreakReminders(!!user && !user.externalCreator && ["tech_member", "tech_team_leader", "tech_admin"].includes(user.role));
 
+  /*
+    Push registration, once per mount (the ref), for the first signed-in user.
+
+    ── Why services/fcm is fetched here rather than imported (2027-01-02) ───────────────────────
+    It carries firebase/messaging (with the installations SDK under it), and importing it at the top of
+    this file put that library on the first paint of every screen — before anyone had even answered
+    the notification prompt. Nothing is drawn from it, so it now arrives just after the shell. The
+    ref is set before the fetch, so it still runs once; the foreground listener is still removed on
+    cleanup, and is not started at all when the cleanup came first.
+  */
   useEffect(() => {
     if (user && !fcmInitialized.current) {
       fcmInitialized.current = true;
-      initFCM(user.uid);
-      const unsub = onForegroundMessage();
-      return () => unsub();
+      const uid = user.uid;
+      let cancelled = false;
+      let unsub: (() => void) | null = null;
+      import("@/services/fcm")
+        .then(({ initFCM, onForegroundMessage }) => {
+          initFCM(uid);
+          if (!cancelled) unsub = onForegroundMessage();
+        })
+        .catch((err) => console.error("FCM init failed:", err));
+      return () => {
+        cancelled = true;
+        unsub?.();
+      };
     }
   }, [user?.uid]);
 

@@ -286,9 +286,13 @@ const AIPlatformApp: React.FC<AIPlatformAppProps> = ({
   // says one thing and the generator themes another.
   const upcomingFestivals = WISHES_FESTIVALS;
 
+  // Keyed on the uid, not the user object (2027-01-02): loadSavedItems reads only `user.uid`, and a new
+  // user object arrives with every snapshot of the person's own users row — each one re-read every saved
+  // generation of theirs from Firestore.
   useEffect(() => {
     if (user) loadSavedItems();
-  }, [user]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
 
   /**
    * Applies the whole assignment spec to the form: duration, ad type, model, attire, ratio,

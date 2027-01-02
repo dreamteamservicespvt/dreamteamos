@@ -404,8 +404,10 @@ Gemini key), the production API base URL, and CORS allow-lists in `api/*`.
    `no-explicit-any`). Lint is not part of the build.
 8. **Unscoped whole-collection listeners** (read-quota risk) remain in main-admin,
    accounts-admin, several tech-admin pages, Session History (`sessions`), sales-admin My Team
-   (`users`), Tools history (`ai_generations`), and `processScheduledPools` (reads all
-   `schedulePools` and all `leads`).
+   (`users`), Tools history (`ai_generations`). (`processScheduledPools` is scoped since 2027-01-02.)
+   Still whole-collection on purpose: `leads` on the main-admin Dashboard (10 newest sales ever;
+   a sale's day is the device's `submittedAt`, `lastUpdated` is server time, so a time window is not
+   safe), SalesDepartment, RevenueOverview and `useSalesMemberPay`.
 9. **Dead or stray code:** `aiadsdts/` (standalone copy), `src/pages/Index.tsx`,
    `src/pages/PlaceholderPage.tsx` (unused), `src/pages/sales-member/SalesScripts.tsx.bak`
    (committed backup), `bun.lockb` alongside `package-lock.json`, outdated `README.md`.

@@ -19,7 +19,7 @@
  * customers between months for reasons the seller had no part in. It also defaults to Career: this
  * is a calling list, and a call list that hides everybody older than four weeks is not one.
  */
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
 import {
   Users, Search, Loader2, MessageCircle, TrendingUp, Star, CalendarDays, UserPlus,
@@ -47,6 +47,8 @@ import { buildSalesClients, soldWithin, type SalesClient } from "@/utils/salesCl
 import { defaultPeriodFilter, periodLabel, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
 import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
 import ViewToggle from "@/components/common/ViewToggle";
+import ShowMoreButton from "@/components/common/ShowMoreButton";
+import { useShowMore } from "@/hooks/useShowMore";
 import { useViewMode } from "@/hooks/useViewMode";
 import { format } from "date-fns";
 import { feedbackComplete, type Client, type Lead, type Order } from "@/types";
@@ -141,8 +143,15 @@ export default function MyClients() {
     [orders, clients],
   );
 
+  /*
+    The list follows the search a beat behind the keystroke, and draws 20 cards at a time (2027-01-02,
+    the pattern My Leads has used since 2026-10-19): a member with 700 clients filtered, sorted and
+    re-drew all 700 cards on every key, so typing a number stuttered on a phone. The box itself updates
+    at once; the count above the list still counts EVERY matching client.
+  */
+  const searchQuery = useDeferredValue(search.trim().toLowerCase());
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = searchQuery;
     const qDigits = q.replace(/\D/g, "");
 
     const filtered = book.filter(row => {
@@ -160,7 +169,39 @@ export default function MyClients() {
       value: (a, b) => b.totalSold - a.totalSold || b.lastSoldMs - a.lastSoldMs,
     };
     return [...filtered].sort(compare[sort]);
-  }, [book, search, period, sort]);
+  }, [book, searchQuery, period, sort]);
+  const { count: shownCount, showMore } = useShowMore(20, `${searchQuery}|${sort}|${JSON.stringify(period)}`);
+
+  /**
+   * Open the sale form for this client, on the thing they picked — without leaving the page.
+   *
+   * A sale still needs a LEAD to hang off, because that is where sale lines live and what the
+   * number-lock rules are enforced against; `startUpsell` settles that, including the common case
+   * where the number is already theirs. What has changed is what happens next: the member stays
+   * here, in front of the client they were reading about, instead of being sent to My Leads to
+   * find a number they were already looking at.
+   *
+   * A `useCallback` (2027-01-02) so the memoized cards keep their props between keystrokes; it is
+   * handed the row, so one function serves every card.
+   */
+  const handleUpsell = useCallback(async (row: SalesClient, category: string) => {
+    if (!user) return;
+    setSelling({ row, category, lead: null, error: null });
+
+    const result = await startUpsell({
+      user: { uid: user.uid, name: user.name },
+      phone: row.phone,
+      displayName: row.name,
+    });
+
+    if (!result.ok || !result.leadId) {
+      setSelling(null);
+      toast({ title: "Can't sell to this number", description: result.message, variant: "destructive" });
+      return;
+    }
+    setSelling(cur => (cur ? { ...cur, leadId: result.leadId } : cur));
+  }, [user, toast]);
+  const openRow = useCallback((row: SalesClient) => setActive(row), []);
 
   if (ordersLoading) {
     return (
@@ -222,12 +263,17 @@ export default function MyClients() {
           </p>
         </div>
       ) : (
-        <div className={view === "grid" ? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" : "grid grid-cols-1 gap-2"}>
-          {visible.map((row, i) => (
-            <ClientCard key={row.phoneId} row={row} index={i} onOpen={() => setActive(row)}
-              onUpsell={cat => handleUpsell(row, cat)} onChat={setChatFor} />
-          ))}
-        </div>
+        <>
+          <div className={view === "grid" ? "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" : "grid grid-cols-1 gap-2"}>
+            {visible.slice(0, shownCount).map((row, i) => (
+              <ClientCard key={row.phoneId} row={row} index={i} onOpen={openRow}
+                onUpsell={handleUpsell} onChat={setChatFor} />
+            ))}
+          </div>
+          {visible.length > shownCount && (
+            <ShowMoreButton remaining={visible.length - shownCount} step={20} onClick={showMore} />
+          )}
+        </>
       )}
 
       {active && (
@@ -255,33 +301,6 @@ export default function MyClients() {
       )}
     </div>
   );
-
-  /**
-   * Open the sale form for this client, on the thing they picked — without leaving the page.
-   *
-   * A sale still needs a LEAD to hang off, because that is where sale lines live and what the
-   * number-lock rules are enforced against; `startUpsell` settles that, including the common case
-   * where the number is already theirs. What has changed is what happens next: the member stays
-   * here, in front of the client they were reading about, instead of being sent to My Leads to
-   * find a number they were already looking at.
-   */
-  async function handleUpsell(row: SalesClient, category: string) {
-    if (!user) return;
-    setSelling({ row, category, lead: null, error: null });
-
-    const result = await startUpsell({
-      user: { uid: user.uid, name: user.name },
-      phone: row.phone,
-      displayName: row.name,
-    });
-
-    if (!result.ok || !result.leadId) {
-      setSelling(null);
-      toast({ title: "Can't sell to this number", description: result.message, variant: "destructive" });
-      return;
-    }
-    setSelling(cur => (cur ? { ...cur, leadId: result.leadId } : cur));
-  }
 }
 
 /** The upsell control: what to sell, then go. Wishes first — festivals drive these calls. */
@@ -346,18 +365,22 @@ function saleProgress(row: SalesClient) {
   };
 }
 
-function ClientCard({ row, index, onOpen, onUpsell, onChat }: {
+/**
+ * One client's card. `memo` with row-taking callbacks (2027-01-02): typing in the search, opening a
+ * client or paging no longer re-draws every card already on screen — only a card whose row changed.
+ */
+const ClientCard = memo(function ClientCard({ row, index, onOpen, onUpsell, onChat }: {
   row: SalesClient;
   index: number;
-  onOpen: () => void;
-  onUpsell: (c: string) => void;
+  onOpen: (row: SalesClient) => void;
+  onUpsell: (row: SalesClient, c: string) => void;
   onChat: (order: Order) => void;
 }) {
   const progress = saleProgress(row);
   return (
     <div data-test="my-client-card"
       className="rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/40 hover:shadow-md">
-      <button onClick={onOpen} className="w-full text-left">
+      <button onClick={() => onOpen(row)} className="w-full text-left">
         <div className="mb-3 flex items-center gap-3">
           <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground/70">
             {String(index + 1).padStart(2, "0")}
@@ -436,12 +459,12 @@ function ClientCard({ row, index, onOpen, onUpsell, onChat }: {
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <UpsellPicker onUpsell={onUpsell} compact />
+          <UpsellPicker onUpsell={c => onUpsell(row, c)} compact />
         </div>
       </div>
     </div>
   );
-}
+});
 
 function ClientDetail({ row, onClose, onUpsell, onChat }: {
   row: SalesClient;

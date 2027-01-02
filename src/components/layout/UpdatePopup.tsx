@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { collection, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
+import { Timestamp, collection, doc, onSnapshot, orderBy, query, updateDoc, where } from "firebase/firestore";
 import { format } from "date-fns";
 import { db } from "@/services/firebase";
 import { useAuthStore } from "@/store/authStore";
@@ -59,13 +59,45 @@ export default function UpdatePopup() {
   const [unread, setUnread] = useState<PopupNotification[]>([]);
   const [dismissedTick, setDismissedTick] = useState(0);
 
+  /**
+   * The person's unread rows of the last day — the only ones that can pop up (the cutoff below).
+   *
+   * ── Why the query is bounded by time, not by "unread" alone (2027-01-02) ─────────────────────
+   * `read == false` by itself read EVERY unread row the person ever had, on every app open, for a
+   * popup that only ever shows one from the last 24 hours — a member who never opens the bell
+   * carries hundreds. The bound uses the bell's own composite index (userId, createdAt desc, in
+   * `firestore.indexes.json`), so no new index is needed; "unread" is then checked here, because
+   * userId + read + a createdAt range would need an index that does not exist. A row without a
+   * Timestamp `createdAt` could never pass the cutoff anyway. The bound is fixed when the listener
+   * starts; the cutoff in `current` keeps ageing rows out while the app stays open.
+   *
+   * Where the ordered query is refused (the index not deployed), the old unbounded query takes
+   * over, like the bell's own fallback (services/notificationInbox), and is torn down with it.
+   */
   useEffect(() => {
     if (!user || !MEMBER_ROLES.has(user.role)) return;
-    const q = query(collection(db, "notifications"), where("userId", "==", user.uid), where("read", "==", false));
-    const unsub = onSnapshot(q, (snap) => {
-      setUnread(snap.docs.map((d) => ({ id: d.id, ...d.data() } as PopupNotification)));
-    }, () => setUnread([]));
-    return () => unsub();
+    const uid = user.uid;
+    const unreadOf = (snap: { docs: { id: string; data: () => Record<string, unknown> }[] }) =>
+      snap.docs
+        .filter((d) => d.data().read === false)
+        .map((d) => ({ id: d.id, ...d.data() } as unknown as PopupNotification));
+    let stopped = false;
+    let stopFallback: (() => void) | null = null;
+    const since = Timestamp.fromMillis(Date.now() - 24 * 3600 * 1000);
+    const recent = query(collection(db, "notifications"), where("userId", "==", uid), where("createdAt", ">", since), orderBy("createdAt", "desc"));
+    const stopRecent = onSnapshot(recent, (snap) => setUnread(unreadOf(snap)), () => {
+      if (stopped || stopFallback) return;
+      stopFallback = onSnapshot(
+        query(collection(db, "notifications"), where("userId", "==", uid), where("read", "==", false)),
+        (snap) => setUnread(unreadOf(snap)),
+        () => setUnread([]),
+      );
+    });
+    return () => {
+      stopped = true;
+      stopRecent();
+      stopFallback?.();
+    };
   }, [user?.uid, user?.role]);
 
   const current = useMemo(() => {

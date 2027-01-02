@@ -14,10 +14,9 @@
 import { useEffect, useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { usePopupClaim } from "@/hooks/usePopupClaim";
-import { fetchTeamForBirthdays, notifyBirthdaysOnOpen } from "@/services/birthdays";
+import { fetchTeamForBirthdays, notifyBirthdaysOnOpen, type BirthdayTeammate } from "@/services/birthdays";
 import { birthdaysOn, birthdaySeenKey, isBirthdayOn, isoDay } from "@/utils/birthdays";
 import { BirthdayGreetingCard, BirthdayTeamStrip } from "@/components/birthday/BirthdayCards";
-import type { AppUser } from "@/types";
 
 /** Remembers that this browser has already run today's sweep, so a page change doesn't redo it. */
 const sweptKey = (day: string) => `dts_birthday_swept_${day}`;
@@ -31,7 +30,7 @@ function writeFlag(key: string) {
 
 export default function BirthdayGreeting() {
   const user = useAuthStore((s) => s.user);
-  const [team, setTeam] = useState<AppUser[]>([]);
+  const [team, setTeam] = useState<BirthdayTeammate[]>([]);
   const [greetingOpen, setGreetingOpen] = useState(false);
   const [stripDismissed, setStripDismissed] = useState(false);
 
@@ -42,7 +41,8 @@ export default function BirthdayGreeting() {
     if (!user?.uid) return;
     let cancelled = false;
     (async () => {
-      const list = await fetchTeamForBirthdays();
+      // Read once per tab per day (kept under the day by the service), not on every mount.
+      const list = await fetchTeamForBirthdays(day);
       if (cancelled) return;
       setTeam(list);
 

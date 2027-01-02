@@ -1,6 +1,6 @@
 import { isServiceOrder } from "@/utils/serviceJob";
 import AssignServiceDialog from "@/components/work/AssignServiceDialog";
-import { Fragment, useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { Fragment, memo, useState, useMemo, useEffect, useRef, useCallback, useDeferredValue, type Dispatch, type SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ClipboardList, Loader2, Search, MessageCircle, UserPlus, Clock, ShoppingBag, CheckCircle2, Sparkles, StickyNote, Hourglass, Sparkle, Trash2, CheckSquare, Square, Undo2, Copy, Check, Pin, Split, AlertTriangle, Layers, X, Archive, RotateCcw, History, ShieldAlert, Lock, Star, Boxes,
@@ -23,6 +23,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useViewMode } from "@/hooks/useViewMode";
 import { useOrderCategory } from "@/hooks/useOrderCategory";
 import ViewToggle from "@/components/common/ViewToggle";
+import ShowMoreButton from "@/components/common/ShowMoreButton";
+import { useShowMore } from "@/hooks/useShowMore";
 import DeadlineChip from "@/components/work/DeadlineChip";
 import ExtendPromiseButton from "@/components/work/ExtendPromiseButton";
 import ClientHoldControls from "@/components/work/ClientHoldControls";
@@ -93,7 +95,9 @@ export default function Orders() {
   const { data: orders, loading } = useFirestoreQuery<Order>(ordersQuery, []);
   const { data: assignments } = useFirestoreCollection<WorkAssignment>("work_assignments");
   const { data: allUsers } = useFirestoreCollection<AppUser>("users");
-  useNow(30000); // keep deadline chips ticking
+  // Keeps the page's clock-dependent parts fresh; handed to every card too (`OrderCard.now`), so a
+  // memoized card re-draws on this tick exactly as it did when it was inline.
+  const now = useNow(30000);
 
   // Assigning happens on Work Assign, where the sales member's brief pre-fills the whole form —
   // an admin can adjust anything before it goes out instead of re-typing it into a second modal.
@@ -129,6 +133,13 @@ export default function Orders() {
   /** A website, a logo…: only who does it is asked, not the ad form (utils/serviceJob). */
   const [serviceFor, setServiceFor] = useState<Order | null>(null);
   const [search, setSearch] = useState("");
+  /*
+    The list follows the search a beat behind the keystroke and draws 20 cards at a time (2027-01-02,
+    My Leads' pattern): the Delivered / Removed tabs hold up to 300+ orders and every card was filtered
+    and drawn again on each key. Tab badges, "Select all (N)" and the hour headings' counts still count
+    EVERY matching order.
+  */
+  const searchQuery = useDeferredValue(search.trim().toLowerCase());
   /**
    * Which kind of work is being looked at. Deliberately ONE piece of state for the whole page:
    * pick "Cinematic" on Not assigned and it stays picked on Assigned, In progress and Changes, so
@@ -192,12 +203,13 @@ export default function Orders() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  useEffect(() => { setSelected(new Set()); }, [tab, search, category]);
-  const toggleOne = (id: string) => setSelected((prev) => {
+  useEffect(() => { setSelected(new Set()); }, [tab, searchQuery, category]);
+  // Stable (useCallback) so the memoized cards keep their props.
+  const toggleOne = useCallback((id: string) => setSelected((prev) => {
     const next = new Set(prev);
     next.has(id) ? next.delete(id) : next.add(id);
     return next;
-  });
+  }), []);
 
   // Orders that duplicate work the team already did by hand — offered as a one-click cleanup so the
   // queue reflects what's actually outstanding, not the backlog of already-delivered manual jobs.
@@ -304,7 +316,7 @@ export default function Orders() {
 
   /** This tab's orders, past the search box — before the category filter, which is built from them. */
   const inTab = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = searchQuery;
     const qDigits = q.replace(/\D/g, "");
     const source =
       tab === "changes" ? penalisedOrders
@@ -322,7 +334,7 @@ export default function Orders() {
         if (qDigits && o.clientPhone?.replace(/\D/g, "").includes(qDigits)) return true;
         return false;
       });
-  }, [orders, penalisedOrders, delivered, removed, tab, search, queueStatusOf]);
+  }, [orders, penalisedOrders, delivered, removed, tab, searchQuery, queueStatusOf]);
 
   /**
    * What the dropdown offers, and how many of each are in front of you right now.
@@ -344,6 +356,7 @@ export default function Orders() {
     }
     return sortOrders(filtered, sortMode);
   }, [inTab, category, sortMode, isHistoryTab]);
+  const { count: shownCount, showMore } = useShowMore(20, `${tab}|${searchQuery}|${category}|${sortMode}`);
 
   /**
    * The hour each waiting order arrived in, as headings down the Not-assigned list.
@@ -418,11 +431,11 @@ export default function Orders() {
    * and "+91 98765 43210" with its spaces is not the same string as the number itself.
    */
   const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
-  const copyPhone = (orderId: string, phone: string) => {
+  const copyPhone = useCallback((orderId: string, phone: string) => {
     navigator.clipboard.writeText(phone);
     setCopiedPhone(orderId);
     setTimeout(() => setCopiedPhone((current) => (current === orderId ? null : current)), 2000);
-  };
+  }, []);
 
   const [confirmUnassign, setConfirmUnassign] = useState<Order | null>(null);
   const [unassigning, setUnassigning] = useState(false);
@@ -930,6 +943,7 @@ export default function Orders() {
       ) : (
 
       /* List / grid */
+      <>
       <div className={view === "grid" ? "grid grid-cols-1 lg:grid-cols-2 gap-3" : "space-y-3"}>
         {isHistoryTab && historyLoading && !historyLoaded ? (
           <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground lg:col-span-2">
@@ -954,7 +968,7 @@ export default function Orders() {
               </button>
             )}
           </div>
-        ) : visible.map((o) => {
+        ) : visible.slice(0, shownCount).map((o) => {
           const hourHeading = hourGroups?.heading.get(o.id);
           const hourCount = hourGroups?.runSize.get(o.id) || 0;
           return (
@@ -979,362 +993,24 @@ export default function Orders() {
               <span className="h-px flex-1 bg-border/70" />
             </div>
           )}
-          <div className={`bg-card border rounded-xl p-3 md:p-4 shadow-sm hover:shadow-md transition-shadow ${selected.has(o.id) ? "border-primary/60 ring-1 ring-primary/30" : ""}`}>
-            <div className="flex items-start gap-3">
-              {/* Per-order select checkbox */}
-              <button onClick={() => toggleOne(o.id)} aria-label={selected.has(o.id) ? "Deselect order" : "Select order"}
-                className="mt-0.5 shrink-0 text-muted-foreground hover:text-primary transition-colors">
-                {selected.has(o.id) ? <CheckSquare className="w-5 h-5 text-primary" /> : <Square className="w-5 h-5" />}
-              </button>
-              {/* Grid cards are half-width, so the Assign button stacks below the details there. */}
-              <div className={`flex min-w-0 flex-1 gap-3 ${view === "grid" ? "flex-col" : "flex-col md:flex-row md:items-start md:justify-between"}`}>
-              <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <h3 className="font-semibold text-card-foreground text-sm md:text-base truncate">{o.businessName || "Unnamed client"}</h3>
-                  {/* A bulk order names the kind of video too: "Bulk Videos" alone does not tell
-                      whoever assigns it whether this is a 24-hour wishes job or a cinematic one. */}
-                  <span data-test="order-category" className="text-[10px] md:text-xs font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary">{bulkCategoryLabel(o.category, o.bulkAdType)}</span>
-                  {categoryBilling(o.category) === "monthly" && (
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-500">Monthly</span>
-                  )}
-                  {/* Says why this one is sitting at the top of the list rather than in date order. */}
-                  {isPinnedOrder(o) && (
-                    <span data-test="order-pinned" title={progressSummary(o.progress)}
-                      className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400">
-                      <Pin size={9} /> Pinned until delivered
-                    </span>
-                  )}
-                  {!!o.quantity && o.quantity > 1 && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                      <Layers size={9} /> {o.quantity} videos
-                    </span>
-                  )}
-                  {/* A price that left the discount ladder. The tech admin is one of the two people
-                      entitled to ask why, so it is on the card rather than buried in the sale. */}
-                  {showSalesInfo && o.discountEdited && (
-                    <span data-test="order-discount-edited"
-                      className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                      <AlertTriangle size={9} /> {discountEditLabel(o.suggestedDiscountPercent || 0, o.discountPercent || 0)}
-                    </span>
-                  )}
-                  {!!o.penaltyClips && (
-                    <span data-test="order-penalty-chip"
-                      className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-destructive/15 text-destructive">
-                      <AlertTriangle size={9} /> {o.penaltyClips} clip{o.penaltyClips === 1 ? "" : "s"} charged
-                      {showSalesInfo && o.penaltyTotal ? ` · ${formatCurrency(o.penaltyTotal)}` : ""}
-                    </span>
-                  )}
-                  {/* On a history card, the first thing to say is why this order is not in the
-                      queue — and, where we know it, who took it out. */}
-                  {(() => {
-                    const reason = orderExitReason(o);
-                    const meta = reason ? EXIT_META[reason] : null;
-                    if (!meta) return null;
-                    return (
-                      <span data-test="order-exit-reason"
-                        className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${meta.className}`}>
-                        <Archive size={9} /> {meta.label}
-                      </span>
-                    );
-                  })()}
-                  {/*
-                    What the customer thought of it.
-
-                    On the card rather than a page behind it, because this is the only screen where
-                    a delivered job and the person who delivered it are in front of you at the same
-                    time — and a two-star ad that nobody ever reads about is a client who quietly
-                    stops answering the phone. The comment is the tooltip: the score is the alarm,
-                    the sentence is the detail.
-                  */}
-                  {o.clientReview && (
-                    <span data-test="order-client-review"
-                      title={o.clientReview.comment || "The client rated this ad from their chat"}
-                      className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${
-                        Math.min(o.clientReview.work, o.clientReview.service) <= 3
-                          ? "bg-destructive/15 text-destructive"
-                          : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                      }`}>
-                      <Star size={9} className="fill-current" />
-                      {o.clientReview.work}/5 work · {o.clientReview.service}/5 service
-                    </span>
-                  )}
-                  {/* Approval isn't a gate anymore, but the tech team should still see which sales
-                      the sales admin hasn't signed off on yet. */}
-                  {o.saleVerified === false && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400" title="The sales admin hasn't verified this sale yet">
-                      <Hourglass size={9} /> Pending approval
-                    </span>
-                  )}
-                  {/* A promise only means something while the job is still owed. "1d 19h overdue"
-                      on an order that was delivered in July — or deleted in August — is a clock
-                      still running on work nobody is doing. */}
-                  {!isHistoryTab && <DeadlineChip promise={o.promise} hold={o.clientHold} />}
-                  {/* The leader's copy of the one extension. They are the person who reviews the
-                      queue and the one most often told, by the seller, that the client is the
-                      reason a job has stalled — so the button is where they are already looking. */}
-                  {!isHistoryTab && <ExtendPromiseButton order={o} assignment={byOrderId.get(o.id) ?? null} />}
-                  {!isHistoryTab && (o.status === "unassigned" || o.status === "assigned") && (
-                    <ClientHoldControls work={{ ...o, orderId: o.id, assignedTo: byOrderId.get(o.id)?.assignedTo ?? o.assignedTo }} />
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-x-3 md:gap-x-4 gap-y-1 text-xs md:text-sm text-muted-foreground">
-                  {showSalesInfo && <span>Amount: <strong className="text-foreground">{formatCurrency(o.amount)}</strong></span>}
-                  {o.packageKey && o.packageKey !== "custom" && <span>Package: <strong className="text-foreground">{o.packageKey}</strong></span>}
-                  {o.clientName && o.clientName !== o.businessName && (
-                    <span>Client: <strong className="text-foreground">{o.clientName}</strong></span>
-                  )}
-                  {showSeller && o.soldByName && (
-                    <span>Sold by: <strong className="text-foreground">{o.soldByName}</strong></span>
-                  )}
-                  {o.fromAd && <span className="text-info">From ad</span>}
-                  {/* When the sale was taken — the thing first-come-first-served is ordered by,
-                      so it has to be readable on every card, not only in the sort. */}
-                  <span className="inline-flex items-center gap-1" title="When this ad was taken">
-                    <Clock size={11} /> Taken: <strong className="text-foreground">{fmtTs(o.createdAt)}</strong>
-                  </span>
-                  {o.promise && <span className="inline-flex items-center gap-1"><Clock size={11} /> Promise: <strong className="text-foreground">{o.promise.label}</strong></span>}
-                  {/* Who took it out of the queue, and when. Orders removed before this was
-                      recorded show the date alone — which is still more than the queue used to say. */}
-                  {(o.deleted || o.status === "deleted") && (
-                    <span data-test="order-removed-by" className="inline-flex items-center gap-1">
-                      <Trash2 size={11} /> Deleted{o.deletedByName ? <> by <strong className="text-foreground">{o.deletedByName}</strong></> : null}
-                      : <strong className="text-foreground">{fmtTs(o.deletedAt)}</strong>
-                    </span>
-                  )}
-                  {o.reconciledManually && (
-                    <span className="inline-flex items-center gap-1">
-                      <Sparkle size={11} /> Cleared{o.retiredByName ? <> by <strong className="text-foreground">{o.retiredByName}</strong></> : null}
-                      {tsSeconds(o.retiredAt) ? <>: <strong className="text-foreground">{fmtTs(o.retiredAt)}</strong></> : null}
-                    </span>
-                  )}
-                  {o.restoredAt && (
-                    <span className="inline-flex items-center gap-1 text-primary">
-                      <RotateCcw size={11} /> Put back{o.restoredByName ? ` by ${o.restoredByName}` : ""}: {fmtTs(o.restoredAt)}
-                    </span>
-                  )}
-                  {/* Who has it. A button, not text: the next question after "who?" is always
-                      "what else are they on?", and that answer lives on their own page. */}
-                  {(() => {
-                    const who = orderAssignee(o, byOrderId, memberNameOf);
-                    if (queueStatusOf(o) === "unassigned" || !who.name) return null;
-                    return (
-                      <span className="inline-flex items-center gap-1">
-                        Assigned to:{" "}
-                        {who.uid ? (
-                          <button
-                            type="button"
-                            data-test="order-member"
-                            onClick={() => navigate(`${workAssignBase}/${who.uid}`)}
-                            title={`Open ${who.name}'s work`}
-                            className="font-semibold text-primary underline-offset-2 hover:underline"
-                          >
-                            {who.name}
-                          </button>
-                        ) : (
-                          <strong className="text-foreground">{who.name}</strong>
-                        )}
-                      </span>
-                    );
-                  })()}
-                </div>
-
-                {/* What a month or a bulk order still owes. Editable here by the admin and the
-                    team leader, who are the two people fielding "where is it?" from the client. */}
-                {(o.progress || isBulkVideoOrder(o)) && (
-                  <div className="mt-2">
-                    <OrderProgressPanel order={o} user={user} members={assignableMembers} />
-                  </div>
-                )}
-
-                {/* The changes ledger. The clip count is the delivery fact a team leader needs;
-                    the money is the tech admin's, so only they see the rupees. */}
-                {!!o.penalties?.length && (
-                  <div className="mt-2 space-y-1 rounded-lg border border-destructive/25 bg-destructive/5 p-2" data-test="order-penalties">
-                    <p className="flex items-center justify-between text-[10px] font-semibold text-destructive">
-                      <span className="flex items-center gap-1"><AlertTriangle size={10} /> Changes charged</span>
-                      <span>
-                        {totalPenalties(o.penalties).clips} clip{totalPenalties(o.penalties).clips === 1 ? "" : "s"}
-                        {showSalesInfo ? ` · ${formatCurrency(totalPenalties(o.penalties).total)}` : ""}
-                      </span>
-                    </p>
-                    {o.penalties.map((p) => (
-                      <div key={p.id} className="flex items-start justify-between gap-2 text-xs text-foreground">
-                        <span className="min-w-0">
-                          {p.clips} {p.clipType} clip{p.clips === 1 ? "" : "s"}
-                          {showSalesInfo ? ` × ${formatCurrency(p.ratePerClip)}` : ""}
-                          {p.reason ? <span className="text-muted-foreground"> — {p.reason}</span> : null}
-                          <span className="ml-1 text-[10px] text-muted-foreground">by {p.byName} · {fmtTs(p.at)}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1.5">
-                          {showSalesInfo && <span className="font-mono font-medium text-destructive">{formatCurrency(p.amount)}</span>}
-                          {canChargePenalty && (
-                            <button
-                              data-test="penalty-remove"
-                              title="Remove this penalty"
-                              onClick={() => removeOrderPenalty({ order: o, penaltyId: p.id, actor: user })}
-                              className="text-muted-foreground transition-colors hover:text-destructive"
-                            >
-                              <X size={12} />
-                            </button>
-                          )}
-                        </span>
-                      </div>
-                    ))}
-                    <p className="text-[10px] text-muted-foreground">Charged to the client — not counted as sales revenue.</p>
-                  </div>
-                )}
-
-                {/* The client's brief, exactly as the sales member captured it. */}
-                {requirementSummary(o.requirement).length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {requirementSummary(o.requirement).map((chip) => (
-                      <span key={chip} className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{chip}</span>
-                    ))}
-                  </div>
-                )}
-                {o.requirement?.notes && (
-                  <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
-                    <StickyNote size={11} className="mt-0.5 shrink-0" />
-                    <span className="whitespace-pre-wrap">{o.requirement.notes}</span>
-                  </p>
-                )}
-
-                {/* Update notes the sales member sent after the order was assigned. */}
-                {!!o.updateNotes?.length && (
-                  <div className="mt-2 space-y-1 rounded-lg border border-blue-500/25 bg-blue-500/5 p-2">
-                    <p className="flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-                      <MessageCircle size={10} /> Client updates ({o.updateNotes.length})
-                    </p>
-                    {o.updateNotes.map((n, i) => (
-                      <p key={i} className="text-xs text-foreground">
-                        <span className="whitespace-pre-wrap">{n.text}</span>
-                        <span className="ml-1 text-[10px] text-muted-foreground">— {n.byName || "sales"} · {fmtTs(n.at)}</span>
-                      </p>
-                    ))}
-                  </div>
-                )}
-
-                {o.clientPhone && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <a href={getWhatsAppUrl(o.clientPhone)} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50 transition-colors text-xs font-medium">
-                      <MessageCircle className="w-3.5 h-3.5" /> {formatPhoneDisplay(o.clientPhone)}
-                    </a>
-                    {/* WhatsApp is not the only way this number gets used — it goes into a dialer,
-                        a handover message, a spreadsheet. Same control as the member's assignment
-                        card, so the two screens behave identically. */}
-                    <button
-                      type="button"
-                      data-test="copy-client-phone"
-                      onClick={() => copyPhone(o.id, o.clientPhone)}
-                      title="Copy contact number"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-accent text-xs transition-colors"
-                    >
-                      {copiedPhone === o.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedPhone === o.id ? 'Copied' : 'Copy'}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className={`flex flex-wrap items-center gap-2 ${view === "grid" ? "w-full" : ""}`}>
-                {/* A removed order's only action is coming back. Everything else on this card —
-                    assign, penalty, unassign — belongs to an order that is still in the pipeline. */}
-                {isHistoryTab ? (
-                  <>
-                    {isRestorableOrder(o) && (
-                      <button
-                        data-test="order-restore-one"
-                        onClick={() => { setSelected(new Set([o.id])); setConfirmRestore(true); }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
-                        <RotateCcw className="w-3.5 h-3.5" /> Put back in the queue
-                      </button>
-                    )}
-                    {tab === "removed" && canPurge && (
-                      <button
-                        data-test="order-purge-one"
-                        onClick={() => { setSelected(new Set([o.id])); setConfirmPurge(true); }}
-                        title="Erase this order. Only Activity History will remember it."
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-destructive/50 bg-destructive/10 text-destructive rounded-lg hover:bg-destructive/20 transition-colors">
-                        <ShieldAlert className="w-3.5 h-3.5" /> Delete permanently
-                      </button>
-                    )}
-                  </>
-                ) : <>
-                {/* A month splits three ways, so it gets its own assigner rather than the single-
-                    member form — that form can only hand the whole thing to one person. */}
-                {o.status === "unassigned" && o.progress ? (
-                  <button data-test="order-split-assign" onClick={() => setSplitFor(o)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">
-                    <Split className="w-3.5 h-3.5" /> Assign jobs
-                  </button>
-                ) : o.status === "unassigned" && (
-                  <button data-test="order-assign"
-                    onClick={() => (isServiceOrder(o) ? setServiceFor(o) : navigate(`${workAssignBase}?order=${encodeURIComponent(o.id)}`))}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
-                    <UserPlus className="w-3.5 h-3.5" /> Assign
-                  </button>
-                )}
-                {/* Re-splitting a month that is already out — people move off jobs mid-month. */}
-                {o.progress && o.status !== "unassigned" && (
-                  <button data-test="order-resplit" onClick={() => setSplitFor(o)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground rounded-lg hover:bg-accent hover:text-foreground transition-colors">
-                    <Split className="w-3.5 h-3.5" /> Re-assign jobs
-                  </button>
-                )}
-                {canChargePenalty && (
-                  <button data-test="order-add-penalty" onClick={() => setPenaltyFor(o)}
-                    title="Charge for changes beyond the committed brief"
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-destructive/40 bg-destructive/5 text-destructive rounded-lg hover:bg-destructive/15 transition-colors">
-                    <AlertTriangle className="w-3.5 h-3.5" /> Penalty
-                  </button>
-                )}
-                {queueStatusOf(o) === "assigned" && (
-                  <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded-lg">
-                    <ClipboardList className="w-3.5 h-3.5" /> Assigned
-                  </span>
-                )}
-                {queueStatusOf(o) === "in_progress" && (
-                  <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 rounded-lg">
-                    <Clock className="w-3.5 h-3.5" /> In progress
-                  </span>
-                )}
-                {/* Pull it back to the queue. Only while work is in flight — taking back finished
-                    work would throw away what the member delivered. */}
-                {(queueStatusOf(o) === "assigned" || queueStatusOf(o) === "in_progress") && (
-                  <button
-                    data-test="order-unassign"
-                    onClick={() => setConfirmUnassign(o)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50 rounded-lg transition-colors">
-                    <Undo2 className="w-3.5 h-3.5" /> Unassign
-                  </button>
-                )}
-                {/* "Awaiting verify" used to be a label with nothing behind it — the verify itself
-                    lived on two other screens. Now the person looking at the waiting job can
-                    close it out here, which is the whole point of a queue. */}
-                {queueStatusOf(o) === "completed" && o.status !== "verified" && (
-                  byOrderId.get(o.id) ? (
-                    <button
-                      data-test="order-verify"
-                      onClick={() => setVerifyFor(o)}
-                      title="Approve the delivered work and close this order"
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Verify delivery
-                    </button>
-                  ) : (
-                    <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded-lg">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Awaiting verify
-                    </span>
-                  )
-                )}
-                </>}
-              </div>
-              </div>
-            </div>
-          </div>
+          <OrderCard
+            o={o} isSelected={selected.has(o.id)} isCopied={copiedPhone === o.id} now={now}
+            view={view} tab={tab} isHistoryTab={isHistoryTab} showSalesInfo={showSalesInfo} showSeller={showSeller}
+            canChargePenalty={canChargePenalty} canPurge={canPurge} user={user} workAssignBase={workAssignBase}
+            byOrderId={byOrderId} queueStatusOf={queueStatusOf} memberNameOf={memberNameOf} assignableMembers={assignableMembers}
+            navigate={navigate} toggleOne={toggleOne} copyPhone={copyPhone} setSelected={setSelected}
+            setConfirmRestore={setConfirmRestore} setConfirmPurge={setConfirmPurge} setSplitFor={setSplitFor}
+            setServiceFor={setServiceFor} setPenaltyFor={setPenaltyFor} setConfirmUnassign={setConfirmUnassign}
+            setVerifyFor={setVerifyFor}
+          />
           </Fragment>
           );
         })}
       </div>
+      {visible.length > shownCount && (
+        <ShowMoreButton remaining={visible.length - shownCount} step={20} onClick={showMore} />
+      )}
+      </>
       )}
 
       {/* Older history, on request — nobody pays for reads they didn't ask for. */}
@@ -1376,3 +1052,407 @@ export default function Orders() {
     </div>
   );
 }
+
+/**
+ * One order in the queue / history list — moved out of the page's `map` and `memo`ized (2027-01-02).
+ *
+ * Typing in the search, ticking one card, copying a number or opening a dialog used to re-draw every
+ * card on screen. Now a card re-draws only when its own props change. Every prop is a value, a memo of
+ * the page (`byOrderId`, `queueStatusOf`, `memberNameOf`, `assignableMembers`), a state setter, or a
+ * `useCallback` — so they keep their identity between renders. `now` (the page's 30 s clock) is passed
+ * on purpose: the card re-draws on that tick exactly as it did inline, so nothing time-based freezes.
+ * The markup is the old inline card, unchanged.
+ */
+interface OrderCardProps {
+  o: Order;
+  isSelected: boolean;
+  isCopied: boolean;
+  now: number;
+  view: string;
+  tab: OrderTab;
+  isHistoryTab: boolean;
+  showSalesInfo: boolean;
+  showSeller: boolean;
+  canChargePenalty: boolean;
+  canPurge: boolean;
+  user: AppUser | null;
+  workAssignBase: string;
+  byOrderId: Map<string, WorkAssignment>;
+  queueStatusOf: (o: Order) => OrderQueueStatus;
+  memberNameOf: (uid?: string | null) => string | null;
+  assignableMembers: AppUser[];
+  navigate: (to: string) => void;
+  toggleOne: (id: string) => void;
+  copyPhone: (orderId: string, phone: string) => void;
+  setSelected: Dispatch<SetStateAction<Set<string>>>;
+  setConfirmRestore: Dispatch<SetStateAction<boolean>>;
+  setConfirmPurge: Dispatch<SetStateAction<boolean>>;
+  setSplitFor: Dispatch<SetStateAction<Order | null>>;
+  setServiceFor: Dispatch<SetStateAction<Order | null>>;
+  setPenaltyFor: Dispatch<SetStateAction<Order | null>>;
+  setConfirmUnassign: Dispatch<SetStateAction<Order | null>>;
+  setVerifyFor: Dispatch<SetStateAction<Order | null>>;
+}
+
+const OrderCard = memo(function OrderCard(props: OrderCardProps) {
+  const {
+    o, isSelected, isCopied, view, tab, isHistoryTab, showSalesInfo, showSeller, canChargePenalty, canPurge, user,
+    workAssignBase, byOrderId, queueStatusOf, memberNameOf, assignableMembers, navigate, toggleOne, copyPhone,
+    setSelected, setConfirmRestore, setConfirmPurge, setSplitFor, setServiceFor, setPenaltyFor, setConfirmUnassign,
+    setVerifyFor,
+  } = props;
+  return (
+    <div className={`bg-card border rounded-xl p-3 md:p-4 shadow-sm hover:shadow-md transition-shadow ${isSelected ? "border-primary/60 ring-1 ring-primary/30" : ""}`}>
+      <div className="flex items-start gap-3">
+        {/* Per-order select checkbox */}
+        <button onClick={() => toggleOne(o.id)} aria-label={isSelected ? "Deselect order" : "Select order"}
+          className="mt-0.5 shrink-0 text-muted-foreground hover:text-primary transition-colors">
+          {isSelected ? <CheckSquare className="w-5 h-5 text-primary" /> : <Square className="w-5 h-5" />}
+        </button>
+        {/* Grid cards are half-width, so the Assign button stacks below the details there. */}
+        <div className={`flex min-w-0 flex-1 gap-3 ${view === "grid" ? "flex-col" : "flex-col md:flex-row md:items-start md:justify-between"}`}>
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <h3 className="font-semibold text-card-foreground text-sm md:text-base truncate">{o.businessName || "Unnamed client"}</h3>
+            {/* A bulk order names the kind of video too: "Bulk Videos" alone does not tell
+                whoever assigns it whether this is a 24-hour wishes job or a cinematic one. */}
+            <span data-test="order-category" className="text-[10px] md:text-xs font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary">{bulkCategoryLabel(o.category, o.bulkAdType)}</span>
+            {categoryBilling(o.category) === "monthly" && (
+              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-500">Monthly</span>
+            )}
+            {/* Says why this one is sitting at the top of the list rather than in date order. */}
+            {isPinnedOrder(o) && (
+              <span data-test="order-pinned" title={progressSummary(o.progress)}
+                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-400">
+                <Pin size={9} /> Pinned until delivered
+              </span>
+            )}
+            {!!o.quantity && o.quantity > 1 && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                <Layers size={9} /> {o.quantity} videos
+              </span>
+            )}
+            {/* A price that left the discount ladder. The tech admin is one of the two people
+                entitled to ask why, so it is on the card rather than buried in the sale. */}
+            {showSalesInfo && o.discountEdited && (
+              <span data-test="order-discount-edited"
+                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                <AlertTriangle size={9} /> {discountEditLabel(o.suggestedDiscountPercent || 0, o.discountPercent || 0)}
+              </span>
+            )}
+            {!!o.penaltyClips && (
+              <span data-test="order-penalty-chip"
+                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-destructive/15 text-destructive">
+                <AlertTriangle size={9} /> {o.penaltyClips} clip{o.penaltyClips === 1 ? "" : "s"} charged
+                {showSalesInfo && o.penaltyTotal ? ` · ${formatCurrency(o.penaltyTotal)}` : ""}
+              </span>
+            )}
+            {/* On a history card, the first thing to say is why this order is not in the
+                queue — and, where we know it, who took it out. */}
+            {(() => {
+              const reason = orderExitReason(o);
+              const meta = reason ? EXIT_META[reason] : null;
+              if (!meta) return null;
+              return (
+                <span data-test="order-exit-reason"
+                  className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${meta.className}`}>
+                  <Archive size={9} /> {meta.label}
+                </span>
+              );
+            })()}
+            {/*
+              What the customer thought of it.
+
+              On the card rather than a page behind it, because this is the only screen where
+              a delivered job and the person who delivered it are in front of you at the same
+              time — and a two-star ad that nobody ever reads about is a client who quietly
+              stops answering the phone. The comment is the tooltip: the score is the alarm,
+              the sentence is the detail.
+            */}
+            {o.clientReview && (
+              <span data-test="order-client-review"
+                title={o.clientReview.comment || "The client rated this ad from their chat"}
+                className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full ${
+                  Math.min(o.clientReview.work, o.clientReview.service) <= 3
+                    ? "bg-destructive/15 text-destructive"
+                    : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                }`}>
+                <Star size={9} className="fill-current" />
+                {o.clientReview.work}/5 work · {o.clientReview.service}/5 service
+              </span>
+            )}
+            {/* Approval isn't a gate anymore, but the tech team should still see which sales
+                the sales admin hasn't signed off on yet. */}
+            {o.saleVerified === false && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400" title="The sales admin hasn't verified this sale yet">
+                <Hourglass size={9} /> Pending approval
+              </span>
+            )}
+            {/* A promise only means something while the job is still owed. "1d 19h overdue"
+                on an order that was delivered in July — or deleted in August — is a clock
+                still running on work nobody is doing. */}
+            {!isHistoryTab && <DeadlineChip promise={o.promise} hold={o.clientHold} />}
+            {/* The leader's copy of the one extension. They are the person who reviews the
+                queue and the one most often told, by the seller, that the client is the
+                reason a job has stalled — so the button is where they are already looking. */}
+            {!isHistoryTab && <ExtendPromiseButton order={o} assignment={byOrderId.get(o.id) ?? null} />}
+            {!isHistoryTab && (o.status === "unassigned" || o.status === "assigned") && (
+              <ClientHoldControls work={{ ...o, orderId: o.id, assignedTo: byOrderId.get(o.id)?.assignedTo ?? o.assignedTo }} />
+            )}
+          </div>
+          <div className="flex flex-wrap gap-x-3 md:gap-x-4 gap-y-1 text-xs md:text-sm text-muted-foreground">
+            {showSalesInfo && <span>Amount: <strong className="text-foreground">{formatCurrency(o.amount)}</strong></span>}
+            {o.packageKey && o.packageKey !== "custom" && <span>Package: <strong className="text-foreground">{o.packageKey}</strong></span>}
+            {o.clientName && o.clientName !== o.businessName && (
+              <span>Client: <strong className="text-foreground">{o.clientName}</strong></span>
+            )}
+            {showSeller && o.soldByName && (
+              <span>Sold by: <strong className="text-foreground">{o.soldByName}</strong></span>
+            )}
+            {o.fromAd && <span className="text-info">From ad</span>}
+            {/* When the sale was taken — the thing first-come-first-served is ordered by,
+                so it has to be readable on every card, not only in the sort. */}
+            <span className="inline-flex items-center gap-1" title="When this ad was taken">
+              <Clock size={11} /> Taken: <strong className="text-foreground">{fmtTs(o.createdAt)}</strong>
+            </span>
+            {o.promise && <span className="inline-flex items-center gap-1"><Clock size={11} /> Promise: <strong className="text-foreground">{o.promise.label}</strong></span>}
+            {/* Who took it out of the queue, and when. Orders removed before this was
+                recorded show the date alone — which is still more than the queue used to say. */}
+            {(o.deleted || o.status === "deleted") && (
+              <span data-test="order-removed-by" className="inline-flex items-center gap-1">
+                <Trash2 size={11} /> Deleted{o.deletedByName ? <> by <strong className="text-foreground">{o.deletedByName}</strong></> : null}
+                : <strong className="text-foreground">{fmtTs(o.deletedAt)}</strong>
+              </span>
+            )}
+            {o.reconciledManually && (
+              <span className="inline-flex items-center gap-1">
+                <Sparkle size={11} /> Cleared{o.retiredByName ? <> by <strong className="text-foreground">{o.retiredByName}</strong></> : null}
+                {tsSeconds(o.retiredAt) ? <>: <strong className="text-foreground">{fmtTs(o.retiredAt)}</strong></> : null}
+              </span>
+            )}
+            {o.restoredAt && (
+              <span className="inline-flex items-center gap-1 text-primary">
+                <RotateCcw size={11} /> Put back{o.restoredByName ? ` by ${o.restoredByName}` : ""}: {fmtTs(o.restoredAt)}
+              </span>
+            )}
+            {/* Who has it. A button, not text: the next question after "who?" is always
+                "what else are they on?", and that answer lives on their own page. */}
+            {(() => {
+              const who = orderAssignee(o, byOrderId, memberNameOf);
+              if (queueStatusOf(o) === "unassigned" || !who.name) return null;
+              return (
+                <span className="inline-flex items-center gap-1">
+                  Assigned to:{" "}
+                  {who.uid ? (
+                    <button
+                      type="button"
+                      data-test="order-member"
+                      onClick={() => navigate(`${workAssignBase}/${who.uid}`)}
+                      title={`Open ${who.name}'s work`}
+                      className="font-semibold text-primary underline-offset-2 hover:underline"
+                    >
+                      {who.name}
+                    </button>
+                  ) : (
+                    <strong className="text-foreground">{who.name}</strong>
+                  )}
+                </span>
+              );
+            })()}
+          </div>
+
+          {/* What a month or a bulk order still owes. Editable here by the admin and the
+              team leader, who are the two people fielding "where is it?" from the client. */}
+          {(o.progress || isBulkVideoOrder(o)) && (
+            <div className="mt-2">
+              <OrderProgressPanel order={o} user={user} members={assignableMembers} />
+            </div>
+          )}
+
+          {/* The changes ledger. The clip count is the delivery fact a team leader needs;
+              the money is the tech admin's, so only they see the rupees. */}
+          {!!o.penalties?.length && (
+            <div className="mt-2 space-y-1 rounded-lg border border-destructive/25 bg-destructive/5 p-2" data-test="order-penalties">
+              <p className="flex items-center justify-between text-[10px] font-semibold text-destructive">
+                <span className="flex items-center gap-1"><AlertTriangle size={10} /> Changes charged</span>
+                <span>
+                  {totalPenalties(o.penalties).clips} clip{totalPenalties(o.penalties).clips === 1 ? "" : "s"}
+                  {showSalesInfo ? ` · ${formatCurrency(totalPenalties(o.penalties).total)}` : ""}
+                </span>
+              </p>
+              {o.penalties.map((p) => (
+                <div key={p.id} className="flex items-start justify-between gap-2 text-xs text-foreground">
+                  <span className="min-w-0">
+                    {p.clips} {p.clipType} clip{p.clips === 1 ? "" : "s"}
+                    {showSalesInfo ? ` × ${formatCurrency(p.ratePerClip)}` : ""}
+                    {p.reason ? <span className="text-muted-foreground"> — {p.reason}</span> : null}
+                    <span className="ml-1 text-[10px] text-muted-foreground">by {p.byName} · {fmtTs(p.at)}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {showSalesInfo && <span className="font-mono font-medium text-destructive">{formatCurrency(p.amount)}</span>}
+                    {canChargePenalty && (
+                      <button
+                        data-test="penalty-remove"
+                        title="Remove this penalty"
+                        onClick={() => removeOrderPenalty({ order: o, penaltyId: p.id, actor: user })}
+                        className="text-muted-foreground transition-colors hover:text-destructive"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </span>
+                </div>
+              ))}
+              <p className="text-[10px] text-muted-foreground">Charged to the client — not counted as sales revenue.</p>
+            </div>
+          )}
+
+          {/* The client's brief, exactly as the sales member captured it. */}
+          {requirementSummary(o.requirement).length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {requirementSummary(o.requirement).map((chip) => (
+                <span key={chip} className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{chip}</span>
+              ))}
+            </div>
+          )}
+          {o.requirement?.notes && (
+            <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
+              <StickyNote size={11} className="mt-0.5 shrink-0" />
+              <span className="whitespace-pre-wrap">{o.requirement.notes}</span>
+            </p>
+          )}
+
+          {/* Update notes the sales member sent after the order was assigned. */}
+          {!!o.updateNotes?.length && (
+            <div className="mt-2 space-y-1 rounded-lg border border-blue-500/25 bg-blue-500/5 p-2">
+              <p className="flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                <MessageCircle size={10} /> Client updates ({o.updateNotes.length})
+              </p>
+              {o.updateNotes.map((n, i) => (
+                <p key={i} className="text-xs text-foreground">
+                  <span className="whitespace-pre-wrap">{n.text}</span>
+                  <span className="ml-1 text-[10px] text-muted-foreground">— {n.byName || "sales"} · {fmtTs(n.at)}</span>
+                </p>
+              ))}
+            </div>
+          )}
+
+          {o.clientPhone && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <a href={getWhatsAppUrl(o.clientPhone)} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50 transition-colors text-xs font-medium">
+                <MessageCircle className="w-3.5 h-3.5" /> {formatPhoneDisplay(o.clientPhone)}
+              </a>
+              {/* WhatsApp is not the only way this number gets used — it goes into a dialer,
+                  a handover message, a spreadsheet. Same control as the member's assignment
+                  card, so the two screens behave identically. */}
+              <button
+                type="button"
+                data-test="copy-client-phone"
+                onClick={() => copyPhone(o.id, o.clientPhone)}
+                title="Copy contact number"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-accent text-xs transition-colors"
+              >
+                {isCopied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+                <span>{isCopied ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+        <div className={`flex flex-wrap items-center gap-2 ${view === "grid" ? "w-full" : ""}`}>
+          {/* A removed order's only action is coming back. Everything else on this card —
+              assign, penalty, unassign — belongs to an order that is still in the pipeline. */}
+          {isHistoryTab ? (
+            <>
+              {isRestorableOrder(o) && (
+                <button
+                  data-test="order-restore-one"
+                  onClick={() => { setSelected(new Set([o.id])); setConfirmRestore(true); }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+                  <RotateCcw className="w-3.5 h-3.5" /> Put back in the queue
+                </button>
+              )}
+              {tab === "removed" && canPurge && (
+                <button
+                  data-test="order-purge-one"
+                  onClick={() => { setSelected(new Set([o.id])); setConfirmPurge(true); }}
+                  title="Erase this order. Only Activity History will remember it."
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-destructive/50 bg-destructive/10 text-destructive rounded-lg hover:bg-destructive/20 transition-colors">
+                  <ShieldAlert className="w-3.5 h-3.5" /> Delete permanently
+                </button>
+              )}
+            </>
+          ) : <>
+          {/* A month splits three ways, so it gets its own assigner rather than the single-
+              member form — that form can only hand the whole thing to one person. */}
+          {o.status === "unassigned" && o.progress ? (
+            <button data-test="order-split-assign" onClick={() => setSplitFor(o)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">
+              <Split className="w-3.5 h-3.5" /> Assign jobs
+            </button>
+          ) : o.status === "unassigned" && (
+            <button data-test="order-assign"
+              onClick={() => (isServiceOrder(o) ? setServiceFor(o) : navigate(`${workAssignBase}?order=${encodeURIComponent(o.id)}`))}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
+              <UserPlus className="w-3.5 h-3.5" /> Assign
+            </button>
+          )}
+          {/* Re-splitting a month that is already out — people move off jobs mid-month. */}
+          {o.progress && o.status !== "unassigned" && (
+            <button data-test="order-resplit" onClick={() => setSplitFor(o)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground rounded-lg hover:bg-accent hover:text-foreground transition-colors">
+              <Split className="w-3.5 h-3.5" /> Re-assign jobs
+            </button>
+          )}
+          {canChargePenalty && (
+            <button data-test="order-add-penalty" onClick={() => setPenaltyFor(o)}
+              title="Charge for changes beyond the committed brief"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-destructive/40 bg-destructive/5 text-destructive rounded-lg hover:bg-destructive/15 transition-colors">
+              <AlertTriangle className="w-3.5 h-3.5" /> Penalty
+            </button>
+          )}
+          {queueStatusOf(o) === "assigned" && (
+            <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 rounded-lg">
+              <ClipboardList className="w-3.5 h-3.5" /> Assigned
+            </span>
+          )}
+          {queueStatusOf(o) === "in_progress" && (
+            <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 rounded-lg">
+              <Clock className="w-3.5 h-3.5" /> In progress
+            </span>
+          )}
+          {/* Pull it back to the queue. Only while work is in flight — taking back finished
+              work would throw away what the member delivered. */}
+          {(queueStatusOf(o) === "assigned" || queueStatusOf(o) === "in_progress") && (
+            <button
+              data-test="order-unassign"
+              onClick={() => setConfirmUnassign(o)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50 rounded-lg transition-colors">
+              <Undo2 className="w-3.5 h-3.5" /> Unassign
+            </button>
+          )}
+          {/* "Awaiting verify" used to be a label with nothing behind it — the verify itself
+              lived on two other screens. Now the person looking at the waiting job can
+              close it out here, which is the whole point of a queue. */}
+          {queueStatusOf(o) === "completed" && o.status !== "verified" && (
+            byOrderId.get(o.id) ? (
+              <button
+                data-test="order-verify"
+                onClick={() => setVerifyFor(o)}
+                title="Approve the delivered work and close this order"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs md:text-sm font-medium bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Verify delivery
+              </button>
+            ) : (
+              <span className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 rounded-lg">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Awaiting verify
+              </span>
+            )
+          )}
+          </>}
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+});

@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2027-01-02 — Speed for big sales logins (Step 1 of the performance audit)
+
+**Owner:** salespeople with 1,000-3,000 leads see slow login, dashboard and pages; same stack, data and UI. **Found:** whole-collection reads (`processScheduledPools` read every lead in the company on each sales-admin dashboard open; ScheduleNumbers; main-admin `work_assignments`), five sales-admin pages each opening their own team-leads listener, every snapshot rebuilding all objects, a member dashboard hidden until all leads arrived, lists drawing every card, docx and firebase/messaging on the first load.
+**Done.** Scoped queries (scheduleRelease, ScheduleNumbers, main-admin work_assignments `date == today`), shared team-leads listener, `utils/snapshotList` (`docChanges` identity) in useMyLeads/useMyOrders/teamLeads, memoised dashboards, member Dashboard without a page skeleton (Check Out waits for leads), Show-20-more + deferred search + memo cards (MyClients, Clients, Orders), Settlements on the session leads, lazy docx and FCM (`vendor-firebase` without messaging), TopbarClock, UpdatePopup bounded to 24 h, birthday team cached per day, `setLoading(false)` after login, zustand selectors, effects on `uid`, two unused font weights dropped. No new index, rules, dependency or data change.
+**Left (need the owner's yes):** new composite indexes, the duplicate-scan frequency, server counts on the member dashboard, notification cleanup on the server. **Not done:** a `vendor-ui` chunk (barrels leak lazy code into it; draft kept outside the repo), the character catalogue split (needs a small generated index).
+**Tested:** tsc 0, build, full vitest (6,802/6,803; `moneyScreenDec22` fails the same without these changes: a date test that broke at the new year), new tests `scheduleReleaseScopedJan02`, `teamLeadsSharedJan02`, `snapshotListJan02`, `listPagingJan02`; browser harness with 3,000 leads (see the report).
+
 ## 2026-12-31 — WhatsApp: serial numbers, copy from – to, copy history
 
 **Owner:** copy numbers regardless of the daily limit, by serial number (1 to 200, then 201 to 400), and see what was copied.
