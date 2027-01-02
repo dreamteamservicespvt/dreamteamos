@@ -39,6 +39,11 @@ attendance in line (`planPenaltyMarks` → `penalty_absent`, `before` = what the
 the tech admin and leaders, "due soon" (9 h; 24 h for work promised in days), and a morning reminder of clients who hold work. A leave
 or holiday entered later takes that day's count away. `runLateWork(db, now)` is what the tests drive.
 
+**The upload reminder** (2027-01-02, `utils/driveReminder`, `api/_uploadReminder`, run by the same clock at 08:30 and 18:30, apart from the
+late-work switch): one `drive_upload` bell and push per active member with finished jobs of the last 45 days that are not marked "It's
+uploaded" (`needsDriveUpload`; a test holds the two rules together), until they are. The portfolio's admin page sends the same by hand
+(`drive_remind_<uid>_<day>_admin`).
+
 **Waiting for client** (`utils/clientHold`, `services/clientHold`, `ClientHoldControls` beside the `DeadlineChip`): the person doing the
 work, a leader or an admin stops the clock (`clientHold` on the order and a copy on its open jobs). Leaders are told and have the client's
 message (`clientHoldMessage`, in English) with Copy / WhatsApp. "Client replied" moves `promise.dueAt` by exactly the

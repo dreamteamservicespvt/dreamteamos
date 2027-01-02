@@ -12,6 +12,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import admin from "firebase-admin";
 import { alreadyThere, tellOnce } from "./_tell.js";
+import { remindUploads } from "./_uploadReminder.js";
 import { cronAuthProblem } from "../src/utils/cronAuth.js";
 import {
   dayStartMs, dayText, isSundayDay, isTrialDay, istDayOf, LATE_CYCLE_START_DAY, LATE_START_DAY, LATE_TYPE_LABEL, latePeriodOf,
@@ -207,11 +208,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const secret = process.env.CRON_SECRET;
   const denied = secret ? cronAuthProblem(req.headers, secret) : null;
   if (denied) return res.status(denied.status).json({ error: denied.error });
+  const db = database(), now = Date.now();
+  // On its own: neither the late-work switch nor a failed count may stop the upload reminder, nor the other way round.
+  const uploads = remindUploads(db, now).catch((e) => { console.error("[late-work] upload reminder failed:", e); return -1; });
   try {
-    const done = await runLateWork(database(), Date.now());
-    return res.status(200).json({ ok: true, days: done.days.length, counts: done.counts });
+    const done = await runLateWork(db, now);
+    return res.status(200).json({ ok: true, days: done.days.length, counts: done.counts, uploads: await uploads });
   } catch (e) {
     console.error("[late-work] run failed:", e);
+    await uploads;
     return res.status(500).json({ error: "The check failed" });
   }
 }
