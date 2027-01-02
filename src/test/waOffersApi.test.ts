@@ -430,6 +430,28 @@ describe("an offer to many", () => {
     expect(toMeta().map((c) => c.body.to).sort()).toEqual([...phones].sort());
   });
 
+  it("the day's limit is 500 when Vercel names none, and an offer to 500 finishes over several runs (owner, 2027-01-02)", async () => {
+    const phones = people(500);
+    expect((await hit({ as: "k", body: { action: "today" } })).json).toEqual({ sentToday: 0, dailyCap: 500 });
+    // Every message takes time, so one run cannot do it all; each run really calls the next one here.
+    const real = Date.now; let ahead = 0; let runs = 1;
+    vi.spyOn(Date, "now").mockImplementation(() => real() + ahead);
+    const fetched = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init: any) => {
+      if (url.endsWith("/api/whatsapp")) { runs++; await hit({ body: JSON.parse(init.body), headers: { "x-wa-job": init.headers["x-wa-job"] } }); return { ok: true, status: 200, json: async () => ({}) }; }
+      if (url.includes("/messages") && init.method === "POST") ahead += 400;
+      return fetched(url, init);
+    });
+    await start(phones); await settle();
+    vi.mocked(Date.now).mockRestore();
+    expect(runs).toBeGreaterThan(3);
+    expect(await job()).toMatchObject({ all: 500, done: 500, sent: 500, going: false, why: "" });
+    expect(new Set(toMeta().map((c) => c.body.to)).size).toBe(500);
+    expect(toMeta()).toHaveLength(500);
+    expect((await hit({ as: "s", body: { action: "today" } })).json).toEqual({ sentToday: 500, dailyCap: 500 });
+    expect((await send("s", [B])).status).not.toBe(200);
+  }, 30_000);
+
   it("never gives a member somebody else's offer or client", async () => {
     await start([A, B]);
     await settle();

@@ -230,9 +230,11 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-28)
+## 32. CURRENT PROJECT STATE (as of 2027-01-02)
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
+
+- 2027-01-02 — **Festival list and Not converted** on My Leads (`sales.md`): who bought which festival, "Copy list" by package; who did not buy, by campaign, many added at once.
 
 - 2026-12-30, **branch `feat/new-id-card`** — **New ID card** (`people.md` §9.15): the QR on its back opens the card in 3D at `/id/<ID>-<code>` (the ID alone opens nothing); an admin publishes it per person in the ID card dialog, all others keep the old card. **Not live yet:** publish the rules, then merge and push.
 
@@ -249,7 +251,7 @@ Newest first and short; the whole story of each is under its date in `docs/DEVEL
   "When the app is closed too" → Turn on → allow both → close the app → "Hey Nidhi".
 
 - 2026-12-26 — **WhatsApp offers** (`sales.md` §9.28), a page that looks like WhatsApp Web: a salesperson sends an approved message to their own sold clients and, since 2026-12-28, to their leads (also from a photo of the enquiry book); "No more offers" per person; the sales admin sets each one's number, video and messages. **Sending is ON** since 16:19
-  (company number, three approved messages: New Year, Sankranti, promotional video; 200 a day for the team). Clients' answers do not come into the app yet (`HANDOFF.md`, `sales.md` §25). Owner to try: Sales login → WhatsApp → green + → New year video → tick clients → Send.
+  (company number, three approved messages: New Year, Sankranti, promotional video; 500 a day for the team since 2027-01-02). Clients' answers do not come into the app yet (`HANDOFF.md`, `sales.md` §25). Owner to try: Sales login → WhatsApp → green + → New year video → tick clients → Send.
 
 - 2026-12-23 to 26 — **DTS Money and Nidhi** (`money.md` §9.26; each step in the history). The app on the phone: unlock on one screen (PIN, finger, face), light by default, accounts as tiles,
   a calm Home (Today, one To do list, the tools), number pad with sums and earlier entries, Undo, calendar, an eye over the amounts, Budget, Coming up, Collect, Given and owed, one-page report,

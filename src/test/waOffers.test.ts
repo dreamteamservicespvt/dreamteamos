@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   waRenewsIn, isOurTemplate, laterStatus, ownerOfReply, planWaSend, readWaWebhook, waChatLink, waMessageId, waPhone, waStopReason,
@@ -143,6 +144,17 @@ describe("a message with the team's own picture", () => {
   it("goes out with its own picture, whatever link the member has", () => {
     expect(waMediaFor("dts_new_year_2027", "https://x.test/v.mp4")).toBe(WA_TEMPLATE_IMAGES.dts_new_year_2027);
     expect(WA_TEMPLATE_IMAGES.dts_new_year_2027).toMatch(/^https:\/\/dreamteamos\.vercel\.app\/wa\//);
+  });
+  it("every picture is really in the app, the Sankranti one too", () => {
+    expect(waMediaFor("dts_sankranti_2027_video_offer", "")).toBe("https://dreamteamos.vercel.app/wa/sankranti-2027.jpg");
+    for (const url of Object.values(WA_TEMPLATE_IMAGES)) expect(existsSync(`public${new URL(url).pathname}`)).toBe(true);
+  });
+  it("the Sankranti button opens the chat with its own ready words, before the plain /chat rule can take it", () => {
+    const { redirects } = JSON.parse(readFileSync("vercel.json", "utf8")) as { redirects: { source: string; destination: string }[] };
+    const at = redirects.findIndex((r) => r.source === "/chat/sk/:phone(\\d{10,15})");
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(redirects.findIndex((r) => r.source.startsWith("/chat/:phone")));
+    expect(new URL(redirects[at].destination.replace(":phone", "919959935203")).searchParams.get("text")).toBe("Hi Dream Team Services, I want the Sankranti video with 10% off. Please share the details.");
   });
   it("other messages keep the member's link, and no link without https", () => {
     expect(waMediaFor("dts_promotional_video", "https://x.test/v.mp4")).toBe("https://x.test/v.mp4");

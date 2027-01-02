@@ -351,6 +351,8 @@ export interface Lead {
   // Admin marked this number's competing sales as legitimate SEPARATE sales (not a dispute).
   // Excludes the lead from duplicate detection on both the member and admin sides.
   duplicateCleared?: boolean;
+  /** The festivals / offers this lead came for ("Sankranti 2027"), the latest last. Set on My Leads > Not converted (2027-01-02); stays after a sale. */
+  campaigns?: string[];
   lastUpdated: any;
   createdAt: any;
 }

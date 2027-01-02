@@ -52,6 +52,16 @@ call); `claimNumber`'s own-lock branch reads the lock's lead — frozen → `hel
 now"), gone → added fresh (timeline note), no `ownerLeadId` → `already_yours` as before; a searched number that is a
 hidden (frozen) lead is said under the list (`hidden-search-match`); Upsell to a frozen lead says who has it
 (`startUpsell` + My Leads' upsell arrival).
+**Festival list (owner, 2027-01-02, My Leads > Sales).** Filter "Festival" and "Copy list" (`FestivalListBar`, `utils/saleFestivals`). Every spelling of a
+festival is one key (`festivalsIn`; a new spelling goes into `SPELLINGS`; "Christmas and New Year" is in both); a wishes sale without one is "No festival".
+The copied text is grouped by the price-list price of the package (a discount changes nothing, a custom price is "Other", the older name "15 Seconds" is 499),
+one client once per package, newest first; rejected sales and numbers another member holds are left out and said. "Leave out clients who already bought"
+counts this season only (`SEASON_DAYS` 240): last year's Sankranti is not this year's.
+**Not converted (owner, 2027-01-02, My Leads tab).** No second lead system: her own leads without a sale that are Not Answered, Call Later or Not
+Interested, or that have a campaign (`utils/notConverted`, `NotConverted.tsx`). `Lead.campaigns` ("Sankranti 2027", the latest last) is the only new field and
+stays after a sale; the row leaves because the number has a sale. "Add many" reads "number, name, what happened" (`services/notConverted`): a number with a
+sale, hers or a colleague's, is skipped and shown; a colleague's number is never taken over; her own lead gets the campaign and the note, and its status only
+when it had no answer yet. Naming a campaign does not move `lastUpdated` (the last contact).
 **A sale from My Clients shows in My Leads, latest sale first (owner, 2027-01-02).** `startUpsell`'s quick path used
 the lock's `ownerLeadId` without reading the lead: a closed (frozen) or moved lead took the sale out of My Leads. Now
 `numberLock.isWorkingLeadOf` (exists, `assignedTo` = the member, not frozen) gates it; otherwise `claimNumber` decides
@@ -197,7 +207,7 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 - **Select all** ticks at most what may still go out today and says so.
 - **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
 - **What a member sends with (owner, 2026-12-26: "my team starts at 5"):** until the sales admin has saved anything for her, the Business WhatsApp number of her own profile and every approved `dts_` message that needs no video link (`kitOf` in `api/whatsapp`).
-  Whatever the admin saves wins, an empty number or no message too: that stops her. At most 200 messages a day for the whole team (`WHATSAPP_DAILY_CAP`).
+  Whatever the admin saves wins, an empty number or no message too: that stops her. At most 500 messages a day for the whole team (`DAILY_CAP`, `WHATSAPP_DAILY_CAP`; owner, 2027-01-02, was 200).
 - **Test phone (owner, 2026-12-26):** `WHATSAPP_TEST_PHONES` ("login email:number", server only) puts the owner's own phone ("Dream Team Test") beside the clients of that one login, so a message can be seen as a client sees it without a made-up sale.
 - **The lock:** nothing is sent and no event is kept unless the server variable `WHATSAPP_LIVE` is exactly `on` (it is). Taking it away and deploying again brings back "Practice mode". No button in the app opens or closes it.
 - **Reaching her:** the approved messages (`dts_new_year_video`, `dts_sankranti_video`, `dts_promotional_video`) are words only and name the salesperson and her WhatsApp number ({{3}}), because answers do not come here yet.

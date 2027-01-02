@@ -9,6 +9,7 @@
     { "source": "/money.html", "has": [{ "type": "host", "value": "dreamteamos.vercel.app" }], "destination": "https://dtsmoney.vercel.app/money", "permanent": false },
     { "source": "/chat/ny10/:phone(\\d{10,15})", "destination": "https://wa.me/:phone?text=Hi%20Dream%20Team%20Services%2C%20I%20want%20the%20New%20Year%202027%20video%20with%2010%25%20off.%20Please%20share%20the%20details.", "permanent": false },
     { "source": "/chat/ny/:phone(\\d{10,15})", "destination": "https://wa.me/:phone?text=Hi%20Dream%20Team%20Services%2C%20I%20want%20the%20New%20Year%202027%20video%20offer.%20Please%20share%20the%20details.", "permanent": false },
+    { "source": "/chat/sk/:phone(\\d{10,15})", "destination": "https://wa.me/:phone?text=Hi%20Dream%20Team%20Services%2C%20I%20want%20the%20Sankranti%20video%20with%2010%25%20off.%20Please%20share%20the%20details.", "permanent": false },
     { "source": "/chat/:phone(\\d{10,15})", "destination": "https://wa.me/:phone?text=Hi%20Dream%20Team%20Services%2C%20I%20saw%20your%20offer.%20Please%20share%20the%20details.", "permanent": false }
   ],
   "rewrites": [
