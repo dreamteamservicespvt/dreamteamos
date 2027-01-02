@@ -1,4 +1,6 @@
-# HANDOFF: Performance audit 2027-01-02 (Step 1 DONE + committed locally, not pushed; Step 2 waits for the owner)
+# HANDOFF: Performance audit 2027-01-02 (Step 1 + sales-login Step 2 LIVE: 5c251b4, c83dce2)
+
+**Left:** check with a real sales login on a phone (Dashboard shows at once, My Clients 20 at a time, Recheck on My Leads). Not done on purpose: new indexes (no Firebase access here; admin pages only), server counts on the member dashboard, vendor-ui chunk, character catalogue split. Live /login form shows in ~0.63 s (Chromium and WebKit, 390 px). Delete this section after the phone check.
 
 **Step 1 result (browser harness, 3,000 leads, median of 3, before -> after):** MyClients load 2.9 s -> 0.35 s (iPhone WebKit 6.7 s -> 0.46 s), DOM 128k -> 1.4k nodes, search 1.4 s -> 0.04 s; Orders 2.3 s -> 0.38 s, search 1.5 s -> 0.08 s; Clients 0.53 -> 0.29 s; member Dashboard with leads 1.5 s late: page shows at 0.3 s instead of 1.7 s; docs rebuilt per single change: 3,000 -> 1 (team: 30,000 -> 1); sales-admin Dashboard revisit: 0 new listeners, 1.3 s -> 0.54 s. Not done from Step 1: item 9 vendor-ui chunk and the adRequirement split (reasons in docs/DEVELOPMENT-HISTORY.md); main-admin leads + useSalesMemberPay stay whole-collection (not provably identical). Pre-existing failing test: moneyScreenDec22 (a date test, broke at the new year; not ours). Next: push/deploy only on the owner's "push"; live check with real logins; Step 2 A-D on the owner's yes.
 
