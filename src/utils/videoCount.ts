@@ -14,11 +14,23 @@ const VIDEO_CATEGORIES = new Set<string>(["wishes", "promotional", "cinematic", 
 
 type Job = Partial<Pick<WorkAssignment, "status">> & { category?: string; tracks?: string[] | null };
 
-export function isFinishedVideo(job: Job): boolean {
-  if (job.status !== "completed" && job.status !== "verified") return false;
+/** Is this job an ad video at all, finished or not? */
+export function isVideoJob(job: Job): boolean {
   const tracks = Array.isArray(job.tracks) ? job.tracks : [];
   // A monthly package's job for one part only (posting, boosting) makes no video unless that part is the ads.
   return tracks.includes("ad_creation") || (tracks.length === 0 && VIDEO_CATEGORIES.has(job.category || ""));
+}
+
+export const isFinishedVideo = (job: Job): boolean => (job.status === "completed" || job.status === "verified") && isVideoJob(job);
+
+/**
+ * A box that counts videos and says how many posters and services stand beside them, so no work is hidden and the
+ * number is the one the portfolio's admin page shows (owner, 2 Jan 2027: "anni tally avvali").
+ */
+export function videosAndRest(jobs: Job[]): { videos: number; note?: string } {
+  const videos = jobs.filter(isVideoJob).length;
+  const rest = jobs.length - videos;
+  return { videos, note: rest ? `+ ${rest} ${rest === 1 ? "poster or service" : "posters and services"}` : undefined };
 }
 
 export const countVideos = (jobs: Job[]): number => jobs.filter(isFinishedVideo).length;

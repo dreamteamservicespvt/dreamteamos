@@ -12,7 +12,7 @@ import {
 import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
 import { defaultPeriodFilter, periodLabel, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
 import { workCountsOn } from "@/utils/workDates";
-import { countVideos, isFinishedVideo } from "@/utils/videoCount";
+import { countVideos, isFinishedVideo, videosAndRest } from "@/utils/videoCount";
 
 export default function TechAdminDashboard() {
   const currentUser = useAuthStore((s) => s.user);
@@ -58,6 +58,8 @@ export default function TechAdminDashboard() {
   const verified = filteredAssignments.filter((a) => a.status === "verified");
   const pending = filteredAssignments.filter((a) => a.status === "assigned" || a.status === "in_progress");
   const totalVideos = countVideos(filteredAssignments);
+  const open = videosAndRest(pending);
+  const checked = videosAndRest(verified);
   const totalRevenue = verified.reduce((s, a) => s + (a.totalPrice || 0), 0);
 
   const chartData = members.map((m) => {
@@ -131,8 +133,8 @@ export default function TechAdminDashboard() {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 md:gap-4">
         <StatBox icon={Users} label="Team Members" value={members.length} color="text-role-tech-member" />
         <StatBox icon={Video} label="Total Videos" value={totalVideos} color="text-info" />
-        <StatBox icon={Clock} label="In Progress" value={pending.length} color="text-warning" />
-        <StatBox icon={CheckCircle} label="Verified" value={verified.length} color="text-success" />
+        <StatBox icon={Clock} label="In Progress" value={open.videos} note={open.note} color="text-warning" />
+        <StatBox icon={CheckCircle} label="Verified" value={checked.videos} note={checked.note} color="text-success" />
         <StatBox icon={TrendingUp} label="Revenue" value={formatCurrency(totalRevenue)} color="text-primary" />
       </div>
 
@@ -320,7 +322,7 @@ export default function TechAdminDashboard() {
   );
 }
 
-function StatBox({ icon: Icon, label, value, color }: { icon: any; label: string; value: string | number; color: string }) {
+function StatBox({ icon: Icon, label, value, color, note }: { icon: any; label: string; value: string | number; color: string; note?: string }) {
   return (
     <div className="bg-card border border-border rounded-xl p-2.5 md:p-4">
       <div className="flex items-center gap-1.5 md:gap-2 mb-1 md:mb-2">
@@ -329,6 +331,7 @@ function StatBox({ icon: Icon, label, value, color }: { icon: any; label: string
         <span className="text-[10px] md:text-xs text-muted-foreground font-medium truncate">{label}</span>
       </div>
       <p className="font-display text-base md:text-xl font-bold text-foreground truncate">{value}</p>
+      {note && <p className="text-[10px] md:text-xs text-muted-foreground mt-0.5">{note}</p>}
     </div>
   );
 }

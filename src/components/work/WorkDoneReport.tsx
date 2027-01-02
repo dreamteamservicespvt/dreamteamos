@@ -15,6 +15,7 @@ import { isPosterCategory, assignmentSizeLabel } from '@/utils/posterSpec';
 import { payPeriodForDate } from '@/utils/payrollEngine';
 import { EMPLOYMENT_LABELS, employmentOf } from '@/services/employment';
 import WorkPayTable from '@/components/work/WorkPayTable';
+import { countVideos } from '@/utils/videoCount';
 
 /**
  * Work-done reporting for the tech team.
@@ -126,7 +127,7 @@ export default function WorkDoneReport({
 
     return shownMembers
       .map(m => {
-        // One completed assignment = one video. Clips are an internal production detail (a 40s ad
+        // One completed ad = one video; posters and services are not videos (owner, 2 Jan 2027). Clips are an internal production detail (a 40s ad
         // is five clips), so counting them would inflate output and make members incomparable.
         const done = doneByMember.get(m.uid) || [];
         const byCategory = emptyBreakdown();
@@ -142,7 +143,8 @@ export default function WorkDoneReport({
         return {
           uid: m.uid,
           name: m.name,
-          videos: done.length,
+          videos: countVideos(done),
+          jobs: done.length,
           byCategory,
           revenue,
           salary,
@@ -154,7 +156,7 @@ export default function WorkDoneReport({
           ratio: salary > 0 ? (revenue / salary) * 100 : null,
         };
       })
-      .filter(r => r.videos > 0)
+      .filter(r => r.jobs > 0) // somebody who made only posters still worked
       // Ranked by whatever the viewer can actually see: revenue for an admin, volume for a lead.
       .sort((a, b) => (showRevenue ? b.revenue - a.revenue : b.videos - a.videos));
   }, [shownMembers, activeRange, doneByMember, showRevenue, salaryPeriod]);
@@ -469,7 +471,7 @@ export default function WorkDoneReport({
         <WorkPayTable
           members={shownMembers}
           month={payPeriodForDate(cycle.from, CYCLE_START_DAY).month}
-          videosByUid={new Map([...doneByMember].map(([uid, list]) => [uid, list.length]))}
+          videosByUid={new Map([...doneByMember].map(([uid, list]) => [uid, countVideos(list)]))}
         />
       )}
     </div>

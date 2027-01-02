@@ -34,6 +34,7 @@ describe("videos, not clips", () => {
     [{ clipCount: 6 }, { clipCount: 5 }, { status: "completed", clipCount: 7 }, { category: "poster", clipCount: 0 }, { status: "in_progress" }].forEach((o, i) => __seed(`work_assignments/j${i}`, job(o)));
     render(<MemoryRouter><TechDashboard /></MemoryRouter>);
     await waitFor(() => expect(box("Total Videos")).toMatch(/Total Videos\D*3$/));
-    expect(box("Verified")).toMatch(/Verified\D*3$/); // the poster too
+    expect(box("Verified")).toMatch(/Verified\D*2\+ 1 poster or service$/);
+    expect(box("In Progress")).toMatch(/In Progress\D*1$/);
   });
 });

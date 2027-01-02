@@ -19,6 +19,7 @@ import { NumberRequestsPanel } from "@/components/sales/NumberRequests";
 import { subscribeAdminNumberRequests } from "@/services/numberRequests";
 import type { NumberRequest } from "@/types";
 import { format } from "date-fns";
+import { revenueTotals } from "@/utils/salesRevenue";
 
 type TimestampLike = { toMillis?: () => number; seconds?: number } | null | undefined;
 function tsToMs(ts: TimestampLike): number {
@@ -137,7 +138,9 @@ export default function LeadsManagement() {
         <div className="space-y-3">
           {filteredMembers.map((member) => {
             const memberLeads = getLeadsForMember(member.uid);
-            const salesCount = memberLeads.filter((l) => l.saleDone).length;
+            // Sales, not customers who bought: one customer can buy twice. Same number as "Sales Closed".
+            const sold = revenueTotals(memberLeads);
+            const salesCount = sold.count + sold.awaitingCount;
             const calledCount = memberLeads.filter((l) => l.status !== "not_called").length;
 
             return (

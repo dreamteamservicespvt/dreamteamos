@@ -8,7 +8,7 @@ import { getRoleLabel, getRoleColor, isActiveUser } from "@/utils/roleHelpers";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import type { AppUser } from "@/types";
 import { useToday } from "@/hooks/useToday";
-import { countVideos } from "@/utils/videoCount";
+import { countVideos, videosAndRest } from "@/utils/videoCount";
 import { Code, Users, Video, CheckCircle, Clock, AlertCircle } from "lucide-react";
 
 export default function TechDepartment() {
@@ -41,6 +41,7 @@ export default function TechDepartment() {
   const todayAssignments = assignments.filter((a) => a.date === today);
   const verifiedToday = todayAssignments.filter((a) => a.status === "verified");
   const inProgressToday = todayAssignments.filter((a) => ["assigned", "in_progress"].includes(a.status));
+  const open = videosAndRest(inProgressToday);
   const totalVideosToday = countVideos(todayAssignments);
   const totalRevToday = verifiedToday.reduce((s, a) => s + (a.totalPrice || 0), 0);
 
@@ -75,7 +76,7 @@ export default function TechDepartment() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         <StatBox icon={Users} label="Tech Members" value={techMembers.length} color="text-info" />
         <StatBox icon={Video} label="Videos Today" value={totalVideosToday} color="text-success" />
-        <StatBox icon={Clock} label="In Progress" value={inProgressToday.length} color="text-warning" />
+        <StatBox icon={Clock} label="In Progress" value={open.videos} note={open.note} color="text-warning" />
         <StatBox icon={Code} label="Revenue Today" value={formatCurrency(totalRevToday)} color="text-primary" />
       </div>
 
@@ -206,7 +207,7 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function StatBox({ icon: Icon, label, value, color }: { icon: any; label: string; value: string | number; color: string }) {
+function StatBox({ icon: Icon, label, value, color, note }: { icon: any; label: string; value: string | number; color: string; note?: string }) {
   return (
     <div className="bg-card border border-border rounded-xl p-3 md:p-4">
       <div className="flex items-center gap-2 mb-1 md:mb-2">
@@ -214,6 +215,7 @@ function StatBox({ icon: Icon, label, value, color }: { icon: any; label: string
         <span className="text-[10px] md:text-xs text-muted-foreground font-medium truncate">{label}</span>
       </div>
       <p className="font-display text-lg md:text-xl font-bold text-foreground truncate">{value}</p>
+      {note && <p className="text-[10px] md:text-xs text-muted-foreground mt-0.5">{note}</p>}
     </div>
   );
 }

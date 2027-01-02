@@ -18,6 +18,7 @@ import {
   PieChart, Pie, Cell, Legend,
 } from "recharts";
 import { motion } from "framer-motion";
+import { revenueTotals } from "@/utils/salesRevenue";
 
 type Period = "today" | "week" | "month" | "all";
 type SortBy = "score" | "revenue" | "sales" | "conversion" | "callRate" | "leads";
@@ -96,6 +97,8 @@ export default function SalesAnalytics() {
     return null;
   }, [period]);
 
+  const startDay = periodStart ? format(periodStart, "yyyy-MM-dd") : null;
+
   const filteredLeads = useMemo(() => {
     if (!periodStart) return teamLeads;
     return teamLeads.filter((l: any) => {
@@ -130,13 +133,15 @@ export default function SalesAnalytics() {
       const uncalled = mLeads.filter((l: any) => l.status === "not_called").length;
       const answered = mLeads.filter((l: any) => l.status === "answered").length;
       const saleLeads = mLeads.filter((l: any) => l.saleDone);
-      const allItems = saleLeads.flatMap((l: any) => l.saleItems || (l.saleDetails ? [l.saleDetails] : []));
-      const verifiedItems = allItems.filter((i: any) => i.verificationStatus === "verified");
-      const totalRevenue = allItems.reduce((s: number, i: any) => s + (i.amount || 0), 0);
-      const verifiedRevenue = verifiedItems.reduce((s: number, i: any) => s + (i.amount || 0), 0);
+      // Sales and revenue by the rule of every other screen (owner, 2 Jan 2027: "anni tally avvali"): a sale counts on
+      // the day it was MADE, whatever day its lead came in, and a rejected one never. This took every sale of the
+      // leads CREATED in the period, rejected included, so it never agreed with the dashboard's "Sales Closed".
+      const sold = revenueTotals(teamLeads, { ownerId: m.uid, inDay: startDay ? (day) => day >= startDay : null });
+      const salesCount = sold.count + sold.awaitingCount;
+      const totalRevenue = sold.revenue;
       const conversionRate = mLeads.length > 0 ? (saleLeads.length / mLeads.length) * 100 : 0;
       const callRate = mLeads.length > 0 ? (called / mLeads.length) * 100 : 0;
-      const avgRevenuePerSale = allItems.length > 0 ? totalRevenue / allItems.length : 0;
+      const avgRevenuePerSale = sold.count > 0 ? totalRevenue / sold.count : 0;
 
       return {
         member: m,
@@ -144,17 +149,16 @@ export default function SalesAnalytics() {
         called,
         uncalled,
         answered,
-        salesCount: allItems.length,
+        salesCount,
         saleDoneLeads: saleLeads.length,
         totalRevenue,
-        verifiedRevenue,
         conversionRate,
         callRate,
         avgRevenuePerSale,
         score: 0, // computed below
       };
     });
-  }, [members, filteredLeads]);
+  }, [members, filteredLeads, teamLeads, startDay]);
 
   // Compute performance scores (0-100) normalized against team max
   const analytics = useMemo(() => {
@@ -213,7 +217,6 @@ export default function SalesAnalytics() {
       called: filteredLeads.filter((l: any) => l.status !== "not_called").length,
       sales: analytics.reduce((s, a) => s + a.salesCount, 0),
       revenue: analytics.reduce((s, a) => s + a.totalRevenue, 0),
-      verifiedRevenue: analytics.reduce((s, a) => s + a.verifiedRevenue, 0),
       avgScore: Math.round(teamAvg.score),
     };
   }, [filteredLeads, analytics, teamAvg]);
@@ -284,7 +287,7 @@ export default function SalesAnalytics() {
         <StatCard icon={Phone} label="Total Leads" value={totals.leads} color="text-info" />
         <StatCard icon={Target} label="Called" value={totals.called} color="text-warning" />
         <StatCard icon={ShoppingBag} label="Sales" value={totals.sales} color="text-success" />
-        <StatCard icon={TrendingUp} label="Revenue" value={formatCurrency(totals.revenue)} color="text-primary" />
+        <StatCard icon={TrendingUp} label="Revenue (approved)" value={formatCurrency(totals.revenue)} color="text-primary" />
         <StatCard icon={Zap} label="Avg Score" value={`${totals.avgScore}/100`} color="text-amber-500" />
       </div>
 

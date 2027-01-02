@@ -11,7 +11,7 @@ import { isStaffMember } from "@/utils/roleHelpers";
 import { awaitingApprovalLabel, isApprovedSale, lastCalendarDays, revenueSeries, revenueTotals, saleItemsOf } from "@/utils/salesRevenue";
 import { timestampMs } from "@/utils/saleIdentity";
 import { useToday } from "@/hooks/useToday";
-import { countVideos } from "@/utils/videoCount";
+import { countVideos, isFinishedVideo } from "@/utils/videoCount";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
@@ -66,7 +66,7 @@ export default function MainAdminDashboard() {
     const events: { text: string; at: number; type: string }[] = [];
     todayAssignments.filter((a) => a.status === "verified").forEach((a) => {
       events.push({
-        text: `${nameOf(a.assignedTo) || "Tech Member"} completed ${a.clipCount || 0} clip${(a.clipCount || 0) !== 1 ? "s" : ""}`,
+        text: `${nameOf(a.assignedTo) || "Tech Member"} completed ${isFinishedVideo(a) ? "a video" : "a job"}`,
         at: timestampMs(a.verifiedAt),
         type: "approved",
       });

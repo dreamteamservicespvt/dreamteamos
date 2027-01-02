@@ -74,14 +74,16 @@ export default function SalesMemberDashboard() {
   const total = filtered.length;
   const called = filtered.filter((l) => l.status !== "not_called").length;
   const answered = filtered.filter((l) => l.status === "answered").length;
-  const salesDone = filtered.filter((l) => l.saleDone).length;
+  const buyers = filtered.filter((l) => l.saleDone).length;
   // Revenue for the selected day = items SUBMITTED that day (all items when no date picked).
   const revenueItems = dateStr
     ? allSaleItems.filter(({ item, lead }) => saleItemDate(item, lead) === dateStr)
     : allSaleItems;
+  // Sales, not customers who bought: the number the sales admin's dashboard shows for this member.
+  const salesDone = revenueItems.length;
   const pendingVerification = revenueItems.filter(({ item }) => item.verificationStatus === "pending").length;
   const totalRevenue = revenueItems.reduce((sum, { item }) => sum + (item.amount || 0), 0);
-  const conversionRate = total > 0 ? ((salesDone / total) * 100).toFixed(1) : "0";
+  const conversionRate = total > 0 ? ((buyers / total) * 100).toFixed(1) : "0";
   // Both derived from the one stored figure — see utils/salesTargets.
   const dailyTarget = dailyTargetOf(user);
   const monthlyTarget = monthlyTargetOf(user);
