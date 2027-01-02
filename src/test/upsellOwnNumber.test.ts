@@ -13,17 +13,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const lock = vi.fn();
 const claim = vi.fn();
+/** Is the lock's lead still one My Leads shows? Yes unless a test says otherwise. */
+const working = vi.fn();
 
 vi.mock("@/services/numberLock", () => ({
   fetchNumberLock: (...a: unknown[]) => lock(...a),
   claimNumber: (...a: unknown[]) => claim(...a),
+  isWorkingLeadOf: (...a: unknown[]) => working(...a),
 }));
 
 const { startUpsell } = await import("@/services/upsell");
 
 const me = { uid: "sales1", name: "Gova" };
 
-beforeEach(() => { lock.mockReset(); claim.mockReset(); });
+beforeEach(() => { lock.mockReset(); claim.mockReset(); working.mockReset(); working.mockResolvedValue(true); });
 
 describe("upselling a number the member already owns", () => {
   it("opens their existing lead even though their own sale froze it", async () => {
@@ -95,5 +98,47 @@ describe("upselling a number the member already owns", () => {
 
     expect(claim).toHaveBeenCalled();
     expect(result.ok).toBe(false);
+  });
+});
+
+/**
+ * A sale from My Clients must land on a lead My Leads shows (2027-01-02, owner). The lock can keep
+ * naming a lead that was closed (a duplicate resolved against it, a takeover): the sale was saved
+ * there and was nowhere to be seen in My Leads.
+ */
+describe("the lock names a lead My Leads no longer shows", () => {
+  it("does not open a closed lead; the claim says who has the number", async () => {
+    lock.mockResolvedValue({ ownerId: "sales1", ownerLeadId: "lead-closed" });
+    working.mockResolvedValue(false);
+    claim.mockResolvedValue({ kind: "held_elsewhere", ownerName: "Priya" });
+
+    const result = await startUpsell({ user: me, phone: "+919949736381" });
+
+    expect(working).toHaveBeenCalledWith("lead-closed", "sales1");
+    expect(claim).toHaveBeenCalled();
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain("Priya");
+  });
+
+  it("a deleted lead: the claim makes a fresh one in My Leads and the sale goes there", async () => {
+    lock.mockResolvedValue({ ownerId: "sales1", ownerLeadId: "lead-gone" });
+    working.mockResolvedValue(false);
+    claim.mockResolvedValue({ kind: "created", leadId: "lead-fresh" });
+
+    const result = await startUpsell({ user: me, phone: "+919949736381" });
+
+    expect(result.ok).toBe(true);
+    expect(result.leadId).toBe("lead-fresh");
+  });
+
+  it("never hands back a lead that is with another member", async () => {
+    lock.mockResolvedValue({ ownerId: "sales1", ownerLeadId: "lead-moved" });
+    working.mockResolvedValue(false);
+    claim.mockResolvedValue({ kind: "already_yours" });
+
+    const result = await startUpsell({ user: me, phone: "+919949736381" });
+
+    expect(result.ok).toBe(false);
+    expect(result.leadId).toBeUndefined();
   });
 });

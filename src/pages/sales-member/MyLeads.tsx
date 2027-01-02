@@ -111,6 +111,13 @@ function getDayLabel(date: Date): string {
 
 type SaleRow = { lead: Lead; item: SaleDetail; itemIndex: number };
 
+/** When a sale was recorded, for "latest sale first"; a legacy sale without a stamp uses its lead's. */
+function saleMs(r: SaleRow): number {
+  const t = (r.item.submittedAt || r.lead.createdAt) as { toMillis?: () => number; seconds?: number } | null | undefined;
+  if (!t) return 0;
+  return typeof t.toMillis === "function" ? t.toMillis() : (t.seconds || 0) * 1000;
+}
+
 /** A lead matches a search by its name, real name or any run of its phone digits. */
 function searchMatcher(q: string): (l: Lead) => boolean {
   const lower = q.toLowerCase();
@@ -242,23 +249,33 @@ export default function MyLeads() {
     // with 2,000 leads the sort called it ~40,000 times on every snapshot.
     const activity = new Map(list.map((l) => [l.id, leadActivityMs(l)]));
     const activityOf = (l: Lead) => activity.get(l.id) || 0;
+    const todayStart = startOfDay(new Date()).getTime();
+    // In whole seconds: a Firestore time also has milliseconds, so comparing its ms with `seconds * 1000`
+    // called EVERY lead worked and the calling queue was never oldest-first (found 2027-01-02).
+    const worked = (l: Lead) => Math.floor(activityOf(l) / 1000) > (l.createdAt?.seconds || 0);
     list.sort((a, b) => {
-      // Custom entries always at the top (newest first among custom)
+      // Sold TODAY = at the very top, latest sale first (2027-01-02, owner): an existing client's new
+      // sale, also one made from My Clients, must not sit under the custom entries. Only today's, so
+      // "All days" does not put every lead ever sold above the new numbers to call.
+      const aNow = worked(a) && activityOf(a) >= todayStart;
+      const bNow = worked(b) && activityOf(b) >= todayStart;
+      if (aNow !== bNow) return aNow ? -1 : 1;
+      if (aNow && bNow) return activityOf(b) - activityOf(a);
+
+      // Custom entries next (newest first among custom)
       if (a.isCustomEntry && !b.isCustomEntry) return -1;
       if (!a.isCustomEntry && b.isCustomEntry) return 1;
       if (a.isCustomEntry && b.isCustomEntry) return (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
 
       /**
-       * Just-sold leads first, then the calling queue.
+       * Earlier sales, then the calling queue.
        *
-       * Oldest-first is the right order for numbers still to be rung — it is the queue. But it is
-       * the wrong place to put the lead somebody has this second finished selling to: at the
-       * bottom of a fifty-row day, which is why sellers were resorting to "All days" and a
-       * search. A lead that has been worked since it arrived floats up, newest first; everything
-       * untouched keeps its queue order underneath.
+       * Oldest-first is the right order for numbers still to be rung — it is the queue. A lead that
+       * has been worked since it arrived floats up, newest first; everything untouched keeps its
+       * queue order underneath.
        */
-      const aWorked = activityOf(a) > (a.createdAt?.seconds || 0) * 1000;
-      const bWorked = activityOf(b) > (b.createdAt?.seconds || 0) * 1000;
+      const aWorked = worked(a);
+      const bWorked = worked(b);
       if (aWorked !== bWorked) return aWorked ? -1 : 1;
       if (aWorked && bWorked) return activityOf(b) - activityOf(a);
 
@@ -550,7 +567,11 @@ export default function MyLeads() {
         return true;
       })
       .map((item, idx) => ({ lead, item, itemIndex: idx }));
-  }), [leads, salesStatus, salesDay, salesQuery, recentDays]);
+  })
+    // Latest sale first (2027-01-02, owner): a new sale to an old client sat under that client's
+    // older sales, and custom-entry leads always came before it, so it was often past the first 20.
+    .sort((a, b) => saleMs(b) - saleMs(a)),
+  [leads, salesStatus, salesDay, salesQuery, recentDays]);
 
   /*
     Each lead's day, worked out once per snapshot (2026-10-19) — the day window used to regroup the
@@ -1088,7 +1109,7 @@ export default function MyLeads() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {allSaleRows.slice(0, visibleSaleCount).map((r, key) => (
-              <div key={`${r.lead.id}-${r.itemIndex}-${key}`} className="bg-card border border-border rounded-xl p-4 md:p-5 space-y-3">
+              <div key={`${r.lead.id}-${r.itemIndex}-${key}`} data-test="sales-tab-row" data-lead-id={r.lead.id} className="bg-card border border-border rounded-xl p-4 md:p-5 space-y-3">
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="font-medium text-foreground">{r.lead.displayName || r.lead.phone}</p>
@@ -1654,7 +1675,7 @@ function LeadCard({ lead, isDuplicate, pastDayLabel, updateLead, onDelete, expan
   const frozen = !!lead.frozen;
 
   return (
-    <div className={`bg-card border rounded-xl p-4 space-y-3 transition-colors ${
+    <div data-test="lead-card" data-lead-id={lead.id} className={`bg-card border rounded-xl p-4 space-y-3 transition-colors ${
       frozen ? "border-warning/40 opacity-60" : lead.saleDone ? "border-success/40" : "border-border"
     }`}>
       {/* Header */}
