@@ -4,6 +4,13 @@
 > the reason behind earlier work. Every finished task adds a dated entry at the TOP of the list below
 > (CLAUDE.md §30 step 8). Detailed notes up to 2026-09-19 are in `docs/AI-MEMORY.md` (historical, read-only).
 
+## 2027-01-02 — Sankranti picture message, the festival list, leads that did not convert
+
+**Owner:** the Sankranti offer with its picture, 500 a day for the team; a festival filter with "Copy list" on My Leads > Sales; a list of the leads that did not buy, by campaign, with many added at once.
+**Done.** (1) `public/wa/sankranti-2027.jpg`, `/chat/sk/<number>`, `DAILY_CAP` 500 (live first, on its own). (2) `utils/saleFestivals`, `FestivalListBar`. (3) `utils/notConverted`, `services/notConverted`, `NotConverted`; one new lead field, `campaigns`; `claimNumber` takes `extra`. Rules: `sales.md`.
+**Found on the way.** Older sales name the package "15 Seconds", today's list says "15 Seconds + Poster": both are 499. `moneyScreenDec22` failed since 1 January because it read the real clock.
+**Tested:** `waOffers`, `waOffersApi`, `saleFestivals`, `notConverted`, `myLeadsLists`; the page in Chrome and WebKit at 360 to 1440. **Not tried:** a real sales login, a real run of 500.
+
 ## 2026-12-31 — WhatsApp: serial numbers, copy from – to, copy history
 
 **Owner:** copy numbers regardless of the daily limit, by serial number (1 to 200, then 201 to 400), and see what was copied.

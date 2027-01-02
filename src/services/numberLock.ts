@@ -9,7 +9,7 @@ import {
 import type { Firestore, Transaction } from "firebase/firestore";
 import { db } from "@/services/firebase";
 import { normalizePhone, phoneLockId } from "@/utils/phone";
-import type { LeadStatus, NumberLock, NumberLockTimelineEntry } from "@/types";
+import type { Lead, LeadStatus, NumberLock, NumberLockTimelineEntry } from "@/types";
 
 /**
  * All lock writes go through this wrapper, which caps Firestore transaction retries at 2.
@@ -122,10 +122,13 @@ export async function claimNumber({
   user,
   phone,
   displayName,
+  extra,
 }: {
   user: LockActor;
   phone: string;
   displayName?: string;
+  /** What is already known about a new lead: its campaign, note and status (My Leads > Not converted). */
+  extra?: Partial<Pick<Lead, "campaigns" | "notes" | "status">>;
 }): Promise<ClaimResult> {
   const normalized = normalizePhone(phone);
   const lockRef = doc(db, "numberLocks", phoneLockId(phone));
@@ -139,7 +142,7 @@ export async function claimNumber({
 
     // ── Number is free → create lock + lead ──
     if (!lockSnap.exists()) {
-      tx.set(newLeadRef, buildLeadData(user, normalized, displayName));
+      tx.set(newLeadRef, { ...buildLeadData(user, normalized, displayName), ...extra });
       tx.set(lockRef, {
         phone: normalized,
         ownerId: user.uid,
@@ -192,7 +195,7 @@ export async function claimNumber({
         }
         return { kind: "already_yours" };
       }
-      tx.set(newLeadRef, buildLeadData(user, normalized, displayName));
+      tx.set(newLeadRef, { ...buildLeadData(user, normalized, displayName), ...extra });
       tx.set(lockRef, {
         phone: normalized,
         ownerId: user.uid,
@@ -231,7 +234,7 @@ export async function claimNumber({
         };
       }
       // Orphaned freeze (seller's lead is gone) → reclaim fresh for this member, overwriting the stale lock.
-      tx.set(newLeadRef, buildLeadData(user, normalized, displayName));
+      tx.set(newLeadRef, { ...buildLeadData(user, normalized, displayName), ...extra });
       tx.set(lockRef, {
         phone: normalized,
         ownerId: user.uid,
@@ -276,7 +279,7 @@ export async function claimNumber({
       });
     }
 
-    tx.set(newLeadRef, buildLeadData(user, normalized, displayName));
+    tx.set(newLeadRef, { ...buildLeadData(user, normalized, displayName), ...extra });
     tx.set(lockRef, {
       phone: normalized,
       ownerId: user.uid,

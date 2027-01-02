@@ -15,7 +15,7 @@ import { claimNumber, applySaleFreeze, releaseLockForLead, buildLeadFreezeFields
 import { findMemberDuplicates, resolveNonSaleDuplicates } from "@/services/duplicateLeads";
 import { formatCurrency, formatDuration } from "@/utils/formatters";
 import { leadActivityDay, leadActivityMs } from "@/utils/leadActivity";
-import { normalizePhone, getCallUrl, getWhatsAppUrl, buildLeadGreeting, phoneMatchesQuery } from "@/utils/phone";
+import { normalizePhone, getCallUrl, getWhatsAppUrl, buildLeadGreeting, phoneLockId, phoneMatchesQuery } from "@/utils/phone";
 import { useNow } from "@/hooks/useNow";
 import { format, subDays, startOfDay, parseISO } from "date-fns";
 import type { AppUser, Lead, LeadStatus, Order, PaidBy, SaleDetail, SaleEditEntry, SalePayment } from "@/types";
@@ -74,6 +74,10 @@ import {
   Loader2, Check, Upload, ExternalLink, Plus, Trash2, ShoppingBag, X, Lock, AlertTriangle, Snowflake, FileText, RotateCcw, Clapperboard, Copy, Pencil, History, Send, Layers, PartyPopper, Sparkles, BadgePercent, CheckCircle2,
 } from "lucide-react";
 import { CUSTOM_FESTIVAL_OPTION, WISHES_FESTIVALS, isListedFestival } from "@/utils/festivals";
+import FestivalListBar, { type FestivalFilter } from "@/components/sales/FestivalListBar";
+import NotConverted from "@/components/sales/NotConverted";
+import { boughtFestival, festivalOptions, nextFestival, saleFestivals } from "@/utils/saleFestivals";
+import { campaignsOf, notConvertedRows } from "@/utils/notConverted";
 
 type TimestampLike = { toMillis?: () => number; seconds?: number } | null | undefined;
 function tsToMs(ts: TimestampLike): number {
@@ -271,10 +275,11 @@ export default function MyLeads() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [dayFilter, setDayFilter] = useState<string>("0");
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
-  const [viewTab, setViewTab] = useState<"leads" | "sales" | "duplicates">("leads");
+  const [viewTab, setViewTab] = useState<"leads" | "sales" | "duplicates" | "not_converted">("leads");
   const [salesSearch, setSalesSearch] = useState("");
   const [salesDay, setSalesDay] = useState<string>("all");
   const [salesStatus, setSalesStatus] = useState<string>("all");
+  const [salesFestival, setSalesFestival] = useState<FestivalFilter>(() => ({ festival: "all", leaveOut: false, bought: nextFestival(Date.now())?.key ?? "" }));
   // The Duplicates tab's own filters (2026-10-19) — the same bar as Leads, opening on every day.
   const [dupSearch, setDupSearch] = useState("");
   const [dupStatus, setDupStatus] = useState<string>("all");
@@ -383,7 +388,7 @@ export default function MyLeads() {
   // The Sales and Duplicates tabs render in pages too — Sales listed all 1,700 sales of a long-serving
   // member at once (2026-10-19).
   const [visibleSaleCount, setVisibleSaleCount] = useState(20);
-  useEffect(() => { setVisibleSaleCount(20); }, [salesDay, salesStatus, salesQuery, viewTab]);
+  useEffect(() => { setVisibleSaleCount(20); }, [salesDay, salesStatus, salesQuery, salesFestival, viewTab]);
   const [visibleDupCount, setVisibleDupCount] = useState(10);
   useEffect(() => { setVisibleDupCount(10); }, [dupDay, dupStatus, dupQuery, viewTab]);
   const pendingDeletesRef = useRef<Map<string, { timeoutId: ReturnType<typeof setTimeout>; intervalId: ReturnType<typeof setInterval> }>>(new Map());
@@ -528,10 +533,23 @@ export default function MyLeads() {
 
   // Sale rows (for sales tab) — filtered by salesSearch + salesDay. A search covers every day, as on
   // the Leads tab (2026-10-19).
+  const saleFestivalOptions = useMemo(() => festivalOptions(leads), [leads]);
+  const boughtOptions = useMemo(() => {
+    const next = nextFestival(Date.now());
+    const hers = saleFestivalOptions.filter((f) => f.key !== "none");
+    return next && !hers.some((f) => f.key === next.key) ? [next, ...hers] : hers;
+  }, [saleFestivalOptions]);
+  const alreadyBought = useMemo(
+    () => (salesFestival.leaveOut && salesFestival.bought ? boughtFestival(leads, salesFestival.bought, Date.now()) : null),
+    [leads, salesFestival.leaveOut, salesFestival.bought],
+  );
+  const notConverted = useMemo(() => notConvertedRows(leads), [leads]);
   const allSaleRows: SaleRow[] = useMemo(() => leads.flatMap((lead) => {
     const items = lead.saleItems || (lead.saleDetails ? [lead.saleDetails] : []);
+    if (alreadyBought?.has(phoneLockId(lead.phone || ""))) return [];
     return items
       .filter((item) => {
+        if (salesFestival.festival !== "all" && !saleFestivals(item).some((f) => f.key === salesFestival.festival)) return false;
         if (salesStatus !== "all") {
           if (item.verificationStatus !== salesStatus) return false;
         }
@@ -550,7 +568,7 @@ export default function MyLeads() {
         return true;
       })
       .map((item, idx) => ({ lead, item, itemIndex: idx }));
-  }), [leads, salesStatus, salesDay, salesQuery, recentDays]);
+  }), [leads, salesStatus, salesDay, salesQuery, recentDays, salesFestival.festival, alreadyBought]);
 
   /*
     Each lead's day, worked out once per snapshot (2026-10-19) — the day window used to regroup the
@@ -682,6 +700,14 @@ export default function MyLeads() {
     return getDayLabel(new Date(ts * 1000));
   };
 
+  /** Puts one number on screen in the Leads tab: searched, every day. */
+  const showLead = (phone: string) => {
+    setViewTab("leads");
+    setSelectedDate(undefined);
+    setStatusFilter("all");
+    setSearch(phone.replace(/\D/g, "").slice(-10));
+  };
+
   const updateLead = async (id: string, data: Record<string, any>) => {
     try {
       await updateDoc(doc(db, "leads", id), { ...data, lastUpdated: serverTimestamp() });
@@ -789,13 +815,7 @@ export default function MyLeads() {
         <AddCustomLeadModal
           user={user}
           leads={leads}
-          onShowLead={(phone) => {
-            setShowCustomModal(false);
-            setViewTab("leads");
-            setSelectedDate(undefined);
-            setStatusFilter("all");
-            setSearch(phone.replace(/\D/g, "").slice(-10));
-          }}
+          onShowLead={(phone) => { setShowCustomModal(false); showLead(phone); }}
           requestFor={requestFor}
           onClose={() => setShowCustomModal(false)}
         />
@@ -954,6 +974,10 @@ export default function MyLeads() {
           className={`h-8 md:h-9 px-3 md:px-4 rounded-lg text-xs md:text-sm font-medium transition-colors ${viewTab === "sales" ? "bg-success/15 text-success border border-success/30" : "bg-card border border-border text-muted-foreground hover:bg-accent"}`}>
           Sales ({allSaleRows.length})
         </button>
+        <button onClick={() => setViewTab("not_converted")} data-test="tab-not-converted"
+          className={`h-8 md:h-9 px-3 md:px-4 rounded-lg text-xs md:text-sm font-medium transition-colors ${viewTab === "not_converted" ? "bg-warning/15 text-warning border border-warning/30" : "bg-card border border-border text-muted-foreground hover:bg-accent"}`}>
+          Not converted ({notConverted.length})
+        </button>
         <button onClick={() => setViewTab("duplicates")}
           className={`h-8 md:h-9 px-3 md:px-4 rounded-lg text-xs md:text-sm font-medium transition-colors flex items-center gap-1.5 ${viewTab === "duplicates" ? "bg-destructive/15 text-destructive border border-destructive/30" : "bg-card border border-border text-muted-foreground hover:bg-accent"}`}>
           <AlertTriangle size={13} /> Duplicates {dupLoading ? <Loader2 size={11} className="animate-spin" /> : `(${duplicateLeadIds.size})`}
@@ -1077,13 +1101,14 @@ export default function MyLeads() {
             </select>
             <DaySelect value={salesDay} onChange={setSalesDay} days={recentDays} />
           </FilterBar>
+          <FestivalListBar value={salesFestival} onChange={setSalesFestival} options={saleFestivalOptions} boughtOptions={boughtOptions} rows={allSaleRows} />
           {salesQuery && salesDay !== "all" && (
             <p className="-mt-2 text-xs text-muted-foreground">Searching all days</p>
           )}
           {allSaleRows.length === 0 ? (
           <div className="bg-card border border-border rounded-xl p-12 text-center">
             <ShoppingBag size={32} className="mx-auto text-muted-foreground/30 mb-2" />
-            <p className="text-muted-foreground text-sm">No sales found{salesSearch || salesDay !== "all" ? " for these filters" : ""}</p>
+            <p className="text-muted-foreground text-sm">No sales found{salesSearch || salesDay !== "all" || salesFestival.festival !== "all" || salesFestival.leaveOut ? " for these filters" : ""}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1136,6 +1161,17 @@ export default function MyLeads() {
             <ShowMoreButton remaining={allSaleRows.length - visibleSaleCount} step={20} onClick={() => setVisibleSaleCount((c) => c + 20)} />
           )}
         </div>
+      )}
+
+      {/* ─── NOT CONVERTED TAB ─── */}
+      {viewTab === "not_converted" && user && (
+        <NotConverted
+          leads={leads}
+          rows={notConverted}
+          user={{ uid: user.uid, name: user.name }}
+          onOpenLead={showLead}
+          renderBar={(value, set, selects) => <FilterBar value={value} onChange={set} placeholder="Name, number or note" testId="nc-filter-bar">{selects}</FilterBar>}
+        />
       )}
 
       {/* ─── DUPLICATES TAB ─── */}
@@ -1731,6 +1767,8 @@ function LeadCard({ lead, isDuplicate, pastDayLabel, updateLead, onDelete, expan
           )}
         </div>
       </div>
+
+      {campaignsOf(lead).length > 0 && <p className="text-xs text-muted-foreground" data-test="lead-campaigns">Campaign: {campaignsOf(lead).join(", ")}</p>}
 
       {/* Phone + Status on same line */}
       <div className="flex items-center justify-between">

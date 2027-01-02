@@ -230,9 +230,11 @@ errors:** done means every listed item is fully resolved with no build, console 
 
 ---
 
-## 32. CURRENT PROJECT STATE (as of 2026-12-28)
+## 32. CURRENT PROJECT STATE (as of 2027-01-02)
 
 Newest first and short; the whole story of each is under its date in `docs/DEVELOPMENT-HISTORY.md`. Everything listed is on `main`.
+
+- 2027-01-02 — **Festival list and Not converted** on My Leads (`sales.md`): who bought which festival, "Copy list" by package; who did not buy, by campaign, many added at once.
 
 - 2026-12-30, **branch `feat/new-id-card`** — **New ID card** (`people.md` §9.15): the QR on its back opens the card in 3D at `/id/<ID>-<code>` (the ID alone opens nothing); an admin publishes it per person in the ID card dialog, all others keep the old card. **Not live yet:** publish the rules, then merge and push.
 

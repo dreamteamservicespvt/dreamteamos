@@ -46,6 +46,16 @@ call); `claimNumber`'s own-lock branch reads the lock's lead — frozen → `hel
 now"), gone → added fresh (timeline note), no `ownerLeadId` → `already_yours` as before; a searched number that is a
 hidden (frozen) lead is said under the list (`hidden-search-match`); Upsell to a frozen lead says who has it
 (`startUpsell` + My Leads' upsell arrival).
+**Festival list (owner, 2027-01-02, My Leads > Sales).** Filter "Festival" and "Copy list" (`FestivalListBar`, `utils/saleFestivals`). Every spelling of a
+festival is one key (`festivalsIn`; a new spelling goes into `SPELLINGS`; "Christmas and New Year" is in both); a wishes sale without one is "No festival".
+The copied text is grouped by the price-list price of the package (a discount changes nothing, a custom price is "Other", the older name "15 Seconds" is 499),
+one client once per package, newest first; rejected sales and numbers another member holds are left out and said. "Leave out clients who already bought"
+counts this season only (`SEASON_DAYS` 240): last year's Sankranti is not this year's.
+**Not converted (owner, 2027-01-02, My Leads tab).** No second lead system: her own leads without a sale that are Not Answered, Call Later or Not
+Interested, or that have a campaign (`utils/notConverted`, `NotConverted.tsx`). `Lead.campaigns` ("Sankranti 2027", the latest last) is the only new field and
+stays after a sale; the row leaves because the number has a sale. "Add many" reads "number, name, what happened" (`services/notConverted`): a number with a
+sale, hers or a colleague's, is skipped and shown; a colleague's number is never taken over; her own lead gets the campaign and the note, and its status only
+when it had no answer yet. Naming a campaign does not move `lastUpdated` (the last contact).
 **Number requests (owner, 2026-10-19).** Wherever a colleague blocks a number — the hidden-number line in My Leads'
 search, and Add Custom Lead's reserved / sold / closed answers (now said inside the box, `add-lead-blocked`, instead of
 a toast) — `components/sales/NumberRequests.NumberRequestAction` names the member holding it (`services/numberRequests.

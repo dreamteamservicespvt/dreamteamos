@@ -1,3 +1,9 @@
+# HANDOFF: Sankranti message, festival list, not converted (2027-01-02, live)
+
+`sales.md` ("Festival list", "Not converted"). **Left:** (1) the template `dts_sankranti_2027_video_offer` is in Meta's review (made in another chat); once approved it shows by itself, except for a member whose message list a sales admin saved: tick it in Sales admin > WhatsApp Offers. (2) Look once in a real sales login: "500" on the WhatsApp page, Copy list, Add many. Then delete this section.
+
+---
+
 # HANDOFF: Daily Ops fixes 2026-12-31 (pushed)
 
 `orders-work.md` §9.29. Done in code: works saved by id (Anjali's lost work), board places 1..N + note, today's jobs from 10 AM, report review screen.
