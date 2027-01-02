@@ -56,6 +56,14 @@ Interested, or that have a campaign (`utils/notConverted`, `NotConverted.tsx`). 
 stays after a sale; the row leaves because the number has a sale. "Add many" reads "number, name, what happened" (`services/notConverted`): a number with a
 sale, hers or a colleague's, is skipped and shown; a colleague's number is never taken over; her own lead gets the campaign and the note, and its status only
 when it had no answer yet. Naming a campaign does not move `lastUpdated` (the last contact).
+**A sale from My Clients shows in My Leads, latest sale first (owner, 2027-01-02).** `startUpsell`'s quick path used
+the lock's `ownerLeadId` without reading the lead: a closed (frozen) or moved lead took the sale out of My Leads. Now
+`numberLock.isWorkingLeadOf` (exists, `assignedTo` = the member, not frozen) gates it; otherwise `claimNumber` decides
+(gone -> fresh lead, closed -> who has it), and an `already_yours` lock on a lead that is not theirs says "Ask your
+sales admin". My Leads order: sold TODAY first (latest sale first), then custom entries, then earlier sales, then the
+queue oldest first; "worked" compares whole seconds (a Firestore time's milliseconds made EVERY lead "worked", so the
+queue was never oldest-first). Sales tab (and the admin's member Sales tab): latest sale first. `index.css` sets
+`color-scheme` per theme (Safari drew dark-theme select boxes white). Test: `latestSaleOnTopJan02.test.tsx`.
 **Number requests (owner, 2026-10-19).** Wherever a colleague blocks a number — the hidden-number line in My Leads'
 search, and Add Custom Lead's reserved / sold / closed answers (now said inside the box, `add-lead-blocked`, instead of
 a toast) — `components/sales/NumberRequests.NumberRequestAction` names the member holding it (`services/numberRequests.

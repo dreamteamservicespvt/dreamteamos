@@ -85,6 +85,12 @@ function getSaleDate(item: SaleDetail, lead: Lead): string | null {
 
 type SaleRow = { lead: Lead; item: SaleDetail; itemIndex: number };
 
+/** When a sale was recorded (its lead's time for a legacy sale without one), for "latest sale first". */
+function saleSeconds(r: SaleRow): number {
+  const t = r.item.submittedAt as { seconds?: number } | null | undefined;
+  return t?.seconds || r.lead.createdAt?.seconds || 0;
+}
+
 export default function MemberLeadsDetail() {
   const { memberId } = useParams<{ memberId: string }>();
   const navigate = useNavigate();
@@ -326,7 +332,10 @@ export default function MemberLeadsDetail() {
         return true;
       })
       .map((item, idx) => ({ lead, item, itemIndex: idx }));
-  });
+  })
+    // Latest sale first, as in the member's own My Leads (2027-01-02, owner): an upsell to an old
+    // client was listed under that client's older sales.
+    .sort((a, b) => saleSeconds(b) - saleSeconds(a));
 
   // Group leads by date
   const groupLeadsByDate = (memberLeads: Lead[]) => {

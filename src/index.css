@@ -35,6 +35,7 @@ html.native-app body {
 
 @layer base {
   :root {
+    color-scheme: light;
     --background: 0 0% 100%;
     --foreground: 240 10% 3.9%;
     --card: 0 0% 97%;
@@ -113,6 +114,9 @@ html.native-app body {
   }
 
   .dark {
+    /* Native controls (select boxes and their lists) drawn dark too: Safari drew them white under
+       the theme's white text, so "All Status" / "All Days" could not be read on an iPhone (2027-01-02). */
+    color-scheme: dark;
     --background: 240 5.9% 3.9%;
     --foreground: 0 0% 98%;
     --card: 240 5.3% 7.1%;

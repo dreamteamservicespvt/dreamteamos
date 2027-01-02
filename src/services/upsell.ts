@@ -12,7 +12,7 @@
  * and hands back the lead id. The caller then opens My Leads on that lead with the sale form
  * already open — the same form, the same rules, and the sale flows into orders exactly as any other.
  */
-import { claimNumber, fetchNumberLock } from "@/services/numberLock";
+import { claimNumber, fetchNumberLock, isWorkingLeadOf } from "@/services/numberLock";
 import { normalizePhone } from "@/utils/phone";
 
 export interface UpsellTarget {
@@ -49,7 +49,9 @@ export async function startUpsell(params: {
      * freeze that this member's own earlier sale created.
      */
     const existing = await fetchNumberLock(normalized);
-    if (existing?.ownerId === user.uid && existing.ownerLeadId) {
+    // Only when that lead is still one My Leads shows: a closed or moved lead would take the sale
+    // out of sight. Otherwise `claimNumber` settles it (gone -> a fresh lead, closed -> who has it).
+    if (existing?.ownerId === user.uid && existing.ownerLeadId && (await isWorkingLeadOf(existing.ownerLeadId, user.uid))) {
       return { ok: true, leadId: existing.ownerLeadId, message: "Opening this client's lead." };
     }
 
@@ -67,6 +69,9 @@ export async function startUpsell(params: {
       case "already_yours": {
         const lock = await fetchNumberLock(normalized);
         if (lock?.ownerLeadId) {
+          if (!(await isWorkingLeadOf(lock.ownerLeadId, user.uid))) {
+            return { ok: false, message: "This client's lead is not in your leads any more. Ask your sales admin." };
+          }
           return { ok: true, leadId: lock.ownerLeadId, message: "Opening this client's lead." };
         }
         // The lock says it is theirs but names no lead — nothing to open, and inventing one would

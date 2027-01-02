@@ -600,6 +600,19 @@ export async function clearSaleFreeze({
   });
 }
 
+/**
+ * Whether a lead is one this member can still sell on — theirs, not closed. A number lock can name a
+ * lead that is no longer either (a duplicate resolved against it, a takeover, a transfer): a sale
+ * written there is saved but My Leads hides it (2027-01-02, owner: "a sale from My Clients is not in
+ * My Leads").
+ */
+export async function isWorkingLeadOf(leadId: string, uid: string): Promise<boolean> {
+  const snap = await getDoc(doc(db, "leads", leadId));
+  if (!snap.exists()) return false;
+  const lead = snap.data() as { assignedTo?: string; frozen?: boolean };
+  return lead.assignedTo === uid && !lead.frozen;
+}
+
 /** One-off read of a number's lock (for the timeline popover). */
 export async function fetchNumberLock(phone: string): Promise<NumberLock | null> {
   const snap = await getDoc(doc(db, "numberLocks", phoneLockId(phone)));
