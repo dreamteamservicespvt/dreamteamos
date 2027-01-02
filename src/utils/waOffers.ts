@@ -26,6 +26,7 @@ export const WA_TEMPLATE_IMAGES: Readonly<Record<string, string>> = {
   dts_new_year_offer_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
   dts_new_year_video_offer_2027: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
   dts_new_year_2027_video_offer: "https://dreamteamos.vercel.app/wa/new-year-2027.jpg",
+  dts_sankranti_2027_video_offer: "https://dreamteamos.vercel.app/wa/sankranti-2027.jpg",
 };
 
 /**

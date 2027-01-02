@@ -183,7 +183,7 @@ verifies (10% loyalty discount) → member uploads a feedback video.
 - **Select all** ticks at most what may still go out today and says so.
 - **Once:** one template goes to one number once, whoever sends it (the document id is template + number, claimed before sending). Only a clear refusal by WhatsApp may be tried again.
 - **What a member sends with (owner, 2026-12-26: "my team starts at 5"):** until the sales admin has saved anything for her, the Business WhatsApp number of her own profile and every approved `dts_` message that needs no video link (`kitOf` in `api/whatsapp`).
-  Whatever the admin saves wins, an empty number or no message too: that stops her. At most 200 messages a day for the whole team (`WHATSAPP_DAILY_CAP`).
+  Whatever the admin saves wins, an empty number or no message too: that stops her. At most 500 messages a day for the whole team (`DAILY_CAP`, `WHATSAPP_DAILY_CAP`; owner, 2027-01-02, was 200).
 - **Test phone (owner, 2026-12-26):** `WHATSAPP_TEST_PHONES` ("login email:number", server only) puts the owner's own phone ("Dream Team Test") beside the clients of that one login, so a message can be seen as a client sees it without a made-up sale.
 - **The lock:** nothing is sent and no event is kept unless the server variable `WHATSAPP_LIVE` is exactly `on` (it is). Taking it away and deploying again brings back "Practice mode". No button in the app opens or closes it.
 - **Reaching her:** the approved messages (`dts_new_year_video`, `dts_sankranti_video`, `dts_promotional_video`) are words only and name the salesperson and her WhatsApp number ({{3}}), because answers do not come here yet.

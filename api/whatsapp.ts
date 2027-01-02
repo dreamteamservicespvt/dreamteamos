@@ -27,7 +27,8 @@ export const config = { maxDuration: 60, api: { bodyParser: false } };
 /** One press of Send goes out in groups of this size, so one call always ends in time. */
 const MAX_PER_CALL = 40;
 const AT_ONCE = 5;
-const DAILY_CAP = 200;
+/** The whole team's day (owner, 2027-01-02: 200 -> 500; Meta itself allows this number 10,000 a day). */
+const DAILY_CAP = 500;
 /** Her own words, per member and day. Counted apart from the offers, so answering clients never uses up the offers' limit. */
 const TEXTS_A_DAY = 200;
 
