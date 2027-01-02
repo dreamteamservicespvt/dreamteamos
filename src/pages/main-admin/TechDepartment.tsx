@@ -8,6 +8,7 @@ import { getRoleLabel, getRoleColor, isActiveUser } from "@/utils/roleHelpers";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import type { AppUser } from "@/types";
 import { useToday } from "@/hooks/useToday";
+import { countVideos } from "@/utils/videoCount";
 import { Code, Users, Video, CheckCircle, Clock, AlertCircle } from "lucide-react";
 
 export default function TechDepartment() {
@@ -40,14 +41,14 @@ export default function TechDepartment() {
   const todayAssignments = assignments.filter((a) => a.date === today);
   const verifiedToday = todayAssignments.filter((a) => a.status === "verified");
   const inProgressToday = todayAssignments.filter((a) => ["assigned", "in_progress"].includes(a.status));
-  const totalVideosToday = verifiedToday.reduce((s, a) => s + (a.clipCount || 0), 0);
+  const totalVideosToday = countVideos(todayAssignments);
   const totalRevToday = verifiedToday.reduce((s, a) => s + (a.totalPrice || 0), 0);
 
   const memberData = techMembers.map((m) => {
     const memberAssignments = assignments.filter((a) => a.assignedTo === m.uid);
     const todayMemberAssignments = memberAssignments.filter((a) => a.date === today);
-    const todayVideos = todayMemberAssignments.filter((a) => a.status === "verified").reduce((s, a) => s + (a.clipCount || 0), 0);
-    const totalVideos = memberAssignments.filter((a) => a.status === "verified").reduce((s, a) => s + (a.clipCount || 0), 0);
+    const todayVideos = countVideos(todayMemberAssignments);
+    const totalVideos = countVideos(memberAssignments);
     const todayStatus = todayMemberAssignments.length > 0 ? todayMemberAssignments[0].status : "no_work";
     return { ...m, todayVideos, totalVideos, todayStatus, totalAssignments: memberAssignments.length };
   });

@@ -12,6 +12,7 @@ import {
 import PeriodFilterBar from "@/components/dashboard/PeriodFilterBar";
 import { defaultPeriodFilter, periodLabel, withinPeriod, type PeriodFilter } from "@/utils/periodFilter";
 import { workCountsOn } from "@/utils/workDates";
+import { countVideos, isFinishedVideo } from "@/utils/videoCount";
 
 export default function TechAdminDashboard() {
   const currentUser = useAuthStore((s) => s.user);
@@ -56,7 +57,7 @@ export default function TechAdminDashboard() {
 
   const verified = filteredAssignments.filter((a) => a.status === "verified");
   const pending = filteredAssignments.filter((a) => a.status === "assigned" || a.status === "in_progress");
-  const totalVideos = verified.reduce((sum, assignment) => sum + (assignment.clipCount || 0), 0);
+  const totalVideos = countVideos(filteredAssignments);
   const totalRevenue = verified.reduce((s, a) => s + (a.totalPrice || 0), 0);
 
   const chartData = members.map((m) => {
@@ -64,22 +65,20 @@ export default function TechAdminDashboard() {
     const mVerified = mAssignments.filter((a) => a.status === "verified");
     const mActive = mAssignments.filter((a) => a.status === 'assigned' || a.status === 'in_progress');
 
-    // Category breakdown from verified assignments
+    // Category breakdown of the finished videos
     const categoryBreakdown = { wishes: 0, promotional: 0, cinematic: 0 };
-    mVerified.forEach((a) => {
+    mAssignments.filter(isFinishedVideo).forEach((a) => {
       if (a.category in categoryBreakdown) {
-        categoryBreakdown[a.category as keyof typeof categoryBreakdown] += a.clipCount || 0;
+        categoryBreakdown[a.category as keyof typeof categoryBreakdown] += 1;
       }
     });
-
-    const verifiedClipCount = mVerified.reduce((sum, assignment) => sum + (assignment.clipCount || 0), 0);
 
     return {
       uid: m.uid,
       name: m.name?.split(" ")[0] || "?",
       fullName: m.name || "?",
       initial: m.name?.charAt(0) || "?",
-      videos: verifiedClipCount,
+      videos: countVideos(mAssignments),
       submissions: mAssignments.length,
       revenue: mVerified.reduce((s, a) => s + (a.totalPrice || 0), 0),
       assigned: mActive.length,

@@ -11,6 +11,7 @@ import { isStaffMember } from "@/utils/roleHelpers";
 import { awaitingApprovalLabel, isApprovedSale, lastCalendarDays, revenueSeries, revenueTotals, saleItemsOf } from "@/utils/salesRevenue";
 import { timestampMs } from "@/utils/saleIdentity";
 import { useToday } from "@/hooks/useToday";
+import { countVideos } from "@/utils/videoCount";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
@@ -90,16 +91,14 @@ export default function MainAdminDashboard() {
 
   // Compute stats
   const totalMembers = members.length;
-  const totalVideosToday = todayAssignments
-    .filter((a) => a.status === "verified")
-    .reduce((sum, a) => sum + (a.clipCount || 0), 0);
+  const totalVideosToday = countVideos(todayAssignments);
   const totalRevenueToday = todaySales.revenue;
   const salesToday = todaySales.count + todaySales.awaitingCount;
 
   // Build tech team table data
   const techTableData = techMembers.map((m) => {
     const memberAssignments = todayAssignments.filter((a) => a.assignedTo === m.uid);
-    const videos = memberAssignments.filter((a) => a.status === "verified").reduce((s, a) => s + (a.clipCount || 0), 0);
+    const videos = countVideos(memberAssignments);
     const revenue = memberAssignments
       .filter((a) => a.status === "verified")
       .reduce((s, a) => s + (a.totalPrice || 0), 0);
@@ -130,7 +129,7 @@ export default function MainAdminDashboard() {
           note={todaySales.awaitingCount > 0 ? awaitingApprovalLabel(todaySales) : "Approved sales"}
         />
         <StatCard title="Total Team Members" value={totalMembers} icon={Users} color="bg-info/10 text-info" note="Active staff" />
-        <StatCard title="Videos Today" value={totalVideosToday} icon={Video} color="bg-success/10 text-success" note="Clips verified today" />
+        <StatCard title="Videos Today" value={totalVideosToday} icon={Video} color="bg-success/10 text-success" note="Videos finished today" />
         <StatCard
           title="Sales Closed Today"
           value={salesToday}
